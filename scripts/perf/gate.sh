@@ -288,11 +288,20 @@ start() {
   done
 }
 
+# setup_fails_unjudged: any command of the setup that fails, in a function
+# or a subshell too, ends the run with exit 2, a run that could not be judged
+# and says nothing about the code, such as an image the runner cannot pull.
+setup_fails_unjudged() {
+  set -E
+  trap 'echo "perf-gate: a setup step failed (exit $?), so the run cannot be judged" >&2; exit 2' ERR
+}
+
 run() {
   [[ $# -eq 0 ]] || die "usage: gate.sh run"
   cd "$root"
   command -v ferrohealth-perf > /dev/null || die "ferrohealth-perf is not on PATH"
   trap cleanup EXIT
+  setup_fails_unjudged
   start
   local head_secret base_secret head_token base_token code=0 server
   head_secret="$(secret "$WORK/head/apply.log" perf-introspector)"
@@ -385,6 +394,12 @@ self_test() {
   check "with no tag before it the base is the first parent" \
     "$(git -C "$repo" rev-parse ferrosmart-v0.0.1~1)" "$(base_rev "" ferrosmart-v0.0.1)"
   root="$saved_root"
+  local code=0
+  # A separate shell, since a list's `||` would suspend the trap it tests.
+  bash -c "$(declare -f setup_fails_unjudged); setup_fails_unjudged; failing() { false; }; failing; echo unreached" \
+    > "$work/setup.out" 2> /dev/null || code=$?
+  check "a setup step that fails exits 2" 2 "$code"
+  check "nothing after the failed step runs" "" "$(< "$work/setup.out")"
   [[ "$failed" -eq 0 ]] || exit 1
   echo "perf-gate: self-test OK ($n checks)."
 }
