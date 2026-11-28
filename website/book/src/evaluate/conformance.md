@@ -139,10 +139,13 @@ and the architecture records it as its own design:
 - **The person's `sub`.** A pairwise identifier derived from the identity
   provider's issuer and `sub`, so the provider's identifier never reaches a
   resource server.
-- **Refresh rotation for every client.** Each refresh rotates the token, and
-  a rotated token presented again revokes the whole grant, unless its own
-  client repeats it within 10 seconds while the new token is unused: a retry
-  or a race then gets the same new token.
+- **Refresh rotation for public clients.** A public client's refresh rotates
+  its token, and a rotated token presented again revokes the whole grant,
+  unless its own client repeats it within 10 seconds while the new token is
+  unused: a retry or a race then gets the same new token. A confidential
+  client whose tokens are sender-constrained (DPoP or its certificate) keeps
+  its refresh token (FAPI 2.0 Security Profile §5.3.2.1); a confidential
+  client that binds nothing rotates.
 - **Introspection.** A confidential client authenticated as at the token
   endpoint (its assertion or its secret), or a bearer token FerroSMART
   issued, each holding the scope `system/introspect` (RFC 7662 §2.1).

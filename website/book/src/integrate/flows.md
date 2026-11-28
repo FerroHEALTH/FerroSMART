@@ -236,9 +236,12 @@ token's `sub` is the client id, and it lives at most five minutes, whatever
 
 **Refresh.** A refresh token comes with `offline_access` or
 `online_access` granted. `grant_type=refresh_token` with the token, and a
-`scope` equal to the grant's or narrower, returns a new access token and a
-new refresh token: FerroSMART rotates every client's refresh token on each
-use. A rotated token presented again revokes the grant with every token
+`scope` equal to the grant's or narrower, returns a new access token. A
+public client, or a confidential client whose tokens are not
+sender-constrained, also gets a new refresh token: FerroSMART rotates its
+refresh token on each use. A confidential client whose tokens are bound by
+DPoP or its certificate gets none and keeps its refresh token, whose idle
+time starts again (FAPI 2.0 Security Profile §5.3.2.1). A rotated token presented again revokes the grant with every token
 under it, except within 10 seconds of its rotation: the same client
 presenting it again then gets the same new refresh token and a fresh access
 token, so a retry after a lost response, or two tabs or two backend

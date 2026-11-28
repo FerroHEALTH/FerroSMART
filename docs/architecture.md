@@ -2498,6 +2498,7 @@ discovery and token shapes for the two SaaS providers.
   | an access token revoked (RFC 7009) | `110113` | `token-revoked` | `D` |
   | a grant revoked by its refresh token (RFC 7009 §2.1) | `110113` | `grant-revoked` | `D` |
   | a refresh token rotated | `110114` | `refresh-rotated` | `E` |
+  | a refresh token used and kept, for a confidential client whose tokens are sender-constrained (item 11) | `110114` | `refresh-kept` | `E` |
   | a rotated refresh token repeated by its client within the window, answered with the same successor | `110114` | `refresh-repeated` | `E` |
   | a rotated refresh token reused, its grant revoked | `110113` | `refresh-reused` | `E` |
   | a code redeemed again, its tokens revoked | `110113` | `code-reused` | `E` |
@@ -3188,11 +3189,17 @@ specification governs.
     two kinds apart by the value: an access token is an RFC 9068 JWT one
     of FerroSMART's keys verifies, anything else is looked up by its
     SHA-256 as a refresh token.
-11. **Refresh rotation for every client.** `rfc9700 §4.14.2` requires
-    rotation or sender-constraining for public clients; FerroSMART rotates
-    every client's refresh token, one fixed behaviour, so reuse detection
-    covers confidential clients too (`oauth21 §4.3.2`, MAY issue a new
-    refresh token). A rotated token presented again revokes the grant with
+11. **Refresh rotation for public clients.** A public client's refresh token
+    rotates on each use (`rfc9700 §2.2.2`, MUST for public clients). A
+    confidential client whose tokens are sender-constrained, by DPoP or by
+    its certificate, keeps its refresh token: FAPI 2.0 Security Profile
+    §5.3.2.1 has the server not rotate, and its Note 1 says rotation adds no
+    security for a confidential client with sender-constrained tokens and
+    loses the grant when the client misses the new token (owner,
+    2026-11-28). The kept token's idle time starts again at each use, and
+    the response carries no `refresh_token` (`rfc6749 §6`, the server MAY
+    issue a new one). A confidential client that binds nothing rotates, so
+    reuse detection still covers it (`oauth21 §4.3.2`). A rotated token presented again revokes the grant with
     every token under it (`oauth21 §4.3.1`), with one exception (owner,
     2026-11-19, #667): the same client presenting it again within 10
     seconds, while its successor is neither used nor revoked, gets the same

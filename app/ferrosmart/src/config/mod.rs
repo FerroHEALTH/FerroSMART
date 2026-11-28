@@ -122,7 +122,7 @@ pub struct FerroSmartSection {
     /// Launch's one hour.
     pub access_token_lifetime: Span,
     /// How long an `offline_access` refresh token lasts unused: thirty days
-    /// by default. Each refresh rotates it and starts the time again, so an
+    /// by default. Each refresh starts the time again, so an
     /// idle grant lapses (OAuth 2.1 draft §4.3.3, "Refresh tokens SHOULD
     /// expire if the client has been inactive for some time").
     pub refresh_idle: Span,

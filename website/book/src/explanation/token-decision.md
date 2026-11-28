@@ -258,11 +258,14 @@ scope granted:
 - `offline_access` outlives the login, until `refresh_idle` unused, a
   revocation or a Disconnect.
 
-Every refresh rotates the refresh token. A rotated token presented again
-revokes the whole grant, unless the same client repeats it within ten
-seconds while its successor is unused, which covers a lost response or two
-tabs refreshing at once (RFC 9700 §4.14.2; the ten-second window is
-FerroSMART's own design).
+A refresh rotates the refresh token, except for a confidential client whose
+tokens are sender-constrained by DPoP or its certificate: that client keeps
+its refresh token, since rotating it adds no protection and loses the grant
+when the client misses the new one (FAPI 2.0 Security Profile §5.3.2.1 and
+its Note 1). A rotated token presented again revokes the whole grant, unless
+the same client repeats it within ten seconds while its successor is unused,
+which covers a lost response or two tabs refreshing at once (RFC 9700
+§4.14.2; the ten-second window is FerroSMART's own design).
 
 ## Where to go next
 
