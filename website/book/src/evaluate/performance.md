@@ -61,4 +61,20 @@ the same single-use authorization codes into both databases. Then it runs
 
 Each run writes its reports under `target/perf/` and its summary to the
 job's page, where the p50, p95 and p99 of every group and the throughput,
-memory and CPU per request of both arms are listed.
+memory and CPU per request of both arms are listed. The run of 2026-11-28,
+on a four-core runner (Intel Xeon 6975P-C), measured the head:
+
+| Group | p50 | p95 | p99 |
+|---|---|---|---|
+| `smart-configuration` | 0.36 ms | 0.57 ms | 0.69 ms |
+| `jwks` | 0.38 ms | 0.64 ms | 0.73 ms |
+| `token-code` | 3.5 ms | 4.1 ms | 4.4 ms |
+| `token-code-dpop` | 3.7 ms | 4.3 ms | 4.6 ms |
+| `token-client-credentials` | 2.9 ms | 3.4 ms | 3.7 ms |
+| `introspect` | 1.2 ms | 1.8 ms | 2.3 ms |
+
+At 25 requests a second the server used 1.0 ms of CPU and 2.7 database
+transactions per request and peaked at 49 MB; at rest it used no measurable
+CPU and 0.4 transactions a second. Introspection by HTTP Basic verifies a
+client secret once a minute at most, since a secret that verified is cached
+for 60 seconds.
