@@ -152,39 +152,41 @@ wait_for() {
   die "$what did not come up"
 }
 
-# arm NAME BINARY DB PORT COMMAND...: runs BINARY with the environment of
-# the arm NAME, its database DB and its port.
-arm() {
-  local dir="$WORK/$1" binary="$2" db="$3" port="$4"
-  shift 4
-  env FERROSMART__SERVER__LISTEN="127.0.0.1:$port" \
-    FERROSMART__FERROSMART__ISSUER="http://localhost:$port" \
-    FERROSMART__FERROSMART__KEYS__PRIVATE_KEY_FILES="$root/$WORK/signing.pem" \
-    FERROSMART__FERROSMART__DATABASE__URL_FILE="$root/$dir/db-url" \
-    FERROSMART__FERROSMART__RESOURCE__0__BASE="$RESOURCE" \
-    FERROSMART__FERROSMART__RESOURCE__0__KIND=fhir \
-    FERROSMART__FERROSMART__ASSURANCE_MINIMUM=none \
-    FERROSMART__FERROSMART__UPSTREAM__0__NAME=stub \
-    FERROSMART__FERROSMART__UPSTREAM__0__OIDC__ISSUER="$PROVIDER" \
-    FERROSMART__FERROSMART__UPSTREAM__0__OIDC__CLIENT_ID=ferrosmart \
-    FERROSMART__FERROSMART__UPSTREAM__0__OIDC__CLIENT_SECRET_BASIC__SECRET=perf \
-    FERROSMART__FERROSMART__BACKEND__ALGORITHM=ES384 \
-    FERROSMART__FERROSMART__BACKEND__KEYS__PRIVATE_KEY_FILE="$root/$WORK/backend.pem" \
-    FERROSMART__FERROSMART__ACCESS_TOKEN_LIFETIME=1h \
-    FERROSMART__TELEMETRY__FILTER=warn \
-    "$binary" "$@"
+# arm_env NAME DB PORT: the environment of the arm NAME, its database DB
+# and its port, one NAME=VALUE a line.
+arm_env() {
+  local dir="$WORK/$1" db="$2" port="$3"
+  printf '%s\n' \
+    "FERROSMART__SERVER__LISTEN=127.0.0.1:$port" \
+    "FERROSMART__FERROSMART__ISSUER=http://localhost:$port" \
+    "FERROSMART__FERROSMART__KEYS__PRIVATE_KEY_FILES=$root/$WORK/signing.pem" \
+    "FERROSMART__FERROSMART__DATABASE__URL_FILE=$root/$dir/db-url" \
+    "FERROSMART__FERROSMART__RESOURCE__0__BASE=$RESOURCE" \
+    "FERROSMART__FERROSMART__RESOURCE__0__KIND=fhir" \
+    "FERROSMART__FERROSMART__ASSURANCE_MINIMUM=none" \
+    "FERROSMART__FERROSMART__UPSTREAM__0__NAME=stub" \
+    "FERROSMART__FERROSMART__UPSTREAM__0__OIDC__ISSUER=$PROVIDER" \
+    "FERROSMART__FERROSMART__UPSTREAM__0__OIDC__CLIENT_ID=ferrosmart" \
+    "FERROSMART__FERROSMART__UPSTREAM__0__OIDC__CLIENT_SECRET_BASIC__SECRET=perf" \
+    "FERROSMART__FERROSMART__BACKEND__ALGORITHM=ES384" \
+    "FERROSMART__FERROSMART__BACKEND__KEYS__PRIVATE_KEY_FILE=$root/$WORK/backend.pem" \
+    "FERROSMART__FERROSMART__ACCESS_TOKEN_LIFETIME=1h" \
+    "FERROSMART__TELEMETRY__FILTER=warn"
 }
 
 # serve NAME BINARY DB PORT: applies the clients and starts the arm in the
-# background; prints its pid.
+# background; prints the server's own pid, which the tool reads its CPU and
+# memory from (`env` hands its pid to the binary it runs).
 serve() {
-  local dir="$WORK/$1"
+  local name="$1" binary="$2" db="$3" port="$4" dir="$WORK/$1"
+  local -a environment
   mkdir -p "$dir"
   chmod 0700 "$dir"
-  server_url "$3" > "$dir/db-url"
-  arm "$@" client apply "$root/$CLIENTS"/*.json > "$dir/apply.log" 2>&1 \
-    || die "the $1 server refused the clients: $(tail -n 3 "$dir/apply.log" | tr '\n' ' ')"
-  arm "$@" serve > "$dir/server.log" 2>&1 &
+  server_url "$db" > "$dir/db-url"
+  mapfile -t environment < <(arm_env "$name" "$db" "$port")
+  env "${environment[@]}" "$binary" client apply "$root/$CLIENTS"/*.json > "$dir/apply.log" 2>&1 \
+    || die "the $name server refused the clients: $(tail -n 3 "$dir/apply.log" | tr '\n' ' ')"
+  env "${environment[@]}" "$binary" serve > "$dir/server.log" 2>&1 &
   echo "$!"
 }
 
