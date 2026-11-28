@@ -178,25 +178,30 @@ pub(crate) async fn authenticate(
         cache.forget(&presented.client_id);
         Arc::new(PasswordStore::new())
     };
-    let verified = tokio::task::spawn_blocking(move || {
-        use secrecy::ExposeSecret as _;
-        store
-            .verify_password(VERIFIED_AS, presented.secret.expose_secret())
-            .is_ok()
-    })
-    .await
-    .map_err(|error| server_error("the secret could not be verified", &error))?;
+    let verified = tokio::task::spawn_blocking(move || verifies(&store, presented.secret))
+        .await
+        .map_err(|error| server_error("the secret could not be verified", &error))?;
     match symmetric {
         Some(client) if verified => Ok(client),
         _ => Err(Refusal::client("the client secret does not hold")),
     }
 }
 
+/// Returns whether `secret` is the one `store` verifies, through its
+/// verified-credential cache when it has one.
+fn verifies(store: &PasswordStore, secret: secrecy::SecretString) -> bool {
+    // NOTE: RFC 7617 §2, the store's cache keys the user-id and password pair a
+    // Basic field value carries; a client id is no user-id, so the store's one
+    // user stands for it.
+    ferrohealth_smart::basic::Credential::new(VERIFIED_AS, secret)
+        .is_ok_and(|credential| store.verify(&credential.header_value()).is_ok())
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
 
-    use super::ClientSecrets;
+    use super::{ClientSecrets, verifies};
 
     /// A PHC hash of `secret`.
     fn phc(secret: &str) -> String {
@@ -222,5 +227,18 @@ mod tests {
             &changed,
             &cache.store("gateway", &phc("two")).expect("a store")
         ));
+    }
+
+    #[test]
+    fn a_secret_that_verified_is_cached_and_a_wrong_one_is_not() {
+        let cache = ClientSecrets::default();
+        let store = cache.store("gateway", &phc("right")).expect("a store");
+        let entries = || store.cache_usage().expect("a cache").entries;
+        assert!(!verifies(&store, secrecy::SecretString::from("wrong")));
+        assert_eq!(0, entries(), "a wrong secret is never cached");
+        assert!(verifies(&store, secrecy::SecretString::from("right")));
+        assert!(verifies(&store, secrecy::SecretString::from("right")));
+        assert_eq!(1, entries(), "the secret that verified is cached once");
+        assert!(!verifies(&store, secrecy::SecretString::from("wrong")));
     }
 }
