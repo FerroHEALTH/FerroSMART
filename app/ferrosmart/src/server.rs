@@ -77,6 +77,8 @@ pub struct AppState {
     store: Store,
     /// The clients' JWK Sets.
     client_keys: ClientKeySets,
+    /// The client secrets that verified, cached briefly.
+    client_secrets: crate::token::secret::ClientSecrets,
     /// The upstream providers people log in at.
     providers: Providers,
     /// The audit lane every login and token is recorded in.
@@ -107,6 +109,7 @@ impl AppState {
             lifecycle: Lifecycle::default(),
             store,
             client_keys: ClientKeySets::new(reqwest::Client::new()),
+            client_secrets: crate::token::secret::ClientSecrets::default(),
             providers: Providers::default(),
             audit,
             fhir: reqwest::Client::new(),
@@ -158,6 +161,11 @@ impl AppState {
     #[must_use]
     pub const fn client_keys(&self) -> &ClientKeySets {
         &self.client_keys
+    }
+
+    /// Returns the cache of the client secrets that verified.
+    pub(crate) const fn client_secrets(&self) -> &crate::token::secret::ClientSecrets {
+        &self.client_secrets
     }
 
     /// Returns the HTTP client of the patient picker.
