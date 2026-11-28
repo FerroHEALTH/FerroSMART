@@ -231,14 +231,17 @@ mod tests {
 
     #[test]
     fn a_secret_that_verified_is_cached_and_a_wrong_one_is_not() {
+        let drawn = || crate::authorize::random().expect("a secret");
+        let (right, wrong) = (drawn(), drawn());
         let cache = ClientSecrets::default();
-        let store = cache.store("gateway", &phc("right")).expect("a store");
+        let store = cache.store("gateway", &phc(&right)).expect("a store");
         let entries = || store.cache_usage().expect("a cache").entries;
-        assert!(!verifies(&store, secrecy::SecretString::from("wrong")));
+        let secret = |value: &str| secrecy::SecretString::from(value.to_owned());
+        assert!(!verifies(&store, secret(&wrong)));
         assert_eq!(0, entries(), "a wrong secret is never cached");
-        assert!(verifies(&store, secrecy::SecretString::from("right")));
-        assert!(verifies(&store, secrecy::SecretString::from("right")));
+        assert!(verifies(&store, secret(&right)));
+        assert!(verifies(&store, secret(&right)));
         assert_eq!(1, entries(), "the secret that verified is cached once");
-        assert!(!verifies(&store, secrecy::SecretString::from("wrong")));
+        assert!(!verifies(&store, secret(&wrong)));
     }
 }
