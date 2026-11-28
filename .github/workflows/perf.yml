@@ -44,7 +44,7 @@ on:
 permissions: {}
 
 env:
-  FERROHEALTH_PERF_VERSION: 0.19.0
+  FERROHEALTH_PERF_VERSION: 0.20.0
 
 jobs:
   perf:
