@@ -38,7 +38,8 @@ the same single-use authorization codes into both databases. Then it runs
    refresh and the sweep each run once a minute.
 2. **Load, in pairs.** Four pairs of load phases, each 10 seconds of
    warm-up and 60 seconds at 25 requests a second, against both servers at
-   once. The requests take turns over six routes:
+   once. The requests take turns over six routes, introspection weighted
+   three in eight, as a gateway introspects every request it admits:
 
    | Group | Request |
    |---|---|
