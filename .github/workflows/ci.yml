@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Cadasto B.V.
 # SPDX-License-Identifier: BUSL-1.1
 
-# CI in five jobs and the conclusion (no specification governs this: our own
+# CI in six jobs and the conclusion (no specification governs this: our own
 # design).
 #
 #   1. `guards` runs the workflow, shell and repository guards, the
@@ -17,6 +17,8 @@
 #   5. `quickstart` builds the FerroSMART image from a static binary and runs
 #      a standalone launch through `compose.yaml` with `compose.keycloak.yaml`,
 #      where a change reaches the image or the quickstart.
+#   6. `perf` runs the performance gate (perf.yml) where a change reaches the
+#      server or the gate.
 #
 # Every job starts at once and pays one runner queue wait: the hosted runner
 # pool is shared across the organisation, so each job pays the wait for a
@@ -178,6 +180,9 @@ jobs:
       # The release window: while a package's newest dated section is
       # assembled and untagged, changelog.d/<package>/ holds no fragment, so
       # the commit to be tagged carries none.
+      - name: The performance gate reads its pin, resolves its base and writes its codes
+        if: ${{ !cancelled() }}
+        run: bash scripts/perf/gate.sh --self-test
       - name: The lock check of the lane gates refuses what it claims to
         if: ${{ !cancelled() }}
         run: bash scripts/checks/lock-reaches.sh --self-test
@@ -716,6 +721,67 @@ jobs:
           path: ${{ runner.temp }}/compose-launch/*.log
           if-no-files-found: ignore
 
+  # Whether the change reaches what FerroSMART's performance gate measures
+  # (#1012): every push and dispatch, and a pull request or merge group that
+  # changes the server, the library it links or what the gate reads.
+  perf-reach:
+    name: perf reach
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      run: ${{ steps.reach.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: reach
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" != pull_request ] && [ "$EVENT" != merge_group ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          run=false
+          while IFS= read -r path; do
+            case "$path" in
+              app/ferrosmart/* | crates/ferrohealth-smart/src/* | perf/* | scripts/perf/* | rust-toolchain.toml | \
+                docs/VERSIONS.md | .github/workflows/ci.yml | .github/workflows/perf.yml | .github/actions/perf-attempt/* | \
+                .github/actions/setup-rust/*)
+                echo "reaches the performance gate: $path"
+                run=true
+                ;;
+              *) ;;
+            esac
+          done < <(git diff --name-only "$BASE...$HEAD")
+          if [ "$run" = false ] && bash scripts/checks/lock-reaches.sh "$BASE" "$HEAD"; then
+            run=true
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+  # The performance gate (#1012): ferrohealth-perf's A/B mode, the release
+  # build judged against the build of its base on the same runner, in
+  # perf.yml, which the release lane calls on the release commit too. The
+  # base is the pull request's base or the commit before a push; a dispatch
+  # takes the previous release. A merge group builds nothing for it and its
+  # verdict passes with a summary saying why.
+  perf:
+    name: perf
+    needs: perf-reach
+    if: needs.perf-reach.outputs.run == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/perf.yml
+    with:
+      base: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+      skip: ${{ github.event_name == 'merge_group' }}
+
   conclusion:
     name: conclusion
     needs:
@@ -724,6 +790,8 @@ jobs:
       - test
       - semver
       - quickstart
+      - perf-reach
+      - perf
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

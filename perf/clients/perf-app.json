@@ -1,0 +1,15 @@
+{
+  "client_id": "perf-app",
+  "client_name": "The performance gate's app",
+  "token_endpoint_auth_method": "none",
+  "resources": [
+    "http://localhost:8090/fhir"
+  ],
+  "redirect_uris": [
+    "http://localhost:9000/callback"
+  ],
+  "scope": "user/Observation.rs",
+  "grant_types": [
+    "authorization_code"
+  ]
+}

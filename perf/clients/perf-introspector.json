@@ -1,0 +1,15 @@
+{
+  "client_id": "perf-introspector",
+  "client_name": "The performance gate's introspecting resource server",
+  "token_endpoint_auth_method": "client_secret_basic",
+  "resources": [
+    "http://localhost:8090/fhir"
+  ],
+  "redirect_uris": [
+    "http://localhost:8090/callback"
+  ],
+  "scope": "system/introspect",
+  "grant_types": [
+    "authorization_code"
+  ]
+}

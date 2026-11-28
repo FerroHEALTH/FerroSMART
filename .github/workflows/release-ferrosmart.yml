@@ -6,14 +6,18 @@
 # releases the server as signed tarballs and an OCI image, never to crates.io.
 # Every ordering is a `needs` edge:
 #
-#   plan ── github-release (draft) ── build-binaries ── build-image ── vulnerability-record ─┬─ finalize-release ── milestone
-#                                                                                             └─ scan-and-tag ──────┘
+#   plan ── perf ── github-release (draft) ── build-binaries ── build-image ── vulnerability-record ─┬─ finalize-release ── milestone
+#                                                                                                     └─ scan-and-tag ──────┘
 #
 # plan runs every release fact of scripts/release/plan.sh at the tagged
 # commit: the milestone titled exactly as the tag is empty, the version in
 # app/ferrosmart/Cargo.toml is the tag's, the changelog section keeps its
 # structure and Security rules, and compose.yaml pulls the image being
 # released. milestone closes the milestone once every leg succeeded.
+#
+# perf runs the performance gate (perf.yml) on the tagged commit, judged
+# against the previous FerroSMART release, so a regression is never
+# published (#1012).
 #
 # The release is created as a DRAFT, the tarballs, their SBOMs and their
 # Sigstore bundles are attached, and it is PUBLISHED only once the asset set
@@ -135,9 +139,18 @@ jobs:
           path: release-notes.md
           if-no-files-found: error
 
+  perf:
+    name: perf
+    needs: plan
+    permissions:
+      contents: read
+    uses: ./.github/workflows/perf.yml
+    with:
+      cache: false
+
   github-release:
     name: github release (draft)
-    needs: plan
+    needs: [plan, perf]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

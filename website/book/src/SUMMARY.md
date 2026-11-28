@@ -44,6 +44,7 @@
 # Explanation
 
 - [What FerroSMART is](evaluate/what-ferrosmart-is.md)
+- [Performance](evaluate/performance.md)
 - [How FerroSMART decides a token](explanation/token-decision.md)
 - [Signing keys and algorithms](explanation/signatures.md)
 - [The EUDI Wallet login and the PID](explanation/eudi-wallet.md)

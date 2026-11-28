@@ -230,7 +230,10 @@ differences:
   quickstart's default tag with the version.
 - **The artefacts are tarballs and an image.** The lane runs:
 
-  1. `plan`: the list of § Preflight at the tagged commit.
+  1. `plan`: the list of § Preflight at the tagged commit, then `perf`
+     (`perf.yml`): the performance gate, the release build judged against
+     the previous FerroSMART release on one runner, which stops the release
+     before the draft on a regression (#1012).
   2. `github-release`: the draft, with `compose.yaml` attached.
   3. `build-binaries` (`release-ferrosmart-build.yml`, once per target):
      `cargo auditable build` for `x86_64` and `aarch64`, each for GNU and
