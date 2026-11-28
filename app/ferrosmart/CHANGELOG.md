@@ -12,6 +12,134 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-11-28
+
+The UserInfo Endpoint, ML-DSA where FerroSMART chooses the algorithm, the
+FAPI 2.0 Security Profile's client rules with mutual-TLS client
+authentication and the DPoP-bound code, and a kept refresh token for a
+confidential client with sender-constrained tokens. A secret that verified
+is cached for a minute, so introspection by HTTP Basic skips the key
+derivation. `trust_roots_file` endpoints are cleared for revocation
+(`ferrohealth-server` 0.14).
+
+### Added
+
+- The UserInfo Endpoint, `GET` and `POST {issuer}/userinfo`, listed as
+  `userinfo_endpoint` in both discovery documents (OpenID Connect Core 1.0
+  §5.3, Discovery 1.0 §3): an access token issued under a person's grant
+  with `openid`, as `Bearer` or, when bound, under `DPoP` with its proof
+  and over its certificate, answers `sub`, `fhirUser` and the standard
+  claims its scope passes on, the claims of the ID Token issued with it. A
+  refusal is the RFC 6750 §3 challenge (#933).
+- After an upstream login, FerroSMART asks the provider's UserInfo
+  Endpoint when its metadata names one, refuses the login when the answer's
+  `sub` is not the ID Token's (§5.3.2), and lets its claims complete the ID
+  Token's (#933).
+- `[[ferrosmart.resource]] access_token_signing_alg`: the access tokens for
+  a resource server are signed with the algorithm it verifies, `RS256` by
+  default and `ML-DSA-65` for one on `ferrohealth-smart` (RFC 9964); a
+  value no key of `[ferrosmart.keys]` signs is refused at start (#935).
+- `DPoP` proofs signed with ML-DSA-44, ML-DSA-65 or ML-DSA-87 by their
+  `AKP` key are accepted and listed in `dpop_signing_alg_values_supported`
+  (RFC 9449 §5.1) (#935).
+- `[ferrosmart.backend] algorithm` takes `ML-DSA-44`, `ML-DSA-65` and
+  `ML-DSA-87`, which FerroSMART's own token endpoint lists (#935).
+- `ferrosmart key generate --out <file>` writes a fresh ML-DSA private key
+  (`--algorithm` `ML-DSA-44`, `ML-DSA-65` by default, or `ML-DSA-87`) as
+  PKCS#8 PEM (RFC 9881 §6) to a new file readable by its owner alone, so no
+  OpenSSL with ML-DSA key generation is needed (#961).
+- `private_key_jwt` client assertions and signed launches signed PS256,
+  ES256 or `EdDSA` (FAPI 2.0 Security Profile §5.4.1; RFC 7518, RFC 8037),
+  beside RS384, ES384 and ML-DSA, listed in
+  `token_endpoint_auth_signing_alg_values_supported`. A client's JWK Set
+  may hold an Ed25519 `OKP` key (#966).
+- `[ferrosmart.keys]` signs `ES256` with a P-256 key, `EdDSA` with an
+  Ed25519 key and `PS256` with the RSA keys `ps256_private_key_files`
+  names; a client's `id_token_signed_response_alg` may name each, and a
+  resource server's `access_token_signing_alg` too (#966).
+- The discovery documents of a server with a login name
+  `authorization_response_iss_parameter_supported: true` (RFC 9207 §3), as
+  every authorization response already carries `iss` (#966).
+- Mutual-TLS client authentication (RFC 8705 §2): a client registers
+  `tls_client_auth` with one certificate subject
+  (`tls_client_auth_subject_dn`, `tls_client_auth_san_dns`,
+  `tls_client_auth_san_uri`, `tls_client_auth_san_ip` or
+  `tls_client_auth_san_email`), or `self_signed_tls_client_auth` with its
+  certificate in its JWK Set, and the token, PAR, introspection and
+  revocation endpoints authenticate it by the connection's certificate. The
+  metadata lists both methods when `[server.tls]` asks for a client
+  certificate (#967).
+- The authorization code is bound to a DPoP key (RFC 9449 §10): by the
+  `dpop_jkt` authorization request parameter, or by a DPoP header on the
+  pushed authorization request, whose `dpop_jkt` must then name the same
+  key. A bound code is redeemed only with a DPoP proof of that key (#972).
+
+### Changed
+
+- A confidential client whose tokens are sender-constrained, by a DPoP proof
+  or by its certificate, keeps its refresh token: a refresh starts its idle
+  time again and answers no new `refresh_token`, and the audit records
+  `refresh-kept` (FAPI 2.0 Security Profile §5.3.2.1 and its Note 1). A
+  public client, and a confidential client that binds nothing, still rotate,
+  with the repeat window and reuse detection as before. The OpenID Foundation
+  suite's FAPI refresh module now passes in both FAPI plans (#1014).
+- A confidential symmetric client's secret that verified admits it for 60
+  seconds with no Argon2id derivation, so a resource server that introspects
+  by HTTP Basic no longer pays the derivation on every request. Only an HMAC
+  of what verified is kept, never the secret and never a secret that failed,
+  in `ferrohealth-smart`'s bounded verified-credential cache, one per client;
+  a client whose stored secret changes starts with an empty cache (#1017).
+- The grant keeps the standard claims its scope passes on, which the
+  UserInfo Endpoint answers; `authorization_grant` gains `person_claims`
+  in its baseline (#933).
+- The PID mapping holds every data identifier of the PID Rulebook 1.7,
+  the version `docs/VERSIONS.md` pins (#932): `email_address` reaches the
+  ID Token's `email` from either format, `birth_date` reaches `birthdate`
+  only as a full date `YYYY-MM-DD`, `issuing_country` names the
+  identifier's system, and every other identifier, the mandatory
+  `issuing_authority` among them, is not asked for, with its reason in
+  `conformance/pid-attributes.tsv`. The README badge counts the data
+  identifiers handled over all 27 of the Rulebook (#934).
+- A client's `id_token_signed_response_alg` chooses the algorithm of its
+  ID Tokens alone; its access tokens follow the resource server's
+  `access_token_signing_alg`. A client registered for `ML-DSA-65` gets
+  `RS256` access tokens for a resource server that names none (#935).
+- An upstream `private_key_jwt` entry whose algorithm the provider's
+  `token_endpoint_auth_signing_alg_values_supported` leaves out is refused
+  at start (RFC 8414 §2) (#935).
+- `[ferrosmart.backend] algorithm` defaults to `ML-DSA-65` (RFC 9964), which
+  FerroSMART's own token endpoint takes; a deployment that keeps a P-384 or
+  RSA backend key sets `algorithm = "ES384"` or `"RS384"` (#961).
+- The `client` and `signing_key` baselines admit the new algorithms in their
+  checks (#966).
+- A client assertion whose `iat` or `nbf` is more than 30 seconds ahead is
+  refused, within FAPI 2.0 Security Profile §5.3.2.1, which refuses one more
+  than 60 seconds ahead (#966).
+- A client assertion at the pushed authorization request endpoint names the
+  issuer identifier as its sole audience, as RFC 10070 §5 has RFC 9126 §2
+  read; the token URL and the PAR endpoint URL no longer authenticate there.
+  The token endpoint keeps the token URL SMART App Launch 2.2.0 names (#966).
+- A `private_key_jwt` client assertion with no `typ` authenticates, since RFC
+  10070 §3.2 does not recommend refusing an untyped client authentication
+  JWT; a `typ` other than `JWT` or `client-authentication+jwt` is still
+  refused (#966).
+- FerroSMART builds on `ferrohealth-server` 0.13: its TLS 1.3 listener and
+  clients present and verify ML-DSA certificates, and the revocation check
+  verifies CRLs and OCSP answers an ML-DSA key signs (RFC 9881) (#981).
+- FerroSMART builds on `ferrohealth-server` 0.14, `ferrohealth-config` 0.5
+  and `ferrohealth-telemetry` 0.6. Every outbound TLS table verifies by root:
+  a chain to a root of `trust_roots_file` connects only once a revocation
+  check cleared its endpoint, which FerroSMART keeps cleared from its start,
+  and fails closed when no CRL or OCSP source answers; the new
+  `trust_roots_without_revocation_file` names a private PKI's roots, trusted
+  with no check and logged (#988).
+
+### Fixed
+
+- The SAML service provider holds the TLS of its client to the identity
+  providers, so under `ferrosmart.saml.tls.trust_roots_file` their metadata
+  endpoints stay cleared for revocation while FerroSMART runs (#1000).
+
 ## [0.9.0] - 2026-11-27
 
 Documentation: the book is rewritten against the code and organised by task.
@@ -1015,7 +1143,8 @@ Shipped with functional changes because: the `url` fix is a lockfile move on `ma
   read its token response (SMART App Launch 2.2.0, Considerations for CORS
   support). Every other origin gets no CORS header (#560).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.9.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.10.0...HEAD
+[0.10.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.9.0...ferrosmart-v0.10.0
 [0.9.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.8.0...ferrosmart-v0.9.0
 [0.8.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.7.0...ferrosmart-v0.8.0
 [0.7.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.6.0...ferrosmart-v0.7.0
