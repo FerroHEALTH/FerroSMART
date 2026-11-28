@@ -265,7 +265,7 @@ product's latest release and the digest of its image index by
 | zizmor | 1.31.1 | `.github/workflows/ci.yml` |
 | actionlint | 1.7.12, image digest `sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667` | `.github/workflows/ci.yml` |
 | shellcheck | 0.11.0 | `.github/workflows/ci.yml` |
-| ferrohealth-perf | 0.20.0, installed from crates.io with `cargo install --locked` | `.github/workflows/perf.yml` (`FERROHEALTH_PERF_VERSION`, the performance gate) |
+| ferrohealth-perf | 0.21.0, installed from crates.io with `cargo install --locked` | `.github/workflows/perf.yml` (`FERROHEALTH_PERF_VERSION`, the performance gate) |
 | hadolint | 2.15.1, image digest `sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d` | `.github/workflows/ci.yml` |
 | cargo-semver-checks | 0.51.0, installed through `taiki-e/install-action`, which verifies the archive against its manifest checksum | read from this row by `scripts/checks/semver.sh --pin` for `.github/workflows/ci.yml` and `.github/workflows/release.yml` |
 | `jscpd` | `5.4.2` (release v5.4.2 of github.com/kucherenko/jscpd, 2026-10-20) | `scripts/checks/duplication.sh` |
