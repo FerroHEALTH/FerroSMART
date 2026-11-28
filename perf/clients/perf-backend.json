@@ -1,0 +1,12 @@
+{
+  "client_id": "perf-backend",
+  "client_name": "The performance gate's Backend Services client",
+  "token_endpoint_auth_method": "private_key_jwt",
+  "resources": [
+    "http://localhost:8090/fhir"
+  ],
+  "scope": "system/Patient.rs",
+  "grant_types": [
+    "client_credentials"
+  ]
+}

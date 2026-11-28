@@ -4,11 +4,11 @@
 # The plan of FerroSMART's performance gate (ferrohealth-perf), run by
 # scripts/perf/gate.sh in the tool's A/B mode against the base and the head
 # of a change, each over its own database. The gate seeds the same
-# authorization codes into both databases (perf/codes.jsonl is written by
-# the gate), and fills @INTROSPECTOR_BASIC@ and @ACCESS_TOKEN@ per arm: the
-# introspecting client's HTTP Basic credential and an access token of that
-# server. The DPoP key is written by the gate too. No specification governs
-# this: our own design.
+# authorization codes into both databases and lists them in
+# target/perf-run/codes.jsonl, writes the DPoP key and the Backend Services
+# client's key there, and fills @INTROSPECTOR_BASIC@ and @ACCESS_TOKEN@ per
+# arm: the introspecting client's HTTP Basic credential and an access token
+# of that server. No specification governs this: our own design.
 
 [idle]
 duration_secs = 60
@@ -69,6 +69,18 @@ status = 200
 body = "grant_type=authorization_code&code={{code.code}}&redirect_uri=http%3A%2F%2Flocalhost%3A9000%2Fcallback&client_id=perf-app&code_verifier={{code.verifier}}"
 headers = { content-type = "application/x-www-form-urlencoded" }
 dpop_key_file = "target/perf-run/dpop.pem"
+
+# The client credentials grant of a SMART Backend Services client, with a
+# fresh private_key_jwt assertion per request (RFC 7523 §2.2; SMART App
+# Launch 2.2.0, Client Authentication: Asymmetric).
+[[requests]]
+group = "token-client-credentials"
+method = "POST"
+path = "/token"
+status = 200
+body = "grant_type=client_credentials&scope=system%2FPatient.rs"
+headers = { content-type = "application/x-www-form-urlencoded" }
+client_assertion = { client_id = "perf-backend", key_file = "target/perf-run/client.pem", kid = "perf-backend-1" }
 
 # Introspection by a resource server authenticated by HTTP Basic (RFC 7662
 # §2.1).

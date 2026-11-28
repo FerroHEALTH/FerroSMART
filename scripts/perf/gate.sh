@@ -17,7 +17,8 @@
 #   scripts/perf/gate.sh run
 #       Starts PostgreSQL, the provider and both servers, the head on localhost:8080 and
 #       the base on localhost:8081, each configured by the environment
-#       alone so the base reads it too, applies perf/clients to each, seeds
+#       alone so the base reads it too, applies perf/clients to each (the
+#       Backend Services client with the JWK Set of a key drawn for the run), seeds
 #       the same authorization codes into both databases, takes an access
 #       token of each server, and runs `ferrohealth-perf ab` with
 #       perf/plan.toml. Exit 0 when the gate holds, 1 when it fails, 2 when
@@ -109,6 +110,39 @@ FROM generate_series(1, $1) AS n;
 SQL
 }
 
+# b64url: stdin as unpadded base64url (RFC 4648 §5).
+b64url() {
+  base64 | tr -d '\n=' | tr '+/' '-_'
+}
+
+# jwk PEM KID: the public JWK of the P-384 key in PEM, named KID, for ES384
+# (RFC 7518 §6.2.1): the last 96 bytes of its SubjectPublicKeyInfo are the
+# uncompressed point's x and y.
+jwk() {
+  local point x y
+  point="$(openssl pkey -in "$1" -pubout -outform DER 2> /dev/null | tail -c 96 | od -An -v -tx1 | tr -d ' \n')"
+  [[ "${#point}" -eq 192 ]] || return 1
+  x="$(printf '%s' "${point:0:96}" | xxd -r -p | b64url)"
+  y="$(printf '%s' "${point:96:96}" | xxd -r -p | b64url)"
+  jq -cn --arg x "$x" --arg y "$y" --arg kid "$2" \
+    '{kty: "EC", crv: "P-384", x: $x, y: $y, kid: $kid, use: "sig", alg: "ES384"}'
+}
+
+# clients DIR KEY: perf/clients written to DIR, the Backend Services client
+# with the JWK Set of the P-384 key in KEY.
+clients() {
+  local file key
+  key="$(jwk "$2" perf-backend-1)" || return 1
+  mkdir -p "$1"
+  for file in "$root/$CLIENTS"/*.json; do
+    if [[ "${file##*/}" == perf-backend.json ]]; then
+      jq --argjson key "$key" '.jwks = {keys: [$key]}' "$file" > "$1/${file##*/}"
+    else
+      cp "$file" "$1/"
+    fi
+  done
+}
+
 # secret LOG CLIENT: the secret `ferrosmart client apply` printed for CLIENT
 # in LOG.
 secret() {
@@ -184,7 +218,7 @@ serve() {
   chmod 0700 "$dir"
   server_url "$db" > "$dir/db-url"
   mapfile -t environment < <(arm_env "$name" "$db" "$port")
-  env "${environment[@]}" "$binary" client apply "$root/$CLIENTS"/*.json > "$dir/apply.log" 2>&1 \
+  env "${environment[@]}" "$binary" client apply "$root/$WORK/clients"/*.json > "$dir/apply.log" 2>&1 \
     || die "the $name server refused the clients: $(tail -n 3 "$dir/apply.log" | tr '\n' ' ')"
   env "${environment[@]}" "$binary" serve > "$dir/server.log" 2>&1 &
   echo "$!"
@@ -224,6 +258,8 @@ start() {
   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$WORK/signing.pem" 2> /dev/null
   openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 -out "$WORK/backend.pem" 2> /dev/null
   openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$WORK/dpop.pem" 2> /dev/null
+  openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 -out "$WORK/client.pem" 2> /dev/null
+  clients "$WORK/clients" "$WORK/client.pem" || die "the Backend Services client's JWK Set could not be written"
   codes "$CODES" > "$WORK/codes.jsonl"
 
   docker run --detach --name "$PG_NAME" --publish 127.0.0.1:5432:5432 \
@@ -312,6 +348,17 @@ self_test() {
   check "every line is a code and a verifier" 3 "$(jq -s '[.[] | select(.code and (.verifier | length) >= 43 and (.verifier | length) <= 128)] | length' "$work/codes.jsonl")"
   check "the codes differ" 3 "$(jq -r .code "$work/codes.jsonl" | sort -u | wc -l | tr -d ' ')"
   check "the SQL seeds the codes the file holds" 1 "$(seed_sql 3 perf-app | grep -c 'generate_series(1, 3)')"
+  openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 -out "$work/client.pem" 2> /dev/null
+  local key
+  key="$(jwk "$work/client.pem" k1)"
+  check "the JWK names a P-384 key for ES384" "EC P-384 ES384 k1" "$(jq -r '"\(.kty) \(.crv) \(.alg) \(.kid)"' <<< "$key")"
+  check "x and y are 48 bytes each, base64url" "64 64" "$(jq -r '"\(.x | length) \(.y | length)"' <<< "$key")"
+  check "the coordinates are the key's own" \
+    "$(openssl pkey -in "$work/client.pem" -pubout -outform DER 2> /dev/null | tail -c 96 | od -An -v -tx1 | tr -d ' \n')" \
+    "$(for c in x y; do jq -r ".$c" <<< "$key" | tr -- '-_' '+/' | awk '{ n = length($0) % 4; if (n) $0 = $0 substr("==", 1, 4 - n); print }' | base64 -d | od -An -v -tx1 | tr -d ' \n'; done)"
+  clients "$work/clients" "$work/client.pem"
+  check "the Backend Services client carries the key's JWK Set" perf-backend-1 "$(jq -r '.jwks.keys[0].kid' "$work/clients/perf-backend.json")"
+  check "every client document is written" "$(find "$root/$CLIENTS" -name '*.json' | wc -l | tr -d ' ')" "$(find "$work/clients" -name '*.json' | wc -l | tr -d ' ')"
   printf 'ok: client "perf-app" applied\nok: client "perf-introspector" client_secret s3cr3t\n' > "$work/apply.log"
   check "the issued secret is read" s3cr3t "$(secret "$work/apply.log" perf-introspector)"
   check "a client with no secret reads empty" "" "$(secret "$work/apply.log" perf-app)"

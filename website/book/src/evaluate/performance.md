@@ -38,7 +38,7 @@ the same single-use authorization codes into both databases. Then it runs
    refresh and the sweep each run once a minute.
 2. **Load, in pairs.** Four pairs of load phases, each 10 seconds of
    warm-up and 60 seconds at 25 requests a second, against both servers at
-   once. The requests take turns over five routes:
+   once. The requests take turns over six routes:
 
    | Group | Request |
    |---|---|
@@ -46,6 +46,7 @@ the same single-use authorization codes into both databases. Then it runs
    | `jwks` | `GET /jwks` |
    | `token-code` | the authorization code exchange of a public app with PKCE, one fresh code per request |
    | `token-code-dpop` | the same exchange with a fresh DPoP proof per request, which binds the token |
+   | `token-client-credentials` | the client credentials grant of a Backend Services client, with a fresh `private_key_jwt` assertion per request |
    | `introspect` | `POST /introspect` of an active token, by a resource server authenticated with HTTP Basic |
 
 3. **The verdict.** The head fails when its p50, p95 or p99 latency is
@@ -55,10 +56,6 @@ the same single-use authorization codes into both databases. Then it runs
    arms show. A breach runs the phase again, and only a breach in most of
    the runs fails. A run the tool cannot judge, such as a stalled runner,
    is retried on a fresh runner, at most twice.
-
-The token endpoint's client credentials grant with `private_key_jwt` joins
-the gate once `ferrohealth-perf` signs a fresh client assertion per request
-(#1012).
 
 ## The latest numbers
 
