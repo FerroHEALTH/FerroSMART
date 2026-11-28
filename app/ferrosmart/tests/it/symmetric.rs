@@ -325,3 +325,43 @@ async fn introspection_with_two_authentication_methods_is_malformed() {
     assert_eq!(json!("invalid_request"), error(&answer));
     server.stop().await;
 }
+
+// NOTE: no specification governs the verified-secret cache: our own design; it never
+// admits a wrong secret, and a client's new secret retires what the old one verified.
+#[tokio::test]
+async fn a_cached_secret_admits_only_itself_and_goes_with_a_new_secret() {
+    let server = Server::start().await;
+    let target = server.token("export", "system/Patient.rs", RESOURCE).await;
+    let introspects = |authorization: String| {
+        let server = &server;
+        let target = &target;
+        async move {
+            server
+                .post_authorized("/introspect", &introspect(target), Some(authorization))
+                .await
+                .0
+        }
+    };
+    for _ in 0..3 {
+        assert_eq!(
+            StatusCode::OK,
+            introspects(basic("gateway", GATEWAY_SECRET)).await
+        );
+    }
+    assert_eq!(
+        StatusCode::UNAUTHORIZED,
+        introspects(basic("gateway", "not the secret")).await,
+        "a wrong secret beside a cached one"
+    );
+    crate::support::set_secret(&server.store, "gateway", "the new secret").await;
+    assert_eq!(
+        StatusCode::UNAUTHORIZED,
+        introspects(basic("gateway", GATEWAY_SECRET)).await,
+        "the old secret once the stored hash changed"
+    );
+    assert_eq!(
+        StatusCode::OK,
+        introspects(basic("gateway", "the new secret")).await
+    );
+    server.stop().await;
+}
