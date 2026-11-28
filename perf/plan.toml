@@ -83,7 +83,26 @@ headers = { content-type = "application/x-www-form-urlencoded" }
 client_assertion = { client_id = "perf-backend", key_file = "target/perf-run/client.pem", kid = "perf-backend-1" }
 
 # Introspection by a resource server authenticated by HTTP Basic (RFC 7662
-# §2.1).
+# §2.1), three entries of eight: a gateway introspects every request it
+# admits. The tool judges a phase steady by the median of the whole mix, so
+# the fast routes must outweigh the token grants or that median falls in the
+# gap between them.
+[[requests]]
+group = "introspect"
+method = "POST"
+path = "/introspect"
+status = 200
+body = "token=@ACCESS_TOKEN@"
+headers = { authorization = "Basic @INTROSPECTOR_BASIC@", content-type = "application/x-www-form-urlencoded" }
+
+[[requests]]
+group = "introspect"
+method = "POST"
+path = "/introspect"
+status = 200
+body = "token=@ACCESS_TOKEN@"
+headers = { authorization = "Basic @INTROSPECTOR_BASIC@", content-type = "application/x-www-form-urlencoded" }
+
 [[requests]]
 group = "introspect"
 method = "POST"
