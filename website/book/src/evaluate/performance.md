@@ -38,7 +38,7 @@ the same single-use authorization codes into both databases. Then it runs
    refresh and the sweep each run once a minute.
 2. **Load, in pairs.** Four pairs of load phases, each 10 seconds of
    warm-up and 60 seconds at 25 requests a second, against both servers at
-   once. The requests take turns over five routes:
+   once. The requests take turns over six routes:
 
    | Group | Request |
    |---|---|
@@ -46,6 +46,7 @@ the same single-use authorization codes into both databases. Then it runs
    | `jwks` | `GET /jwks` |
    | `token-code` | the authorization code exchange of a public app with PKCE, one fresh code per request |
    | `token-code-dpop` | the same exchange with a fresh DPoP proof per request, which binds the token |
+   | `token-client-credentials` | the client credentials grant of a Backend Services client, with a fresh `private_key_jwt` assertion per request |
    | `introspect` | `POST /introspect` of an active token, by a resource server authenticated with HTTP Basic |
 
 3. **The verdict.** The head fails when its p50, p95 or p99 latency is
@@ -56,12 +57,24 @@ the same single-use authorization codes into both databases. Then it runs
    the runs fails. A run the tool cannot judge, such as a stalled runner,
    is retried on a fresh runner, at most twice.
 
-The token endpoint's client credentials grant with `private_key_jwt` joins
-the gate once `ferrohealth-perf` signs a fresh client assertion per request
-(#1012).
-
 ## The latest numbers
 
 Each run writes its reports under `target/perf/` and its summary to the
 job's page, where the p50, p95 and p99 of every group and the throughput,
-memory and CPU per request of both arms are listed.
+memory and CPU per request of both arms are listed. The run of 2026-11-28,
+on a four-core runner (Intel Xeon 6975P-C), measured the head:
+
+| Group | p50 | p95 | p99 |
+|---|---|---|---|
+| `smart-configuration` | 0.36 ms | 0.57 ms | 0.69 ms |
+| `jwks` | 0.38 ms | 0.64 ms | 0.73 ms |
+| `token-code` | 3.5 ms | 4.1 ms | 4.4 ms |
+| `token-code-dpop` | 3.7 ms | 4.3 ms | 4.6 ms |
+| `token-client-credentials` | 2.9 ms | 3.4 ms | 3.7 ms |
+| `introspect` | 1.2 ms | 1.8 ms | 2.3 ms |
+
+At 25 requests a second the server used 1.0 ms of CPU and 2.7 database
+transactions per request and peaked at 49 MB; at rest it used no measurable
+CPU and 0.4 transactions a second. Introspection by HTTP Basic verifies a
+client secret once a minute at most, since a secret that verified is cached
+for 60 seconds.
