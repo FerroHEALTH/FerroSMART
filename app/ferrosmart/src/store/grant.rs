@@ -110,6 +110,9 @@ pub struct GrantRecord {
 pub enum Rotation {
     /// The token was live: it is used now, and its successor recorded.
     Rotated(Box<GrantRecord>),
+    /// The token was live and is kept: its idle time starts again, and no
+    /// successor is issued.
+    Kept(Box<GrantRecord>),
     /// The token was rotated within [`REPEAT_WINDOW`] by the same client
     /// and its successor is still live: the request is a retry or a race,
     /// answered with the same successor, derived again with `salt`.
@@ -475,7 +478,8 @@ impl Transaction {
     /// Redeems the refresh token whose SHA-256 is `hash` for `client_id`,
     /// in one transaction that holds the token's row: a live token is
     /// marked used and its successor recorded under the same grant with the
-    /// salt it was derived with, lapsing as `idle` says; a token used within
+    /// salt it was derived with, lapsing as `idle` says, or with no
+    /// `successor` kept, lapsing as `idle` says from now; a token used within
     /// [`REPEAT_WINDOW`] whose successor is still live is a repeat; any
     /// other token used before revokes its grant (RFC 9700 §4.14.2; OAuth
     /// 2.1 draft §4.3.1).
@@ -488,7 +492,7 @@ impl Transaction {
         &mut self,
         hash: &str,
         client_id: &str,
-        successor: Successor<'_>,
+        successor: Option<Successor<'_>>,
         idle: IdleUntil,
     ) -> Result<Rotation, StoreError> {
         let row = sqlx::query(sqlx::AssertSqlSafe(format!(
@@ -526,6 +530,16 @@ impl Transaction {
         if !row.try_get::<bool, _>("active")? {
             return Ok(Rotation::Invalid);
         }
+        let Some(successor) = successor else {
+            sqlx::query(
+                "UPDATE refresh_token SET expires_at = to_timestamp($2) WHERE token_hash = $1",
+            )
+            .bind(hash)
+            .bind(expires_at)
+            .execute(&mut *self.tx)
+            .await?;
+            return Ok(Rotation::Kept(Box::new(grant)));
+        };
         sqlx::query(
             "UPDATE refresh_token SET used_at = now(), successor_salt = $2 WHERE token_hash = $1",
         )

@@ -237,6 +237,117 @@ async fn a_public_clients_refresh_token_is_used_with_its_key_alone() {
     server.stop().await;
 }
 
+/// Returns the form that refreshes `token` for the confidential client
+/// `portal`, authenticated.
+fn confidential_refresh(server: &Server, token: &str) -> Vec<(String, String)> {
+    let mut form = server.credentials("portal");
+    form.extend([
+        (String::from("grant_type"), String::from("refresh_token")),
+        (String::from("refresh_token"), token.to_owned()),
+    ]);
+    form
+}
+
+// NOTE: FAPI 2.0 Security Profile §5.3.2.1 and its Note 1: a confidential client whose
+// tokens are sender-constrained keeps its refresh token, by DPoP or by certificate.
+#[tokio::test]
+async fn a_confidential_clients_sender_constrained_refresh_keeps_its_token() {
+    let server = Server::start().await;
+    let der = certificate();
+    for binding in ["dpop", "certificate"] {
+        if binding == "certificate" {
+            execute(
+                &server,
+                "UPDATE client SET tls_client_certificate_bound_access_tokens = true \
+                 WHERE client_id = 'portal'",
+            )
+            .await;
+        }
+        let grant = server
+            .grant("portal", Some(Access::Offline), None, &json!({}))
+            .await;
+        let token = server.refresh(&grant, 3600).await;
+        for _ in 0..2 {
+            let key = dpop_key();
+            let (dpop, certificate) = match binding {
+                "dpop" => (Some(proof(&key)), None),
+                _ => (None, Some(der.as_slice())),
+            };
+            let (status, _, body) = post(
+                &server,
+                &confidential_refresh(&server, &token),
+                dpop.as_deref(),
+                certificate,
+            )
+            .await;
+            assert_eq!(StatusCode::OK, status, "{binding}: {body}");
+            assert_eq!(
+                Value::Null,
+                body["refresh_token"],
+                "{binding}: no new refresh token"
+            );
+            let access = body["access_token"].as_str().expect("a token");
+            assert!(
+                claims(access)["cnf"].is_object(),
+                "{binding}: a bound token"
+            );
+        }
+        assert_eq!(
+            json!(true),
+            server.introspect(&token).await["active"],
+            "{binding}: the refresh token stays live"
+        );
+    }
+    let happened = crate::support::events(&crate::support::records(&server.store).await);
+    assert!(
+        happened.contains(&String::from("refresh-kept"))
+            && !happened.contains(&String::from("refresh-rotated")),
+        "{happened:?}"
+    );
+    server.stop().await;
+}
+
+// NOTE: RFC 9700 §2.2.2 and §4.14.2: a public client's refresh token rotates even when
+// it is DPoP-bound, and so does a confidential client's that binds nothing.
+#[tokio::test]
+async fn a_public_or_unbound_confidential_clients_refresh_rotates() {
+    let server = Server::start().await;
+    let key = dpop_key();
+    let grant = server
+        .grant("app", Some(Access::Offline), None, &json!({}))
+        .await;
+    execute(
+        &server,
+        &format!(
+            "UPDATE authorization_grant SET dpop_jkt = '{}' WHERE id = '{grant}'",
+            key.thumbprint()
+        ),
+    )
+    .await;
+    let token = server.refresh(&grant, 3600).await;
+    let form = vec![
+        (String::from("grant_type"), String::from("refresh_token")),
+        (String::from("refresh_token"), token.clone()),
+        (String::from("client_id"), String::from("app")),
+    ];
+    let (status, _, body) = post(&server, &form, Some(&proof(&key)), None).await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+    let successor = body["refresh_token"].as_str().expect("a successor");
+    assert_ne!(token, successor, "the public client's token rotates");
+    let grant = server
+        .grant("portal", Some(Access::Offline), None, &json!({}))
+        .await;
+    let token = server.refresh(&grant, 3600).await;
+    let (status, _, body) = post(&server, &confidential_refresh(&server, &token), None, None).await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+    let successor = body["refresh_token"].as_str().expect("a successor");
+    assert_ne!(
+        token, successor,
+        "an unbound confidential client's token rotates"
+    );
+    server.stop().await;
+}
+
 // NOTE: RFC 8705 §3.1, a certificate-bound token carries the client certificate's
 // `x5t#S256`; §3.4 leaves a connection without one to the server, which refuses.
 #[tokio::test]

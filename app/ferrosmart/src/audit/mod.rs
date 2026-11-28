@@ -256,6 +256,9 @@ pub enum Event {
     GrantRevoked,
     /// A refresh token rotated (OAuth 2.1 draft §4.3.1).
     RefreshRotated,
+    /// A refresh token used and kept, for a confidential client whose
+    /// tokens are sender-constrained (FAPI 2.0 Security Profile §5.3.2.1).
+    RefreshKept,
     /// A rotated refresh token presented again by its client within the
     /// repeat window, answered with the same successor
     /// (`docs/architecture.md` §13.6 item 11).
@@ -313,6 +316,7 @@ impl Event {
             Self::TokenRevoked => "token-revoked",
             Self::GrantRevoked => "grant-revoked",
             Self::RefreshRotated => "refresh-rotated",
+            Self::RefreshKept => "refresh-kept",
             Self::RefreshRepeated => "refresh-repeated",
             Self::RefreshReused => "refresh-reused",
             Self::CodeReused => "code-reused",
@@ -351,6 +355,7 @@ impl Event {
             Self::TokenRevoked => "Access token revoked",
             Self::GrantRevoked => "Grant revoked",
             Self::RefreshRotated => "Refresh token rotated",
+            Self::RefreshKept => "Refresh token used and kept",
             Self::RefreshRepeated => "Refresh token repeated within the window",
             Self::RefreshReused => "Refresh token reused",
             Self::CodeReused => "Authorization code reused",
@@ -380,9 +385,10 @@ impl Event {
             Self::CodeIssued | Self::LaunchRegistered | Self::PickerToken => {
                 (USER_AUTHENTICATION, vec![own], "C")
             }
-            Self::RefreshRotated | Self::RefreshRepeated | Self::LaunchRedeemed => {
-                (USER_AUTHENTICATION, vec![own], "E")
-            }
+            Self::RefreshRotated
+            | Self::RefreshKept
+            | Self::RefreshRepeated
+            | Self::LaunchRedeemed => (USER_AUTHENTICATION, vec![own], "E"),
             Self::ConsentRemembered | Self::ConsentAdministrative | Self::ConsentFirstParty => {
                 (SECURITY_ALERT, vec![SECURITY_ATTRIBUTES_CHANGED, own], "C")
             }

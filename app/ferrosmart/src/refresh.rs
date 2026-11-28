@@ -4,12 +4,13 @@
 //! The refresh token grant (RFC 6749 §6; SMART App Launch 2.2.0, Refresh
 //! access token).
 //!
-//! Every refresh rotates the token: the one presented is used up and a new
-//! one issued under the same grant, with the grant's whole scope (OAuth 2.1
-//! draft §4.3.3). A token presented again after its rotation revokes the
-//! grant with every token under it, which is the replay detection RFC 9700
-//! §4.14.2 requires for public clients and FerroSMART applies to every
-//! client, except that the same client presenting it again within
+//! A refresh rotates the token: the one presented is used up and a new one
+//! issued under the same grant, with the grant's whole scope (OAuth 2.1
+//! draft §4.3.3). A confidential client whose tokens are sender-constrained
+//! keeps its token instead, its idle time started again (FAPI 2.0 Security
+//! Profile §5.3.2.1). A token presented again after its rotation revokes the
+//! grant with every token under it, the replay detection of RFC 9700
+//! §4.14.2, except that the same client presenting it again within
 //! [`crate::store::grant::REPEAT_WINDOW`], while its successor is unused,
 //! gets the same successor back: a retried or racing request is not a
 //! replay. A refresh token lapses after its idle time, `refresh_idle` for
@@ -24,7 +25,7 @@ use serde_json::{Map, Value};
 
 use crate::audit::{Event, Happening};
 use crate::authorize::{random, sha256};
-use crate::clients::{Client, GrantType};
+use crate::clients::{AuthMethod, Client, GrantType};
 use crate::form::Params;
 use crate::server::AppState;
 use crate::store::Code;
@@ -32,7 +33,7 @@ use crate::store::Transaction;
 use crate::store::grant::{Access, GrantRecord, IdleUntil, NewGrant, Rotation, Successor};
 use crate::token::grants::admitted;
 use crate::token::mint::{Authentication, Grant, mint};
-use crate::token::sender::Presented;
+use crate::token::sender::{Confirmation, Presented};
 use crate::token::{Issued, Refusal, server_error};
 
 /// The `invalid_grant` refusal: "The provided authorization grant ... or
@@ -60,7 +61,15 @@ pub(crate) async fn refresh(
         .ok_or(Refusal::request("the request carries no refresh_token"))?;
     let hash = sha256(token);
     let (scope, target) = requested(state, &client, form, &hash, presented).await?;
-    let (grant, successor) = redeem(state, &client, token, &hash, from).await?;
+    let (grant, successor) = redeem(
+        state,
+        &client,
+        token,
+        &hash,
+        from,
+        rotates(&client, &confirmation),
+    )
+    .await?;
     let context = grant.context.as_object().cloned().unwrap_or_default();
     let fhir_user = grant
         .fhir_user
@@ -87,22 +96,34 @@ pub(crate) async fn refresh(
     )?;
     // NOTE: SMART App Launch 2.2.0, Refresh access token, Response: the launch
     // context MAY be included, and is, as the original response carried it.
-    issued.response.refresh_token = Some(successor);
+    issued.response.refresh_token = successor;
     Ok(issued)
+}
+
+/// Returns whether a refresh rotates `client`'s token: always for a public
+/// client, and never for a confidential one whose tokens `confirmation`
+/// sender-constrains.
+fn rotates(client: &Client, confirmation: &Confirmation) -> bool {
+    // NOTE: FAPI 2.0 Security Profile §5.3.2.1 and its Note 1: no rotation for a
+    // confidential client with sender-constrained tokens; RFC 9700 §2.2.2 for a public one.
+    client.auth_method == AuthMethod::None || confirmation.is_empty()
 }
 
 /// Redeems the refresh token `presented`, whose SHA-256 is `hash`, for
 /// `client` in one transaction committed with its record, and returns the
-/// grant it is under with the successor to answer.
+/// grant it is under with the successor to answer, or none when the token
+/// is kept because it `rotates` not.
 async fn redeem(
     state: &AppState,
     client: &Client,
     presented: &str,
     hash: &str,
     from: std::net::IpAddr,
-) -> Result<(Box<GrantRecord>, String), Refusal> {
+    rotates: bool,
+) -> Result<(Box<GrantRecord>, Option<String>), Refusal> {
     let salt = random().map_err(|error| server_error("no refresh token could be drawn", &error))?;
     let successor = derived(presented, &salt);
+    let successor_hash = sha256(&successor);
     let settings = state.settings();
     let now = jiff::Timestamp::now().as_second();
     let idle = IdleUntil {
@@ -118,10 +139,10 @@ async fn redeem(
         .rotate(
             hash,
             &client.client_id,
-            Successor {
-                hash: &sha256(&successor),
+            rotates.then_some(Successor {
+                hash: &successor_hash,
                 salt: &salt,
-            },
+            }),
             idle,
         )
         .await
@@ -148,7 +169,16 @@ async fn redeem(
                 ),
             )
             .await?;
-            Ok((grant, successor))
+            Ok((grant, Some(successor)))
+        }
+        Rotation::Kept(grant) => {
+            commit(
+                state,
+                tx,
+                &happening(Event::RefreshKept, Some(grant.subject.as_str()), &grant.id),
+            )
+            .await?;
+            Ok((grant, None))
         }
         // NOTE: our own design (docs/architecture.md §13.6 item 11): a retry or a
         // race within the window gets the successor the first answer carried.
@@ -163,7 +193,7 @@ async fn redeem(
                 ),
             )
             .await?;
-            Ok((grant, derived(presented, &salt)))
+            Ok((grant, Some(derived(presented, &salt))))
         }
         Rotation::Reused { grant_id } => {
             commit(state, tx, &happening(Event::RefreshReused, None, &grant_id)).await?;
