@@ -21,9 +21,21 @@ use serde_json::Value;
 use crate::jws::algorithm::Algorithm;
 use crate::jws::algorithm::KeyKind;
 
-/// The members of a private key (RFC 7518 §6.2.2, §6.3.2, §6.4.1; RFC 8037
-/// §2; RFC 9964 §3), none of which a public key carries.
+/// The members of a private key, none of which a public key carries.
+// NOTE: RFC 7518 §6.2.2 (EC `d`), §6.3.2 (RSA `d`, `p`, `q`, `dp`, `dq`, `qi`, `oth`),
+// §6.4.1 (`oct` `k`), RFC 8037 §2 (OKP `d`) and RFC 9964 §3 (AKP `priv`).
 const PRIVATE_MEMBERS: [&str; 9] = ["d", "p", "q", "dp", "dq", "qi", "oth", "k", "priv"];
+
+/// Returns the first private-key member the JWK `members` carry, the
+/// members' names alone, when it carries any: a public key carries none
+/// (RFC 7517 §8.1.1).
+#[must_use]
+pub fn private_member(members: &Map<String, Value>) -> Option<&'static str> {
+    PRIVATE_MEMBERS
+        .iter()
+        .copied()
+        .find(|name| members.contains_key(*name))
+}
 
 /// A public key of [`Algorithm`]'s key types, with its common parameters.
 #[derive(Clone, PartialEq, Eq)]
@@ -343,10 +355,7 @@ impl TryFrom<&Value> for Jwk {
 
     fn try_from(value: &Value) -> Result<Self, Self::Error> {
         let members = value.as_object().ok_or(JwkError::NotObject)?;
-        if PRIVATE_MEMBERS
-            .iter()
-            .any(|name| members.contains_key(*name))
-        {
+        if private_member(members).is_some() {
             return Err(JwkError::Private);
         }
         let alg = match optional_text(members, "alg")? {
