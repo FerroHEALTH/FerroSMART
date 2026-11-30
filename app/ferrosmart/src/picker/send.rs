@@ -14,6 +14,7 @@ use ehds_logging::map::CategoryMap;
 use ehds_logging::record::{
     AccessRecord, Accessor, Coded, Origin, Outcome, Professional, Purpose, Request,
 };
+use ehds_logging::regulatory::Regulatory;
 use ehds_logging::retention::RetentionPolicy;
 use ihe_atna::balp::NetworkAddress;
 use serde_json::Value;
@@ -371,6 +372,7 @@ async fn record_access(
         emergency: None,
         inserted: None,
         transformations: Vec::new(),
+        regulatory: Regulatory::default(),
     };
     let endpoint = NetworkAddress::uri(&settings.endpoint_url(PICKER_ROUTE));
     let exchange = ehds_logging::balp::exchange(&record, &endpoint);
@@ -430,6 +432,7 @@ fn accessor(issuer: &str, asker: &Asker<'_>) -> Accessor {
             .map(|declared| Purpose {
                 system: Some(declared.purpose.system.clone()),
                 code: declared.purpose.code.clone(),
+                text: None,
             })
             .into_iter()
             .collect(),

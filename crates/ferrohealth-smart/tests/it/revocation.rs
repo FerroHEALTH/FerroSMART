@@ -64,7 +64,7 @@ struct Front {
 
 /// Returns the year, month and day `days` from today.
 fn day(days: i64) -> (i32, u8, u8) {
-    let date = jiff::Zoned::now()
+    let date = jiff::ZonedDateTime::now()
         .date()
         .checked_add(jiff::Span::new().days(days))
         .expect("a date");

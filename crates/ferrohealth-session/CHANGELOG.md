@@ -14,6 +14,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.37.0] - Unreleased
+
 ## [0.36.0] - 2026-11-28
 
 An ID Token algorithm list in `[oidc]`, so a console can accept ML-DSA ID
