@@ -182,7 +182,7 @@ exactly, as every FerroHEALTH product does:
 
 ```toml
 [dependencies]
-ferrohealth-smart = { version = "=0.38.2", features = ["axum", "openehr"] }
+ferrohealth-smart = { version = "=0.39.0", features = ["axum", "openehr"] }
 ferrohealth-authz = { version = "=0.31.1", features = ["cedar"] }
 ferrohealth-session = { version = "=0.36.0", features = ["axum"] }
 ```

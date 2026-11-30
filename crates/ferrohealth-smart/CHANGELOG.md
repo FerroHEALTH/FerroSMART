@@ -11,7 +11,16 @@ and this project adheres to
 
 ## [Unreleased]
 
-## [0.39.0] - Unreleased
+## [0.39.0] - 2026-11-30
+
+The move to jiff 1.0, so a product pins `=0.39.0` with its own move to
+jiff 1.0.
+
+### Changed
+
+- Breaking: the crate builds on jiff 1.0, so the instant
+  `AuditRecord::timed` takes and the times of the federation assertions are
+  jiff 1.0 types. A consumer moves to jiff 1.0 with it (#1030).
 
 ## [0.38.2] - 2026-11-28
 
@@ -2751,7 +2760,8 @@ it issues no token and holds no key that signs one.
   `TODO(#N)` guards, the issue and pull request templates, the labels, the
   rulesets and the `crates-io` environment.
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.38.2...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.39.0...HEAD
+[0.39.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.38.2...ferrohealth-smart-v0.39.0
 [0.38.2]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.38.1...ferrohealth-smart-v0.38.2
 [0.38.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.38.0...ferrohealth-smart-v0.38.1
 [0.38.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.37.0...ferrohealth-smart-v0.38.0
