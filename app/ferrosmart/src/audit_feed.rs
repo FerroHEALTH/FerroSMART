@@ -10,8 +10,8 @@
 //! status and body. The seam is `ihe-atna`'s own design (FerroHEALTH/FerroAUDIT#246).
 
 use ferrohealth_smart::client::outbound::{OutboundClient, SendError};
-use http::header::CONTENT_TYPE;
 use http::Method;
+use http::header::CONTENT_TYPE;
 use ihe_atna::atna::feed::{FeedAnswer, FeedClient, FeedSendError};
 use url::Url;
 
