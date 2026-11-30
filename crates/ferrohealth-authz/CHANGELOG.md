@@ -14,7 +14,12 @@ and this project adheres to
 
 ## [Unreleased]
 
-## [0.32.0] - Unreleased
+## [0.32.0] - 2026-11-30
+
+### Changed
+
+- Breaking: the crate builds on `ferrohealth-smart` 0.39, whose public API
+  names jiff 1.0 types; a consumer moves to both together (#1030).
 
 ## [0.31.1] - 2026-11-28
 
@@ -500,7 +505,8 @@ point behind `remote`. Products pin `=0.1.0` beside `ferrohealth-smart`
   `200` a permit, a `4xx` a deny and every other answer no decision,
   authorized with the client credentials token of `ferrohealth-smart`.
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-authz-v0.31.1...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-authz-v0.32.0...HEAD
+[0.32.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-authz-v0.31.1...ferrohealth-authz-v0.32.0
 [0.31.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-authz-v0.31.0...ferrohealth-authz-v0.31.1
 [0.31.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-authz-v0.30.0...ferrohealth-authz-v0.31.0
 [0.30.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-authz-v0.29.0...ferrohealth-authz-v0.30.0
