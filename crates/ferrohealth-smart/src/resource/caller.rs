@@ -176,7 +176,9 @@ impl Caller {
         self
     }
 
-    /// Returns the caller's claims as they are shared.
+    /// Returns the caller's claims as they are shared, for the introspection
+    /// cache that admits a held response again.
+    #[cfg(feature = "fetch")]
     pub(crate) const fn shared_claims(&self) -> &Arc<serde_json::Map<String, serde_json::Value>> {
         &self.claims
     }
