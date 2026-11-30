@@ -14,6 +14,14 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.37.1] - 2026-11-30
+
+### Added
+
+- `config::OidcSettings::algorithms` reads back the checked `[oidc]
+  algorithms`, or `None` when the section leaves the key out and the
+  relying party keeps its default list (#1020).
+
 ## [0.37.0] - 2026-11-30
 
 ### Changed
@@ -607,7 +615,8 @@ FerroHEALTH operator consoles, over the relying party of `ferrohealth-smart`
   its request's `record::Held` and the `routes::Pages` trait a console draws
   a stopped sign-in through.
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-session-v0.37.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-session-v0.37.1...HEAD
+[0.37.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-session-v0.37.0...ferrohealth-session-v0.37.1
 [0.37.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-session-v0.36.0...ferrohealth-session-v0.37.0
 [0.36.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-session-v0.35.0...ferrohealth-session-v0.36.0
 [0.35.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-session-v0.34.0...ferrohealth-session-v0.35.0
