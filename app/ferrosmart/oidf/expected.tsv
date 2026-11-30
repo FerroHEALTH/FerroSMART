@@ -148,7 +148,7 @@ fapi2-security-profile-final-test-plan	fapi2-security-profile-final-ensure-holde
 fapi2-security-profile-final-test-plan	fapi2-security-profile-final-ensure-authorization-code-is-bound-to-client	PASSED	-	-	-
 fapi2-security-profile-final-test-plan	fapi2-security-profile-final-attempt-reuse-authorization-code-after-one-second	PASSED	-	-	-
 fapi2-security-profile-final-test-plan	fapi2-security-profile-final-ensure-token-endpoint-fails-with-expired-auth-code	PASSED	-	-	-
-fapi2-security-profile-final-test-plan	fapi2-security-profile-final-ensure-signed-client-assertion-with-RS256-fails	SKIPPED	-	1038	the suite runs the module only for an RSA client key, and the lane's clients hold P-256 keys
+fapi2-security-profile-final-test-plan	fapi2-security-profile-final-ensure-signed-client-assertion-with-RS256-fails	PASSED	-	-	-
 fapi2-security-profile-final-test-plan	fapi2-security-profile-final-ensure-client-assertion-in-token-endpoint	PASSED	-	-	-
 fapi2-security-profile-final-test-plan	fapi2-security-profile-final-ensure-client-assertion-with-exp-is-5-minutes-in-past-fails	PASSED	-	-	-
 fapi2-security-profile-final-test-plan	fapi2-security-profile-final-ensure-client-assertion-with-wrong-aud-fails	PASSED	-	-	-
