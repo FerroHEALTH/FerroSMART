@@ -28,10 +28,10 @@ SAML encrypted assertion key transport (XML Encryption)	RSA-OAEP	no	no standard 
 SAML encrypted assertion content	AES-128-GCM, AES-256-GCM, AES-CBC under a verified signature	yes	NIST IR 8547 4.1.3	app/ferrosmart/src/saml/xenc.rs
 OpenID4VP response encryption key agreement	ECDH-ES over P-256	no	no standard yet	app/ferrosmart/src/wallet/jwe.rs
 OpenID4VP response content encryption	A128GCM, A256GCM	yes	NIST IR 8547 4.1.3	app/ferrosmart/src/wallet/jwe.rs
-OpenID4VP request objects FerroSMART signs	ES256	no	RFC 9964	app/ferrosmart/src/wallet/request.rs
-SD-JWT VC and key binding verification	ES256	no	RFC 9964	app/ferrosmart/src/wallet/mod.rs, app/ferrosmart/src/wallet/sdjwt.rs
-mdoc and status list COSE signature verification	ES256	no	RFC 9964	app/ferrosmart/src/wallet/cose.rs, app/ferrosmart/src/wallet/status.rs
-Trusted list (LoTE) signature verification	ES256, ES384, RS256 to PS512	no	RFC 9964	app/ferrosmart/src/wallet/lote.rs
+OpenID4VP request objects FerroSMART signs	ES256	no	the wallet ecosystem's: OpenID4VC HAIP 1.0 §7 has issuers, verifiers and wallets support ES256 at a minimum and names no post-quantum algorithm, so a verifier cannot require ML-DSA of a wallet (#936)	app/ferrosmart/src/wallet/request.rs
+SD-JWT VC and key binding verification	ES256	no	the issuer's and the wallet's: each signs with its own key, held to ES256 by OpenID4VC HAIP 1.0 §7, which names no post-quantum algorithm (#936)	app/ferrosmart/src/wallet/mod.rs, app/ferrosmart/src/wallet/sdjwt.rs
+mdoc and status list COSE signature verification	ES256	no	the issuer's: it signs the mdoc and the status list with its own key, held to ES256 by OpenID4VC HAIP 1.0 §7, which names no post-quantum algorithm (#936)	app/ferrosmart/src/wallet/cose.rs, app/ferrosmart/src/wallet/status.rs
+Trusted list (LoTE) signature verification	ES256, ES384, RS256 to PS512	no	the trusted list operator's: it signs the list with its own key, and neither OpenID4VC HAIP 1.0 nor the trusted list profiles name a post-quantum algorithm (#936)	app/ferrosmart/src/wallet/lote.rs
 Client secret and Basic password hashing	Argon2id	yes	NIST IR 8547 4.1.3	app/ferrosmart/src/clients.rs, crates/ferrohealth-smart/src/basic.rs
 Basic credential cache key	HMAC-SHA-256	yes	NIST IR 8547 4.1.3	crates/ferrohealth-smart/src/basic/cache.rs
 crates.io publishing	Trusted Publishing (OIDC token from GitHub, RS256)	no	GitHub's: its OIDC token is RS256 (GitHub Actions, OpenID Connect, Understanding the OIDC token)	.github/workflows/release.yml, .github/workflows/publish-crates.yml
