@@ -553,6 +553,19 @@ pub enum ClientError {
         /// The rule broken.
         rule: &'static str,
     },
+    /// A JWK of the set carries a member of a private key, which a
+    /// registration never holds; the member is named, never its value.
+    #[error(
+        "the client `{client_id}`: key {index} of its JWK Set carries the private member `{member}`"
+    )]
+    PrivateMember {
+        /// The client.
+        client_id: String,
+        /// The key's place in the set.
+        index: usize,
+        /// The private member's name.
+        member: &'static str,
+    },
     /// A redirect URI is no absolute URL, or carries a fragment.
     #[error("the client `{client_id}`: a redirect URI is not an absolute URL without a fragment")]
     RedirectUri {
@@ -1084,8 +1097,9 @@ fn is_loopback(url: &Url) -> bool {
 /// properties", `n` and `e` for RSA and `crv`, `x` and `y` for EC (SMART
 /// App Launch 2.2.0, Client Authentication: Asymmetric, Registering a
 /// client), and `alg` and `pub` for an ML-DSA key (`AKP`, RFC 9964 §3). A
-/// private member (`d`, RFC 7518 §6.2.2.1 and §6.3.2.1; `priv`, RFC 9964
-/// §3) is refused: a public key set never carries one.
+/// key carrying any private member is refused, by the one list the JWK
+/// reader holds ([`ferrohealth_smart::jws::jwk::private_member`]): a public
+/// key set never carries one (RFC 7591 §2, RFC 7517 §8.1.1).
 fn check_set(client_id: &str, set: &Value) -> Result<(), ClientError> {
     let keys = set
         .get("keys")
@@ -1115,11 +1129,18 @@ fn check_set(client_id: &str, set: &Value) -> Result<(), ClientError> {
             Some("OKP") => ["crv", "x"].iter().all(|member| text(member).is_some()),
             _ => return Err(fault("is no RSA, EC, OKP or AKP key")),
         };
+        if let Some(member) = key
+            .as_object()
+            .and_then(ferrohealth_smart::jws::jwk::private_member)
+        {
+            return Err(ClientError::PrivateMember {
+                client_id: client_id.to_owned(),
+                index,
+                member,
+            });
+        }
         if !bare {
             return Err(fault("lacks a bare key member"));
-        }
-        if key.get("d").is_some() || key.get("priv").is_some() {
-            return Err(fault("carries a private member"));
         }
     }
     Ok(())

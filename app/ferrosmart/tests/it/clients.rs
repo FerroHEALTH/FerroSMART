@@ -80,16 +80,8 @@ fn a_jwk_set_by_value_holds_bare_public_keys_with_kty_and_kid() {
             "lacks a bare key member",
         ),
         (
-            json!({"kty": "AKP", "kid": "m", "alg": "ML-DSA-65", "pub": "AA", "priv": "AA"}),
-            "carries a private member",
-        ),
-        (
             json!({"kty": "RSA", "kid": "r", "n": "AQAB"}),
             "lacks a bare key member",
-        ),
-        (
-            json!({"kty": "EC", "kid": "e", "crv": "P-256", "x": "AA", "y": "AA", "d": "AA"}),
-            "carries a private member",
         ),
     ] {
         assert!(
@@ -101,6 +93,68 @@ fn a_jwk_set_by_value_holds_bare_public_keys_with_kty_and_kid() {
         admit_with(&by_value(), &json!({"keys": []})),
         Err(ClientError::Rule { .. })
     ));
+}
+
+// NOTE: RFC 7591 §2 has `jwks` carry the client's public keys, and RFC 7517 §8.1.1 keeps a
+// private key undisclosed: a key holding any private member is refused, naming the member alone.
+#[test]
+fn a_jwk_set_holding_a_private_member_is_refused_naming_the_member_never_its_value() {
+    let secret = "c2VjcmV0LWtleS1tYXRlcmlhbC1ub3QtdG8tYmUtc2hvd24";
+    for (key, member) in [
+        (
+            json!({"kty": "RSA", "kid": "r", "n": "AQAB", "e": "AQAB", "d": secret, "p": secret,
+                "q": secret, "dp": secret, "dq": secret, "qi": secret}),
+            "d",
+        ),
+        (
+            json!({"kty": "RSA", "kid": "r", "n": "AQAB", "e": "AQAB", "p": secret, "q": secret,
+                "dp": secret, "dq": secret, "qi": secret}),
+            "p",
+        ),
+        (
+            json!({"kty": "EC", "kid": "e", "crv": "P-256", "x": "AA", "y": "AA", "d": secret}),
+            "d",
+        ),
+        (
+            json!({"kty": "AKP", "kid": "m", "alg": "ML-DSA-65", "pub": "AA", "priv": secret}),
+            "priv",
+        ),
+    ] {
+        let refused = admit_with(
+            &by_value(),
+            &json!({"keys": [{"kty": "RSA", "kid": "ok", "n": "AQAB", "e": "AQAB"}, key]}),
+        );
+        assert!(
+            matches!(&refused, Err(ClientError::PrivateMember { client_id, index: 1, member: named })
+                if client_id == "by-value" && *named == member),
+            "{member}: {refused:?}"
+        );
+        let shown = refused
+            .err()
+            .map(|error| format!("{error} {error:?}"))
+            .unwrap_or_default();
+        assert!(shown.contains(&format!("`{member}`")), "{shown}");
+        assert!(!shown.contains(secret), "no key value is shown: {shown}");
+    }
+    let oct = admit_with(
+        &by_value(),
+        &json!({"keys": [{"kty": "oct", "kid": "s", "k": secret}]}),
+    );
+    assert!(
+        matches!(
+            &oct,
+            Err(ClientError::Jwk {
+                rule: "is no RSA, EC, OKP or AKP key",
+                ..
+            })
+        ),
+        "a symmetric key is never registered: {oct:?}"
+    );
+    let shown = oct
+        .err()
+        .map(|error| format!("{error} {error:?}"))
+        .unwrap_or_default();
+    assert!(!shown.contains(secret), "no key value is shown: {shown}");
 }
 
 #[test]
