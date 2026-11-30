@@ -507,14 +507,14 @@ impl Introspector {
         if let Some(held) = self.cached(&key) {
             // NOTE: no specification governs this: our own design; a held response is
             // classified again, so the issuer's standing answers every request.
-            let (caller, _) = self.admit(held.claims().clone())?;
+            let (caller, _) = self.admit(Arc::clone(held.shared_claims()))?;
             return Ok(caller.with_cached(true));
         }
         let claims = self
             .introspect(token)
             .await
             .map_err(|error| Rejection::upstream(UPSTREAM, error))?;
-        let (caller, exp) = self.admit(claims)?;
+        let (caller, exp) = self.admit(Arc::new(claims))?;
         self.hold(key, &caller, exp);
         Ok(caller)
     }
@@ -613,7 +613,7 @@ impl Introspector {
 
     /// Returns the caller an introspection response describes, and its
     /// `exp`.
-    fn admit(&self, claims: Map<String, Value>) -> Result<(Caller, i64), Rejection> {
+    fn admit(&self, claims: Arc<Map<String, Value>>) -> Result<(Caller, i64), Rejection> {
         // NOTE: RFC 7662 §2.2, `active` is REQUIRED and only `true` names an
         // active token; anything else refuses it.
         if claims.get("active") != Some(&Value::Bool(true)) {

@@ -1368,3 +1368,115 @@ async fn an_issuers_extension_reaches_the_handlers_access() -> Result<(), Box<dy
     assert_eq!(Some(&Trust("member-a")), access.extension::<Trust>());
     Ok(())
 }
+
+/// The guard's own wall time per request with a cached token, measured as
+/// the router behind the guard less the same router without it, both
+/// writing through a JSON subscriber into a sink as a product's would, for
+/// a token with the test issuer's few claims and for one shaped as a
+/// production SMART token a FerroPIX node admits (synthetic values). Run in
+/// release with `--run-ignored only`; it asserts nothing but that every
+/// request is answered.
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "a measurement, run by hand: cargo nextest run --release --run-ignored only guard_cost"]
+async fn guard_cost_per_request_with_a_cached_token() -> Result<(), Box<dyn StdError>> {
+    let case = Case::bearer().await;
+    let small = case.token("system/Condition.r");
+    let mut claims = case.issuer.claims(
+        "launch/patient openid fhirUser patient/Patient.rs patient/Condition.rs \
+         patient/Observation.rs patient/Encounter.rs patient/MedicationRequest.rs \
+         patient/AllergyIntolerance.rs patient/DocumentReference.rs \
+         system/Condition.r user/Practitioner.rs",
+    );
+    if let Some(object) = claims.as_object_mut() {
+        for (name, value) in [
+            (
+                "fhirUser",
+                serde_json::json!(
+                    "https://smart.example.org/fhir/Practitioner/synthetic-practitioner-1"
+                ),
+            ),
+            ("patient", serde_json::json!("synthetic-patient-0001")),
+            (
+                "acr",
+                serde_json::json!("http://eidas.europa.eu/LoA/substantial"),
+            ),
+            ("auth_time", serde_json::json!(1_700_000_000)),
+            ("azp", serde_json::json!("synthetic-client")),
+            (
+                "sid",
+                serde_json::json!("synthetic-session-0001-0001-0001-000000000001"),
+            ),
+            (
+                "extensions",
+                serde_json::json!({"ihe_iua": {
+                    "subject_name": "Synthetic Practitioner",
+                    "subject_organization": "Synthetic Hospital",
+                    "subject_organization_id": "urn:oid:2.999.1.2.3",
+                    "subject_role": {"system": "urn:oid:2.16.840.1.113883.6.96", "code": "158965000"},
+                    "purpose_of_use": [{"system": "http://terminology.hl7.org/CodeSystem/v3-ActReason", "code": "TREAT"}],
+                    "home_community_id": "urn:oid:2.999.1.2",
+                    "person_id": "synthetic-person-0001^^^&2.999.1.2.4&ISO"
+                }}),
+            ),
+        ] {
+            object.insert(name.to_owned(), value);
+        }
+    }
+    let large = mint(&case.key, &claims);
+    let subscriber = tracing_subscriber::fmt()
+        .json()
+        .with_writer(std::io::sink)
+        .finish();
+    let _subscriber = tracing::subscriber::set_default(subscriber);
+    let guarded = app(AuthLayer::new(case.gate.clone(), classify).with_render(render));
+    let bare = Router::new().route("/fhir/{resource_type}/{id}", get(outside_bare));
+    for (name, token) in [("small", &small), ("large", &large)] {
+        let authorization = format!("Bearer {token}");
+        let [with, without] = best_of(&[&guarded, &bare], &authorization).await?;
+        println!(
+            "guard cost, {name} token ({} bytes): {:.2} µs a request (guarded {with:.2} µs, bare {without:.2} µs)",
+            token.len(),
+            with - without
+        );
+    }
+    Ok(())
+}
+
+/// The best wall time per request of each of `routers` over five rounds of
+/// 20,000 `GET /fhir/Condition/c-1` under `authorization`, in µs.
+async fn best_of(
+    routers: &[&Router; 2],
+    authorization: &str,
+) -> Result<[f64; 2], Box<dyn StdError>> {
+    const ROUNDS: u32 = 20_000;
+    let mut best = [f64::MAX; 2];
+    for _ in 0..5 {
+        for (slot, router) in routers.iter().enumerate() {
+            let started = std::time::Instant::now();
+            for _ in 0..ROUNDS {
+                let request = Request::builder()
+                    .method(Method::GET)
+                    .uri("/fhir/Condition/c-1")
+                    .header("x-request-id", "req-1")
+                    .header(header::AUTHORIZATION, authorization)
+                    .body(Body::empty())?;
+                let response = (*router).clone().oneshot(request).await?;
+                assert_eq!(
+                    StatusCode::OK,
+                    response.status(),
+                    "every measured request is answered"
+                );
+            }
+            let each = started.elapsed().as_secs_f64() * 1e6 / f64::from(ROUNDS);
+            if let Some(kept) = best.get_mut(slot) {
+                *kept = kept.min(each);
+            }
+        }
+    }
+    Ok(best)
+}
+
+/// The bare route's handler, answering as the guarded one does.
+async fn outside_bare() -> &'static str {
+    "hello"
+}
