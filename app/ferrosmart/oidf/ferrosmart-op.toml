@@ -41,6 +41,8 @@ private_key_file = "/run/secrets/upstream_assertion_key"
 name = "clinician"
 scopes = ["user/Patient.rs"]
 
-# The suite's two clients, at the redirect URI of the alias `ferrosmart-op`,
+# The suite's three clients, `client_secret_basic` twice and the
+# `client_secret_post` one its `oidcc-server-client-secret-post` module takes,
+# at the redirect URI of the alias `ferrosmart-op`,
 # are the documents under op-clients/, which the lane applies with
 # `ferrosmart client apply` once it has added each one's secret hash.

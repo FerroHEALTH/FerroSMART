@@ -39,8 +39,6 @@ neither is counted passed.
 | REVIEW | 2 |
 | SKIPPED | 3 |
 
-Open issues: [#1037](https://github.com/FerroHEALTH/FerroSMART/issues/1037).
-
 Deviations, each a module whose outcome a specification FerroSMART follows asks for:
 
 | Module | Why |
@@ -69,6 +67,7 @@ Deviations, each a module whose outcome a specification FerroSMART follows asks 
 | `oidcc-codereuse` | the suite sends no S256 code_challenge, which SMART App Launch 2.2.0 (Considerations for PKCE Support) requires of every app, so FerroSMART refuses the authorization request with invalid_request |
 | `oidcc-codereuse-30seconds` | the suite sends no S256 code_challenge, which SMART App Launch 2.2.0 (Considerations for PKCE Support) requires of every app, so FerroSMART refuses the authorization request with invalid_request |
 | `oidcc-ensure-post-request-succeeds` | the suite sends no S256 code_challenge, which SMART App Launch 2.2.0 (Considerations for PKCE Support) requires of every app, so FerroSMART refuses the authorization request with invalid_request |
+| `oidcc-server-client-secret-post` | the suite sends no S256 code_challenge, which SMART App Launch 2.2.0 (Considerations for PKCE Support) requires of every app, so FerroSMART refuses the authorization request with invalid_request |
 | `oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported` | the suite sends no S256 code_challenge, which SMART App Launch 2.2.0 (Considerations for PKCE Support) requires of every app, so FerroSMART refuses the authorization request with invalid_request |
 | `oidcc-claims-essential` | the suite sends no S256 code_challenge, which SMART App Launch 2.2.0 (Considerations for PKCE Support) requires of every app, so FerroSMART refuses the authorization request with invalid_request |
 | `oidcc-refresh-token` | the suite sends no S256 code_challenge, which SMART App Launch 2.2.0 (Considerations for PKCE Support) requires of every app, so FerroSMART refuses the authorization request with invalid_request |
