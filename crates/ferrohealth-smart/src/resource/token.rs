@@ -83,7 +83,7 @@ pub(super) async fn held(
         })),
         Ok(None) => Some(Err(invalid(Reason::UnknownKey))),
         Ok(Some(generation)) if generation == verified.generation => {
-            Some(finish(server, verified.claims.clone(), binding))
+            Some(finish(server, Arc::clone(&verified.claims), binding))
         }
         Ok(Some(_)) => None,
     }
@@ -117,9 +117,10 @@ pub(super) async fn verify(
         })?
         .ok_or_else(|| invalid(Reason::UnknownKey))?;
     server.count_signature();
-    let claims = jws
-        .verify_claims(&jwk)
-        .map_err(|error| invalid(signature(&error)))?;
+    let claims = Arc::new(
+        jws.verify_claims(&jwk)
+            .map_err(|error| invalid(signature(&error)))?,
+    );
     Validation::default()
         .with_issuer(settings.issuer.as_str())
         .with_audiences(settings.audience.iter().map(String::as_str))
@@ -139,7 +140,7 @@ pub(super) async fn verify(
         server.keys.verdicts().hold(
             key,
             Verified {
-                claims: claims.clone(),
+                claims: Arc::clone(&claims),
                 alg: header.alg,
                 kid: header.kid.clone(),
                 generation,
@@ -156,7 +157,7 @@ pub(super) async fn verify(
 /// the subject and the admission.
 fn finish(
     server: &ResourceServer,
-    claims: Map<String, Value>,
+    claims: Arc<Map<String, Value>>,
     binding: &Binding,
 ) -> Result<Caller, Rejection> {
     let settings = server.settings();
@@ -217,7 +218,7 @@ pub(super) struct Admission<'a> {
 /// profile, and the scope, the client and the `patient` launch context
 /// read the same way.
 pub(super) fn admit(
-    claims: Map<String, Value>,
+    claims: Arc<Map<String, Value>>,
     subject: String,
     admission: &Admission<'_>,
 ) -> Result<Caller, Rejection> {
@@ -283,7 +284,7 @@ pub(super) fn admit(
         .with_roles(roles)
         .with_assurance(assurance)
         .with_issuer(admission.issuer.to_owned())
-        .with_claims(claims)
+        .with_shared_claims(claims)
         .with_extensions(admission.extensions.clone());
     let caller = match classified.actor {
         Some(actor) => caller.with_actor(actor),

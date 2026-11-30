@@ -4,6 +4,8 @@
 //! The identity one valid credential carries, and what it reaches: the
 //! behaviour of [`Caller`], [`Compartment`] and [`Access`].
 
+use std::sync::Arc;
+
 use crate::assurance::Assessment;
 use crate::federation::person::Attributes;
 use crate::kind::Actor;
@@ -48,7 +50,7 @@ impl Caller {
             patient,
             via: Via::Bearer,
             issuer: None,
-            claims: serde_json::Map::new(),
+            claims: Arc::default(),
             roles: Vec::new(),
             cached: false,
             extensions: http::Extensions::new(),
@@ -159,8 +161,26 @@ impl Caller {
     /// Returns this caller carrying `claims`.
     #[must_use]
     pub fn with_claims(mut self, claims: serde_json::Map<String, serde_json::Value>) -> Self {
+        self.claims = Arc::new(claims);
+        self
+    }
+
+    /// Returns this caller carrying `claims`, shared with whoever else holds
+    /// them, such as the verdict of a cached token.
+    #[must_use]
+    pub(crate) fn with_shared_claims(
+        mut self,
+        claims: Arc<serde_json::Map<String, serde_json::Value>>,
+    ) -> Self {
         self.claims = claims;
         self
+    }
+
+    /// Returns the caller's claims as they are shared, for the introspection
+    /// cache that admits a held response again.
+    #[cfg(feature = "fetch")]
+    pub(crate) const fn shared_claims(&self) -> &Arc<serde_json::Map<String, serde_json::Value>> {
+        &self.claims
     }
 
     /// Returns this caller holding `roles`.
@@ -468,7 +488,7 @@ impl Caller {
 
     /// Returns every claim of the token, for the product's own reading.
     #[must_use]
-    pub const fn claims(&self) -> &serde_json::Map<String, serde_json::Value> {
+    pub fn claims(&self) -> &serde_json::Map<String, serde_json::Value> {
         &self.claims
     }
 

@@ -503,8 +503,9 @@ pub struct Caller {
     via: Via,
     /// The issuer that signed the token, when one did.
     issuer: Option<String>,
-    /// Every claim of the token, for the product's own reading.
-    claims: serde_json::Map<String, serde_json::Value>,
+    /// Every claim of the token, for the product's own reading, shared with
+    /// the verdict that holds them.
+    claims: Arc<serde_json::Map<String, serde_json::Value>>,
     /// The roles the token's claims or the Basic user's configuration grant.
     roles: Vec<String>,
     /// Whether a Basic credential was admitted from the verified-credential

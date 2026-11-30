@@ -232,7 +232,9 @@ impl<'a> AuditLine<'a> {
             .chars()
             .take(MAX_ADDRESSED_LENGTH)
             .collect();
-        let at = self.at.strftime("%Y-%m-%dT%H:%M:%S%.3fZ").to_string();
+        // NOTE: RFC 3339 §5.6 date-time in UTC with milliseconds, through jiff's own printer
+        // at precision 3, which parses no format string per line as strftime does.
+        let at = format!("{:.3}", self.at);
         let duration_ms = self.duration.as_secs_f64() * 1000.0;
         if let Some(position) = self.entry {
             tracing::info!(

@@ -35,8 +35,8 @@ pub(super) const BYTE_CAPACITY: usize = 16 * 1024 * 1024;
 /// What the check of one token established.
 #[derive(Debug)]
 pub(super) struct Verified {
-    /// The token's claims.
-    pub(super) claims: Map<String, Value>,
+    /// The token's claims, shared with every caller admitted from them.
+    pub(super) claims: Arc<Map<String, Value>>,
     /// The algorithm the token was signed with.
     pub(super) alg: Algorithm,
     /// The `kid` of the token's header.
@@ -237,7 +237,7 @@ mod tests {
         claims.insert(String::from("sub"), json!("s"));
         claims.insert(String::from("pad"), json!("x".repeat(padding)));
         Verified {
-            claims,
+            claims: std::sync::Arc::new(claims),
             alg: Algorithm::Es256,
             kid: Some(String::from("k1")),
             generation,
