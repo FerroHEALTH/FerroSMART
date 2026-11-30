@@ -11,6 +11,14 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.39.1] - 2026-11-30
+
+### Added
+
+- `oidc::RelyingParty::algorithms` reads back the ID Token signature
+  algorithms the relying party accepts, the list `with_algorithms` set or
+  the default one, and its `Debug` output names the list (#1020).
+
 ## [0.39.0] - 2026-11-30
 
 The move to jiff 1.0, so a product pins `=0.39.0` with its own move to
@@ -2760,7 +2768,8 @@ it issues no token and holds no key that signs one.
   `TODO(#N)` guards, the issue and pull request templates, the labels, the
   rulesets and the `crates-io` environment.
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.39.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.39.1...HEAD
+[0.39.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.39.0...ferrohealth-smart-v0.39.1
 [0.39.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.38.2...ferrohealth-smart-v0.39.0
 [0.38.2]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.38.1...ferrohealth-smart-v0.38.2
 [0.38.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.38.0...ferrohealth-smart-v0.38.1
