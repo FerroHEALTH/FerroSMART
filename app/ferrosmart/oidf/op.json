@@ -12,6 +12,10 @@
     "client_id": "oidf-suite-2",
     "client_secret": "issued by FerroSMART at the run"
   },
+  "client_secret_post": {
+    "client_id": "oidf-suite-post",
+    "client_secret": "issued by FerroSMART at the run"
+  },
   "browser": [
     {
       "match": "https://localhost.emobix.co.uk:9443/authorize*",

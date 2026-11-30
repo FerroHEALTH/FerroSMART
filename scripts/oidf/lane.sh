@@ -342,12 +342,13 @@ start_provider() {
   "${op[@]}" client apply "$lane"/op-clients/*.json "$LANE_DIR"/fapi-client-*.json > "$LANE_DIR/apply.log"
   # The suite's configuration takes the secrets FerroSMART issued its two
   # clients (RFC 7591 §3.2.1).
-  local one two
+  local one two post
   one=$(awk '$3 == "\"oidf-suite\"" && $4 == "client_secret" { print $5 }' "$LANE_DIR/apply.log")
   two=$(awk '$3 == "\"oidf-suite-2\"" && $4 == "client_secret" { print $5 }' "$LANE_DIR/apply.log")
-  [ -n "$one" ] && [ -n "$two" ] || fail "FerroSMART issued the suite's clients no secret"
-  jq --arg one "$one" --arg two "$two" --arg password "$password" \
-    '.client.client_secret = $one | .client2.client_secret = $two
+  post=$(awk '$3 == "\"oidf-suite-post\"" && $4 == "client_secret" { print $5 }' "$LANE_DIR/apply.log")
+  [ -n "$one" ] && [ -n "$two" ] && [ -n "$post" ] || fail "FerroSMART issued the suite's clients no secret"
+  jq --arg one "$one" --arg two "$two" --arg post "$post" --arg password "$password" \
+    '.client.client_secret = $one | .client2.client_secret = $two | .client_secret_post.client_secret = $post
       | ((.. | objects | select(has("commands")) | .commands[]) | select(.[2] == "password")) |= (.[3] = $password)' \
     "$lane/op.json" > "$LANE_DIR/op.json"
   SSL_CERT_FILE="$LANE_DIR/trust.pem" "${op[@]}" serve > "$LANE_DIR/ferrosmart-op.log" 2>&1 &
