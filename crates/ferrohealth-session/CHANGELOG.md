@@ -14,7 +14,12 @@ and this project adheres to
 
 ## [Unreleased]
 
-## [0.37.0] - Unreleased
+## [0.37.0] - 2026-11-30
+
+### Changed
+
+- Breaking: the crate builds on `ferrohealth-smart` 0.39 and jiff 1.0; a
+  consumer moves to both together (#1030).
 
 ## [0.36.0] - 2026-11-28
 
@@ -602,7 +607,8 @@ FerroHEALTH operator consoles, over the relying party of `ferrohealth-smart`
   its request's `record::Held` and the `routes::Pages` trait a console draws
   a stopped sign-in through.
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-session-v0.36.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-session-v0.37.0...HEAD
+[0.37.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-session-v0.36.0...ferrohealth-session-v0.37.0
 [0.36.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-session-v0.35.0...ferrohealth-session-v0.36.0
 [0.35.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-session-v0.34.0...ferrohealth-session-v0.35.0
 [0.34.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-session-v0.33.0...ferrohealth-session-v0.34.0
