@@ -582,7 +582,7 @@ fapi_config() {
       jwk=$(ec_jwk "$LANE_DIR/fapi-$n.pem" "fapi-$n")
     fi
     printf '%s\n' "$jwk" > "$LANE_DIR/fapi-$n.jwk"
-    jq --argjson key "$jwk" '.jwks.keys = [$key | del(.d)]' \
+    jq --argjson key "$jwk" '.jwks.keys = [$key | del(.d, .p, .q, .dp, .dq, .qi)]' \
       "$lane/fapi-clients/fapi-suite$([ "$n" = 1 ] || echo -2).json" > "$LANE_DIR/fapi-client-$n.json"
   done
   jq --slurpfile one "$LANE_DIR/fapi-1.jwk" --slurpfile two "$LANE_DIR/fapi-2.jwk" --arg password "$password" \
