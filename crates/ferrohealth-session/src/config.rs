@@ -369,6 +369,14 @@ impl OidcSettings {
         self.offline_access
     }
 
+    /// The checked `[oidc] algorithms`, the ID Token signature algorithms
+    /// the relying party accepts; `None` when the section leaves the key
+    /// out and the relying party keeps its default list.
+    #[must_use]
+    pub fn algorithms(&self) -> Option<&[Algorithm]> {
+        self.algorithms.as_deref()
+    }
+
     /// The console's relying party at the provider, its endpoints discovered
     /// unless the section names the three the sign-in needs.
     ///
@@ -641,9 +649,31 @@ mod tests {
     use ferrohealth_secret::secret::Secret;
     use ferrohealth_secret::secret_url::SecretUrl;
 
+    use ferrohealth_smart::jws::algorithm::Algorithm;
     use ferrohealth_smart::oidc::{OFFLINE_ACCESS, OPENID};
 
     use super::{ConfigError, OidcSection, SessionSection};
+
+    #[test]
+    fn the_checked_algorithms_are_read_back_and_shown_with_no_secret() {
+        let base = "issuer = \"https://idp.example.org\"\nclient_id = \"console\"\nredirect_uri = \"https://console.example.org/auth/callback\"\nclient_secret = \"synthetic-console-secret\"\n";
+        let named: OidcSection =
+            toml::from_str(&format!("{base}algorithms = [\"ML-DSA-65\", \"ES256\"]"))
+                .expect("reads");
+        let settings = named.check().expect("checks");
+        assert_eq!(
+            Some(&[Algorithm::MlDsa65, Algorithm::Es256][..]),
+            settings.algorithms()
+        );
+        let shown = format!("{settings:?}");
+        assert!(
+            shown.contains("algorithms: Some([MlDsa65, Es256])"),
+            "{shown}"
+        );
+        assert!(!shown.contains("synthetic-console-secret"), "{shown}");
+        let unnamed: OidcSection = toml::from_str(base).expect("reads");
+        assert_eq!(None, unnamed.check().expect("checks").algorithms());
+    }
 
     // NOTE: RFC 9964 §5 names the ML-DSA algorithms, and RFC 8725 §3.1 and §3.2 leave
     // `none` and the HMAC algorithms no name, so the list cannot hold one.

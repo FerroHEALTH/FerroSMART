@@ -195,6 +195,35 @@ async fn the_authorization_request_carries_state_nonce_and_an_s256_challenge() {
 }
 
 #[tokio::test]
+async fn the_accepted_algorithms_are_read_back_and_shown_with_no_secret() {
+    let key = ec_key("op-1", Algorithm::Es256);
+    let (_issuer, client) = provider(&key).await;
+    assert_eq!(
+        &[
+            Algorithm::Rs256,
+            Algorithm::Rs384,
+            Algorithm::Rs512,
+            Algorithm::Ps256,
+            Algorithm::Ps384,
+            Algorithm::Ps512,
+            Algorithm::Es256,
+            Algorithm::Es384,
+            Algorithm::EdDsa,
+        ][..],
+        client.algorithms(),
+        "the default list"
+    );
+    let client = client.with_algorithms([Algorithm::MlDsa65, Algorithm::Es256]);
+    assert_eq!(
+        &[Algorithm::MlDsa65, Algorithm::Es256][..],
+        client.algorithms()
+    );
+    let shown = format!("{client:?}");
+    assert!(shown.contains("algorithms: [MlDsa65, Es256]"), "{shown}");
+    assert!(!shown.contains("synthetic-secret"), "{shown}");
+}
+
+#[tokio::test]
 async fn offline_access_asks_for_consent() {
     let key = ec_key("op-1", Algorithm::Es256);
     let (_issuer, client) = provider(&key).await;

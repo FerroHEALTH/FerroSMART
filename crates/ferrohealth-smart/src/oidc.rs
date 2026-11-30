@@ -444,6 +444,7 @@ impl fmt::Debug for RelyingParty {
             .field("client_id", &self.client_id)
             .field("redirect_uri", &self.redirect_uri.as_str())
             .field("scopes", &self.scopes)
+            .field("algorithms", &self.algorithms)
             .finish_non_exhaustive()
     }
 }
@@ -553,6 +554,14 @@ impl RelyingParty {
     pub fn with_algorithms(mut self, algorithms: impl IntoIterator<Item = Algorithm>) -> Self {
         self.algorithms = algorithms.into_iter().collect();
         self
+    }
+
+    /// The signature algorithms an ID Token may be signed with: the list
+    /// [`Self::with_algorithms`] set, or the default list [`Self::new`]
+    /// names.
+    #[must_use]
+    pub fn algorithms(&self) -> &[Algorithm] {
+        &self.algorithms
     }
 
     /// Allows `skew` of clock difference on the ID Token's times.
