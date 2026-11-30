@@ -66,6 +66,33 @@ fn a_flattened_json_line_keeps_the_tracing_target_and_what_was_addressed()
     Ok(())
 }
 
+// NOTE: RFC 3339 §5.6, a UTC date-time; the line keeps three fraction digits, a trailing
+// zero among them, as it did when strftime wrote it.
+#[test]
+fn the_time_of_a_line_is_utc_with_three_fraction_digits() -> Result<(), Box<dyn StdError>> {
+    for (at, written) in [
+        ("2026-11-30T19:04:05.12Z", "2026-11-30T19:04:05.120Z"),
+        ("2026-11-30T19:04:05Z", "2026-11-30T19:04:05.000Z"),
+        ("2026-11-30T19:04:05.123456789Z", "2026-11-30T19:04:05.123Z"),
+    ] {
+        let buffer = Buffer::default();
+        let subscriber = tracing_subscriber::fmt()
+            .json()
+            .flatten_event(true)
+            .with_writer(buffer.clone())
+            .finish();
+        tracing::subscriber::with_default(subscriber, || {
+            AuditLine::new(&Method::GET, "read", StatusCode::OK)
+                .timed(at.parse().expect("a timestamp"), std::time::Duration::ZERO)
+                .write();
+        });
+        let bytes = buffer.0.lock().expect("not poisoned").clone();
+        let line: serde_json::Value = serde_json::from_slice(&bytes)?;
+        assert_eq!(written, line["at"], "{at}");
+    }
+    Ok(())
+}
+
 #[test]
 fn the_line_carries_the_caller_kind_and_the_client_and_never_a_claim()
 -> Result<(), Box<dyn StdError>> {
