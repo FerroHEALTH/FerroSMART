@@ -39,7 +39,7 @@ neither is counted passed.
 | REVIEW | 2 |
 | SKIPPED | 3 |
 
-Open issues: [#933](https://github.com/FerroHEALTH/FerroSMART/issues/933).
+Open issues: [#1037](https://github.com/FerroHEALTH/FerroSMART/issues/1037).
 
 Deviations, each a module whose outcome a specification FerroSMART follows asks for:
 
@@ -94,7 +94,13 @@ The client and client basic certification plans in
 | SKIPPED | 2 |
 | NOT-RUN | 2 |
 
-Open issues: [#933](https://github.com/FerroHEALTH/FerroSMART/issues/933).
+Open issues: [#938](https://github.com/FerroHEALTH/FerroSMART/issues/938), [#1036](https://github.com/FerroHEALTH/FerroSMART/issues/1036).
+
+Deviations, each a module whose outcome a specification FerroSMART follows asks for:
+
+| Module | Why |
+|---|---|
+| `oidcc-client-test-userinfo-bearer-body` | the module takes the access token only from the form body (RFC 6750 §2.2) and answers 400 to the Authorization header FerroSMART sends, the form OpenID Connect Core 1.0 §5.3.1 recommends for the UserInfo request and RFC 6750 §2.1 has every resource server support; FerroSMART refuses a login whose UserInfo request fails (§5.3.3) |
 
 ## FAPI 2.0 Security Profile: authorization server plan
 
@@ -111,7 +117,7 @@ carry the S256 PKCE challenge SMART App Launch 2.2.0 requires.
 | REVIEW | 6 |
 | SKIPPED | 3 |
 
-Open issues: [#966](https://github.com/FerroHEALTH/FerroSMART/issues/966).
+Open issues: [#1038](https://github.com/FerroHEALTH/FerroSMART/issues/1038).
 
 Deviations, each a module whose outcome a specification FerroSMART follows asks for:
 

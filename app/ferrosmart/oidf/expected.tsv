@@ -32,15 +32,15 @@ oidcc-client-test-plan	oidcc-client-test-invalid-sig-rs256	PASSED	refused	-
 oidcc-client-test-plan	oidcc-client-test-invalid-iss	PASSED	refused	-	
 oidcc-client-test-plan	oidcc-client-test-userinfo-invalid-sub	PASSED	refused	-	
 oidcc-client-test-plan	oidcc-client-test-userinfo-bearer-header	PASSED	accepted	-	
-oidcc-client-test-plan	oidcc-client-test-userinfo-bearer-body	FAILED	refused	933	the module takes the access token only from the form body (RFC 6750 §2.2, a MAY) and answers 400 to the Authorization header FerroSMART sends, which RFC 6750 §2.1 has every resource server support and OpenID Connect Core 1.0 §5.3.1 recommends; FerroSMART refuses a login whose UserInfo request fails (§5.3.3)
+oidcc-client-test-plan	oidcc-client-test-userinfo-bearer-body	FAILED	refused	deviation	the module takes the access token only from the form body (RFC 6750 §2.2) and answers 400 to the Authorization header FerroSMART sends, the form OpenID Connect Core 1.0 §5.3.1 recommends for the UserInfo request and RFC 6750 §2.1 has every resource server support; FerroSMART refuses a login whose UserInfo request fails (§5.3.3)
 oidcc-client-test-plan	oidcc-client-test-invalid-sig-es256	PASSED	refused	-	
 oidcc-client-test-plan	oidcc-client-test-aggregated-claims	PASSED	accepted	-	
 oidcc-client-test-plan	oidcc-client-test-distributed-claims	INTERRUPTED	accepted	-	the module waits for the relying party to fetch the distributed claims' source (OpenID Connect Core 1.0 §5.6.2), which FerroSMART does not, as no claim it uses comes from one, so the driver stops the module once the login is accepted
 oidcc-client-test-plan	oidcc-client-test-discovery-openid-config	PASSED	started	-	
-oidcc-client-test-plan	oidcc-client-test-discovery-jwks-uri-keys	FAILED|PASSED	refused|accepted	933	the module finishes once the key set is read and races FerroSMART's UserInfo request (OpenID Connect Core 1.0 §5.3): when the module has finished first it answers 400 (Illegal test state change: FINISHED -> RUNNING) and FerroSMART refuses a login whose UserInfo request fails, otherwise the login is accepted and the module passes
+oidcc-client-test-plan	oidcc-client-test-discovery-jwks-uri-keys	FAILED|PASSED	refused|accepted	1036	the module finishes once the key set is read and races FerroSMART's UserInfo request (OpenID Connect Core 1.0 §5.3): when the module has finished first it answers 400 (Illegal test state change: FINISHED -> RUNNING) and FerroSMART refuses a login whose UserInfo request fails, otherwise the login is accepted and the module passes
 oidcc-client-test-plan	oidcc-client-test-discovery-issuer-mismatch	PASSED	no-start	-	
-oidcc-client-test-plan	oidcc-client-test-signing-key-rotation-just-before-signing	NOT-RUN	none	-	run-test-plan.py runs no key rotation module (conformance-suite issue 837)
-oidcc-client-test-plan	oidcc-client-test-signing-key-rotation	NOT-RUN	none	-	run-test-plan.py runs no key rotation module (conformance-suite issue 837)
+oidcc-client-test-plan	oidcc-client-test-signing-key-rotation-just-before-signing	NOT-RUN	none	938	run-test-plan.py runs no key rotation module (conformance-suite issue 837)
+oidcc-client-test-plan	oidcc-client-test-signing-key-rotation	NOT-RUN	none	938	run-test-plan.py runs no key rotation module (conformance-suite issue 837)
 oidcc-client-test-plan	oidcc-client-test-discovery-webfinger-acct	PASSED	no-start	-	
 oidcc-client-test-plan	oidcc-client-test-discovery-webfinger-url	PASSED	no-start	-	
 oidcc-client-test-plan	oidcc-client-test-userinfo-signed	PASSED	accepted	-	
@@ -88,7 +88,7 @@ oidcc-basic-certification-test-plan	oidcc-codereuse	FAILED	-	deviation	the suite
 oidcc-basic-certification-test-plan	oidcc-codereuse-30seconds	FAILED	-	deviation	the suite sends no S256 code_challenge, which SMART App Launch 2.2.0 (Considerations for PKCE Support) requires of every app, so FerroSMART refuses the authorization request with invalid_request
 oidcc-basic-certification-test-plan	oidcc-ensure-registered-redirect-uri	REVIEW	-	-	the suite holds the module for its certification team with the screenshot of FerroSMART's error page, which the suite's scripted browser takes and the lane checks
 oidcc-basic-certification-test-plan	oidcc-ensure-post-request-succeeds	FAILED	-	deviation	the suite sends no S256 code_challenge, which SMART App Launch 2.2.0 (Considerations for PKCE Support) requires of every app, so FerroSMART refuses the authorization request with invalid_request
-oidcc-basic-certification-test-plan	oidcc-server-client-secret-post	FAILED	-	933	the plan runs this module with client_secret_post, and the lane configures no static client of that method for the suite
+oidcc-basic-certification-test-plan	oidcc-server-client-secret-post	FAILED	-	1037	the plan runs this module with client_secret_post, and the lane configures no static client of that method for the suite
 oidcc-basic-certification-test-plan	oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported	FAILED	-	deviation	the suite sends no S256 code_challenge, which SMART App Launch 2.2.0 (Considerations for PKCE Support) requires of every app, so FerroSMART refuses the authorization request with invalid_request
 oidcc-basic-certification-test-plan	oidcc-claims-essential	FAILED	-	deviation	the suite sends no S256 code_challenge, which SMART App Launch 2.2.0 (Considerations for PKCE Support) requires of every app, so FerroSMART refuses the authorization request with invalid_request
 oidcc-basic-certification-test-plan	oidcc-ensure-request-object-with-redirect-uri	REVIEW	-	-	the suite holds the module for its certification team with the screenshot of FerroSMART's error page, which the suite's scripted browser takes and the lane checks
@@ -122,7 +122,7 @@ fapi2-security-profile-final-test-plan	fapi2-security-profile-final-ensure-autho
 fapi2-security-profile-final-test-plan	fapi2-security-profile-final-ensure-authorization-request-without-nonce-success	PASSED	-	-	-
 fapi2-security-profile-final-test-plan	fapi2-security-profile-final-ensure-authorization-request-with-64-char-nonce-success	PASSED	-	-	-
 fapi2-security-profile-final-test-plan	fapi2-security-profile-final-ensure-other-scope-order-succeeds	PASSED	-	-	-
-fapi2-security-profile-final-test-plan	fapi2-security-profile-final-test-claims-parameter-identity-claims	SKIPPED	-	966	FerroSMART does not support the optional claims request parameter (OpenID Connect Core 1.0 §5.5) and its metadata leaves out claims_parameter_supported, false by default (OpenID Connect Discovery 1.0 §3), so the suite skips the module
+fapi2-security-profile-final-test-plan	fapi2-security-profile-final-test-claims-parameter-identity-claims	SKIPPED	-	-	FerroSMART does not support the optional claims request parameter (OpenID Connect Core 1.0 §5.5) and its metadata leaves out claims_parameter_supported, false by default (OpenID Connect Discovery 1.0 §3), so the suite skips the module
 fapi2-security-profile-final-test-plan	fapi2-security-profile-final-access-token-type-header-case-sensitivity	PASSED	-	-	-
 fapi2-security-profile-final-test-plan	fapi2-security-profile-final-check-dpop-proof-nbf-exp	PASSED	-	-	-
 fapi2-security-profile-final-test-plan	fapi2-security-profile-final-ensure-dpopproof-with-iat-10seconds-before-succeeds	PASSED	-	-	-
@@ -148,7 +148,7 @@ fapi2-security-profile-final-test-plan	fapi2-security-profile-final-ensure-holde
 fapi2-security-profile-final-test-plan	fapi2-security-profile-final-ensure-authorization-code-is-bound-to-client	PASSED	-	-	-
 fapi2-security-profile-final-test-plan	fapi2-security-profile-final-attempt-reuse-authorization-code-after-one-second	PASSED	-	-	-
 fapi2-security-profile-final-test-plan	fapi2-security-profile-final-ensure-token-endpoint-fails-with-expired-auth-code	PASSED	-	-	-
-fapi2-security-profile-final-test-plan	fapi2-security-profile-final-ensure-signed-client-assertion-with-RS256-fails	SKIPPED	-	966	the suite runs the module only for an RSA client key, and the lane's clients hold P-256 keys
+fapi2-security-profile-final-test-plan	fapi2-security-profile-final-ensure-signed-client-assertion-with-RS256-fails	SKIPPED	-	1038	the suite runs the module only for an RSA client key, and the lane's clients hold P-256 keys
 fapi2-security-profile-final-test-plan	fapi2-security-profile-final-ensure-client-assertion-in-token-endpoint	PASSED	-	-	-
 fapi2-security-profile-final-test-plan	fapi2-security-profile-final-ensure-client-assertion-with-exp-is-5-minutes-in-past-fails	PASSED	-	-	-
 fapi2-security-profile-final-test-plan	fapi2-security-profile-final-ensure-client-assertion-with-wrong-aud-fails	PASSED	-	-	-
@@ -174,7 +174,7 @@ fapi2-security-profile-final-test-plan.mtls	fapi2-security-profile-final-ensure-
 fapi2-security-profile-final-test-plan.mtls	fapi2-security-profile-final-ensure-authorization-request-without-nonce-success	PASSED	-	-	-
 fapi2-security-profile-final-test-plan.mtls	fapi2-security-profile-final-ensure-authorization-request-with-64-char-nonce-success	PASSED	-	-	-
 fapi2-security-profile-final-test-plan.mtls	fapi2-security-profile-final-ensure-other-scope-order-succeeds	PASSED	-	-	-
-fapi2-security-profile-final-test-plan.mtls	fapi2-security-profile-final-test-claims-parameter-identity-claims	SKIPPED	-	966	FerroSMART does not support the optional claims request parameter (OpenID Connect Core 1.0 §5.5) and its metadata leaves out claims_parameter_supported, false by default (OpenID Connect Discovery 1.0 §3), so the suite skips the module
+fapi2-security-profile-final-test-plan.mtls	fapi2-security-profile-final-test-claims-parameter-identity-claims	SKIPPED	-	-	FerroSMART does not support the optional claims request parameter (OpenID Connect Core 1.0 §5.5) and its metadata leaves out claims_parameter_supported, false by default (OpenID Connect Discovery 1.0 §3), so the suite skips the module
 fapi2-security-profile-final-test-plan.mtls	fapi2-security-profile-final-access-token-type-header-case-sensitivity	PASSED	-	-	-
 fapi2-security-profile-final-test-plan.mtls	fapi2-security-profile-final-check-dpop-proof-nbf-exp	PASSED	-	-	-
 fapi2-security-profile-final-test-plan.mtls	fapi2-security-profile-final-ensure-dpopproof-with-iat-10seconds-before-succeeds	PASSED	-	-	-
