@@ -264,7 +264,7 @@ make_keys() {
   # The ES256 key the FAPI 2.0 clients' ID Tokens are signed with, and each
   # FAPI 2.0 client's ES256 assertion key (FAPI 2.0 Security Profile §5.4.1).
   openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$dir/signing-es256.pem" 2> /dev/null
-  openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$dir/fapi-1.pem" 2> /dev/null
+  openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$dir/fapi-1.pem" 2> /dev/null
   openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$dir/fapi-2.pem" 2> /dev/null
   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$dir/assertion.pem" 2> /dev/null
   rm -f "$dir/backend.pem"
@@ -554,13 +554,33 @@ ec_jwk() {
     '{kty: "EC", crv: "P-256", alg: "ES256", use: "sig", kid: $kid, x: $x, y: $y, d: $d}'
 }
 
+# The JWK of the RSA private key FILE under KID, for PS256: each integer of
+# `openssl rsa -text` (RFC 7518 §6.3), its leading zero byte dropped.
+rsa_jwk() {
+  local file=$1 kid=$2 text
+  text=$(openssl rsa -in "$file" -noout -text 2> /dev/null)
+  field() { awk -v name="$1:" '$1 == name { f = 1; next } /^[a-zA-Z]/ { f = 0 } f' <<< "$text" | tr -d ' :\n' | sed 's/^00//'; }
+  jq -n --arg n "$(field modulus | b64url_hex)" --arg d "$(field privateExponent | b64url_hex)" \
+    --arg p "$(field prime1 | b64url_hex)" --arg q "$(field prime2 | b64url_hex)" \
+    --arg dp "$(field exponent1 | b64url_hex)" --arg dq "$(field exponent2 | b64url_hex)" \
+    --arg qi "$(field coefficient | b64url_hex)" --arg kid "$kid" \
+    '{kty: "RSA", alg: "PS256", use: "sig", kid: $kid, n: $n, e: "AQAB", d: $d, p: $p, q: $q, dp: $dp, dq: $dq, qi: $qi}'
+}
+
 # The FAPI 2.0 plan's two clients, registered with FerroSMART by the public
 # half of each client's key, and the suite's configuration holding the
-# private half and the person's PASSWORD.
+# private half and the person's PASSWORD. The first client's key is RSA
+# (PS256), the second's P-256 (ES256): FAPI 2.0 Security Profile §5.4.1
+# admits both, and the suite runs its RS256 refusal module only for an RSA
+# key.
 fapi_config() {
   local password=$1 n jwk
   for n in 1 2; do
-    jwk=$(ec_jwk "$LANE_DIR/fapi-$n.pem" "fapi-$n")
+    if [ "$n" = 1 ]; then
+      jwk=$(rsa_jwk "$LANE_DIR/fapi-$n.pem" "fapi-$n")
+    else
+      jwk=$(ec_jwk "$LANE_DIR/fapi-$n.pem" "fapi-$n")
+    fi
     printf '%s\n' "$jwk" > "$LANE_DIR/fapi-$n.jwk"
     jq --argjson key "$jwk" '.jwks.keys = [$key | del(.d)]' \
       "$lane/fapi-clients/fapi-suite$([ "$n" = 1 ] || echo -2).json" > "$LANE_DIR/fapi-client-$n.json"

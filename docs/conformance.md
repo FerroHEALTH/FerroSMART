@@ -110,13 +110,11 @@ carry the S256 PKCE challenge SMART App Launch 2.2.0 requires.
 
 | Result | Modules |
 |---|---|
-| PASSED | 79 |
+| PASSED | 80 |
 | WARNING | 2 |
 | FAILED | 8 |
 | REVIEW | 6 |
-| SKIPPED | 3 |
-
-Open issues: [#1038](https://github.com/FerroHEALTH/FerroSMART/issues/1038).
+| SKIPPED | 2 |
 
 Deviations, each a module whose outcome a specification FerroSMART follows asks for:
 
