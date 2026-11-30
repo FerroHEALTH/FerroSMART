@@ -1337,9 +1337,9 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-server"
-version = "0.14.0"
+version = "0.14.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8702ce592f7368e80e1d42a661fb50e84eec53ae35fe969d86c6d13a31a745de"
+checksum = "bab8abf4cf15d61344ea7c2dc3912b0e7e3e1ed311e926f0dae0da25efb088e1"
 dependencies = [
  "aws-lc-rs",
  "axum",
@@ -1354,7 +1354,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "ipnet",
- "jiff 0.2.46",
+ "jiff 1.0.3",
  "opentelemetry",
  "pin-project-lite",
  "reqwest",
