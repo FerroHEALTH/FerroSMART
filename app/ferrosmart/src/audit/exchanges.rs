@@ -8,7 +8,7 @@ use ihe_atna::balp::{
     APPLICATION, DESTINATION_ROLE, Direction, Entity, EventKind, Exchange, LOGIN, NetworkAddress,
     Outcome, Peer, SOURCE_ROLE, USER_AUTHENTICATION,
 };
-use ihe_atna::user::{OnBehalfOf, User};
+use ihe_atna::user::{AccessToken, OnBehalfOf, User};
 use secrecy::SecretString;
 use url::Url;
 
@@ -104,7 +104,7 @@ pub fn token_request(request: &TokenRequest<'_>, answer: Result<Token<'_>, &str>
                         token.client_id.to_owned(),
                     )
                     .with_audience(Some(token.audience.to_owned()))
-                    .with_token_id(Some(token.jti.to_owned())),
+                    .with_token(Some(AccessToken::Jwt(token.jti.to_owned()))),
                 )
             }),
         ),

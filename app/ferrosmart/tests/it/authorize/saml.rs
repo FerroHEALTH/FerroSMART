@@ -998,7 +998,7 @@ impl Ars {
 
 /// Sets the validity of a test certificate: from yesterday for thirty days.
 fn validity(params: &mut rcgen::CertificateParams) {
-    let today = jiff::Zoned::now().date();
+    let today = jiff::ZonedDateTime::now().date();
     let ymd = |date: jiff::civil::Date| {
         rcgen::date_time_ymd(
             i32::from(date.year()),

@@ -63,7 +63,7 @@ impl MutualTls {
 /// Returns the validity of a certificate: from yesterday for thirty days,
 /// inside every platform verifier's limits.
 fn validity(params: &mut CertificateParams) {
-    let today = jiff::Zoned::now().date();
+    let today = jiff::ZonedDateTime::now().date();
     let from = today.yesterday().expect("a date");
     let until = today
         .checked_add(jiff::Span::new().days(30))
