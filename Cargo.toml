@@ -26,7 +26,7 @@ jsonschema = { version = "0.61.1", default-features = false }
 # 9052), in FerroSMART's EUDI Wallet verifier. Verified against crates.io
 # on 2026-11-24.
 ciborium = { version = "0.2.2", default-features = false, features = ["std"] }
-jsonwebtoken = { version = "11.1.0", default-features = false, features = ["aws_lc_rs", "use_pem"] }
+jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs", "use_pem"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "json", "http2"] }
 argon2 = { version = "0.6.0", default-features = false, features = ["password-hash", "alloc"] }
 secrecy = { version = "0.10.3", features = ["serde"] }
