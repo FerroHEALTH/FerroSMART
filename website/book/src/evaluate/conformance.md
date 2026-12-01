@@ -184,4 +184,18 @@ an administrator sets it for a provider (see
 
 A third lane runs the suite's OpenID4VP 1.0 and HAIP 1.0 verifier plan
 against FerroSMART's [EUDI Wallet](../install/wallet.md)
-verifier, held to the same `expected.tsv`.
+verifier, held to the same `expected.tsv`, for each pull request that
+reaches the verifier, on every push to `main` and weekly. The suite's PID
+carries no `personal_administrative_number`, the claim FerroSMART names
+the person by unless you configure another `identifier_claim` (see
+[Upstream keys](../configure/upstream-keys.md)). In both formats the suite
+fixes the PID's claims (`AbstractCreateSdJwtCredential` for the SD-JWT VC,
+`VciMdocUtils` for the mdoc, at the suite's `release-v5.3.5`), so this lane
+sets `identifier_claim = "family_name"`, and it is no certification.
+
+A run for OpenID certification has to show FerroSMART as it ships, with
+its default identifier claim. That run, at the OpenID Foundation's hosted
+suite, starts only by hand, and it refuses to start, naming
+[#852](https://github.com/FerroHEALTH/FerroSMART/issues/852) and the
+suite source, until the suite can present the claim. No run claims
+certification with the `family_name` setting.

@@ -4657,7 +4657,11 @@ name for the mdoc (#793), FerroSMART started afresh asking for that one
 format. In the mdoc run the suite signs with its own IACA root, served at
 `/mdoc-iaca-root.pem`, which that run alone takes as its anchor. `scripts/oidf/lane.sh verifier`
 runs it on the pinned suite image for a pull request that reaches the
-verifier and on every push to `main`. The suite acts as the wallet: its
+verifier, on every push to `main` and weekly. The suite's PID carries no
+`personal_administrative_number`, FerroSMART's default identifier claim
+(`AbstractCreateSdJwtCredential` at `release-v5.3.5`), so this run alone
+sets `identifier_claim = "family_name"` and claims no certification
+(#852). The suite acts as the wallet: its
 credential key carries a certificate under the anchor the lane gives
 FerroSMART, and it trusts the root of the access certificate the lane
 makes. `scripts/oidf/verifier-client.sh` starts each presentation at
@@ -4671,7 +4675,9 @@ suite's `POST /api/log/{id}/images/{placeholder}` (#851). The suite then
 ends the module as REVIEW, the result it gives every module with an
 image, for its reviewers; the lane fails when a module in REVIEW lacks
 the screenshot or keeps a placeholder open. The `certification` job runs the same plan at
-www.certification.openid.net, by hand or weekly from `main`. It reaches
+www.certification.openid.net, by hand from `main` only, with FerroSMART's
+default identifier claim; `lane.sh certify` refuses to start, naming #852
+and the suite source, while the suite cannot present that claim. It reaches
 FerroSMART through a Cloudflare quick tunnel (cloudflared, pinned by
 sha256), reads the suite's token from the `OIDF_CONFORMANCE_TOKEN` secret
 into one step's environment, and first checks that the suite answers
