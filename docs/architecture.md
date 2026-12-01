@@ -332,9 +332,11 @@ The checks, in order, each a refusal when it fails:
    with the configured skew (`rfc7519 §4.1.4`, `§4.1.5`, "some small leeway,
    usually no more than a few minutes"; `rfc9068 §4`). `nbf` is checked when
    present, which is the opt-in the JWT crate needs. `iat`, when present, is
-   not later than now plus the skew: no specification governs that check;
-   our own design, because a token issued in the future is a clock the
-   caller controls. The skew is `clock_skew`, default `60s`, at most
+   not later than now plus the skew, the check OpenID Connect Core 1.0
+   §3.1.3.7 item 10 gives an ID Token ("The iat Claim can be used to reject
+   tokens that were issued too far away from the current time"; the range is
+   the client's), applied to an access token because a token issued in the
+   future is a clock the caller controls. The skew is `clock_skew`, default `60s`, at most
    300, the bound FerroFED fixes from the "few minutes" of RFC 7519.
 8. **Required claims.** Under `rfc9068`: `iss`, `exp`, `aud`, `sub`,
    `client_id`, `iat` and `jti` are present (`rfc9068 §2.2`). Under `jwt`:
@@ -4662,7 +4664,7 @@ verifier, on every push to `main` and weekly. The suite's PID carries no
 `personal_administrative_number`, FerroSMART's default identifier claim
 (`AbstractCreateSdJwtCredential` at `release-v5.3.5`), so this run alone
 sets `identifier_claim = "family_name"` and claims no certification
-(#852). The suite acts as the wallet: its
+(#1059). The suite acts as the wallet: its
 credential key carries a certificate under the anchor the lane gives
 FerroSMART, and it trusts the root of the access certificate the lane
 makes. `scripts/oidf/verifier-client.sh` starts each presentation at
@@ -4677,7 +4679,7 @@ ends the module as REVIEW, the result it gives every module with an
 image, for its reviewers; the lane fails when a module in REVIEW lacks
 the screenshot or keeps a placeholder open. The `certification` job runs the same plan at
 www.certification.openid.net, by hand from `main` only, with FerroSMART's
-default identifier claim; `lane.sh certify` refuses to start, naming #852
+default identifier claim; `lane.sh certify` refuses to start, naming #1059
 and the suite source, while the suite cannot present that claim. It reaches
 FerroSMART through a Cloudflare quick tunnel (cloudflared, pinned by
 sha256), reads the suite's token from the `OIDF_CONFORMANCE_TOKEN` secret

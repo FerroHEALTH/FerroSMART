@@ -9,7 +9,7 @@
 #      pull request that reaches the verifier, on every push to main and
 #      weekly, and holds each module to app/ferrosmart/oidf/expected.tsv.
 #      The suite's PID lacks FerroSMART's default identifier claim, so this
-#      run names the person by family_name and claims no certification (#852).
+#      run names the person by family_name and claims no certification (#1059).
 #   2. `certification` runs the same plan at www.certification.openid.net
 #      with FerroSMART as it ships, by hand from main only. FerroSMART is
 #      reached through a Cloudflare quick tunnel, and the suite's token
