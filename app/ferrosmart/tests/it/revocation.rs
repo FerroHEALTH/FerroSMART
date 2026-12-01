@@ -174,10 +174,10 @@ async fn a_token_of_another_client_is_refused_and_stays_active() {
     let mut form = server.credentials("rs");
     form.extend(revoke(&token, None));
     // NOTE: RFC 7009 §2.1, the server verifies the token was issued to the client
-    // making the request, and refuses it otherwise.
+    // making the request and refuses it otherwise, with RFC 6749 §5.2's invalid_grant.
     let (status, _, body) = server.post("/revoke", &form, None).await;
     assert_eq!(StatusCode::BAD_REQUEST, status);
-    assert_eq!(json!("unauthorized_client"), body["error"]);
+    assert_eq!(json!("invalid_grant"), body["error"]);
     assert_eq!(json!(true), server.introspect(&token).await["active"]);
 
     let grant = server
@@ -188,7 +188,7 @@ async fn a_token_of_another_client_is_refused_and_stays_active() {
         .post("/revoke", &public(revoke(&refresh, None), "app"), None)
         .await;
     assert_eq!(StatusCode::BAD_REQUEST, status);
-    assert_eq!(json!("unauthorized_client"), body["error"]);
+    assert_eq!(json!("invalid_grant"), body["error"]);
     assert_eq!(json!(true), server.introspect(&refresh).await["active"]);
     server.stop().await;
 }
