@@ -297,5 +297,5 @@ Token that was issued; anything else answers `{"active": false}` alone.
 client holds: a confidential client authenticates, a public client sends
 its `client_id`. Revoking a refresh token revokes its grant with every token
 under it; revoking an access token revokes that token. An unknown token
-answers `200`; another client's token is refused with
-`unauthorized_client`.
+answers `200`; another client's token is refused with `invalid_grant`
+(RFC 6749 §5.2, which RFC 7009 §2.2.1 answers by).

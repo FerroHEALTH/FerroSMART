@@ -3185,8 +3185,9 @@ specification governs.
     with every refresh and access token under it (`rfc7009 §2.1`, SHOULD);
     revoking an access token revokes that token alone (the MAY to revoke
     the refresh token too is not taken). A token issued to another client
-    is refused with `unauthorized_client` (`rfc7009 §2.1`: "the request is
-    refused"; the RFC names no code, so the choice is our own design). The
+    is refused with `invalid_grant` (`rfc7009 §2.1`: "the request is
+    refused"; `rfc7009 §2.2.1` answers as `rfc6749 §5.2` does, whose
+    `invalid_grant` covers a token that "was issued to another client"). The
     endpoint ignores `token_type_hint` (`rfc7009 §2.1`, MAY) and tells the
     two kinds apart by the value: an access token is an RFC 9068 JWT one
     of FerroSMART's keys verifies, anything else is looked up by its

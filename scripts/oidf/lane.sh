@@ -63,8 +63,31 @@ issuing_country and picture, and the mdoc PID of VciMdocUtils lacks it too (#105
 # suite configuration it runs with. Both Basic certification plans fix
 # `client_secret_basic` themselves.
 rp_variants='[client_auth_type=private_key_jwt][response_type=code][response_mode=default][request_type=plain_http_request][client_registration=static_client]'
+# Every module the client test plan holds under those variants. The
+# runner leaves out the modules of its ignored_modules list, the two key
+# rotation modules among them, unless the plan spec names its modules, which
+# "Can be overriden by using the 'selected_modules' mechanism"
+# (run-test-plan.py, release-v5.3.4), so naming them all runs both.
+rp_modules=(
+  oidcc-client-test oidcc-client-test-nonce-invalid oidcc-client-test-client-secret-basic
+  oidcc-client-test-scope-userinfo-claims oidcc-client-test-kid-absent-single-jwks
+  oidcc-client-test-kid-absent-multiple-jwks oidcc-client-test-missing-iat oidcc-client-test-missing-aud
+  oidcc-client-test-invalid-aud oidcc-client-test-idtoken-sig-none oidcc-client-test-idtoken-sig-rs256
+  oidcc-client-test-missing-sub oidcc-client-test-invalid-sig-rs256 oidcc-client-test-invalid-iss
+  oidcc-client-test-userinfo-invalid-sub oidcc-client-test-userinfo-bearer-header
+  oidcc-client-test-userinfo-bearer-body oidcc-client-test-invalid-sig-es256 oidcc-client-test-aggregated-claims
+  oidcc-client-test-distributed-claims oidcc-client-test-discovery-openid-config
+  oidcc-client-test-discovery-jwks-uri-keys oidcc-client-test-discovery-issuer-mismatch
+  oidcc-client-test-signing-key-rotation-just-before-signing oidcc-client-test-signing-key-rotation
+  oidcc-client-test-discovery-webfinger-acct oidcc-client-test-discovery-webfinger-url
+  oidcc-client-test-userinfo-signed
+)
+rp_selected=":$(
+  IFS=,
+  echo "${rp_modules[*]}"
+)"
 plans=(
-  "oidcc-client-test-plan$rp_variants rp"
+  "oidcc-client-test-plan$rp_variants$rp_selected rp"
   "oidcc-client-basic-certification-test-plan[request_type=plain_http_request][client_registration=static_client] rp"
   "oidcc-config-certification-test-plan op"
   "oidcc-basic-certification-test-plan[server_metadata=discovery][client_registration=static_client] op"
