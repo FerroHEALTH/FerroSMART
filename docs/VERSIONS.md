@@ -130,6 +130,11 @@ RFC Editor reports obsoleted, and records what updates it.
 | RFC 8392 | CBOR Web Token (CWT), the claims of a status list in CWT format (#793), sha256 `9021ff7c4d274cf34873fe4f4fb17c4fe323247dd0f96bfcab54909bfcdc5f13` | `docs/specs/rfc/PROVENANCE.md` |
 | RFC 9596 | CBOR Object Signing and Encryption (COSE) "typ" (type) Header Parameter, the type of a status list in CWT format (#793), sha256 `4beb37fe8cb3eec78cec2445c65dcf2db4866ba99a72e7b1e54e23e5bfa69b5e` | `docs/specs/rfc/PROVENANCE.md` |
 | RFC 9110 | HTTP Semantics, for the conditional GET of the Brands Bundle (If-None-Match, weak entity tags), sha256 `21c1cdce6ab0e5509b04d84a28000836c7a087cf786efe6f04877ebfff47232a` | `docs/specs/rfc/PROVENANCE.md` |
+| RFC 5280 | Internet X.509 Public Key Infrastructure Certificate and Certificate Revocation List (CRL) Profile, the subjectAltName comparisons of `tls_client_auth` (§7.2, §7.4, §7.5, #1055), sha256 `a2f2628c0a83b873fc4786abd921f9b2c02395954b655d190bf16b831633345d` | `docs/specs/rfc/PROVENANCE.md` |
+| RFC 9549 | Internationalization Updates to RFC 5280, which replaces its §7.2 and §7.5 (#1055), sha256 `28c505895b36bda33264cb7d12ea81a2c9fc8821982ca329f6a8c51e3d4bc0f4` | `docs/specs/rfc/PROVENANCE.md` |
+| RFC 3987 | Internationalized Resource Identifiers (IRIs), the URI normalization RFC 5280 §7.4 names (§5.3, #1055), sha256 `7cc9e3c4e61ea326130d29d959b723209fe3a6c75cdcfb5badbd315d96cd7878` | `docs/specs/rfc/PROVENANCE.md` |
+| RFC 4516 | Lightweight Directory Access Protocol (LDAP): Uniform Resource Locator, the `ldap` default port of that normalization (§3, #1055), sha256 `883d712ec48c7cd0993e647e7308d5c47a5c7b63bc967227b0ffd8d585638e4d` | `docs/specs/rfc/PROVENANCE.md` |
+| RFC 959 | File Transfer Protocol, the `ftp` default port of that normalization (§8, #1055), sha256 `e2eb01566e64c12ed75a0c4bd02231e62f91eebb86f596abc40999d5e8bc5a91` | `docs/specs/rfc/PROVENANCE.md` |
 
 ## FHIR packages (the Brands Bundle check, build time, never committed)
 
