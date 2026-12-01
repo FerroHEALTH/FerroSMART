@@ -5210,9 +5210,13 @@ which FAPI 2.0 §5.3.3.1 offers beside `private_key_jwt`. A
 `tls_client_auth` client registers exactly one subject, its RFC 4514
 subject DN or one subject alternative name (`rfc8705 §2.1.2`), and its
 certificate is the one the listener verified against `client_ca_file`
-whose subject matches: the DN's attribute types compare without case and
-without the spaces around separators, which `rfc8705 §2.1` leaves to the
-server ("a predictable treatment of DN values"), and each subject
+whose subject matches: the DN by the `distinguishedNameMatch` rule
+`rfc8705 §2.1` names (`rfc4517 §4.2.15`: the same RDNs by position, the
+AVAs of each in any order), the registered string read as `rfc4514 §3`
+writes it, each value prepared by the LDAP StringPrep of `rfc4518 §2`
+(case folding, Form KC, insignificant spaces) and matched by
+`caseIgnoreMatch` (`rfc4517 §4.2.11`), as `rfc5280 §7.1` requires, a value
+the preparation refuses matching nothing; and each subject
 alternative name as `rfc5280 §7` says with `rfc9549`'s updates: a
 `dNSName` without case (§7.2), an `rfc822Name` with its local-part exact
 and its host-part without case (§7.5.1), a `uniformResourceIdentifier`

@@ -136,6 +136,10 @@ RFC Editor reports obsoleted, and records what updates it.
 | RFC 4516 | Lightweight Directory Access Protocol (LDAP): Uniform Resource Locator, the `ldap` default port of that normalization (§3, #1055), sha256 `883d712ec48c7cd0993e647e7308d5c47a5c7b63bc967227b0ffd8d585638e4d` | `docs/specs/rfc/PROVENANCE.md` |
 | RFC 959 | File Transfer Protocol, the `ftp` default port of that normalization (§8, #1055), sha256 `e2eb01566e64c12ed75a0c4bd02231e62f91eebb86f596abc40999d5e8bc5a91` | `docs/specs/rfc/PROVENANCE.md` |
 | RFC 9111 | HTTP Caching, the freshness of the resource server's key set (§4.2, #1056), sha256 `aeb52adb3279d5f23dae34f68af11bd5cef0a0aff7ffcd014c9ca93c5302cf3e` | `docs/specs/rfc/PROVENANCE.md` |
+| RFC 4518 | Lightweight Directory Access Protocol (LDAP): Internationalized String Preparation, the preparation a `tls_client_auth` subject DN's values are compared after (RFC 5280 §7.1, #1063), sha256 `a12b9a04e49cf778f7a26e59d32a2bda02d6d4ab4d4151b6a8cc9db21070a068` | `docs/specs/rfc/PROVENANCE.md` |
+| RFC 4517 | Lightweight Directory Access Protocol (LDAP): Syntaxes and Matching Rules, `distinguishedNameMatch` and `caseIgnoreMatch` (§4.2.15, §4.2.11, #1063), sha256 `326d546ce6af5571015f7eb4deedfe0f438f211e0d540580b4dfeacdea20d327` | `docs/specs/rfc/PROVENANCE.md` |
+| RFC 4514 | Lightweight Directory Access Protocol (LDAP): String Representation of Distinguished Names, the registered `tls_client_auth_subject_dn` (#1063), sha256 `b272176d48a231b28e478c30c59c4bee6073883a0ca25bafd93ea3526702b7de` | `docs/specs/rfc/PROVENANCE.md` |
+| RFC 4512 | Lightweight Directory Access Protocol (LDAP): Directory Information Models, the descriptors and numeric OIDs of that string (§1.4, #1063), sha256 `c3380501eaa81d93a2bcc4d9e8c38e9fdcef20d2ac4fa52759124bb2d2edd5bf` | `docs/specs/rfc/PROVENANCE.md` |
 
 ## FHIR packages (the Brands Bundle check, build time, never committed)
 

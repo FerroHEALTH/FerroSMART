@@ -13,6 +13,7 @@
 //! error of §5.2, never cached, and the token is an RFC 9068 JWT.
 
 pub mod assertion;
+mod dn;
 pub mod exchange;
 pub mod grants;
 pub mod mint;
