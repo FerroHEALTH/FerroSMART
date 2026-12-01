@@ -8,9 +8,9 @@ Vendored verbatim by `scripts/vendor/rfcs.sh` from the RFC Editor
 change the pin in docs/VERSIONS.md and re-run the script.
 
 - Fetched: 2026-12-01
-- Files: 52
+- Files: 53
 - Tree digest (sha256 over the sorted per-file `sha256  path` listing,
-  `PROVENANCE.md` excluded): `54fbd5de362ec9dcdf2576e7bd3f1692399b51f7f85994913d53d415eb41e537`
+  `PROVENANCE.md` excluded): `38c2daf46b04dc4d9a291e7381fe1554c0749da58e0737fd8330403c2f45d042`
 - Upstream licence: each RFC but RFC 959, RFC 3986, RFC 3987, RFC 4516 and RFC 5280 is "Copyright (c) <year> IETF Trust and the
   persons identified as the document authors. All rights reserved." and is
   "subject to BCP 78 and the IETF Trust's Legal Provisions Relating to IETF
@@ -98,6 +98,7 @@ change the pin in docs/VERSIONS.md and re-run the script.
 | RFC 3987 | Internationalized Resource Identifiers (IRIs) | January 2005 | PROPOSED STANDARD | none | `7cc9e3c4e61ea326130d29d959b723209fe3a6c75cdcfb5badbd315d96cd7878` |
 | RFC 4516 | Lightweight Directory Access Protocol (LDAP): Uniform Resource Locator | June 2006 | PROPOSED STANDARD | none | `883d712ec48c7cd0993e647e7308d5c47a5c7b63bc967227b0ffd8d585638e4d` |
 | RFC 959 | File Transfer Protocol | October 1985 | INTERNET STANDARD | RFC2228, RFC2640, RFC2773, RFC3659, RFC5797, RFC7151 | `e2eb01566e64c12ed75a0c4bd02231e62f91eebb86f596abc40999d5e8bc5a91` |
+| RFC 9111 | HTTP Caching | June 2022 | INTERNET STANDARD | none | `aeb52adb3279d5f23dae34f68af11bd5cef0a0aff7ffcd014c9ca93c5302cf3e` |
 
 An "Updated by" entry names an RFC that changes the document without
 replacing it; the design reads each update that bears on the resource
