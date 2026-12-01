@@ -711,13 +711,19 @@ impl Http {
     ) -> Result<(ServerMetadata, Option<String>), DiscoveryError> {
         let parsed = issuer_url(issuer)?;
         let [oauth, openid] = locations(&parsed);
-        let (url, status, body, media_type) = match self.read(oauth).await? {
+        let (url, status, body, headers) = match self.read(oauth).await? {
             (url, status, _, _) if status == StatusCode::NOT_FOUND => {
                 tracing::debug!(%url, "no RFC 8414 metadata; reading the OpenID Connect location");
                 self.read(openid).await?
             }
             answered => answered,
         };
+        // NOTE: RFC 9110 §8.3, a Content-Type that is no visible ASCII is
+        // legitimately unreadable, and the answer is read as one with none.
+        let media_type = headers
+            .get(http::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned);
         if status != StatusCode::OK {
             return Err(DiscoveryError::Status {
                 url,
@@ -738,16 +744,16 @@ impl Http {
     /// Returns [`DiscoveryError::Transport`] when the call never completes
     /// and [`DiscoveryError::TooLarge`] when the body passes the cap.
     pub async fn get(&self, url: Url) -> Result<(Url, StatusCode, String), DiscoveryError> {
-        let (url, status, body, _media_type) = self.read(url).await?;
+        let (url, status, body, _headers) = self.read(url).await?;
         Ok((url, status, body))
     }
 
-    /// Returns what [`Http::get`] returns, with the media type the answer
-    /// names.
-    async fn read(
+    /// Returns what [`Http::get`] returns, with the header fields of the
+    /// answer.
+    pub(crate) async fn read(
         &self,
         url: Url,
-    ) -> Result<(Url, StatusCode, String, Option<String>), DiscoveryError> {
+    ) -> Result<(Url, StatusCode, String, http::HeaderMap), DiscoveryError> {
         self.clear(&url).await;
         let mut response = self
             .client
@@ -760,15 +766,9 @@ impl Http {
                 source,
             })?;
         let status = response.status();
-        // NOTE: RFC 9110 §8.3, a Content-Type that is no visible ASCII is
-        // legitimately unreadable, and the answer is read as one with none.
-        let media_type = response
-            .headers()
-            .get(http::header::CONTENT_TYPE)
-            .and_then(|value| value.to_str().ok())
-            .map(str::to_owned);
+        let headers = response.headers().clone();
         let body = capped_body(&mut response, &url).await?;
-        Ok((url, status, body, media_type))
+        Ok((url, status, body, headers))
     }
 }
 

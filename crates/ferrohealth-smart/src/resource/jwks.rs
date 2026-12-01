@@ -2,15 +2,25 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! The authorization server's signing keys (RFC 7517), read at boot, read
-//! again when they are older than their maximum age, and read again when a
-//! token names a key the set does not hold.
+//! again once they are no longer fresh, and read again when a token names
+//! a key the set does not hold.
 //!
-//! An unknown `kid` is how a key rotation reaches the resource server, so it
-//! triggers one read of the set; a second unknown `kid` within the configured
-//! interval reads nothing, so a stream of forged `kid`s cannot turn the
-//! product into a load on the authorization server. A read that fails keeps
-//! the previous set in use for the keys it holds and is not repeated inside
-//! the interval (no specification governs the cache: our own design).
+//! A fetched set stays fresh for the freshness lifetime its response gives,
+//! less the age it arrived with (RFC 9111 §4.2, [`super::freshness`]), and
+//! for the configured maximum age when it gives none. That time is kept
+//! between the refresh interval and the maximum age, so neither an issuer's
+//! `no-cache` nor its year-long `max-age` decides how often the set is read
+//! or how long a withdrawn key verifies (the bounds are our own design).
+//!
+//! An unknown `kid` is how a key rotation reaches the resource server
+//! (OpenID Connect Core 1.0 §10.1.1: the verifier goes "back to the
+//! `jwks_uri` location to re-retrieve the keys when it sees an unfamiliar
+//! `kid` value"), so it triggers one read of the set; a second unknown `kid`
+//! within the configured interval reads nothing, so a stream of forged
+//! `kid`s cannot turn the product into a load on the authorization server.
+//! A read that fails keeps the previous set in use for the keys it holds
+//! and is not repeated inside the interval (the interval is our own
+//! design).
 //! A set in which any object repeats a member name is refused (RFC 8259 §4).
 //! A read that finds the keys changed drops every held verdict
 //! ([`super::verdict`]), so no token is admitted on a key the set no longer
@@ -71,6 +81,8 @@ struct Cached {
     keys: Arc<[Jwk]>,
     /// When they were read.
     read_at: Instant,
+    /// How long after `read_at` they stay fresh.
+    fresh_for: Duration,
     /// When a read was last tried, whether or not it succeeded.
     tried_at: Instant,
     /// How many reads found the keys changed since the first.
@@ -85,7 +97,9 @@ pub(super) struct KeySet {
     http: Http,
     /// Where the set comes from.
     source: KeySource,
-    /// How long a held set is used before it is read again.
+    /// How long a held set is used before it is read again when its
+    /// response gives no freshness, and the longest it is used whatever
+    /// the response gives.
     max_age: Duration,
     /// The shortest time between two reads an unknown `kid` or a failure
     /// triggers.
@@ -105,13 +119,14 @@ impl KeySet {
         max_age: Duration,
         interval: Duration,
     ) -> Result<Self, ResourceError> {
-        let keys = fetch(
+        let (keys, freshness) = fetch(
             #[cfg(feature = "fetch")]
             &http,
             &source,
         )
         .await?;
         let now = Instant::now();
+        let fresh_for = fresh_for(freshness, max_age, interval);
         Ok(Self {
             #[cfg(feature = "fetch")]
             http,
@@ -121,6 +136,7 @@ impl KeySet {
             cached: tokio::sync::RwLock::new(Cached {
                 keys: Arc::from(keys),
                 read_at: now,
+                fresh_for,
                 tried_at: now,
                 generation: 0,
             }),
@@ -146,7 +162,7 @@ impl KeySet {
     /// Returns the key a token signed with `alg` under `kid` verifies with,
     /// and the generation of the set that holds it.
     ///
-    /// A held set older than its maximum age is read again first; a miss
+    /// A held set that is no longer fresh is read again first; a miss
     /// reads the set again unless it was read within the interval.
     /// `Ok(None)` is a token no key of the set verifies, and an error a set
     /// that could not be read when a key was needed.
@@ -180,7 +196,7 @@ impl KeySet {
     ) -> Result<Option<T>, ResourceError> {
         {
             let cached = self.cached.read().await;
-            if cached.read_at.elapsed() < self.max_age
+            if cached.read_at.elapsed() < cached.fresh_for
                 && let Some(key) = select(&cached.keys, kid, alg)
             {
                 return Ok(Some(read(key, cached.generation)));
@@ -188,7 +204,7 @@ impl KeySet {
         }
         let mut cached = self.cached.write().await;
         let mut outcome = Ok(());
-        if cached.read_at.elapsed() >= self.max_age {
+        if cached.read_at.elapsed() >= cached.fresh_for {
             outcome = self.refresh(&mut cached).await;
         }
         if let Some(key) = select(&cached.keys, kid, alg) {
@@ -221,13 +237,14 @@ impl KeySet {
         )
         .await
         {
-            Ok(keys) => {
+            Ok((keys, freshness)) => {
                 if *cached.keys != *keys {
                     cached.generation = cached.generation.saturating_add(1);
                     self.verdicts.clear(cached.generation);
                 }
                 cached.keys = Arc::from(keys);
                 cached.read_at = cached.tried_at;
+                cached.fresh_for = fresh_for(freshness, self.max_age, self.interval);
                 Ok(())
             }
             Err(error) => {
@@ -238,32 +255,47 @@ impl KeySet {
     }
 }
 
-/// Reads the set at `source` and keeps its usable signing keys.
+/// Returns how long a set read with `freshness` stays fresh: the
+/// response's own freshness, or `max_age` when it gives none, kept between
+/// `interval` and `max_age` (our own design, so a `max_age` below the
+/// interval still holds).
+fn fresh_for(freshness: Option<Duration>, max_age: Duration, interval: Duration) -> Duration {
+    freshness
+        .unwrap_or(max_age)
+        .min(max_age)
+        .max(interval.min(max_age))
+}
+
+/// Reads the set at `source` and keeps its usable signing keys, with the
+/// freshness its response gives (RFC 9111 §4.2); a file gives none.
 async fn fetch(
     #[cfg(feature = "fetch")] http: &Http,
     source: &KeySource,
-) -> Result<Vec<Jwk>, ResourceError> {
-    let body =
-        match source {
-            #[cfg(feature = "fetch")]
-            KeySource::Uri(url) => {
-                let (url, status, body) = http.get(url.clone()).await?;
-                if status != StatusCode::OK {
-                    return Err(ResourceError::KeySetStatus {
-                        url,
-                        status,
-                        body: String::new(),
-                    });
-                }
-                body
+) -> Result<(Vec<Jwk>, Option<Duration>), ResourceError> {
+    let (body, freshness) = match source {
+        #[cfg(feature = "fetch")]
+        KeySource::Uri(url) => {
+            let (url, status, body, headers) = http.read(url.clone()).await?;
+            if status != StatusCode::OK {
+                return Err(ResourceError::KeySetStatus {
+                    url,
+                    status,
+                    body: String::new(),
+                });
             }
-            KeySource::File(path) => tokio::fs::read_to_string(path).await.map_err(|source| {
+            let freshness = super::freshness::remaining(&headers, std::time::SystemTime::now());
+            (body, freshness)
+        }
+        KeySource::File(path) => {
+            let body = tokio::fs::read_to_string(path).await.map_err(|source| {
                 ResourceError::KeySetFile {
                     path: path.clone(),
                     source,
                 }
-            })?,
-        };
+            })?;
+            (body, None)
+        }
+    };
     if let Err(error) = crate::metadata::repeats_no_name(body.as_bytes()) {
         // NOTE: RFC 8259 §4, only the repeated-name refusal reads as a data
         // error, so any other failure is a body that is no JSON at all.
@@ -283,7 +315,7 @@ async fn fetch(
             origin: source.clone(),
             error: error.into(),
         })?;
-    Ok(document.keys.iter().filter_map(usable).collect())
+    Ok((document.keys.iter().filter_map(usable).collect(), freshness))
 }
 
 /// Returns the signing key `member` describes.

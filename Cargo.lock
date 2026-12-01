@@ -1419,6 +1419,7 @@ dependencies = [
  "ferrohealth-server",
  "http",
  "http-body-util",
+ "httpdate",
  "jiff 1.0.3",
  "rcgen",
  "reqwest",

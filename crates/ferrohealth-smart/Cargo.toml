@@ -26,8 +26,9 @@ default = ["fetch"]
 # its `jwks_uri`, and the client credentials token client. Without it the
 # crate links no HTTP client, and a resource server reads its key set from
 # a `jwks_file`. The Tokio timer waits between the tries of an outbound
-# client's call.
-fetch = ["dep:reqwest", "tokio/time"]
+# client's call, and `httpdate` reads the key set response's Date and
+# Expires (RFC 9110 §5.6.7).
+fetch = ["dep:reqwest", "dep:httpdate", "tokio/time"]
 # The tower Layer that guards an axum router (the credential check, the
 # scope check and the audit line in front of every route), the extractor of
 # the caller it admitted, and the default renderer of a refusal.
@@ -76,6 +77,7 @@ ferrohealth-server = { workspace = true, optional = true }
 ferrohealth-secret.workspace = true
 schemars = { workspace = true, optional = true }
 http.workspace = true
+httpdate = { workspace = true, optional = true }
 jiff.workspace = true
 reqwest = { workspace = true, optional = true }
 rustls.workspace = true

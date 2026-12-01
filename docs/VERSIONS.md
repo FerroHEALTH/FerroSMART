@@ -135,6 +135,7 @@ RFC Editor reports obsoleted, and records what updates it.
 | RFC 3987 | Internationalized Resource Identifiers (IRIs), the URI normalization RFC 5280 §7.4 names (§5.3, #1055), sha256 `7cc9e3c4e61ea326130d29d959b723209fe3a6c75cdcfb5badbd315d96cd7878` | `docs/specs/rfc/PROVENANCE.md` |
 | RFC 4516 | Lightweight Directory Access Protocol (LDAP): Uniform Resource Locator, the `ldap` default port of that normalization (§3, #1055), sha256 `883d712ec48c7cd0993e647e7308d5c47a5c7b63bc967227b0ffd8d585638e4d` | `docs/specs/rfc/PROVENANCE.md` |
 | RFC 959 | File Transfer Protocol, the `ftp` default port of that normalization (§8, #1055), sha256 `e2eb01566e64c12ed75a0c4bd02231e62f91eebb86f596abc40999d5e8bc5a91` | `docs/specs/rfc/PROVENANCE.md` |
+| RFC 9111 | HTTP Caching, the freshness of the resource server's key set (§4.2, #1056), sha256 `aeb52adb3279d5f23dae34f68af11bd5cef0a0aff7ffcd014c9ca93c5302cf3e` | `docs/specs/rfc/PROVENANCE.md` |
 
 ## FHIR packages (the Brands Bundle check, build time, never committed)
 
