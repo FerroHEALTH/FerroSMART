@@ -1177,7 +1177,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1219,14 +1219,14 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
 name = "ferrobridge-fhirpath"
-version = "0.7.0"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dfdebd5b6d0951245b7740489ad7a34db89e1c62a02698b716da745fc34dc380"
+checksum = "d7f78b440104df4ec58553dedf0132bd8a89aa7ea75b00523578721e15f104ed"
 dependencies = [
  "base64 0.23.1",
  "chumsky",
  "fhir-types",
- "jiff 0.2.46",
+ "jiff 1.0.3",
  "logos",
  "quick-xml",
  "regex",
@@ -1238,9 +1238,9 @@ dependencies = [
 
 [[package]]
 name = "ferrobridge-term"
-version = "0.26.0"
+version = "0.27.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5e8da24d286ce4b9867ea19cada2d9e32f7d5adc0db4c666a5e74577fe07e6ca"
+checksum = "982261be82279186ea5f10721d9398932794eedb3973a750d3de8571cb3096a5"
 dependencies = [
  "async-trait",
  "backon",
@@ -1256,9 +1256,9 @@ dependencies = [
 
 [[package]]
 name = "ferrobridge-validator"
-version = "0.27.0"
+version = "0.28.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "42505cc8ede015c4e8f97a949b698e8cb1f0184a97ee6bfc3231c9923a2d9407"
+checksum = "78a1a3e5f63ea2ceea9e1a694df16a372ed6940ed8dd2503eaf0f4ae355babb8"
 dependencies = [
  "ferrobridge-fhirpath",
  "ferrobridge-term",
@@ -1443,9 +1443,9 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-telemetry"
-version = "0.6.0"
+version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f9cdb82afb97045f65bdc85d2913b5ab88bd27fea4eda99630b9978486b410e1"
+checksum = "96918389969d57ec3629dbc9ab7b795bb523f1ef5673b0a4eefd46543f8dda0b"
 dependencies = [
  "axum",
  "ferrohealth-config",
@@ -3292,7 +3292,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3608,7 +3608,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3665,7 +3665,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -4426,7 +4426,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -5193,7 +5193,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
