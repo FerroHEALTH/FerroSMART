@@ -73,8 +73,10 @@ async fn revoked(
         .ok_or(Refusal::request("the request carries no token"))?;
     // NOTE: RFC 7009 §2.1, a server MAY ignore token_type_hint; the value itself
     // tells an access token from a refresh token.
+    // NOTE: RFC 7009 §2.2.1 answers as RFC 6749 §5.2 does, whose `invalid_grant`
+    // covers a token that "was issued to another client".
     let not_its_own = Refusal {
-        error: "unauthorized_client",
+        error: "invalid_grant",
         description: "the token was not issued to this client",
     };
     let mut tx = state

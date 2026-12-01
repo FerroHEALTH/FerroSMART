@@ -343,9 +343,11 @@ The checks, in order, each a refusal when it fails:
    with the configured skew (`rfc7519 §4.1.4`, `§4.1.5`, "some small leeway,
    usually no more than a few minutes"; `rfc9068 §4`). `nbf` is checked when
    present, which is the opt-in the JWT crate needs. `iat`, when present, is
-   not later than now plus the skew: no specification governs that check;
-   our own design, because a token issued in the future is a clock the
-   caller controls. The skew is `clock_skew`, default `60s`, at most
+   not later than now plus the skew, the check OpenID Connect Core 1.0
+   §3.1.3.7 item 10 gives an ID Token ("The iat Claim can be used to reject
+   tokens that were issued too far away from the current time"; the range is
+   the client's), applied to an access token because a token issued in the
+   future is a clock the caller controls. The skew is `clock_skew`, default `60s`, at most
    300, the bound FerroFED fixes from the "few minutes" of RFC 7519.
 8. **Required claims.** Under `rfc9068`: `iss`, `exp`, `aud`, `sub`,
    `client_id`, `iat` and `jti` are present (`rfc9068 §2.2`). Under `jwt`:
@@ -3194,8 +3196,9 @@ specification governs.
     with every refresh and access token under it (`rfc7009 §2.1`, SHOULD);
     revoking an access token revokes that token alone (the MAY to revoke
     the refresh token too is not taken). A token issued to another client
-    is refused with `unauthorized_client` (`rfc7009 §2.1`: "the request is
-    refused"; the RFC names no code, so the choice is our own design). The
+    is refused with `invalid_grant` (`rfc7009 §2.1`: "the request is
+    refused"; `rfc7009 §2.2.1` answers as `rfc6749 §5.2` does, whose
+    `invalid_grant` covers a token that "was issued to another client"). The
     endpoint ignores `token_type_hint` (`rfc7009 §2.1`, MAY) and tells the
     two kinds apart by the value: an access token is an RFC 9068 JWT one
     of FerroSMART's keys verifies, anything else is looked up by its
@@ -4672,7 +4675,7 @@ verifier, on every push to `main` and weekly. The suite's PID carries no
 `personal_administrative_number`, FerroSMART's default identifier claim
 (`AbstractCreateSdJwtCredential` at `release-v5.3.5`), so this run alone
 sets `identifier_claim = "family_name"` and claims no certification
-(#852). The suite acts as the wallet: its
+(#1059). The suite acts as the wallet: its
 credential key carries a certificate under the anchor the lane gives
 FerroSMART, and it trusts the root of the access certificate the lane
 makes. `scripts/oidf/verifier-client.sh` starts each presentation at
@@ -4687,7 +4690,7 @@ ends the module as REVIEW, the result it gives every module with an
 image, for its reviewers; the lane fails when a module in REVIEW lacks
 the screenshot or keeps a placeholder open. The `certification` job runs the same plan at
 www.certification.openid.net, by hand from `main` only, with FerroSMART's
-default identifier claim; `lane.sh certify` refuses to start, naming #852
+default identifier claim; `lane.sh certify` refuses to start, naming #1059
 and the suite source, while the suite cannot present that claim. It reaches
 FerroSMART through a Cloudflare quick tunnel (cloudflared, pinned by
 sha256), reads the suite's token from the `OIDF_CONFORMANCE_TOKEN` secret
@@ -5209,8 +5212,14 @@ subject DN or one subject alternative name (`rfc8705 §2.1.2`), and its
 certificate is the one the listener verified against `client_ca_file`
 whose subject matches: the DN's attribute types compare without case and
 without the spaces around separators, which `rfc8705 §2.1` leaves to the
-server ("a predictable treatment of DN values"), a `dNSName` without
-case, an IP address in binary form. A `self_signed_tls_client_auth`
+server ("a predictable treatment of DN values"), and each subject
+alternative name as `rfc5280 §7` says with `rfc9549`'s updates: a
+`dNSName` without case (§7.2), an `rfc822Name` with its local-part exact
+and its host-part without case (§7.5.1), a `uniformResourceIdentifier`
+exactly once its scheme and host are in lower case, its percent-encodings
+and dot-segments normalized and, for `http`, `https`, `ldap` and `ftp`,
+its default port and empty path normalized (§7.4, `rfc3987 §5.3`), and
+an IP address in binary form (`rfc8705 §2.1.2`). A `self_signed_tls_client_auth`
 client registers its certificate as the first of a key's `x5c` in its JWK
 Set and authenticates by that certificate alone (`rfc8705 §2.2`); since
 the listener verifies every client certificate, `client_ca_file` holds it.

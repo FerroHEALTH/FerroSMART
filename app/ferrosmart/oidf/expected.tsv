@@ -39,8 +39,8 @@ oidcc-client-test-plan	oidcc-client-test-distributed-claims	INTERRUPTED	accepted
 oidcc-client-test-plan	oidcc-client-test-discovery-openid-config	PASSED	started	-	
 oidcc-client-test-plan	oidcc-client-test-discovery-jwks-uri-keys	FAILED|PASSED	refused|accepted	1036	the module finishes once the key set is read and races FerroSMART's UserInfo request (OpenID Connect Core 1.0 §5.3): when the module has finished first it answers 400 (Illegal test state change: FINISHED -> RUNNING) and FerroSMART refuses a login whose UserInfo request fails, otherwise the login is accepted and the module passes
 oidcc-client-test-plan	oidcc-client-test-discovery-issuer-mismatch	PASSED	no-start	-	
-oidcc-client-test-plan	oidcc-client-test-signing-key-rotation-just-before-signing	NOT-RUN	none	938	run-test-plan.py runs no key rotation module (conformance-suite issue 837)
-oidcc-client-test-plan	oidcc-client-test-signing-key-rotation	NOT-RUN	none	938	run-test-plan.py runs no key rotation module (conformance-suite issue 837)
+oidcc-client-test-plan	oidcc-client-test-signing-key-rotation-just-before-signing	PASSED	accepted	-	
+oidcc-client-test-plan	oidcc-client-test-signing-key-rotation	PASSED	accepted	-	
 oidcc-client-test-plan	oidcc-client-test-discovery-webfinger-acct	PASSED	no-start	-	
 oidcc-client-test-plan	oidcc-client-test-discovery-webfinger-url	PASSED	no-start	-	
 oidcc-client-test-plan	oidcc-client-test-userinfo-signed	PASSED	accepted	-	
