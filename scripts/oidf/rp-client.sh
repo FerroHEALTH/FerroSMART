@@ -144,6 +144,13 @@ elif sleep 1 && [ "$(status)" = FINISHED ]; then
   outcome=started
 else
   outcome=$(login)
+  # The key rotation module rotates the provider's key once the first ID
+  # Token is issued and waits for a second login, which reads the rotated
+  # key set (OpenID Connect Core 1.0 §10.1.1).
+  if [ "$MODULE_NAME" = oidcc-client-test-signing-key-rotation ] && [ "$outcome" = accepted ]; then
+    : > "$jar"
+    outcome=$(login)
+  fi
 fi
 printf '%s\t%s\n' "$MODULE_NAME" "$outcome" >> "$LANE_DIR/logins-$OIDF_PLAN.tsv"
 echo "rp-client: $OIDF_PLAN $MODULE_NAME: $outcome"

@@ -87,13 +87,12 @@ The client and client basic certification plans in
 
 | Result | Modules |
 |---|---|
-| PASSED | 35 |
+| PASSED | 37 |
 | FAILED | 2 |
 | INTERRUPTED | 1 |
 | SKIPPED | 2 |
-| NOT-RUN | 2 |
 
-Open issues: [#938](https://github.com/FerroHEALTH/FerroSMART/issues/938), [#1036](https://github.com/FerroHEALTH/FerroSMART/issues/1036).
+Open issues: [#1036](https://github.com/FerroHEALTH/FerroSMART/issues/1036).
 
 Deviations, each a module whose outcome a specification FerroSMART follows asks for:
 
