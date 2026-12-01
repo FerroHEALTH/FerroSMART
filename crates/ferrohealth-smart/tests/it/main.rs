@@ -55,6 +55,8 @@ mod issuer_lists;
 mod jws;
 mod key_file;
 #[cfg(feature = "fetch")]
+mod key_freshness;
+#[cfg(feature = "fetch")]
 mod metadata;
 #[cfg(feature = "fetch")]
 mod ml_dsa;

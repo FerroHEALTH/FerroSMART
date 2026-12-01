@@ -496,9 +496,11 @@ pub struct IssuerEntry {
     pub algorithms: Vec<Algorithm>,
     /// The clock skew, at most `300s`.
     pub clock_skew: Duration,
-    /// How long a held key set is used.
+    /// How long a held key set is used when the issuer's response gives no
+    /// freshness, and the longest it is used whatever it gives.
     pub jwks_max_age: Duration,
-    /// The shortest time between two reads of the key set.
+    /// The shortest time between two reads of the key set, and the
+    /// shortest a fetched set is used.
     pub jwks_refresh_interval: Duration,
     /// A key set file handed over out of band, in place of the issuer's
     /// `jwks_uri`; empty for none.

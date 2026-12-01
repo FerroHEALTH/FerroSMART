@@ -224,15 +224,26 @@ one; two or more candidates refuse the token, because taking the first would
 let a rotation decide which key verifies a request. FerroTERM, FerroEHR and
 FerroBRIDGE all refuse the ambiguous case today.
 
-Rotation and freshness, no specification governs these: our own design.
+Rotation and freshness follow two sources, `rfc9111 §4.2` for how long a
+fetched set stays fresh and OpenID Connect Core 1.0 §10.1.1 for reading it
+again on an unknown `kid`; the bounds and the interval are our own design.
 
-- The set is read at boot, and read again when it is older than
-  `jwks_max_age` (default `10min`), so a key the issuer withdraws stops
-  verifying within that window without any token forcing a read.
-- A token naming a `kid` the set does not hold reads the set again at most
-  once per `jwks_refresh_interval` (default `60s`), because an unknown
-  `kid` is how a rotation reaches the resource server; a stream of forged
-  `kid`s cannot turn the product into a load on the authorization server.
+- The set is read at boot, and read again once it is no longer fresh: its
+  response's freshness lifetime (`max-age`, else `Expires` minus `Date`,
+  `rfc9111 §4.2.1`) less the age it arrived with (`§4.2.3`), none at all
+  under `no-store` or an unqualified `no-cache` (`§5.2.2.5`, `§5.2.2.4`),
+  and `jwks_max_age` (default `10min`) when it gives none. That time is
+  held between `jwks_refresh_interval` and `jwks_max_age`, so a key the
+  issuer withdraws stops verifying within `jwks_max_age` whatever the
+  response says, and an issuer's `no-cache` reads the set at most once per
+  interval. A `jwks_file` gives no freshness and is read on `jwks_max_age`.
+- A token naming a `kid` the set does not hold reads the set again, fresh
+  or not, at most once per `jwks_refresh_interval` (default `60s`): an
+  unknown `kid` is how a rotation reaches the resource server (OpenID
+  Connect Core 1.0 §10.1.1, the verifier goes "back to the jwks_uri
+  location to re-retrieve the keys when it sees an unfamiliar kid value"),
+  and the interval keeps a stream of forged `kid`s from turning the
+  product into a load on the authorization server.
   RFC 8725 §3.10 has the `kid` treated as untrusted input: it is compared
   as a string and never used to form a path or a query.
 - Concurrent misses share one read; the write lock is held across the fetch.

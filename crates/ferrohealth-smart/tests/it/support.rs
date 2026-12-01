@@ -221,12 +221,27 @@ impl Issuer {
 
     /// Mounts the key set holding `keys`, answered `times` times when given.
     pub(crate) async fn mount_keys(&self, keys: &[&SigningKey], times: Option<u64>) {
+        self.mount_keys_with(keys, times, &[]).await;
+    }
+
+    /// Mounts the key set holding `keys` as [`Issuer::mount_keys`] does,
+    /// its answer carrying the header fields `fields`.
+    pub(crate) async fn mount_keys_with(
+        &self,
+        keys: &[&SigningKey],
+        times: Option<u64>,
+        fields: &[(&str, &str)],
+    ) {
         let set: Vec<serde_json::Value> = keys.iter().map(|key| key.jwk.clone()).collect();
+        let mut answer = ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "keys": set
+        }));
+        for (name, value) in fields {
+            answer = answer.append_header(*name, *value);
+        }
         let mock = Mock::given(matchers::method("GET"))
             .and(matchers::path(JWKS_PATH))
-            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-                "keys": set
-            })));
+            .respond_with(answer);
         match times {
             Some(times) => mock.up_to_n_times(times).mount(&self.server).await,
             None => mock.mount(&self.server).await,

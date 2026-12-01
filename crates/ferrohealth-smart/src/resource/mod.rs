@@ -26,6 +26,8 @@ pub mod configuration;
 pub mod described;
 mod federated;
 #[cfg(feature = "fetch")]
+mod freshness;
+#[cfg(feature = "fetch")]
 pub mod introspection;
 mod jwks;
 mod rules;
@@ -92,10 +94,13 @@ pub struct Settings {
     /// The clock skew `exp`, `nbf` and `iat` are checked with, at most
     /// [`MAX_CLOCK_SKEW`].
     pub clock_skew: Duration,
-    /// How long a held key set is used before it is read again.
+    /// How long a held key set is used before it is read again when the
+    /// issuer's response gives it no freshness (RFC 9111 §4.2.1), and the
+    /// longest it is used whatever the response gives.
     pub jwks_max_age: Duration,
     /// The shortest time between two reads of the key set an unknown `kid`
-    /// or a failed read triggers.
+    /// or a failed read triggers, and the shortest a fetched set is used
+    /// whatever its response gives (never longer than `jwks_max_age`).
     pub jwks_refresh_interval: Duration,
     /// A JWK Set file handed over out of band, read in place of the
     /// issuer's `jwks_uri`; the issuer's metadata is then not read.
