@@ -5,7 +5,8 @@
 # the Practitioner the person's fhirUser names, from FerroEHR's demographic
 # store, and checks FerroSMART's tokens as a SMART resource server.
 # scripts/inferno/lane.sh passes the certificate, the trust root and the
-# mapping directory through the FERROBRIDGE__ environment.
+# mapping directory through the FERROBRIDGE__ environment, and makes the
+# files under /lane this file names for each run.
 
 [server]
 listen = "127.0.0.1:9443"
@@ -20,6 +21,14 @@ base_url = "https://bridge.localhost:9443/fhir"
 composition_language = "en"
 composition_territory = "NL"
 
+# The healthcare provider every document the facade writes names as its
+# custodian, an example id under the OID arc 2.999, which ITU-T X.660
+# reserves for examples, as ferroehr.toml names its provider.
+[facade.custodian]
+name = "Inferno lane"
+identifier_system = "urn:oid:2.999.7.9"
+identifier_value = "inferno-lane"
+
 # The picker searches Patient by name (FerroBRIDGE's `[facade.party_search]`,
 # over the CDR's AQL demographic extension), on the name the party mapping
 # writes.
@@ -28,6 +37,40 @@ enabled = true
 
 [facade.party_search.types.Patient]
 name_query = "SELECT p/uid/value FROM PERSON p WHERE p/identities/details/items[at0005]/value/value LIKE $name OR p/identities/details/items[at0005]/value/value LIKE $name_lower OR p/identities/details/items[at0005]/value/value LIKE $name_capitalised ORDER BY p/uid/value ASC"
+
+# FerroPIX, the PIXm Manager the facade asks for each patient's pseudonym
+# (IHE PIXm 3.1.0 ITI-83, by POST, §2:3.83.4.1.2), by the identifier the
+# party mapping writes from the PERSON's DV_IDENTIFIER issuer and id. The
+# bridge asks as its own FerroSMART client, inferno-bridge, the consumer of
+# the pseudonym domain ferropix.toml declares.
+[identity_source]
+endpoint.url = "https://pix.localhost:9543/fhir"
+endpoint.tls.trust_roots_without_revocation_file = "/lane/ca.crt"
+pseudonym_domain = "urn:example:inferno-lane-pseudonym"
+source_domains = ["urn:example:inferno-lane"]
+
+[identity_source.endpoint.credentials.oauth]
+token_endpoint = "https://smart.localhost:8443/token"
+client_id = "inferno-bridge"
+client_auth = "private_key_jwt"
+private_key_file = "/lane/bridge-client.pem"
+kid = "bridge"
+assertion_alg = "RS384"
+scope = "system/Patient.rs"
+resource = "https://pix.localhost:9543/fhir"
+tls.trust_roots_without_revocation_file = "/lane/ca.crt"
+
+# The state store the identity map lives in, a database of the lane's
+# PostgreSQL 19, with the keys the lane makes for each run.
+[state]
+url_file = "/lane/state-url"
+
+[state.seal]
+lookup_key_file = "/lane/state-lookup.key"
+
+[[state.seal.keys]]
+id = "lane"
+key_file = "/lane/state-seal.key"
 
 [operations]
 enabled = false
@@ -41,19 +84,10 @@ enabled = false
 [auth]
 capabilities = ["sso-openid-connect"]
 
-# FerroSMART issues the tokens the facade takes, read as one issuer table
-# under the `ferrosmart` preset of ferrohealth-smart, as FerroBRIDGE's
-# "Running behind FerroSMART" page deploys it: the preset makes it a
-# `persons` issuer whose audience is the facade's base, admits FerroSMART's
-# own picker as the person (docs/architecture.md §13.6 item 4), and a
-# machine's token by client credentials.
+# FerroSMART issues the tokens the facade takes, as FerroBRIDGE's "Running
+# behind FerroSMART" page deploys it: one issuer table naming only the
+# issuer, whose audience is the facade's base. FerroSMART's client registry
+# is the one list of clients, so the kit's apps and FerroSMART's own picker
+# need no entry here.
 [auth.issuer.ferrosmart]
 issuer = "https://smart.localhost:8443"
-preset = "ferrosmart"
-
-# The kit's two apps, public and symmetric.
-[auth.issuer.ferrosmart.profile]
-delegates = [
-  { client = "inferno-standalone" },
-  { client = "inferno-ehr" },
-]

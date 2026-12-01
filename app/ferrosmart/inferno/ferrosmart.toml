@@ -22,10 +22,15 @@ assurance_minimum = "none"
 [ferrosmart.database]
 max_connections = 4
 
-# The one resource server: FerroBRIDGE's FHIR R4 facade, with FerroEHR as its
-# CDR. Its SMART document describes this issuer.
+# The resource servers: FerroBRIDGE's FHIR R4 facade, with FerroEHR as its
+# CDR, whose SMART document describes this issuer, and FerroPIX's PIXm
+# Manager, which the facade and the lane reach as Backend Services clients.
 [[ferrosmart.resource]]
 base = "https://bridge.localhost:9443/fhir"
+kind = "fhir"
+
+[[ferrosmart.resource]]
+base = "https://pix.localhost:9543/fhir"
 kind = "fhir"
 
 # The person logs in at Keycloak with the realm of
@@ -51,5 +56,7 @@ scopes = ["user/Practitioner.rs", "patient/Patient.rs"]
 # secret hash: Inferno as a Backend Services client with the public keys of
 # the kit's own key set (SMART App Launch 2.2.0, Client Authentication:
 # Asymmetric), Inferno as a public app with PKCE and as the confidential
-# symmetric app the lane's EHR launches, and the lane itself, which registers
-# each EHR launch (`system/launch.c`) and introspects (`system/introspect`).
+# symmetric app the lane's EHR launches, the lane itself, which registers
+# each EHR launch (`system/launch.c`), introspects (`system/introspect`) and
+# feeds FerroPIX the lane's patient (`system/Patient.cud`), and FerroBRIDGE,
+# which asks FerroPIX for the patient's pseudonym (`system/Patient.rs`).

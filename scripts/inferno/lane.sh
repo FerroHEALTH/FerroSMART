@@ -3,8 +3,9 @@
 # SPDX-License-Identifier: BUSL-1.1
 # The Inferno SMART App Launch lane (#520, docs/architecture.md §13.13):
 # FerroSMART with Keycloak upstream, FerroBRIDGE as the FHIR server with
-# FerroEHR as its CDR, and the Inferno SMART App Launch test kit on one host
-# network, the kit's STU 2.2 suite run by
+# FerroEHR as its CDR and FerroPIX as its identity source (#1050), and the
+# Inferno SMART App Launch test kit on one host network, the kit's STU 2.2
+# suite run by
 # `inferno execute_script` over app/ferrosmart/inferno/smart_stu2_2.yaml.
 # No specification governs the lane itself: our own design.
 #
@@ -17,9 +18,9 @@
 # them: a built `target/debug/ferrosmart`; the kit checked out at the
 # pinned commit in INFERNO_KIT; PostgreSQL at
 # LANE_PG (a superuser URL without a database); docker, openssl, psql, jq
-# xxd and curl; ports 4567, 6379, 8180, 8443, 9080 and 9443 free on the
-# loopback interface; and sudo for the two /etc/hosts names. It writes its files and
-# the logs to LANE_DIR.
+# xxd and curl; ports 4567, 6379, 8180, 8443, 9080, 9443 and 9543 free on
+# the loopback interface; and sudo for the three /etc/hosts names. It writes
+# its files and the logs to LANE_DIR.
 # shellcheck disable=SC2016 # every backtick in a pattern or a format is a Markdown code span, matched or written literally
 set -euo pipefail
 
@@ -137,14 +138,26 @@ wait_for() {
   return 1
 }
 
-# The development CA, the server certificates of FerroSMART and FerroBRIDGE,
-# FerroSMART's signing key and the lane client's key, made for this run and
-# never kept, with the JWK Sets FerroSMART registers.
+# An RSA key of a lane client at DIR/NAME.pem and the JWK Set FerroSMART
+# registers for it at DIR/NAME.jwks.json, its one key named KID.
+client_key() {
+  local dir=$1 name=$2 kid=$3 modulus
+  openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$dir/$name.pem" 2> /dev/null
+  modulus=$(openssl rsa -in "$dir/$name.pem" -noout -modulus | cut -d= -f2 | xxd -r -p |
+    openssl base64 -A | tr '+/' '-_' | tr -d '=')
+  jq -n --arg n "$modulus" --arg kid "$kid" '{keys: [{kty: "RSA", kid: $kid, alg: "RS384", n: $n, e: "AQAB"}]}' \
+    > "$dir/$name.jwks.json"
+}
+
+# The development CA, the server certificates of FerroSMART, FerroBRIDGE and
+# FerroPIX, FerroSMART's signing key, the keys of the lane's client and of
+# FerroBRIDGE's client, and the state store's and FerroPIX's sealing keys,
+# made for this run and never kept, with the JWK Sets FerroSMART registers.
 make_keys() {
-  local dir=$1 name modulus
+  local dir=$1 name
   openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 \
     -subj '/CN=FerroSMART Inferno lane CA' -keyout "$dir/ca.key" -out "$dir/ca.crt" 2> /dev/null
-  for name in smart bridge; do
+  for name in smart bridge pix; do
     openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
       -subj "/CN=$name.localhost" -keyout "$dir/$name.key" -out "$dir/$name.csr" 2> /dev/null
     printf 'subjectAltName=DNS:%s.localhost\nextendedKeyUsage=serverAuth\nbasicConstraints=CA:FALSE\n' "$name" > "$dir/$name.ext"
@@ -156,15 +169,18 @@ make_keys() {
   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$dir/assertion.pem" 2> /dev/null
   rm -f "$dir/backend.pem"
   "$root/target/debug/ferrosmart" key generate --out "$dir/backend.pem"
-  openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$dir/lane-client.pem" 2> /dev/null
-  modulus=$(openssl rsa -in "$dir/lane-client.pem" -noout -modulus | cut -d= -f2 | xxd -r -p |
-    openssl base64 -A | tr '+/' '-_' | tr -d '=')
-  jq -n --arg n "$modulus" '{keys: [{kty: "RSA", kid: "lane", alg: "RS384", n: $n, e: "AQAB"}]}' \
-    > "$dir/lane-client.jwks.json"
+  client_key "$dir" lane-client lane
+  client_key "$dir" bridge-client bridge
+  # The base64 of 32 random bytes, the form FerroBRIDGE's [state.seal] keys
+  # and FerroPIX's db.data_key_file take.
+  for name in state-seal state-lookup pix-data; do
+    openssl rand -base64 32 | tr -d '\n' > "$dir/$name.key"
+  done
   # The public half of the kit's verification keys, its registered JWK Set.
   jq '{keys: [.keys[] | select(.key_ops | index("verify"))
         | {kty, kid, alg, crv, x, y, n, e} | with_entries(select(.value != null))]}' \
     "$INFERNO_KIT/lib/smart_app_launch/smart_jwks.json" > "$dir/inferno-client.jwks.json"
+  # The images run as a user of their own, which reads the files mounted.
   chmod 0644 "$dir"/*.key "$dir"/*.pem
 }
 
@@ -185,13 +201,23 @@ lane_token() {
 run() {
   : "${INFERNO_KIT:?the kit checkout}" "${LANE_PG:?the PostgreSQL URL}" "${LANE_DIR:?the lane directory}"
   local vendored="$root/docs/specs/ferrobridge-party" cdr=http://127.0.0.1:9080/ferroehr/rest/openehr/v1
-  local password person practitioner secret status session
+  local password person pix_password practitioner secret status session
+  local pix=https://pix.localhost:9543
   mkdir -p "$LANE_DIR/mappings"
   check
   make_keys "$LANE_DIR"
   cp "$vendored"/app/ferrobridge-server/tests/it/fixtures_demographic/*.yml "$LANE_DIR/mappings/"
-  echo '127.0.0.1 smart.localhost bridge.localhost' | sudo tee -a /etc/hosts > /dev/null
-  psql "$LANE_PG/postgres" -qc 'CREATE DATABASE ferrosmart' -c 'CREATE DATABASE ferroehr'
+  echo '127.0.0.1 smart.localhost bridge.localhost pix.localhost' | sudo tee -a /etc/hosts > /dev/null
+  # FerroBRIDGE's state store is a database of its own on the lane's
+  # PostgreSQL 19. FerroPIX connects as a role with CREATE on its database
+  # and nothing else, as its serve requires.
+  pix_password=$(openssl rand -hex 16)
+  psql "$LANE_PG/postgres" -q -c 'CREATE DATABASE ferrosmart' -c 'CREATE DATABASE ferroehr' \
+    -c 'CREATE DATABASE ferrobridge' -c "CREATE ROLE ferropix LOGIN PASSWORD '$pix_password'" \
+    -c 'CREATE DATABASE ferropix' -c 'GRANT CREATE ON DATABASE ferropix TO ferropix'
+  printf '%s/ferrobridge?sslmode=disable' "$LANE_PG" > "$LANE_DIR/state-url"
+  printf 'postgres://ferropix:%s@%s/ferropix' "$pix_password" "${LANE_PG#*@}" > "$LANE_DIR/pix-db-url"
+  chmod 0644 "$LANE_DIR/state-url" "$LANE_DIR/pix-db-url"
 
   # 1. FerroEHR, holding the PERSONs the facade serves as the person's
   #    Practitioner and as the Patient the picker finds.
@@ -247,6 +273,8 @@ run() {
   cp "$lane/clients/inferno-ehr.json" "$LANE_DIR/clients/"
   jq --slurpfile set "$LANE_DIR/lane-client.jwks.json" '.jwks = $set[0]' \
     "$lane/clients/inferno-lane.json" > "$LANE_DIR/clients/inferno-lane.json"
+  jq --slurpfile set "$LANE_DIR/bridge-client.jwks.json" '.jwks = $set[0]' \
+    "$lane/clients/inferno-bridge.json" > "$LANE_DIR/clients/inferno-bridge.json"
   "${smart[@]}" client apply "$LANE_DIR"/clients/*.json > "$LANE_DIR/apply.log"
   # The secret FerroSMART issued the kit's symmetric client, given to the kit
   # for group 2 (RFC 7591 §3.2.1).
@@ -258,7 +286,25 @@ run() {
   SSL_CERT_FILE="$LANE_DIR/trust.pem" "${smart[@]}" serve > "$LANE_DIR/ferrosmart.log" 2>&1 &
   wait_for FerroSMART https://smart.localhost:8443/.well-known/smart-configuration
 
-  # 4. FerroBRIDGE, the FHIR server the kit is pointed at. Its REST routes
+  # 4. FerroPIX, the PIXm Manager FerroBRIDGE asks for the patient's
+  #    pseudonym (IHE PIXm 3.1.0 ITI-83), trusting FerroSMART's tokens. The
+  #    lane feeds it the patient as its domain's Patient Identity Source, by
+  #    Add or Revise Patient (ITI-104, §2:3.104.4.1), with the identifier the
+  #    patient's PERSON carries in FerroEHR.
+  docker run -d --name inferno-lane-ferropix --network host \
+    -v "$lane/ferropix.toml:/etc/ferropix/ferropix.toml:ro" -v "$LANE_DIR:/lane:ro" \
+    -e FERROPIX_CONFIG=/etc/ferropix/ferropix.toml -e FERROPIX__SERVER__LISTEN=127.0.0.1:9543 \
+    -e FERROPIX__AUTH__TLS__TRUST_ROOTS_WITHOUT_REVOCATION_FILE=/lane/ca.crt \
+    -e FERROPIX__USAGE_REPORT__ENABLED=false \
+    --add-host smart.localhost:127.0.0.1 --add-host pix.localhost:127.0.0.1 \
+    "$(pinned_image 'FerroPIX identity source image')" > /dev/null
+  wait_for FerroPIX "$pix/health/readiness"
+  curl -fsS --cacert "$LANE_DIR/ca.crt" -o /dev/null -X PUT \
+    "$pix/fhir/Patient?identifier=urn:example:inferno-lane%7Cpatient-1" \
+    -H "Authorization: Bearer $(lane_token system/Patient.cud "$pix/fhir")" \
+    -H 'Content-Type: application/fhir+json' --data-binary "@$lane/patient-pix.json"
+
+  # 5. FerroBRIDGE, the FHIR server the kit is pointed at. Its REST routes
   #    answer CORS for the kit's origin, the origin the kit's app runs on
   #    (SMART App Launch 2.2.0, App Launch, CORS support, item 2); the
   #    discovery endpoints answer any origin by themselves (item 1).
@@ -268,15 +314,15 @@ run() {
     -e FERROBRIDGE__SERVER__LISTEN=127.0.0.1:9443 \
     -e FERROBRIDGE__SERVER__TLS__CERTIFICATE_FILE=/lane/bridge.crt \
     -e FERROBRIDGE__SERVER__TLS__KEY_FILE=/lane/bridge.key \
-    -e FERROBRIDGE__AUTH__TLS__TRUST_ROOTS_FILE=/lane/ca.crt \
+    -e FERROBRIDGE__AUTH__TLS__TRUST_ROOTS_WITHOUT_REVOCATION_FILE=/lane/ca.crt \
     -e FERROBRIDGE__MAPPINGS__DIRECTORY=/lane/mappings \
-    -e FERROBRIDGE__FACADE__IDENTITY_STORE=/tmp/identity.redb \
     -e 'FERROBRIDGE__FACADE__CORS__ALLOWED_ORIGINS=["http://localhost:4567"]' \
     --add-host smart.localhost:127.0.0.1 --add-host bridge.localhost:127.0.0.1 \
+    --add-host pix.localhost:127.0.0.1 \
     "$(pinned_image 'FerroBRIDGE FHIR server image')" > /dev/null
   wait_for FerroBRIDGE https://bridge.localhost:9443/fhir/metadata
 
-  # 5. The kit, in the Ruby image docs/VERSIONS.md pins, on the gems its
+  # 6. The kit, in the Ruby image docs/VERSIONS.md pins, on the gems its
   #    Gemfile.lock locks, trusting the lane's CA beside the system roots.
   #    Group 4 introspects with the lane client's token; group 2's EHR
   #    launches as the lane client (scripts/inferno/ehr-launch.sh).
@@ -301,7 +347,7 @@ run() {
   docker exec inferno-lane-kit bundle exec inferno execute_script --allow-commands /lane/smart_stu2_2.yaml \
     2> "$LANE_DIR/execute.log" && status=0 || status=$?
   cat "$LANE_DIR/execute.log"
-  for name in kit ferroehr keycloak ferrobridge; do
+  for name in kit ferroehr keycloak ferropix ferrobridge; do
     docker logs "inferno-lane-$name" > "$LANE_DIR/$name.log" 2>&1 || true
   done
   session=$(grep -oE 'Session created: [A-Za-z0-9_-]+' "$LANE_DIR/execute.log" | head -1 | cut -d' ' -f3 || true)

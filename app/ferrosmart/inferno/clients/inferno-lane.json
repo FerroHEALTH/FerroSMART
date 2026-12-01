@@ -2,7 +2,10 @@
   "client_id": "inferno-lane",
   "client_name": "The Inferno lane",
   "token_endpoint_auth_method": "private_key_jwt",
-  "scope": "system/introspect system/launch.c",
+  "scope": "system/introspect system/launch.c system/Patient.cud",
+  "resources": [
+    "https://pix.localhost:9543/fhir"
+  ],
   "grant_types": [
     "client_credentials"
   ]
