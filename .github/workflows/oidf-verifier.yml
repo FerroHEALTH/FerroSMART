@@ -6,12 +6,15 @@
 # §13.32). No specification governs the lane: our own design.
 #
 #   1. `lane` runs the plan on the suite's pinned image on the runner, for a
-#      pull request that reaches the verifier and on every push to main, and
-#      holds each module to app/ferrosmart/oidf/expected.tsv.
-#   2. `certification` runs the same plan at www.certification.openid.net,
-#      by hand or weekly from main, never for a pull request. FerroSMART
-#      is reached through a Cloudflare quick tunnel, and the suite's token
-#      stays in the step's environment.
+#      pull request that reaches the verifier, on every push to main and
+#      weekly, and holds each module to app/ferrosmart/oidf/expected.tsv.
+#      The suite's PID lacks FerroSMART's default identifier claim, so this
+#      run names the person by family_name and claims no certification (#852).
+#   2. `certification` runs the same plan at www.certification.openid.net
+#      with FerroSMART as it ships, by hand from main only. FerroSMART is
+#      reached through a Cloudflare quick tunnel, and the suite's token
+#      stays in the step's environment. `lane.sh certify` refuses to start
+#      while the suite cannot present the default identifier claim.
 name: OIDF verifier
 
 on:
@@ -40,8 +43,8 @@ permissions: {}
 
 jobs:
   lane:
-    name: verifier plan (local suite)
-    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    name: verifier plan (local suite, no certification)
+    if: github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -91,7 +94,7 @@ jobs:
 
   certification:
     name: verifier plan (OpenID Foundation suite)
-    if: (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:

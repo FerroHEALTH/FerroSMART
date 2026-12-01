@@ -27,7 +27,10 @@
 #                                (#851)
 #   scripts/oidf/lane.sh certify  the verifier plan at the OpenID Foundation's
 #                                hosted suite, with CONFORMANCE_TOKEN, and
-#                                FerroSMART reached at TUNNEL_URL
+#                                FerroSMART reached at TUNNEL_URL, with the
+#                                identifier claim FerroSMART ships with; it
+#                                refuses to start while certify_refused says
+#                                why
 #
 # `run` expects, as the `nextest (core and axum)` job of ci.yml provides
 # them: a built `target/debug/ferrosmart`; PostgreSQL at LANE_PG (a
@@ -47,6 +50,14 @@ host=localhost.emobix.co.uk
 suite="https://$host:8443"
 issuer="https://$host:9443"
 containers=(oidf-lane-nginx oidf-lane-suite oidf-lane-mongo oidf-lane-keycloak)
+# The settings the local verifier run adds to FerroSMART's, none for certify.
+lane_sets=()
+# Why `certify` cannot run with FerroSMART's default identifier claim,
+# personal_administrative_number, or empty once a suite's PID carries it.
+certify_refused="the suite's PID carries no personal_administrative_number, FerroSMART's default identifier claim: \
+AbstractCreateSdJwtCredential.createSdJwt (release-v5.3.5, src/main/java/net/openid/conformance/condition/as/) \
+discloses only given_name, family_name, birthdate, nationalities, place_of_birth, issuing_authority, \
+issuing_country and picture, and the mdoc PID of VciMdocUtils lacks it too (#852)"
 
 # The four plans, each with the variants its modules leave open and the
 # suite configuration it runs with. Both Basic certification plans fix
@@ -635,7 +646,8 @@ start_verifier() {
     --set "ferrosmart.upstream.0.openid4vp.issuer_anchor_files=$anchor"
     --set "ferrosmart.upstream.0.openid4vp.credential_formats=$format"
     --set "ferrosmart.upstream.0.openid4vp.wallet_endpoint=${suite_base}test/a/$alias/authorize"
-    --set "ferrosmart.resource.0.base=$issuer/fhir")
+    --set "ferrosmart.resource.0.base=$issuer/fhir"
+    ${lane_sets[@]+"${lane_sets[@]}"})
   if [ "$tls" = tls ]; then
     sets+=(--set "server.tls.certificate_file=$LANE_DIR/host.crt" --set "server.tls.key_file=$LANE_DIR/host.key")
   fi
@@ -669,6 +681,9 @@ verifier() {
   export LANE_PG LANE_DIR OIDF_SUITE=$suite OIDF_ISSUER=$issuer OIDF_CHROMEDRIVER
   export CONFORMANCE_SERVER="$suite/" CONFORMANCE_SERVER_MTLS="https://$host:8444/" CONFORMANCE_DEV_MODE=1
   export CONFORMANCE_MAX_CONSECUTIVE_FAILURES=1000
+  # The suite's PID lacks FerroSMART's default identifier claim (#852), so
+  # this run, which claims no certification, names the person by family_name.
+  lane_sets=(--set "ferrosmart.upstream.0.openid4vp.identifier_claim=family_name")
   mkdir -p "$LANE_DIR"
   check
   trap stop EXIT
@@ -695,7 +710,10 @@ verifier_driver() {
 
 # The verifier plan against the OpenID Foundation's hosted suite, which
 # reaches FerroSMART at TUNNEL_URL; the token stays in the environment.
+# FerroSMART runs as it ships, so the run refuses while certify_refused says
+# the suite cannot present its default identifier claim.
 certify() {
+  [ -z "$certify_refused" ] || fail "certify refuses to start: $certify_refused"
   : "${LANE_PG:?the PostgreSQL URL}" "${LANE_DIR:?the lane directory}" "${OIDF_PYTHON:?the Python of the runner}"
   : "${CONFORMANCE_TOKEN:?the token of the hosted suite}" "${TUNNEL_URL:?the public URL of FerroSMART}"
   : "${OIDF_CHROMEDRIVER:?the chromedriver of headless Chrome}"
