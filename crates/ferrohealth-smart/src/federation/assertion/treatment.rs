@@ -6,7 +6,6 @@
 
 use std::fmt;
 
-use serde_json::Map;
 use serde_json::Value;
 use serde_json::json;
 
@@ -154,16 +153,6 @@ impl TreatmentAssertion {
             "not_before": self.window.not_before.as_second(),
             "not_on_or_after": self.window.not_on_or_after.as_second(),
         })
-    }
-
-    /// Returns the `patient` object of the `ehdsi` claim.
-    pub(super) fn patient_claim(&self) -> Value {
-        let mut patient = Map::new();
-        patient.insert("id".into(), json!(self.patient.claim()));
-        if let Some(source) = self.patient_id_source {
-            patient.insert("id_source".into(), json!(source.as_str()));
-        }
-        Value::Object(patient)
     }
 }
 

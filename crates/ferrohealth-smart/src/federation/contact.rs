@@ -276,7 +276,7 @@ const URN_OID: &str = "urn:oid:";
 
 /// Whether `oid` is an OID in dotted decimal form: two arcs or more, each
 /// digits with no leading zero (ITU-T X.660 §A.3).
-fn is_oid(oid: &str) -> bool {
+pub(crate) fn is_oid(oid: &str) -> bool {
     let arcs: Vec<&str> = oid.split('.').collect();
     arcs.len() >= 2
         && arcs.iter().all(|arc| {

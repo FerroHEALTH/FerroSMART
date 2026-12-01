@@ -1248,8 +1248,20 @@ a product's, and a contact point's token carrying it carries the whole TRC.
 **The contact-point profile** (`federation::contact`). A
 `contact_point = true` issuer is NCPeH-A's authorization server, and its
 token carries what that server read from the validated HP Identity
-Assertion and Treatment Relationship Confirmation, under `ehdsi`
-(`mapping = "ehdsi"`; the claim names are our own design). It requires
+Assertion and Treatment Relationship Confirmation (`mapping = "ehdsi"`).
+Every attribute IHE IUA §3.71.4.2.2.1.1 has a claim for is that claim
+under `extensions.ihe_iua`, the XUA attribute of its Table
+3.71.4.2.2.1.1-1 being the one the identity assertion carries:
+`subject_name`, `subject_organization`, `subject_organization_id`,
+`subject_role` and `purpose_of_use` (arrays of FHIR Coding; the role's
+ISCO system as `urn:oid:`, the purpose's "eHDSI PurposeOfUse" system of
+SAML Profile 10.0.0 §2.3 as `urn:uuid:3bc18518-d305-46c2-a8d6-94bd59856e9e`),
+`home_community_id`, `national_provider_identifier` and `person_id`, the
+TRC's patient. Only what IUA has no claim for sits under `ehdsi`, with
+names of our own design: the HP identifier and its NameID format,
+`on_behalf_of`, the authentication method, speciality, permissions,
+facility type, point of care, the assertion's issuer, id and window, the
+TRC's id and window, the patient id's source and the message id. It requires
 `sender_constraint = "required"` (3.15) and fails to load without it,
 naming the key, since the assertion lives up to 4 h. It declares the
 participating `countries` and no provider prefixes, and configures the
@@ -1676,8 +1688,8 @@ authorization server acting for NCPeH-A runs on the HP Identity Assertion
 and the Treatment Relationship Confirmation before it issues the
 contact-point token of 3.14 (FerroHEALTH/FerroSMART#294). The library still
 issues nothing: it reads two signed SAML 2.0 assertions and returns typed
-values, and `identity::ehdsi_claim` writes them as the `ehdsi` claim the
-contact-point profile reads.
+values, and `identity::contact_point_claims` writes them as the
+`extensions.ihe_iua` and `ehdsi` claims the contact-point profile reads.
 
 - **The signature.** The assertion is the document element, signed by an
   enveloped `ds:Signature` (eHDSI Cryptographic Algorithms 9.0.0 §4.1;
