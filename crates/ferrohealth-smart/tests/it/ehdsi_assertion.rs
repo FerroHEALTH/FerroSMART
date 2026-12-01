@@ -25,9 +25,10 @@ use ferrohealth_smart::federation::assertion::Floor;
 use ferrohealth_smart::federation::assertion::Integrity;
 use ferrohealth_smart::federation::assertion::Validator;
 use ferrohealth_smart::federation::assertion::identity::IdentityAssertion;
+use ferrohealth_smart::federation::assertion::identity::PURPOSE_OF_USE_SYSTEM;
 use ferrohealth_smart::federation::assertion::identity::PurposeOfUse;
 use ferrohealth_smart::federation::assertion::identity::Role;
-use ferrohealth_smart::federation::assertion::identity::ehdsi_claim;
+use ferrohealth_smart::federation::assertion::identity::contact_point_claims;
 use ferrohealth_smart::federation::assertion::replay::ExchangeId;
 use ferrohealth_smart::federation::assertion::replay::MemoryReplayGuard;
 use ferrohealth_smart::federation::assertion::replay::ReplayGuard;
@@ -48,6 +49,7 @@ use rcgen::KeyUsagePurpose;
 use rcgen::PKCS_ECDSA_P256_SHA256;
 use rcgen::PKCS_RSA_SHA256;
 use rcgen::RsaKeySize;
+use serde_json::json;
 use std::sync::Arc;
 
 /// NCP-B, the issuer of both assertions.
@@ -1039,39 +1041,63 @@ fn debug_carries_no_assertion_content() {
 }
 
 #[test]
-fn the_claim_carries_the_contact_point_field_set() {
+fn the_claims_carry_the_contact_point_field_set() {
     let case = Case::new();
     let identity = case.valid_identity();
     let trc = case
         .treatment(&case.signed(&Parts::treatment()))
         .expect("the TRC is valid");
-    let claim = ehdsi_claim(&identity, Some(&trc));
-    assert_eq!(claim["professional"]["hp_identifier"], NAME_ID);
+    let claims = contact_point_claims(&identity, Some(&trc));
+    // NOTE: IHE IUA §3.71.4.2.2.1.1: every attribute IUA has a claim for is that claim
+    // under extensions.ihe_iua, codes as FHIR Coding.
+    let iua = &claims["extensions"]["ihe_iua"];
+    assert_eq!(iua["subject_role"][0]["code"], "221");
     assert_eq!(
-        claim["professional"]["hp_professional_role"][0]["code"],
-        "221"
+        iua["subject_role"][0]["system"],
+        "urn:oid:2.16.840.1.113883.2.9.6.2.7"
+    );
+    assert_eq!(iua["subject_organization_id"], "urn:oid:1.2.3.4");
+    // NOTE: eHDSI SAML Profile 10.0.0 §2.3, the "eHDSI PurposeOfUse" code system.
+    assert_eq!(
+        iua["purpose_of_use"],
+        json!([{ "system": PURPOSE_OF_USE_SYSTEM, "code": "TREATMENT" }])
     );
     assert_eq!(
-        claim["provider"]["healthcare_provider_identifier"],
-        "urn:oid:1.2.3.4"
+        PURPOSE_OF_USE_SYSTEM,
+        "urn:uuid:3bc18518-d305-46c2-a8d6-94bd59856e9e"
     );
-    assert_eq!(claim["purpose_of_use"], "TREATMENT");
-    assert_eq!(claim["assertion"]["id"], IDA_ID);
-    assert_eq!(
-        claim["assertion"]["not_on_or_after"],
-        now().as_second() + 3 * 3600
-    );
-    assert_eq!(claim["trc"]["not_on_or_after"], now().as_second() + 3600);
     // NOTE: eHDSI SAML Profile 10.0.0 §4.3: the CX subject-id is written as the system|value
     // token the family's resource servers read, its ISO authority as the urn:oid: system.
-    assert_eq!(claim["patient"]["id"], "urn:oid:1.2.3|invented-patient");
-    let read = TrcPatientId::from_claim(claim["patient"]["id"].as_str().expect("a string"))
+    assert_eq!(iua["person_id"], "urn:oid:1.2.3|invented-patient");
+    let read = TrcPatientId::from_claim(iua["person_id"].as_str().expect("a string"))
         .expect("the claim reads back");
     assert_eq!(&read, trc.patient());
-    let discovery = ehdsi_claim(&identity, None);
+    let ehdsi = &claims["ehdsi"];
+    assert_eq!(ehdsi["professional"]["hp_identifier"], NAME_ID);
     assert!(
-        discovery.get("trc").is_none(),
+        ehdsi["professional"].get("name").is_none(),
+        "no IUA attribute twice"
+    );
+    assert!(
+        ehdsi.get("purpose_of_use").is_none(),
+        "no IUA attribute twice"
+    );
+    assert_eq!(ehdsi["assertion"]["id"], IDA_ID);
+    assert_eq!(
+        ehdsi["assertion"]["not_on_or_after"],
+        now().as_second() + 3 * 3600
+    );
+    assert_eq!(ehdsi["trc"]["not_on_or_after"], now().as_second() + 3600);
+    let discovery = contact_point_claims(&identity, None);
+    assert!(
+        discovery["ehdsi"].get("trc").is_none(),
         "a discovery-phase claim has no TRC"
+    );
+    assert!(
+        discovery["extensions"]["ihe_iua"]
+            .get("person_id")
+            .is_none(),
+        "nor a patient"
     );
 }
 
@@ -1408,8 +1434,8 @@ fn the_exchange_ends_at_the_earliest_window_or_session() {
     );
     assert_eq!(exchanged.ends().as_second(), end);
     assert_eq!(
-        exchanged.claim(),
-        ehdsi_claim(exchanged.identity(), exchanged.treatment())
+        exchanged.claims(),
+        contact_point_claims(exchanged.identity(), exchanged.treatment())
     );
 }
 

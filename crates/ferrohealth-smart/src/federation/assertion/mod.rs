@@ -309,11 +309,12 @@ impl Exchange {
         self.ends
     }
 
-    /// Returns the `ehdsi` claim of the token issued on the exchange
-    /// ([`identity::ehdsi_claim`]).
+    /// Returns the claims of the token issued on the exchange,
+    /// `extensions.ihe_iua` and `ehdsi`
+    /// ([`identity::contact_point_claims`]).
     #[must_use]
-    pub fn claim(&self) -> serde_json::Value {
-        identity::ehdsi_claim(&self.identity, self.treatment.as_ref())
+    pub fn claims(&self) -> serde_json::Map<String, serde_json::Value> {
+        identity::contact_point_claims(&self.identity, self.treatment.as_ref())
     }
 }
 
