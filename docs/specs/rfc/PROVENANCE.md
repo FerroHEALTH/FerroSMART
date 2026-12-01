@@ -7,11 +7,11 @@ Vendored verbatim by `scripts/vendor/rfcs.sh` from the RFC Editor
 (<https://www.rfc-editor.org/rfc/>), the text form of each, as published. Never edit a file here:
 change the pin in docs/VERSIONS.md and re-run the script.
 
-- Fetched: 2026-11-25
-- Files: 47
+- Fetched: 2026-12-01
+- Files: 52
 - Tree digest (sha256 over the sorted per-file `sha256  path` listing,
-  `PROVENANCE.md` excluded): `45df20aee78e74abf4abdc934d318fda5280b7a1020a916bc23644ad29b88a1b`
-- Upstream licence: each RFC but RFC 3986 is "Copyright (c) <year> IETF Trust and the
+  `PROVENANCE.md` excluded): `54fbd5de362ec9dcdf2576e7bd3f1692399b51f7f85994913d53d415eb41e537`
+- Upstream licence: each RFC but RFC 959, RFC 3986, RFC 3987, RFC 4516 and RFC 5280 is "Copyright (c) <year> IETF Trust and the
   persons identified as the document authors. All rights reserved." and is
   "subject to BCP 78 and the IETF Trust's Legal Provisions Relating to IETF
   Documents (<https://trustee.ietf.org/license-info>) in effect on the date
@@ -29,16 +29,20 @@ change the pin in docs/VERSIONS.md and re-run the script.
   whole document, unmodified, with
   every legend and notice it carries, which is what that grant covers. The
   BSD licence of section 4 covers only Code Components and is not relied on.
-- RFC 3986, published in 2005 before the Trust Legal Provisions, is
-  "Copyright (C) The Internet Society (2005)" and "subject to the rights,
-  licenses and restrictions contained in BCP 78", as its Full Copyright
+- RFC 3986, RFC 3987, RFC 4516 and RFC 5280, published from 2005 to 2008
+  before the Trust Legal Provisions, are "Copyright (C) The Internet
+  Society" (RFC 5280: "The IETF Trust (2008)") and "subject to the rights,
+  licenses and restrictions contained in BCP 78", as each Full Copyright
   Statement states. TLP 5.0 section 2.c keeps such a document under "the
   licensing provisions of the IETF copyright policy document in effect at
   the time of their contribution or publication", here RFC 3978 as RFC 4748
   updates it. RFC 3978 section 7.1 names among the rights the IETF obtains
   "the right to let the document be freely reproduced in the formats that
-  the IETF publishes it in", and the file here is the RFC Editor's text
+  the IETF publishes it in", and each file here is the RFC Editor's text
   form, unmodified, with the notices section 5 requires reproduced.
+- RFC 959, published in 1985 before BCP 78, carries no copyright notice
+  and states "Distribution of this memo is unlimited"; the file here is
+  the RFC Editor's text form, unmodified.
 
 | Document | Title | Published | Status | Updated by | sha256 |
 |---|---|---|---|---|---|
@@ -89,7 +93,13 @@ change the pin in docs/VERSIONS.md and re-run the script.
 | RFC 8392 | CBOR Web Token (CWT) | May 2018 | PROPOSED STANDARD | none | `9021ff7c4d274cf34873fe4f4fb17c4fe323247dd0f96bfcab54909bfcdc5f13` |
 | RFC 9596 | CBOR Object Signing and Encryption (COSE) "typ" (type) Header Parameter | June 2024 | PROPOSED STANDARD | none | `4beb37fe8cb3eec78cec2445c65dcf2db4866ba99a72e7b1e54e23e5bfa69b5e` |
 | RFC 9110 | HTTP Semantics | June 2022 | INTERNET STANDARD | none | `21c1cdce6ab0e5509b04d84a28000836c7a087cf786efe6f04877ebfff47232a` |
+| RFC 5280 | Internet X.509 Public Key Infrastructure Certificate and Certificate Revocation List (CRL) Profile | May 2008 | PROPOSED STANDARD | RFC6818, RFC8398, RFC8399, RFC9549, RFC9598, RFC9608, RFC9618, RFC9925, RFC10007 | `a2f2628c0a83b873fc4786abd921f9b2c02395954b655d190bf16b831633345d` |
+| RFC 9549 | Internationalization Updates to RFC 5280 | March 2024 | PROPOSED STANDARD | none | `28c505895b36bda33264cb7d12ea81a2c9fc8821982ca329f6a8c51e3d4bc0f4` |
+| RFC 3987 | Internationalized Resource Identifiers (IRIs) | January 2005 | PROPOSED STANDARD | none | `7cc9e3c4e61ea326130d29d959b723209fe3a6c75cdcfb5badbd315d96cd7878` |
+| RFC 4516 | Lightweight Directory Access Protocol (LDAP): Uniform Resource Locator | June 2006 | PROPOSED STANDARD | none | `883d712ec48c7cd0993e647e7308d5c47a5c7b63bc967227b0ffd8d585638e4d` |
+| RFC 959 | File Transfer Protocol | October 1985 | INTERNET STANDARD | RFC2228, RFC2640, RFC2773, RFC3659, RFC5797, RFC7151 | `e2eb01566e64c12ed75a0c4bd02231e62f91eebb86f596abc40999d5e8bc5a91` |
 
 An "Updated by" entry names an RFC that changes the document without
 replacing it; the design reads each update that bears on the resource
-server role (RFC 9700 over RFC 6749 and RFC 6750, RFC 8725 over RFC 7519).
+server role (RFC 9700 over RFC 6749 and RFC 6750, RFC 8725 over RFC 7519,
+RFC 9549 over RFC 5280's §7.2 and §7.5).

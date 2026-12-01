@@ -76,7 +76,7 @@ change the pin in docs/VERSIONS.md and re-run the script.
 - Files: $count
 - Tree digest (sha256 over the sorted per-file \`sha256  path\` listing,
   \`PROVENANCE.md\` excluded): \`$digest\`
-- Upstream licence: each RFC but RFC 3986 is "Copyright (c) <year> IETF Trust and the
+- Upstream licence: each RFC but RFC 959, RFC 3986, RFC 3987, RFC 4516 and RFC 5280 is "Copyright (c) <year> IETF Trust and the
   persons identified as the document authors. All rights reserved." and is
   "subject to BCP 78 and the IETF Trust's Legal Provisions Relating to IETF
   Documents (<https://trustee.ietf.org/license-info>) in effect on the date
@@ -94,16 +94,20 @@ change the pin in docs/VERSIONS.md and re-run the script.
   whole document, unmodified, with
   every legend and notice it carries, which is what that grant covers. The
   BSD licence of section 4 covers only Code Components and is not relied on.
-- RFC 3986, published in 2005 before the Trust Legal Provisions, is
-  "Copyright (C) The Internet Society (2005)" and "subject to the rights,
-  licenses and restrictions contained in BCP 78", as its Full Copyright
+- RFC 3986, RFC 3987, RFC 4516 and RFC 5280, published from 2005 to 2008
+  before the Trust Legal Provisions, are "Copyright (C) The Internet
+  Society" (RFC 5280: "The IETF Trust (2008)") and "subject to the rights,
+  licenses and restrictions contained in BCP 78", as each Full Copyright
   Statement states. TLP 5.0 section 2.c keeps such a document under "the
   licensing provisions of the IETF copyright policy document in effect at
   the time of their contribution or publication", here RFC 3978 as RFC 4748
   updates it. RFC 3978 section 7.1 names among the rights the IETF obtains
   "the right to let the document be freely reproduced in the formats that
-  the IETF publishes it in", and the file here is the RFC Editor's text
+  the IETF publishes it in", and each file here is the RFC Editor's text
   form, unmodified, with the notices section 5 requires reproduced.
+- RFC 959, published in 1985 before BCP 78, carries no copyright notice
+  and states "Distribution of this memo is unlimited"; the file here is
+  the RFC Editor's text form, unmodified.
 
 | Document | Title | Published | Status | Updated by | sha256 |
 |---|---|---|---|---|---|
@@ -111,7 +115,8 @@ $(printf '%s\n' "${rows[@]}")
 
 An "Updated by" entry names an RFC that changes the document without
 replacing it; the design reads each update that bears on the resource
-server role (RFC 9700 over RFC 6749 and RFC 6750, RFC 8725 over RFC 7519).
+server role (RFC 9700 over RFC 6749 and RFC 6750, RFC 8725 over RFC 7519,
+RFC 9549 over RFC 5280's §7.2 and §7.5).
 PROV
 
 say "$count RFCs, tree digest $digest"

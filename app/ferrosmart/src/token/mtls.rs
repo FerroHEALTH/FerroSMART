@@ -17,6 +17,7 @@ use crate::clients::{AuthMethod, Client, TlsSubject};
 use crate::server::AppState;
 
 use super::Refusal;
+use super::san;
 
 /// Authenticates `client`, a mutual-TLS client, by `leaf`, the DER of the
 /// connection's certificate, which the listener verified against its client
@@ -55,7 +56,8 @@ pub(crate) async fn authenticate(
     }
 }
 
-/// Returns whether `certificate` holds `subject` (RFC 8705 §2.1.2).
+/// Returns whether `certificate` holds `subject` (RFC 8705 §2.1.2), each
+/// subject alternative name compared as RFC 5280 §7 says ([`san`]).
 fn holds(certificate: &X509Certificate<'_>, subject: &TlsSubject) -> bool {
     if let TlsSubject::SubjectDn(expected) = subject {
         return rfc4514(certificate.subject())
@@ -69,12 +71,15 @@ fn holds(certificate: &X509Certificate<'_>, subject: &TlsSubject) -> bool {
         .general_names
         .iter()
         .any(|name| match (subject, name) {
-            // NOTE: RFC 8705 §2.1.2 names no dNSName comparison; one without case is our own design.
             (TlsSubject::SanDns(expected), GeneralName::DNSName(dns)) => {
-                dns.eq_ignore_ascii_case(expected)
+                san::dns_matches(dns, expected)
             }
-            (TlsSubject::SanUri(expected), GeneralName::URI(uri)) => uri == expected,
-            (TlsSubject::SanEmail(expected), GeneralName::RFC822Name(email)) => email == expected,
+            (TlsSubject::SanUri(expected), GeneralName::URI(uri)) => {
+                san::uri_matches(uri, expected)
+            }
+            (TlsSubject::SanEmail(expected), GeneralName::RFC822Name(email)) => {
+                san::email_matches(email, expected)
+            }
             // NOTE: RFC 8705 §2.1.2, the IP address is compared in binary form.
             (TlsSubject::SanIp(expected), GeneralName::IPAddress(octets)) => match *expected {
                 std::net::IpAddr::V4(address) => *octets == address.octets(),

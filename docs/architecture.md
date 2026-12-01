@@ -5199,8 +5199,14 @@ subject DN or one subject alternative name (`rfc8705 §2.1.2`), and its
 certificate is the one the listener verified against `client_ca_file`
 whose subject matches: the DN's attribute types compare without case and
 without the spaces around separators, which `rfc8705 §2.1` leaves to the
-server ("a predictable treatment of DN values"), a `dNSName` without
-case, an IP address in binary form. A `self_signed_tls_client_auth`
+server ("a predictable treatment of DN values"), and each subject
+alternative name as `rfc5280 §7` says with `rfc9549`'s updates: a
+`dNSName` without case (§7.2), an `rfc822Name` with its local-part exact
+and its host-part without case (§7.5.1), a `uniformResourceIdentifier`
+exactly once its scheme and host are in lower case, its percent-encodings
+and dot-segments normalized and, for `http`, `https`, `ldap` and `ftp`,
+its default port and empty path normalized (§7.4, `rfc3987 §5.3`), and
+an IP address in binary form (`rfc8705 §2.1.2`). A `self_signed_tls_client_auth`
 client registers its certificate as the first of a key's `x5c` in its JWK
 Set and authenticates by that certificate alone (`rfc8705 §2.2`); since
 the listener verifies every client certificate, `client_ca_file` holds it.
