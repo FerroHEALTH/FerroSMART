@@ -1,0 +1,12 @@
+{
+  "client_id": "inferno-bridge",
+  "client_name": "FerroBRIDGE in the Inferno lane",
+  "token_endpoint_auth_method": "private_key_jwt",
+  "scope": "system/Patient.rs",
+  "resources": [
+    "https://pix.localhost:9543/fhir"
+  ],
+  "grant_types": [
+    "client_credentials"
+  ]
+}

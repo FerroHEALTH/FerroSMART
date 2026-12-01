@@ -1,0 +1,55 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: BUSL-1.1
+
+# FerroPIX as the Inferno lane's identity source (#1050): the IHE PIXm 3.1.0
+# Manager FerroBRIDGE asks for each patient's pseudonym over ITI-83, holding
+# the lane's patient, which the lane feeds over ITI-104 as its domain's
+# Source. It checks FerroSMART's tokens as FerroPIX's "Behind FerroSMART"
+# page deploys it. scripts/inferno/lane.sh makes the files under /lane this
+# file names for each run and passes the trust root through the FERROPIX__
+# environment.
+
+profile = "production"
+# The host name resolves to the loopback address (RFC 6761 §6.3); the lane's
+# development CA signs its certificate. The audience of every token FerroPIX
+# admits is this base followed by /fhir.
+public_base_url = "https://pix.localhost:9543"
+
+[server]
+listen = "127.0.0.1:9543"
+
+[server.tls]
+certificate_file = "/lane/pix.crt"
+key_file = "/lane/pix.key"
+
+[db]
+url_file = "/lane/pix-db-url"
+data_key_file = "/lane/pix-data.key"
+
+[auth.issuer.ferrosmart]
+issuer = "https://smart.localhost:8443"
+
+# The lane's own client feeds the lane's domain (PIXm 3.1.0 §2:3.104.5).
+[[trust.issuer]]
+issuer = "ferrosmart"
+clients = ["inferno-lane"]
+
+# The domain of the identifier the lane's patient PERSON carries
+# (patient-person.json), which the party mapping writes as the Patient's
+# identifier system.
+[[domain]]
+system = "urn:example:inferno-lane"
+name = "Inferno lane"
+kind = "local"
+identifier_type = "PI"
+source_client_id = "inferno-lane"
+
+# The pseudonyms FerroBRIDGE keys every EHR by, minted on its first ITI-83
+# question and answered to it alone.
+[[pseudonym_domain]]
+namespace = "urn:example:inferno-lane-pseudonym"
+name = "Inferno lane EHR subjects"
+consumer_client_id = "inferno-bridge"
+
+[usage_report]
+enabled = false

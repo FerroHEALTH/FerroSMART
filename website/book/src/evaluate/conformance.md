@@ -155,7 +155,8 @@ and the architecture records it as its own design:
 The CI lane runs the four groups of the kit's STU 2.2 server suite
 (`smart_stu2_2`): the standalone launch, the EHR launch, Backend Services
 and token introspection. FerroSMART runs with Keycloak upstream and
-FerroBRIDGE's FHIR R4 facade as the FHIR server, all over TLS. Every test
+FerroBRIDGE's FHIR R4 facade as the FHIR server, which asks FerroPIX for
+each patient's pseudonym over IHE PIXm ITI-83, all over TLS. Every test
 passes but one the kit omits itself for a client that is not public, the
 CORS check of the EHR launch's token request, which groups 1 and 4 run
 with the public client. The lane fails when a result changes, and

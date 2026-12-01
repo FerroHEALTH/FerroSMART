@@ -48,7 +48,9 @@
 #   4. the design        the pin table of docs/architecture.md names the
 #                        same SMART App Launch version as the matrix.
 #   4e. Inferno lane     the FerroBRIDGE image the lane runs is pinned by
-#                        digest at the release its party mappings pin.
+#                        digest at the release its party mappings pin, and
+#                        the FerroPIX image by tag and digest, read by the
+#                        lane from its row.
 #   4f. the screenshots  scripts/release/journey-tools.sh carries the Chrome
 #                        for Testing release and the four zip digests of
 #                        the matrix, and Cargo.toml the thirtyfour version.
@@ -404,7 +406,11 @@ image="$(corpus_pin_cell "FerroBRIDGE FHIR server image")"
 tag="$(corpus_pin_tag "$(corpus_pin_cell "FerroBRIDGE party mappings")")"
 grep -qE "^ghcr\.io/ferrohealth/ferrobridge:${tag#v}@sha256:[0-9a-f]{64}," <<< "$image" ||
   fail "the FerroBRIDGE FHIR server image is not release ${tag#v} by digest, the release the party mappings pin"
-[ "$failures" -ne "$before" ] || ok "the Inferno lane runs FerroBRIDGE ${tag#v}, the release of its party mappings"
+grep -qE '^ghcr\.io/ferrohealth/ferropix:[0-9.]+@sha256:[0-9a-f]{64},' <<< "$(corpus_pin_cell "FerroPIX identity source image")" ||
+  fail "docs/VERSIONS.md does not pin the FerroPIX identity source image by tag and digest"
+grep -qF "pinned_image 'FerroPIX identity source image'" scripts/inferno/lane.sh ||
+  fail "scripts/inferno/lane.sh does not run the FerroPIX identity source image of docs/VERSIONS.md"
+[ "$failures" -ne "$before" ] || ok "the Inferno lane runs FerroBRIDGE ${tag#v}, the release of its party mappings, and FerroPIX at its pin"
 
 # ---- 4f. the screenshot capture's browser ----------------------------------
 before="$failures"

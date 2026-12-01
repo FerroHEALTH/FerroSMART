@@ -1,0 +1,7 @@
+{
+  "resourceType": "Patient",
+  "identifier": [
+    { "system": "urn:example:inferno-lane", "value": "patient-1" }
+  ],
+  "name": [{ "text": "Lane Patient", "family": "Patient", "given": ["Lane"] }]
+}

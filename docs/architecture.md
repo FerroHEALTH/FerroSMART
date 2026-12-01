@@ -3716,23 +3716,32 @@ The lane is steps of CI's `nextest (core and axum)` job, so its result is
 part of the `conclusion` check; `scripts/inferno/lane.sh` runs it. Every
 party is the family's own, at the release `docs/VERSIONS.md` pins, on the
 runner's host network, with a development CA made for the run that signs
-`smart.localhost` and `bridge.localhost`, so every exchange the kit makes
-is TLS:
+`smart.localhost`, `bridge.localhost` and `pix.localhost`, so every
+exchange the kit makes is TLS:
 
 - FerroSMART, with Keycloak as its upstream login (the realm of 13.16).
   It trusts the lane's CA beside the system roots (`SSL_CERT_FILE`) for the
   picker's search at FerroBRIDGE.
 - FerroBRIDGE's FHIR R4 facade as the FHIR server, the kit's `url`. Its
-  SMART document describes FerroSMART as a `persons` issuer, it checks
-  FerroSMART's tokens through `ferrohealth-smart` under the `ferrosmart`
-  preset, as 13.21 deploys a product, and it serves the
+  SMART document describes FerroSMART, it checks FerroSMART's tokens
+  through `ferrohealth-smart` with one issuer table naming only the
+  issuer, as 13.21 deploys a product, and it serves the
   person's `fhirUser` as a `Practitioner`, mapped onto a `PERSON` by the
   party context its own release ships (vendored under
   `docs/specs/ferrobridge-party/`). The lane stores that `PERSON` in
   FerroEHR before Keycloak starts, so the realm's `fhirUser` names a
   resource the facade really serves.
 - FerroEHR as FerroBRIDGE's CDR, answering it alone on the loopback
-  interface.
+  interface, and a database of the lane's PostgreSQL 19 as FerroBRIDGE's
+  state store, which holds its identity map.
+- FerroPIX as FerroBRIDGE's identity source (#1050): the facade keys every
+  EHR by the patient's pseudonym, which it asks of FerroPIX's PIXm 3.1.0
+  Manager over ITI-83 (§2:3.83.4.1.2) as its own Backend Services client,
+  the consumer of the lane's pseudonymisation domain. The lane feeds
+  FerroPIX the patient's identifier as that domain's Patient Identity
+  Source, by Add or Revise Patient (ITI-104, §2:3.104.4.1), and FerroPIX
+  checks FerroSMART's tokens for its own base, a second
+  `[[ferrosmart.resource]]`.
 - The kit at its pinned commit, on the Ruby and gems that commit locks.
   Where the kit waits for a browser, the execution script runs
   `scripts/idp/authorize.sh`, which logs in at Keycloak and approves every
