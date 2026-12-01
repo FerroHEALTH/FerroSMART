@@ -196,6 +196,6 @@ sets `identifier_claim = "family_name"`, and it is no certification.
 A run for OpenID certification has to show FerroSMART as it ships, with
 its default identifier claim. That run, at the OpenID Foundation's hosted
 suite, starts only by hand, and it refuses to start, naming
-[#852](https://github.com/FerroHEALTH/FerroSMART/issues/852) and the
+[#1059](https://github.com/FerroHEALTH/FerroSMART/issues/1059) and the
 suite source, until the suite can present the claim. No run claims
 certification with the `family_name` setting.

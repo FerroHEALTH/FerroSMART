@@ -57,7 +57,7 @@ lane_sets=()
 certify_refused="the suite's PID carries no personal_administrative_number, FerroSMART's default identifier claim: \
 AbstractCreateSdJwtCredential.createSdJwt (release-v5.3.5, src/main/java/net/openid/conformance/condition/as/) \
 discloses only given_name, family_name, birthdate, nationalities, place_of_birth, issuing_authority, \
-issuing_country and picture, and the mdoc PID of VciMdocUtils lacks it too (#852)"
+issuing_country and picture, and the mdoc PID of VciMdocUtils lacks it too (#1059)"
 
 # The four plans, each with the variants its modules leave open and the
 # suite configuration it runs with. Both Basic certification plans fix
@@ -681,7 +681,7 @@ verifier() {
   export LANE_PG LANE_DIR OIDF_SUITE=$suite OIDF_ISSUER=$issuer OIDF_CHROMEDRIVER
   export CONFORMANCE_SERVER="$suite/" CONFORMANCE_SERVER_MTLS="https://$host:8444/" CONFORMANCE_DEV_MODE=1
   export CONFORMANCE_MAX_CONSECUTIVE_FAILURES=1000
-  # The suite's PID lacks FerroSMART's default identifier claim (#852), so
+  # The suite's PID lacks FerroSMART's default identifier claim (#1059), so
   # this run, which claims no certification, names the person by family_name.
   lane_sets=(--set "ferrosmart.upstream.0.openid4vp.identifier_claim=family_name")
   mkdir -p "$LANE_DIR"
