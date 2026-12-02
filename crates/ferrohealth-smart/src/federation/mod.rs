@@ -382,8 +382,10 @@ pub enum Mapping {
     /// read as the professional.
     Iua,
     /// The claims a MyHealth@EU contact point's authorization server writes
-    /// from the validated identity and treatment assertions, each field under
-    /// `ehdsi` at its own name (the claim names are our own design).
+    /// from the validated identity and treatment assertions: each attribute
+    /// IHE IUA §3.71.4.2.2.1.1 has a claim for under `extensions.ihe_iua`
+    /// ([`EHDSI_IUA_CLAIMS`]), every other field under `ehdsi` at its own
+    /// name (those names are our own design).
     Ehdsi,
 }
 
@@ -434,17 +436,43 @@ impl Mapping {
             Self::Ehdsi => EHDSI_FIELDS
                 .iter()
                 .map(|field| {
-                    (
-                        *field,
-                        vec![Source::Claim(format!("ehdsi.{}", field.as_str()))],
-                    )
+                    let claim = EHDSI_IUA_CLAIMS
+                        .iter()
+                        .find(|(iua, _)| iua == field)
+                        .map_or_else(
+                            || format!("ehdsi.{}", field.as_str()),
+                            |(_, claim)| format!("extensions.ihe_iua.{claim}"),
+                        );
+                    (*field, vec![Source::Claim(claim)])
                 })
                 .collect(),
         }
     }
 }
 
-/// The fields a contact point's token carries under `ehdsi`: what NCPeH-A's
+/// The contact-point fields carried as IHE IUA claims (§3.71.4.2.2.1.1).
+///
+/// Each field comes with its claim: the XUA attribute of Table
+/// 3.71.4.2.2.1.1-1 is the one the eHDSI identity assertion carries (SAML
+/// Profile 10.0.0 §2.3), and `person_id` is the TRC's patient (§4.3).
+pub const EHDSI_IUA_CLAIMS: [(Field, &str); 8] = [
+    (Field::ProfessionalName, "subject_name"),
+    (
+        Field::ProviderHealthcareProviderName,
+        "subject_organization",
+    ),
+    (
+        Field::ProviderHealthcareProviderIdentifier,
+        "subject_organization_id",
+    ),
+    (Field::ProfessionalHpProfessionalRole, "subject_role"),
+    (Field::PurposeOfUse, "purpose_of_use"),
+    (Field::ProviderHomeCommunityId, "home_community_id"),
+    (Field::ProfessionalNpi, "national_provider_identifier"),
+    (Field::PatientId, "person_id"),
+];
+
+/// The fields a contact point's token carries: what NCPeH-A's
 /// authorization server read from the identity assertion (eHDSI SAML Profile
 /// 10.0.0 §2.1, §2.3) and the treatment relationship confirmation. The
 /// assertion's `NameID` is `professional.hp_identifier`, and its format

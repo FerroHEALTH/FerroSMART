@@ -442,27 +442,74 @@ fn coded(value: roxmltree::Node<'_, '_>) -> Option<String> {
     only(value, "Role")?.attribute("code").map(str::to_owned)
 }
 
-/// Returns the `ehdsi` claim of a contact-point token for `identity` and,
-/// past the discovery phase, `treatment`.
+/// The code system of the purpose of use (SAML Profile 10.0.0 §2.3).
 ///
-/// The claim is the field set [`crate::federation::Mapping::Ehdsi`] reads,
-/// each named as [`Field::as_str`] spells it, the times in seconds since the
-/// epoch.
+/// The profile names it: "a temporary one can be used: “eHDSI
+/// `PurposeOfUse`” with identifier “3bc18518-d305-46c2-a8d6-94bd59856e9e”",
+/// written as the URI a FHIR R4 `uuid` is (datatypes.html: `urn:uuid:`, all
+/// lower case).
+pub const PURPOSE_OF_USE_SYSTEM: &str = "urn:uuid:3bc18518-d305-46c2-a8d6-94bd59856e9e";
+
+/// Returns the claims of a contact-point token for `identity` and, past
+/// the discovery phase, `treatment`: `extensions.ihe_iua` and `ehdsi`.
+///
+/// Every attribute IHE IUA §3.71.4.2.2.1.1 has a claim for is written as
+/// that claim under `extensions.ihe_iua`: `subject_name`,
+/// `subject_organization`, `subject_organization_id`, `subject_role` and
+/// `purpose_of_use` (each an array of FHIR Coding), `home_community_id`,
+/// `national_provider_identifier` and `person_id`, the TRC's patient. The
+/// rest is written under `ehdsi`, each named as [`Field::as_str`] spells it
+/// (those names are our own design), the times in seconds since the epoch.
+/// [`crate::federation::Mapping::Ehdsi`] reads both.
 ///
 /// The TRC's purpose of use, when present, "overwrites the purpose of use
 /// attribute contained with the HP identity assertion" (SAML Profile 10.0.0
 /// §4.3).
 #[must_use]
-pub fn ehdsi_claim(identity: &IdentityAssertion, treatment: Option<&TreatmentAssertion>) -> Value {
-    let mut professional = Map::new();
-    professional.insert("hp_identifier".into(), json!(identity.name_id.value()));
-    professional.insert("name".into(), json!(identity.name));
+pub fn contact_point_claims(
+    identity: &IdentityAssertion,
+    treatment: Option<&TreatmentAssertion>,
+) -> Map<String, Value> {
+    let purpose = treatment
+        .and_then(TreatmentAssertion::purpose_of_use)
+        .unwrap_or(identity.purpose_of_use);
     let roles: Vec<Value> = identity
         .roles
         .iter()
-        .map(|role| json!({ "system": role.code_system.as_deref().unwrap_or(ISCO), "code": role.code }))
+        .map(|role| {
+            json!({
+                "system": coding_system(role.code_system.as_deref().unwrap_or(ISCO)),
+                "code": role.code,
+            })
+        })
         .collect();
-    professional.insert("hp_professional_role".into(), Value::Array(roles));
+    let mut iua = Map::new();
+    iua.insert("subject_name".into(), json!(identity.name));
+    insert(
+        &mut iua,
+        "subject_organization",
+        identity.organization.as_deref(),
+    );
+    iua.insert(
+        "subject_organization_id".into(),
+        json!(identity.organization_id),
+    );
+    iua.insert("subject_role".into(), Value::Array(roles));
+    iua.insert(
+        "purpose_of_use".into(),
+        json!([{ "system": PURPOSE_OF_USE_SYSTEM, "code": purpose.as_str() }]),
+    );
+    iua.insert(
+        "home_community_id".into(),
+        json!(identity.home_community_id),
+    );
+    insert(
+        &mut iua,
+        "national_provider_identifier",
+        identity.npi.as_deref(),
+    );
+    let mut professional = Map::new();
+    professional.insert("hp_identifier".into(), json!(identity.name_id.value()));
     professional.insert(
         "authentication_method".into(),
         json!(identity.authentication_class),
@@ -477,33 +524,13 @@ pub fn ehdsi_claim(identity: &IdentityAssertion, treatment: Option<&TreatmentAss
         "speciality",
         identity.speciality.as_deref(),
     );
-    insert(&mut professional, "npi", identity.npi.as_deref());
     if !identity.permissions.is_empty() {
         professional.insert("permissions".into(), json!(identity.permissions));
     }
-    let mut provider = Map::new();
-    provider.insert(
-        "healthcare_provider_identifier".into(),
-        json!(identity.organization_id),
-    );
-    insert(
-        &mut provider,
-        "healthcare_provider_name",
-        identity.organization.as_deref(),
-    );
-    provider.insert("facility_type".into(), json!(identity.facility_type));
-    provider.insert(
-        "home_community_id".into(),
-        json!(identity.home_community_id),
-    );
-    let purpose = treatment
-        .and_then(TreatmentAssertion::purpose_of_use)
-        .unwrap_or(identity.purpose_of_use);
-    let mut claim = json!({
+    let mut ehdsi = json!({
         "professional": professional,
-        "provider": provider,
+        "provider": { "facility_type": identity.facility_type },
         "point_of_care": identity.point_of_care,
-        "purpose_of_use": purpose.as_str(),
         "assertion": {
             "issuer": identity.issuer,
             "id": identity.id,
@@ -512,11 +539,37 @@ pub fn ehdsi_claim(identity: &IdentityAssertion, treatment: Option<&TreatmentAss
             "not_on_or_after": identity.window.not_on_or_after.as_second(),
         },
     });
-    if let (Some(treatment), Some(object)) = (treatment, claim.as_object_mut()) {
+    if let (Some(treatment), Some(object)) = (treatment, ehdsi.as_object_mut()) {
+        iua.insert("person_id".into(), json!(treatment.patient().claim()));
         object.insert("trc".into(), treatment.trc_claim());
-        object.insert("patient".into(), treatment.patient_claim());
+        if let Some(source) = treatment.patient_id_source() {
+            object.insert("patient".into(), json!({ "id_source": source.as_str() }));
+        }
     }
-    claim
+    let mut claims = Map::new();
+    claims.insert("extensions".into(), json!({ "ihe_iua": iua }));
+    claims.insert("ehdsi".into(), ehdsi);
+    claims
+}
+
+/// Returns the FHIR Coding `system` of the HL7 v3 `codeSystem` `system`:
+/// an OID as `urn:oid:` (FHIR R4 datatypes.html, `oid`; RFC 3001 §3), a
+/// UUID as `urn:uuid:` in lower case (datatypes.html, `uuid`), anything
+/// else as it is.
+fn coding_system(system: &str) -> String {
+    if crate::federation::contact::is_oid(system) {
+        return format!("urn:oid:{system}");
+    }
+    let groups: Vec<&str> = system.split('-').collect();
+    let lengths: Vec<usize> = groups.iter().map(|group| group.len()).collect();
+    if lengths == [8, 4, 4, 4, 12]
+        && groups
+            .iter()
+            .all(|group| group.chars().all(|c| c.is_ascii_hexdigit()))
+    {
+        return format!("urn:uuid:{}", system.to_ascii_lowercase());
+    }
+    system.to_owned()
 }
 
 /// Inserts `value` under `key` when present.

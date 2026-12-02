@@ -72,8 +72,13 @@ fn table() -> FederationSection {
     }
 }
 
+// NOTE: eHDSI SAML Profile 10.0.0 §2.3 names the "eHDSI PurposeOfUse" code system
+// 3bc18518-d305-46c2-a8d6-94bd59856e9e, a FHIR R4 `uuid` as a URI.
+const PURPOSE_OF_USE_SYSTEM: &str = "urn:uuid:3bc18518-d305-46c2-a8d6-94bd59856e9e";
+
 /// The claims of a contact-point token: eHDSI SAML Profile 10.0.0 §2.3's
-/// mandatory attributes, the §2.1 assertion window and the TRC's.
+/// mandatory attributes, the §2.1 assertion window and the TRC's, each
+/// attribute IHE IUA §3.71.4.2.2.1.1 names as its `extensions.ihe_iua` claim.
 fn token() -> Value {
     let now = now();
     json!({
@@ -81,20 +86,21 @@ fn token() -> Value {
         "jti": "jti-1", "iat": now, "exp": now + 600,
         "scope": "patient/*.rs",
         "cnf": { "x5t#S256": ClientCertificate::from_der(CERTIFICATE).thumbprint() },
+        "extensions": { "ihe_iua": {
+            "subject_name": "Synthetic Doctor",
+            "subject_organization_id": "urn:oid:1.2.3.4",
+            "subject_role": [{ "system": "urn:oid:2.16.840.1.113883.2.9.6.2.7", "code": "221" }],
+            "purpose_of_use": [{ "system": PURPOSE_OF_USE_SYSTEM, "code": "TREATMENT" }],
+            "home_community_id": "urn:oid:1.2.3",
+            "person_id": "synthetic-patient^^^&1.2.3&ISO"
+        } },
         "ehdsi": {
             "professional": {
                 "hp_identifier": "CN=Synthetic Doctor,O=Hospital,C=BE",
-                "name": "Synthetic Doctor",
-                "hp_professional_role": [{ "system": "2.16.840.1.113883.2.9.6.2.7", "code": "221" }],
                 "authentication_method": AUTHENTICATION_CLASSES[4]
             },
-            "provider": {
-                "healthcare_provider_identifier": "urn:oid:1.2.3.4",
-                "facility_type": "Hospital",
-                "home_community_id": "urn:oid:1.2.3"
-            },
+            "provider": { "facility_type": "Hospital" },
             "point_of_care": "Synthetic Hospital",
-            "purpose_of_use": "TREATMENT",
             "assertion": {
                 "issuer": "https://ncp-b.example.org",
                 "id": "urn:uuid:ida-1",
@@ -106,8 +112,7 @@ fn token() -> Value {
                 "id": "urn:uuid:trc-1",
                 "not_before": now - 60,
                 "not_on_or_after": now + 3600
-            },
-            "patient": { "id": "synthetic-patient^^^&1.2.3&ISO" }
+            }
         }
     })
 }
@@ -170,12 +175,12 @@ fn code(outcome: Result<Caller, Rejection>) -> Option<(EhdsiCode, Vec<&'static s
     }
 }
 
-/// Returns `claims` with the `ehdsi` member at `pointer` removed.
+/// Returns the token's claims with the member at `pointer` removed.
 fn without(pointer: &str) -> Value {
     let mut claims = token();
     let (parent, member) = pointer.rsplit_once('/').expect("a member");
     claims
-        .pointer_mut(&format!("/ehdsi{parent}"))
+        .pointer_mut(parent)
         .and_then(Value::as_object_mut)
         .expect("the parent object")
         .remove(member);
@@ -208,61 +213,65 @@ async fn each_missing_attribute_is_refused_with_its_code_name() -> Outcome {
     let h = Harness::new();
     let cases = [
         (
-            "/professional/hp_identifier",
+            "/ehdsi/professional/hp_identifier",
             EhdsiCode::HpiInsufficientInformation,
             "professional.hp_identifier",
         ),
         (
-            "/assertion/name_id_format",
+            "/ehdsi/assertion/name_id_format",
             EhdsiCode::HpiInsufficientInformation,
             "assertion.name_id_format",
         ),
         (
-            "/professional/name",
+            "/extensions/ihe_iua/subject_name",
             EhdsiCode::HpiInsufficientInformation,
             "professional.name",
         ),
         (
-            "/professional/hp_professional_role",
+            "/extensions/ihe_iua/subject_role",
             EhdsiCode::HpiInsufficientInformation,
             "professional.hp_professional_role",
         ),
         (
-            "/provider/healthcare_provider_identifier",
+            "/extensions/ihe_iua/subject_organization_id",
             EhdsiCode::HpiHaiNoInformation,
             "provider.healthcare_provider_identifier",
         ),
         (
-            "/point_of_care",
+            "/ehdsi/point_of_care",
             EhdsiCode::HpiPocNoInformation,
             "point_of_care",
         ),
         (
-            "/provider/facility_type",
+            "/ehdsi/provider/facility_type",
             EhdsiCode::HpiPocNoInformation,
             "provider.facility_type",
         ),
         (
-            "/provider/home_community_id",
+            "/extensions/ihe_iua/home_community_id",
             EhdsiCode::HpiPocNoInformation,
             "provider.home_community_id",
         ),
         (
-            "/professional/authentication_method",
+            "/ehdsi/professional/authentication_method",
             EhdsiCode::HpiAuthenticationNotReceived,
             "professional.authentication_method",
         ),
         (
-            "/purpose_of_use",
+            "/extensions/ihe_iua/purpose_of_use",
             EhdsiCode::HpiInsufficientInformation,
             "purpose_of_use",
         ),
         (
-            "/assertion/id",
+            "/ehdsi/assertion/id",
             EhdsiCode::SecDataIntegrityNotEnsured,
             "assertion.id",
         ),
-        ("/trc/id", EhdsiCode::SecDataIntegrityNotEnsured, "trc.id"),
+        (
+            "/ehdsi/trc/id",
+            EhdsiCode::SecDataIntegrityNotEnsured,
+            "trc.id",
+        ),
     ];
     for (pointer, want, field) in cases {
         let refused = code(h.admit(&without(pointer)).await);
@@ -284,7 +293,11 @@ fn discovery() -> Value {
         .and_then(Value::as_object_mut)
         .expect("the ehdsi claim");
     ehdsi.remove("trc");
-    ehdsi.remove("patient");
+    claims
+        .pointer_mut("/extensions/ihe_iua")
+        .and_then(Value::as_object_mut)
+        .expect("the ihe_iua claim")
+        .remove("person_id");
     claims
 }
 
@@ -360,7 +373,7 @@ async fn a_partial_treatment_confirmation_is_refused() -> Outcome {
         code(h.admit(&no_window).await)
     );
     let mut patient_only = discovery();
-    patient_only["ehdsi"]["patient"] = json!({ "id": "synthetic-patient^^^&1.2.3&ISO" });
+    patient_only["extensions"]["ihe_iua"]["person_id"] = json!("synthetic-patient^^^&1.2.3&ISO");
     assert_eq!(
         Some((
             integrity,
@@ -376,8 +389,11 @@ async fn a_partial_treatment_confirmation_is_refused() -> Outcome {
 async fn the_discovery_phase_claim_the_crate_writes_is_admitted() -> Outcome {
     let identity = crate::ehdsi_assertion::validated_identity().await;
     let mut claims = token();
-    claims["ehdsi"] =
-        ferrohealth_smart::federation::assertion::identity::ehdsi_claim(&identity, None);
+    for (name, claim) in
+        ferrohealth_smart::federation::assertion::identity::contact_point_claims(&identity, None)
+    {
+        claims[name] = claim;
+    }
     let caller = Harness::new().admit(&claims).await?;
     let CallerKind::ExternalPerson(person) = caller.kind() else {
         panic!("an external person: {caller:?}");
@@ -387,6 +403,50 @@ async fn the_discovery_phase_claim_the_crate_writes_is_admitted() -> Outcome {
         person.field(Field::AssertionId).and_then(Attribute::text)
     );
     assert!(person.trc_patient().is_none());
+    Ok(())
+}
+
+// NOTE: IHE IUA §3.71.4.2.2.1.1: the attributes IUA has a claim for are read from
+// `extensions.ihe_iua`, and the `ehdsi` claim no longer carries them.
+#[tokio::test]
+async fn the_attributes_iua_names_are_read_from_its_claims_alone() -> Outcome {
+    let h = Harness::new();
+    let caller = h.admit(&token()).await?;
+    let CallerKind::ExternalPerson(person) = caller.kind() else {
+        panic!("an external person: {caller:?}");
+    };
+    assert_eq!(
+        Some("Synthetic Doctor"),
+        person
+            .field(Field::ProfessionalName)
+            .and_then(Attribute::text)
+    );
+    assert_eq!(
+        Some(vec!["TREATMENT"]),
+        person.field(Field::PurposeOfUse).map(Attribute::values)
+    );
+    assert_eq!(
+        Some("urn:oid:1.2.3"),
+        person
+            .field(Field::ProviderHomeCommunityId)
+            .and_then(Attribute::text)
+    );
+    let mut moved = token();
+    let iua = moved["extensions"]["ihe_iua"].take();
+    moved["ehdsi"]["professional"]["name"] = iua["subject_name"].clone();
+    moved["ehdsi"]["professional"]["hp_professional_role"] = iua["subject_role"].clone();
+    moved["ehdsi"]["provider"]["healthcare_provider_identifier"] =
+        iua["subject_organization_id"].clone();
+    moved["ehdsi"]["provider"]["home_community_id"] = iua["home_community_id"].clone();
+    moved["ehdsi"]["purpose_of_use"] = json!("TREATMENT");
+    assert_eq!(
+        Some((
+            EhdsiCode::HpiInsufficientInformation,
+            vec!["professional.name", "professional.hp_professional_role"]
+        )),
+        code(h.admit(&moved).await),
+        "the names of before are not read"
+    );
     Ok(())
 }
 
@@ -547,9 +607,11 @@ fn the_format_field_loads_from_toml_by_its_name() -> Outcome {
 async fn a_purpose_other_than_treatment_or_emergency_is_refused() -> Outcome {
     let h = Harness::new();
     let mut claims = token();
-    claims["ehdsi"]["purpose_of_use"] = json!("EMERGENCY");
+    claims["extensions"]["ihe_iua"]["purpose_of_use"] =
+        json!([{ "system": PURPOSE_OF_USE_SYSTEM, "code": "EMERGENCY" }]);
     assert!(h.admit(&claims).await.is_ok(), "EMERGENCY");
-    claims["ehdsi"]["purpose_of_use"] = json!("RESEARCH");
+    claims["extensions"]["ihe_iua"]["purpose_of_use"] =
+        json!([{ "system": PURPOSE_OF_USE_SYSTEM, "code": "RESEARCH" }]);
     assert_eq!(
         Some((
             EhdsiCode::HpiInsufficientInformation,
@@ -566,8 +628,8 @@ async fn a_purpose_other_than_treatment_or_emergency_is_refused() -> Outcome {
 async fn role_44_without_on_behalf_of_is_refused() -> Outcome {
     let h = Harness::new();
     let mut claims = token();
-    claims["ehdsi"]["professional"]["hp_professional_role"] =
-        json!([{ "system": "2.16.840.1.113883.2.9.6.2.7", "code": "44" }]);
+    claims["extensions"]["ihe_iua"]["subject_role"] =
+        json!([{ "system": "urn:oid:2.16.840.1.113883.2.9.6.2.7", "code": "44" }]);
     assert_eq!(
         Some((
             EhdsiCode::HpiInsufficientInformation,
@@ -585,7 +647,7 @@ async fn role_44_without_on_behalf_of_is_refused() -> Outcome {
 #[tokio::test]
 async fn an_unusual_role_or_point_of_care_is_not_refused() -> Outcome {
     let mut claims = token();
-    claims["ehdsi"]["professional"]["hp_professional_role"] =
+    claims["extensions"]["ihe_iua"]["subject_role"] =
         json!([{ "system": "urn:oid:9.9.9", "code": "veterinary-locum" }]);
     claims["ehdsi"]["point_of_care"] = json!("Mobile unit 7, harbour side");
     assert!(Harness::new().admit(&claims).await.is_ok());
@@ -599,6 +661,13 @@ async fn a_token_without_a_professional_is_refused_never_an_organisation() -> Ou
     let mut claims = token();
     if let Some(ehdsi) = claims.get_mut("ehdsi").and_then(Value::as_object_mut) {
         ehdsi.remove("professional");
+    }
+    if let Some(iua) = claims["extensions"]
+        .get_mut("ihe_iua")
+        .and_then(Value::as_object_mut)
+    {
+        iua.remove("subject_name");
+        iua.remove("subject_role");
     }
     claims["sub"] = json!("ncpeh-b");
     assert_eq!(
@@ -675,7 +744,7 @@ async fn every_rejection_maps_to_a_code_name() -> Outcome {
     let unavailable = Rejection::upstream("key set", std::io::Error::other("down"));
     assert_eq!(EhdsiCode::SecGeneric, EhdsiCode::of(&unavailable));
     assert_eq!("ERROR_SEC_GENERIC", EhdsiCode::of(&unavailable).as_str());
-    let refused = Harness::new().admit(&without("/point_of_care")).await;
+    let refused = Harness::new().admit(&without("/ehdsi/point_of_care")).await;
     let refused = refused.err().ok_or("a refusal")?;
     assert_eq!(EhdsiCode::HpiPocNoInformation, EhdsiCode::of(&refused));
     Ok(())
@@ -779,7 +848,7 @@ mod gate {
     #[tokio::test]
     async fn a_contact_point_refusal_from_the_gate_carries_its_code() -> Outcome {
         let h = Harness::new();
-        let denied = deny(&h, &signed(&h, &without("/point_of_care"))).await?;
+        let denied = deny(&h, &signed(&h, &without("/ehdsi/point_of_care"))).await?;
         assert_eq!(&Refusal::InvalidToken, denied.refusal());
         assert_eq!(Some(EhdsiCode::HpiPocNoInformation), denied.ehdsi());
         let code = denied.ehdsi().ok_or("a code")?;
