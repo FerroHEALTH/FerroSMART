@@ -1104,9 +1104,9 @@ dependencies = [
 
 [[package]]
 name = "ehds-logging"
-version = "0.34.0"
+version = "0.38.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1bfbd6e0bdea35b3b0f543bcfdc1b7b41faf4ccf5069c4107a2083f1d91234f7"
+checksum = "8e3ff199265d96b8c8e0d95288dfe3618e86bd10ee70e0c47f66b08241b69940"
 dependencies = [
  "async-trait",
  "ihe-atna",
@@ -1225,7 +1225,7 @@ checksum = "d7f78b440104df4ec58553dedf0132bd8a89aa7ea75b00523578721e15f104ed"
 dependencies = [
  "base64 0.23.1",
  "chumsky",
- "fhir-types",
+ "fhir-types 0.6.0",
  "jiff 1.0.3",
  "logos",
  "quick-xml",
@@ -1238,14 +1238,15 @@ dependencies = [
 
 [[package]]
 name = "ferrobridge-term"
-version = "0.27.0"
+version = "0.28.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "982261be82279186ea5f10721d9398932794eedb3973a750d3de8571cb3096a5"
+checksum = "40d1a78b31a18645b56b81267e27dbb335f2661f4e53de25087503aedc0598ec"
 dependencies = [
  "async-trait",
  "backon",
- "fhir-types",
+ "fhir-types 0.6.0",
  "http",
+ "jiff 1.0.3",
  "reqwest",
  "secrecy",
  "serde_json",
@@ -1256,13 +1257,13 @@ dependencies = [
 
 [[package]]
 name = "ferrobridge-validator"
-version = "0.28.0"
+version = "0.29.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "78a1a3e5f63ea2ceea9e1a694df16a372ed6940ed8dd2503eaf0f4ae355babb8"
+checksum = "22715019d6ac5971ee8fd91107ae567a941068fbb67d412bde602d1796625a21"
 dependencies = [
  "ferrobridge-fhirpath",
  "ferrobridge-term",
- "fhir-types",
+ "fhir-types 0.6.0",
  "flate2",
  "http",
  "regex",
@@ -1337,9 +1338,9 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-server"
-version = "0.14.1"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bab8abf4cf15d61344ea7c2dc3912b0e7e3e1ed311e926f0dae0da25efb088e1"
+checksum = "a517954513f57048b15538d24c1a4a7ef5b47dd2e67770e0153c820a2a95a92e"
 dependencies = [
  "aws-lc-rs",
  "axum",
@@ -1503,7 +1504,7 @@ dependencies = [
  "ferrohealth-smart",
  "ferrohealth-telemetry",
  "ferrohealth-ui",
- "fhir-types",
+ "fhir-types 0.6.0",
  "flate2",
  "fluent-templates",
  "http",
@@ -1541,6 +1542,18 @@ name = "fhir-types"
 version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "98a31f7a837d45e8e763db614ef686b80e938f799737fb9761ebbf062c00ff87"
+dependencies = [
+ "quick-xml",
+ "regex",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "fhir-types"
+version = "0.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "661ed5f0533ebdd69586047388dfc5af2bc26dab0d4b735a2d78ed909d163789"
 dependencies = [
  "quick-xml",
  "regex",
@@ -2227,15 +2240,15 @@ dependencies = [
 
 [[package]]
 name = "ihe-atna"
-version = "0.34.0"
+version = "0.38.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ff753266ed970e2d85c212d87d838bc50e03f416a729b3e4ec0a6958c06c4c17"
+checksum = "97a99c9740269a6f899c12257c65cfde9829e899b949ec30c202a3e4aa383f58"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
  "crc32fast",
  "ferrohealth-secret",
- "fhir-types",
+ "fhir-types 0.7.0",
  "http",
  "jiff 1.0.3",
  "secrecy",

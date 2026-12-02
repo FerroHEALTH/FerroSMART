@@ -84,5 +84,6 @@ those.
 
 `[server]` bounds every request: its time, the size of its body, the
 requests served at once and, with `caller_rate`, the rate one caller may
-send. A request past a limit is refused with `408`, `413`, `429` or `503`
-and never queued without bound.
+send. A request past a limit is refused with `408` (its body did not
+arrive in time), `413`, `429` or `503` (among them a handler that ran past
+`request_timeout`), and never queued without bound.
