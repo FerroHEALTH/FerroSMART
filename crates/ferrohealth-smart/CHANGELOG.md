@@ -11,7 +11,48 @@ and this project adheres to
 
 ## [Unreleased]
 
-## [0.40.0] - Unreleased
+## [0.40.0] - 2026-12-02
+
+A contact point's token carries the eHDSI attributes IHE IUA names as its
+`extensions.ihe_iua` claims, the resource server holds a key set for the
+freshness its issuer gives, and the `server-tls` feature moves to
+ferrohealth-server 0.15. A product pins `=0.40.0` and moves its contact
+point and resource servers together.
+
+### Added
+
+- `jws::jwk::private_member` names the first private-key member a JWK
+  carries, from the list the JWK reader refuses, so a registry checks a
+  key by the same rule (#1046).
+
+### Changed
+
+- Breaking: `resource::Caller::claims` is no longer a `const fn`. A
+  caller's claims are shared with the verdict a cached token is held under,
+  so admitting a cached token copies none of them: about 0.8 µs less of
+  the guard's work a request for a token of 1.6 KB (#1043).
+- The resource server holds a fetched key set for the freshness its
+  response gives (RFC 9111 §4.2: `max-age`, else `Expires` minus `Date`,
+  less the `Age` it arrived with; none under `no-store` or `no-cache`),
+  kept between `jwks_refresh_interval` and `jwks_max_age`; a response that
+  gives none is held for `jwks_max_age` as before. An unknown `kid` reads
+  the set again, fresh or not, at most once per interval (OpenID Connect
+  Core 1.0 §10.1.1). The fetch feature links `httpdate` to read the
+  response's dates (RFC 9110 §5.6.7) (#1056).
+- Wire change: a MyHealth@EU contact point's token carries every attribute
+  IHE IUA §3.71.4.2.2.1.1 has a claim for as that claim under
+  `extensions.ihe_iua` (`subject_name`, `subject_organization`,
+  `subject_organization_id`, `subject_role`, `purpose_of_use`,
+  `home_community_id`, `national_provider_identifier`, `person_id`), the
+  codes as FHIR Coding: the role's ISCO system as `urn:oid:`, the purpose
+  of use under the "eHDSI PurposeOfUse" system of eHDSI SAML Profile
+  10.0.0 §2.3 as `urn:uuid:3bc18518-d305-46c2-a8d6-94bd59856e9e`. Only what
+  IUA has no claim for stays under `ehdsi`. `mapping = "ehdsi"` reads the
+  new places alone, and `identity::ehdsi_claim` and `Exchange::claim` are
+  replaced by `identity::contact_point_claims` and `Exchange::claims`,
+  which return both claims; an authorization server and its resource
+  servers move together (#1058).
+- The `server-tls` feature builds on ferrohealth-server 0.15 (#1069).
 
 ## [0.39.1] - 2026-11-30
 
@@ -2770,7 +2811,8 @@ it issues no token and holds no key that signs one.
   `TODO(#N)` guards, the issue and pull request templates, the labels, the
   rulesets and the `crates-io` environment.
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.39.1...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.40.0...HEAD
+[0.40.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.39.1...ferrohealth-smart-v0.40.0
 [0.39.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.39.0...ferrohealth-smart-v0.39.1
 [0.39.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.38.2...ferrohealth-smart-v0.39.0
 [0.38.2]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.38.1...ferrohealth-smart-v0.38.2
