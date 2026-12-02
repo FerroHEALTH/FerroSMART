@@ -50,7 +50,7 @@ ferrohealth-secret = "0.2.0"
 # 2026-11-09.
 ferrohealth-config = "0.5.0"
 # The TLS reader of every FerroHEALTH product, behind `server-tls`.
-ferrohealth-server = { version = "0.14.1", default-features = false, features = ["platform-verifier"] }
+ferrohealth-server = { version = "0.15.0", default-features = false, features = ["platform-verifier"] }
 # The JSON Schema of the configuration sections, behind `schema`.
 schemars = { version = "1.2.2", default-features = false, features = ["derive", "std"] }
 # ferrohealth-authz reads the subject ferrohealth-smart authenticates; the
@@ -71,8 +71,8 @@ rustix = { version = "1.1.6", default-features = false, features = ["std", "proc
 # The R4 profile validator FerroSMART's Brands Bundle test holds the Bundle
 # to, over the SMART App Launch 2.2.0 package set (#602), and the FHIR
 # document model it reads.
-ferrobridge-validator = "0.28.0"
-fhir-types = { version = "0.6.0", default-features = false, features = ["r4"] }
+ferrobridge-validator = "0.29.0"
+fhir-types = { version = "0.7.0", default-features = false, features = ["r4"] }
 # ferrohealth-session: the session cookie, and the session-watch wire
 # FerroUI's script reads. Verified against
 # crates.io on 2026-11-23.
@@ -90,8 +90,8 @@ aws-lc-rs = { version = "1.19.0", default-features = false, features = ["aws-lc-
 # command line. Verified against crates.io on 2026-11-16.
 ferrohealth-telemetry = { version = "0.6.0", default-features = false }
 ferrohealth-health = { version = "0.1.1", default-features = false }
-ehds-logging = { version = "0.34.0", default-features = false }
-ihe-atna = { version = "0.34.0", default-features = false }
+ehds-logging = { version = "0.38.1", default-features = false }
+ihe-atna = { version = "0.38.1", default-features = false }
 clap = { version = "4.6.7", features = ["derive"] }
 # FerroSMART's own words, beside the library's (FerroUI `docs/consoles.md`).
 fluent-templates = { version = "0.15.1", default-features = false, features = ["macros", "walkdir"] }
