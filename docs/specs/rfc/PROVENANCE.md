@@ -8,10 +8,10 @@ Vendored verbatim by `scripts/vendor/rfcs.sh` from the RFC Editor
 change the pin in docs/VERSIONS.md and re-run the script.
 
 - Fetched: 2026-12-01
-- Files: 53
+- Files: 57
 - Tree digest (sha256 over the sorted per-file `sha256  path` listing,
-  `PROVENANCE.md` excluded): `38c2daf46b04dc4d9a291e7381fe1554c0749da58e0737fd8330403c2f45d042`
-- Upstream licence: each RFC but RFC 959, RFC 3986, RFC 3987, RFC 4516 and RFC 5280 is "Copyright (c) <year> IETF Trust and the
+  `PROVENANCE.md` excluded): `0088cb0218c821428dc48b04eab4121b50c0963831d0e1f86c51d670ac64676a`
+- Upstream licence: each RFC but RFC 959, RFC 3986, RFC 3987, RFC 4512, RFC 4514, RFC 4516, RFC 4517, RFC 4518 and RFC 5280 is "Copyright (c) <year> IETF Trust and the
   persons identified as the document authors. All rights reserved." and is
   "subject to BCP 78 and the IETF Trust's Legal Provisions Relating to IETF
   Documents (<https://trustee.ietf.org/license-info>) in effect on the date
@@ -29,7 +29,8 @@ change the pin in docs/VERSIONS.md and re-run the script.
   whole document, unmodified, with
   every legend and notice it carries, which is what that grant covers. The
   BSD licence of section 4 covers only Code Components and is not relied on.
-- RFC 3986, RFC 3987, RFC 4516 and RFC 5280, published from 2005 to 2008
+- RFC 3986, RFC 3987, RFC 4512, RFC 4514, RFC 4516, RFC 4517, RFC 4518 and
+  RFC 5280, published from 2005 to 2008
   before the Trust Legal Provisions, are "Copyright (C) The Internet
   Society" (RFC 5280: "The IETF Trust (2008)") and "subject to the rights,
   licenses and restrictions contained in BCP 78", as each Full Copyright
@@ -99,6 +100,10 @@ change the pin in docs/VERSIONS.md and re-run the script.
 | RFC 4516 | Lightweight Directory Access Protocol (LDAP): Uniform Resource Locator | June 2006 | PROPOSED STANDARD | none | `883d712ec48c7cd0993e647e7308d5c47a5c7b63bc967227b0ffd8d585638e4d` |
 | RFC 959 | File Transfer Protocol | October 1985 | INTERNET STANDARD | RFC2228, RFC2640, RFC2773, RFC3659, RFC5797, RFC7151 | `e2eb01566e64c12ed75a0c4bd02231e62f91eebb86f596abc40999d5e8bc5a91` |
 | RFC 9111 | HTTP Caching | June 2022 | INTERNET STANDARD | none | `aeb52adb3279d5f23dae34f68af11bd5cef0a0aff7ffcd014c9ca93c5302cf3e` |
+| RFC 4518 | Lightweight Directory Access Protocol (LDAP): Internationalized String Preparation | June 2006 | PROPOSED STANDARD | none | `a12b9a04e49cf778f7a26e59d32a2bda02d6d4ab4d4151b6a8cc9db21070a068` |
+| RFC 4517 | Lightweight Directory Access Protocol (LDAP): Syntaxes and Matching Rules | June 2006 | PROPOSED STANDARD | none | `326d546ce6af5571015f7eb4deedfe0f438f211e0d540580b4dfeacdea20d327` |
+| RFC 4514 | Lightweight Directory Access Protocol (LDAP): String Representation of Distinguished Names | June 2006 | PROPOSED STANDARD | none | `b272176d48a231b28e478c30c59c4bee6073883a0ca25bafd93ea3526702b7de` |
+| RFC 4512 | Lightweight Directory Access Protocol (LDAP): Directory Information Models | June 2006 | PROPOSED STANDARD | none | `c3380501eaa81d93a2bcc4d9e8c38e9fdcef20d2ac4fa52759124bb2d2edd5bf` |
 
 An "Updated by" entry names an RFC that changes the document without
 replacing it; the design reads each update that bears on the resource

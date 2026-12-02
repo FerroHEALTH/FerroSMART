@@ -36,6 +36,8 @@ thiserror = "2.0.21"
 tokio = { version = "1.53.3", default-features = false }
 tracing = "0.1.44"
 url = "2.5.8"
+stringprep = "0.1.5"
+unicode-normalization = "0.1.26"
 http = "1.5.0"
 httpdate = "1.0.3"
 base64 = { version = "0.23.1", default-features = false, features = ["std"] }

@@ -11,12 +11,12 @@ use base64::Engine as _;
 use serde_json::Value;
 use x509_parser::certificate::X509Certificate;
 use x509_parser::extensions::GeneralName;
-use x509_parser::x509::X509Name;
 
 use crate::clients::{AuthMethod, Client, TlsSubject};
 use crate::server::AppState;
 
 use super::Refusal;
+use super::dn;
 use super::san;
 
 /// Authenticates `client`, a mutual-TLS client, by `leaf`, the DER of the
@@ -56,12 +56,12 @@ pub(crate) async fn authenticate(
     }
 }
 
-/// Returns whether `certificate` holds `subject` (RFC 8705 §2.1.2), each
-/// subject alternative name compared as RFC 5280 §7 says ([`san`]).
+/// Returns whether `certificate` holds `subject` (RFC 8705 §2.1.2): the
+/// subject DN by `distinguishedNameMatch` ([`dn`]), each subject alternative
+/// name as RFC 5280 §7 says ([`san`]).
 fn holds(certificate: &X509Certificate<'_>, subject: &TlsSubject) -> bool {
     if let TlsSubject::SubjectDn(expected) = subject {
-        return rfc4514(certificate.subject())
-            .is_some_and(|dn| normalized(&dn) == normalized(expected));
+        return dn::matches(certificate.subject(), expected);
     }
     let Ok(Some(names)) = certificate.subject_alternative_name() else {
         return false;
@@ -87,94 +87,6 @@ fn holds(certificate: &X509Certificate<'_>, subject: &TlsSubject) -> bool {
             },
             _ => false,
         })
-}
-
-/// Returns the RFC 4514 string of `name`: its RDNs from the last to the
-/// first (§2.1), each attribute by its §3 short name or dotted OID (§2.3),
-/// its value escaped as §2.4 says; `None` for a value that is no string.
-fn rfc4514(name: &X509Name<'_>) -> Option<String> {
-    let mut rdns = Vec::new();
-    for rdn in name.iter() {
-        let mut attributes = Vec::new();
-        for attribute in rdn.iter() {
-            let oid = attribute.attr_type().to_id_string();
-            let short = match oid.as_str() {
-                "2.5.4.3" => "CN".to_owned(),
-                "2.5.4.7" => "L".to_owned(),
-                "2.5.4.8" => "ST".to_owned(),
-                "2.5.4.10" => "O".to_owned(),
-                "2.5.4.11" => "OU".to_owned(),
-                "2.5.4.6" => "C".to_owned(),
-                "2.5.4.9" => "STREET".to_owned(),
-                "0.9.2342.19200300.100.1.25" => "DC".to_owned(),
-                "0.9.2342.19200300.100.1.1" => "UID".to_owned(),
-                _ => oid,
-            };
-            attributes.push(format!("{short}={}", escaped(attribute.as_str().ok()?)));
-        }
-        rdns.push(attributes.join("+"));
-    }
-    rdns.reverse();
-    Some(rdns.join(","))
-}
-
-/// Returns `value` escaped as RFC 4514 §2.4 says.
-fn escaped(value: &str) -> String {
-    let last = value.chars().count().saturating_sub(1);
-    value
-        .chars()
-        .enumerate()
-        .fold(String::new(), |mut out, (index, character)| {
-            let special = matches!(character, '"' | '+' | ',' | ';' | '<' | '>' | '\\')
-                || (index == 0 && matches!(character, ' ' | '#'))
-                || (index == last && character == ' ');
-            if special {
-                out.push('\\');
-            }
-            out.push(character);
-            out
-        })
-}
-
-/// Returns the RFC 4514 string `dn` with the attribute types in upper case
-/// and the spaces around its separators taken out, so that two spellings of
-/// one name compare equal.
-// NOTE: RFC 8705 §2.1 asks for "a predictable treatment of DN values"; this one is our design.
-fn normalized(dn: &str) -> String {
-    let mut out = String::new();
-    let mut escape = false;
-    let mut in_type = true;
-    for character in dn.trim().chars() {
-        if escape {
-            out.push(character);
-            escape = false;
-            continue;
-        }
-        match character {
-            '\\' => {
-                out.push(character);
-                escape = true;
-            }
-            ',' | '+' => {
-                while out.ends_with(' ') {
-                    out.pop();
-                }
-                out.push(character);
-                in_type = true;
-            }
-            '=' if in_type => {
-                while out.ends_with(' ') {
-                    out.pop();
-                }
-                out.push(character);
-                in_type = false;
-            }
-            ' ' if out.ends_with(',') || out.ends_with('+') || out.ends_with('=') => {}
-            _ if in_type => out.push(character.to_ascii_uppercase()),
-            _ => out.push(character),
-        }
-    }
-    out
 }
 
 /// Returns whether the client's JWK Set registers `leaf` as the first
