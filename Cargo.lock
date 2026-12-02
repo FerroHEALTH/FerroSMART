@@ -1177,7 +1177,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1219,13 +1219,13 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
 name = "ferrobridge-fhirpath"
-version = "0.8.0"
+version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d7f78b440104df4ec58553dedf0132bd8a89aa7ea75b00523578721e15f104ed"
+checksum = "15d310d5c48f4daf3d21d2caa9c37625def3058d6bcc02bf31d23c196c89adfc"
 dependencies = [
  "base64 0.23.1",
  "chumsky",
- "fhir-types 0.6.0",
+ "fhir-types",
  "jiff 1.0.3",
  "logos",
  "quick-xml",
@@ -1238,13 +1238,13 @@ dependencies = [
 
 [[package]]
 name = "ferrobridge-term"
-version = "0.28.0"
+version = "0.29.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "40d1a78b31a18645b56b81267e27dbb335f2661f4e53de25087503aedc0598ec"
+checksum = "eaa1652038c0d32b0d42958621af51920fcd4cd1d1fb4cb6a03275aa13feb2c1"
 dependencies = [
  "async-trait",
  "backon",
- "fhir-types 0.6.0",
+ "fhir-types",
  "http",
  "jiff 1.0.3",
  "reqwest",
@@ -1257,13 +1257,13 @@ dependencies = [
 
 [[package]]
 name = "ferrobridge-validator"
-version = "0.29.0"
+version = "0.30.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "22715019d6ac5971ee8fd91107ae567a941068fbb67d412bde602d1796625a21"
+checksum = "ff13e4ef26da7b741492b99fcdaf9d8d2c3a1337a33f151f59dbbfc3d8d0c4ea"
 dependencies = [
  "ferrobridge-fhirpath",
  "ferrobridge-term",
- "fhir-types 0.6.0",
+ "fhir-types",
  "flate2",
  "http",
  "regex",
@@ -1504,7 +1504,7 @@ dependencies = [
  "ferrohealth-smart",
  "ferrohealth-telemetry",
  "ferrohealth-ui",
- "fhir-types 0.6.0",
+ "fhir-types",
  "flate2",
  "fluent-templates",
  "http",
@@ -1535,18 +1535,6 @@ dependencies = [
  "url",
  "wiremock",
  "x509-parser",
-]
-
-[[package]]
-name = "fhir-types"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "98a31f7a837d45e8e763db614ef686b80e938f799737fb9761ebbf062c00ff87"
-dependencies = [
- "quick-xml",
- "regex",
- "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -2248,7 +2236,7 @@ dependencies = [
  "base64 0.23.1",
  "crc32fast",
  "ferrohealth-secret",
- "fhir-types 0.7.0",
+ "fhir-types",
  "http",
  "jiff 1.0.3",
  "secrecy",
@@ -3308,7 +3296,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3624,7 +3612,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3681,7 +3669,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4442,7 +4430,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5209,7 +5197,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
