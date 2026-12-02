@@ -30,7 +30,7 @@ The listener and the request stack every FerroHEALTH server shares.
 |---|---|---|
 | `listen` | `127.0.0.1:8080` (the image sets `0.0.0.0:8080`) | The address the listener binds |
 | `base_path` | empty | The path every route is served under; it must equal the issuer's path |
-| `request_timeout` | `30s` | How long one request may take before a `408` |
+| `request_timeout` | `30s` | How long one request may take: past it, a handler still running is answered `503` and one still waiting for the request body `408` (RFC 9110 §15.5.9, §15.6.4) |
 | `header_read_timeout` | `30s` | How long a client may take to send its request head |
 | `idle_timeout` | `2min` | How long an idle connection is kept |
 | `body_limit` | 1 MiB | The largest request body read before a `413` |
