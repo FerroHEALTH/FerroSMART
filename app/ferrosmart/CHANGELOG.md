@@ -12,6 +12,60 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-02
+
+Mutual-TLS client authentication compares the certificate's subject DN and
+subject alternative names by the rules of RFC 5280 §7, the revocation
+endpoint refuses another client's token with `invalid_grant`, and a client
+JWK Set holding any private member is refused. On ferrohealth-server 0.15, a
+handler past `request_timeout` is answered `503` and a panic with RFC 9457
+problem details.
+
+### Changed
+
+- FerroSMART builds on jiff 1.0 and on `ehds-logging` and `ihe-atna`
+  0.34.0. Each access record now carries the regulatory metadata (empty, as
+  FerroSMART states no legal basis, controller or processor), the audit
+  lane reads the repository's answer body beside its status, and a
+  token's `jti` is recorded as the access token the user presented (#1030).
+- FerroSMART moves to ferrohealth-server 0.15: a request whose handler is
+  still running at `request_timeout` is answered `503 Service Unavailable`,
+  where it was answered `408`, which RFC 9110 §15.5.9 keeps for a request
+  whose body did not arrive in time; a client that repeated a timed-out
+  write on `408` sees `503` now. A handler panic is answered with RFC 9457
+  problem details (`application/problem+json`). The audit feed forwarder
+  honours a repository's `Retry-After` (ihe-atna 0.38.1, ehds-logging
+  0.38.1) (#1069).
+
+### Fixed
+
+- A client whose JWK Set, registered by value, holds any member of a
+  private key (`d`, `p`, `q`, `dp`, `dq`, `qi`, `oth`, `k` or `priv`) is
+  refused when it is loaded or registered, with an error that names the
+  client, the key and the member, never its value. Only `d` and `priv` were
+  refused before, so an RSA key that kept its other private members was
+  stored and failed only when FerroSMART read it to verify an assertion (#1046).
+- The revocation endpoint refuses a token issued to another client with
+  `invalid_grant`, the code RFC 6749 §5.2 names for a grant "issued to
+  another client" and RFC 7009 §2.2.1 answers by; it answered
+  `unauthorized_client` (#1054).
+- A `tls_client_auth` client's subject alternative name is compared as
+  RFC 5280 §7 says, with RFC 9549's updates: an `rfc822Name` matches with
+  its host-part in any case and its local-part exact (§7.5.1), and a
+  `uniformResourceIdentifier` matches once its scheme and host are in lower
+  case and its percent-encodings, dot-segments, default port and empty
+  path are normalized (§7.4, RFC 3987 §5.3). Both were compared byte for
+  byte. RFC 5280, RFC 9549, RFC 3987, RFC 4516 and RFC 959 are vendored
+  under `docs/specs/rfc/` (#1055).
+- A `tls_client_auth` client's registered subject DN is compared with the
+  certificate's subject by `distinguishedNameMatch` (RFC 8705 §2.1, RFC
+  4517 §4.2.15), each value prepared by the LDAP StringPrep of RFC 4518 and
+  matched by `caseIgnoreMatch`, as RFC 5280 §7.1 requires: a difference in
+  case or in insignificant spaces no longer refuses the client, and the
+  AVAs of a multi-valued RDN match in any order. The values were compared
+  byte for byte. RFC 4512, RFC 4514, RFC 4517 and RFC 4518 are vendored
+  under `docs/specs/rfc/` (#1063).
+
 ## [0.10.0] - 2026-11-28
 
 The UserInfo Endpoint, ML-DSA where FerroSMART chooses the algorithm, the
@@ -1143,7 +1197,8 @@ Shipped with functional changes because: the `url` fix is a lockfile move on `ma
   read its token response (SMART App Launch 2.2.0, Considerations for CORS
   support). Every other origin gets no CORS header (#560).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.10.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.11.0...HEAD
+[0.11.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.10.0...ferrosmart-v0.11.0
 [0.10.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.9.0...ferrosmart-v0.10.0
 [0.9.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.8.0...ferrosmart-v0.9.0
 [0.8.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.7.0...ferrosmart-v0.8.0
