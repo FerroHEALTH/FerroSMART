@@ -94,14 +94,18 @@ pub async fn interaction_return(
     let decision = returned.decision;
     let mut response = match decision.choice {
         Choice::Accept => {
-            let kept: Vec<&str> = decision
-                .scope
-                .split(' ')
-                .filter(|scope| !scope.is_empty())
-                .collect();
-            let basis = Basis::Person {
-                remember: decision.remember,
+            let code = decision.basis.as_deref().unwrap_or("page");
+            let Some(basis) = Basis::of(code, decision.remember) else {
+                return pages::fault(&state, Fault::Server);
             };
+            // NOTE: docs/architecture.md §13.6 item 6, a code on another basis than the
+            // person's decision grants every scope offered.
+            let offered = pending.offered_scope.clone().unwrap_or_default();
+            let kept: Vec<&str> = match basis {
+                Basis::Person { .. } => decision.scope.split(' ').collect(),
+                _ => offered.split(' ').collect(),
+            };
+            let kept: Vec<&str> = kept.into_iter().filter(|scope| !scope.is_empty()).collect();
             let through = Some(decision.interaction_client.as_str());
             approve(&state, &pending, &kept, basis, &back, from, through).await
         }

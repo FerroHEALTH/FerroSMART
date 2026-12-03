@@ -84,27 +84,57 @@ pub async fn list(
     if !wanted(state, pending) || !is_fhir_id(patient) {
         return pages::fault(state, Fault::BadRequest);
     }
-    let mut url = match encounter_url(&pending.audience, None) {
-        Ok(url) => url,
-        Err(error) => return pages::server_error(state, &error),
-    };
+    match search(state, pending, from, patient).await {
+        Ok(found) => pages::encounter_picker(state, headers, (pending, patient), &found),
+        Err(error) => pages::server_error(state, &error),
+    }
+}
+
+/// Searches the encounters of `patient` the person of `pending` may see.
+///
+/// # Errors
+/// Returns the [`PickerError`] of a search that failed or answered no
+/// Bundle.
+pub(crate) async fn search(
+    state: &AppState,
+    pending: &Pending,
+    from: IpAddr,
+    patient: &str,
+) -> Result<Vec<FoundEncounter>, PickerError> {
+    let mut url = encounter_url(&pending.audience, None).map_err(PickerError::Url)?;
     url.query_pairs_mut()
         .append_pair("patient", patient)
         .append_pair("_count", &MAX_RESULTS.to_string());
-    match as_person(
-        state,
-        pending,
-        from,
-        &encounter_ask(&url, &pending.audience, patient, Action::Query),
-    )
-    .await
-    {
-        Ok(Value::Object(bundle)) if bundle.get("resourceType") == Some(&Value::from("Bundle")) => {
-            let found = encounters(&Value::Object(bundle), patient);
-            pages::encounter_picker(state, headers, (pending, patient), &found)
+    let ask = encounter_ask(&url, &pending.audience, patient, Action::Query);
+    match as_person(state, pending, from, &ask).await? {
+        bundle @ Value::Object(_) if bundle.get("resourceType") == Some(&Value::from("Bundle")) => {
+            Ok(encounters(&bundle, patient))
         }
-        Ok(_) => pages::server_error(state, &PickerError::Unreadable),
-        Err(error) => pages::server_error(state, &error),
+        _ => Err(PickerError::Unreadable),
+    }
+}
+
+/// Returns whether the encounter `id` is one of `patient`'s that the person
+/// of `pending` may read: read again as them, its `subject` the patient.
+///
+/// # Errors
+/// Returns the [`PickerError`] of a read that failed for a reason other
+/// than a refusal.
+pub(crate) async fn is_theirs(
+    state: &AppState,
+    pending: &Pending,
+    from: IpAddr,
+    (patient, id): (&str, &str),
+) -> Result<bool, PickerError> {
+    let url = encounter_url(&pending.audience, Some(id)).map_err(PickerError::Url)?;
+    // NOTE: SMART App Launch 2.2.0, Scopes and Launch Context, `encounter` is the id
+    // of an encounter of the patient in context, read again as the person.
+    let ask = encounter_ask(&url, &pending.audience, patient, Action::Read);
+    match as_person(state, pending, from, &ask).await {
+        Ok(resource) => Ok(resource.get("id").and_then(Value::as_str) == Some(id)
+            && belongs_to(&resource, patient)),
+        Err(PickerError::Refused(_)) => Ok(false),
+        Err(error) => Err(error),
     }
 }
 
@@ -149,24 +179,9 @@ pub async fn choose(state: &AppState, pending: &Pending, from: IpAddr, form: &Pa
     let Some(id) = form.get("encounter").filter(|id| is_fhir_id(id)) else {
         return pages::fault(state, Fault::BadRequest);
     };
-    let url = match encounter_url(&pending.audience, Some(id)) {
-        Ok(url) => url,
-        Err(error) => return pages::server_error(state, &error),
-    };
-    // NOTE: SMART App Launch 2.2.0, Scopes and Launch Context, `encounter` is the id
-    // of an encounter of the patient in context, read again as the person.
-    match as_person(
-        state,
-        pending,
-        from,
-        &encounter_ask(&url, &pending.audience, patient, Action::Read),
-    )
-    .await
-    {
-        Ok(resource)
-            if resource.get("id").and_then(Value::as_str) == Some(id)
-                && belongs_to(&resource, patient) => {}
-        Ok(_) | Err(PickerError::Refused(_)) => return pages::fault(state, Fault::BadRequest),
+    match is_theirs(state, pending, from, (patient, id)).await {
+        Ok(true) => {}
+        Ok(false) => return pages::fault(state, Fault::BadRequest),
         Err(error) => return pages::server_error(state, &error),
     }
     context.encounter = Some(id.to_owned());

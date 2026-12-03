@@ -20,13 +20,13 @@ const SYSTEM: &str = "http://terminology.hl7.org/CodeSystem/v3-ActReason";
 
 /// An openEHR server that answers as [`OpenEhr`] and keeps the value of
 /// the purpose header of every request.
-struct Declaring {
+pub(super) struct Declaring {
     /// The server behind.
-    inner: OpenEhr,
+    pub(super) inner: OpenEhr,
     /// The header read.
-    header: &'static str,
+    pub(super) header: &'static str,
     /// The values it carried, `None` where it was absent.
-    purposes: Arc<std::sync::Mutex<Vec<Option<String>>>>,
+    pub(super) purposes: Arc<std::sync::Mutex<Vec<Option<String>>>>,
 }
 
 impl wiremock::Respond for Declaring {
@@ -57,7 +57,7 @@ struct Listing {
 }
 
 /// Returns the `[[ferrosmart.resource.purpose]]` tables of `codes`.
-fn tables(codes: &[(&str, &str)]) -> String {
+pub(super) fn tables(codes: &[(&str, &str)]) -> String {
     codes
         .iter()
         .map(|(code, display)| {

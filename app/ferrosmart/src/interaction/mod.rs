@@ -19,7 +19,7 @@ use std::sync::Arc;
 use axum::Json;
 use axum::Router;
 use axum::extract::rejection::JsonRejection;
-use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::extract::{DefaultBodyLimit, Path};
 use axum::response::{IntoResponse, Response};
 use ferrohealth_server::run::chain;
 use ferrohealth_smart::resource::Access;
@@ -27,12 +27,16 @@ use http::StatusCode;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+pub mod context;
+
 use crate::admin::openapi::Operation;
 use crate::audit::{self, Connected, Happening, RecordFailure};
+use crate::authorize::callback::{Asked, standing};
 use crate::authorize::interaction::RETURN_ROUTE;
 use crate::authorize::{random, sha256};
 use crate::clients::{AuthMethod, Client, Registration};
 use crate::config::settings::Interaction;
+use crate::picker::choice::{self, ChoiceError, Chosen};
 use crate::server::AppState;
 use crate::store::interaction::{Choice, Decision, Kind};
 use crate::store::{Pending, Purpose, StoreError};
@@ -82,6 +86,8 @@ pub fn table() -> Vec<Operation> {
         Operation::get(CHALLENGE_ROUTE, challenge),
         Operation::post(ACCEPT_ROUTE, accept),
         Operation::post(REJECT_ROUTE, reject),
+        Operation::get(context::PATIENTS_ROUTE, context::patients),
+        Operation::get(context::ENCOUNTERS_ROUTE, context::encounters),
     ]
 }
 
@@ -116,6 +122,13 @@ pub enum InteractionError {
     /// The decision remembers a consent the client may not have remembered.
     #[error("the consent to an app that registered itself is never remembered")]
     RememberRefused,
+    /// The decision keeps scopes or remembers a consent where a basis
+    /// already answers the consent.
+    #[error("the request asks no consent decision")]
+    ConsentNotAsked,
+    /// A patient, encounter or purpose choice is refused or failed.
+    #[error(transparent)]
+    Choice(#[from] ChoiceError),
     /// No verifier could be drawn.
     #[error("no verifier can be drawn")]
     Random(#[source] aws_lc_rs::error::Unspecified),
@@ -131,17 +144,28 @@ impl InteractionError {
     /// The status and the error code.
     const fn code(&self) -> (StatusCode, &'static str) {
         match self {
-            Self::NotFound => (StatusCode::NOT_FOUND, "not_found"),
+            Self::NotFound | Self::Choice(ChoiceError::Lapsed) => {
+                (StatusCode::NOT_FOUND, "not_found")
+            }
             // NOTE: RFC 6750 §3.1, a token that lacks the privilege is refused
             // with insufficient_scope.
             Self::OtherClient => (StatusCode::FORBIDDEN, "insufficient_scope"),
-            Self::Unreadable(_) | Self::RememberRefused => {
-                (StatusCode::BAD_REQUEST, "invalid_request")
-            }
+            Self::Unreadable(_)
+            | Self::RememberRefused
+            | Self::ConsentNotAsked
+            | Self::Choice(ChoiceError::Invalid(_)) => (StatusCode::BAD_REQUEST, "invalid_request"),
+            // NOTE: RFC 6749 §4.1.2.1, access_denied: the server denies the choice.
+            Self::Choice(ChoiceError::Denied(_)) => (StatusCode::FORBIDDEN, "access_denied"),
+            // NOTE: RFC 9110 §15.6.3, the resource server's failure is a bad gateway,
+            // never an empty answer.
+            Self::Choice(ChoiceError::Picker(_)) => (StatusCode::BAD_GATEWAY, "server_error"),
             // NOTE: RFC 6749 §4.1.2.1, invalid_scope names a scope outside what
             // may be granted.
             Self::OutsideOffer => (StatusCode::BAD_REQUEST, "invalid_scope"),
-            Self::Random(_) | Self::Store(_) | Self::Record(_) => {
+            Self::Random(_)
+            | Self::Store(_)
+            | Self::Record(_)
+            | Self::Choice(ChoiceError::Store(_)) => {
                 (StatusCode::INTERNAL_SERVER_ERROR, "server_error")
             }
         }
@@ -151,7 +175,7 @@ impl InteractionError {
 impl IntoResponse for InteractionError {
     fn into_response(self) -> Response {
         let (status, error) = self.code();
-        let body = if status == StatusCode::INTERNAL_SERVER_ERROR {
+        let body = if status.is_server_error() {
             tracing::error!(error = %chain(&self), "an interaction request failed");
             json!({ "error": error })
         } else {
@@ -230,15 +254,68 @@ async fn interface<'a>(
     Ok(ui)
 }
 
+/// A request on one challenge: the state, the address it came from, the
+/// challenge the path names and what the caller holds by it.
+pub struct OnChallenge {
+    /// The state.
+    state: Arc<AppState>,
+    /// The address the request came from.
+    from: IpAddr,
+    /// The challenge the path names.
+    challenge: String,
+    /// The request the challenge stands for.
+    held: Held,
+}
+
+impl std::fmt::Debug for OnChallenge {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OnChallenge").finish_non_exhaustive()
+    }
+}
+
+impl axum::extract::FromRequestParts<Arc<AppState>> for OnChallenge {
+    type Rejection = Response;
+
+    async fn from_request_parts(
+        parts: &mut http::request::Parts,
+        state: &Arc<AppState>,
+    ) -> Result<Self, Self::Rejection> {
+        let Path(params) =
+            Path::<std::collections::BTreeMap<String, String>>::from_request_parts(parts, state)
+                .await
+                .map_err(IntoResponse::into_response)?;
+        let Connected(from) = Connected::from_request_parts(parts, state)
+            .await
+            .map_err(IntoResponse::into_response)?;
+        let access = Access::from_request_parts(parts, state)
+            .await
+            .map_err(IntoResponse::into_response)?;
+        let challenge = params.get("challenge").cloned().unwrap_or_default();
+        let held = held(state, &access, &challenge)
+            .await
+            .map_err(IntoResponse::into_response)?;
+        Ok(Self {
+            state: Arc::clone(state),
+            from,
+            challenge,
+            held,
+        })
+    }
+}
+
 /// `GET {issuer}/interaction/challenges/{challenge}`: what the UI shows.
-async fn challenge(
-    State(state): State<Arc<AppState>>,
-    Path(challenge): Path<String>,
-    access: Access,
-) -> Result<Response, InteractionError> {
+async fn challenge(on: OnChallenge) -> Result<Response, InteractionError> {
+    let OnChallenge {
+        state, from, held, ..
+    } = on;
+    let offer = offered(&held.pending);
+    let consent = standing(&state, &asked(&held, &offer)).await?.is_none();
+    let shown = choice::shown(&state, &held.pending, from)
+        .await
+        .map_err(ChoiceError::Picker)?;
     let Held {
         pending, client, ..
-    } = held(&state, &access, &challenge).await?;
+    } = held;
     let subject = pending.subject.as_deref().unwrap_or_default();
     let remembered = state
         .store()
@@ -261,8 +338,9 @@ async fn challenge(
         .collect();
     let about = client.shown_about(&pending.redirect_uri);
     let consent_text = &state.settings().branding.consent_text;
-    let document = json!({
+    let mut document = json!({
         "kind": Kind::Consent.as_str(),
+        "consent": consent,
         "client": {
             "client_id": client.client_id,
             "client_name": client.name,
@@ -282,6 +360,9 @@ async fn challenge(
         "consent_text": (!consent_text.is_empty()).then_some(consent_text),
         "expires_at": pending.expires_at,
     });
+    if let (Some(members), Value::Object(context)) = (document.as_object_mut(), shown) {
+        members.extend(context);
+    }
     Ok(crate::admin::no_store(Json(document).into_response()))
 }
 
@@ -294,24 +375,50 @@ struct Acceptance {
     scope: String,
     /// Whether the person asked to remember the consent.
     remember: bool,
+    /// The patient the person chose, when the request needs one.
+    patient: Option<String>,
+    /// The encounter the person chose, when the request asks for one.
+    encounter: Option<String>,
+    /// The purpose of use's code, at a base that lists purposes.
+    purpose: Option<String>,
 }
 
 /// `POST {issuer}/interaction/challenges/{challenge}/accept`.
 async fn accept(
-    State(state): State<Arc<AppState>>,
-    Connected(from): Connected,
-    Path(challenge): Path<String>,
-    access: Access,
+    on: OnChallenge,
     body: Result<Json<Acceptance>, JsonRejection>,
 ) -> Result<Response, InteractionError> {
-    let held = held(&state, &access, &challenge).await?;
+    let OnChallenge {
+        state,
+        from,
+        challenge,
+        held,
+    } = on;
     let Json(acceptance) = body.map_err(InteractionError::Unreadable)?;
-    let offer = offered(&held.pending);
+    // NOTE: SMART App Launch 2.2.0, Scopes and Launch Context, Standalone apps, an
+    // accept without an encounter takes launch/encounter out of the offer.
+    let without_encounter =
+        choice::needs(&state, &held.pending).encounter && acceptance.encounter.is_none();
+    let offer: Vec<&str> = offered(&held.pending)
+        .into_iter()
+        .filter(|scope| !(without_encounter && *scope == "launch/encounter"))
+        .collect();
+    let basis = standing(&state, &asked(&held, &offer)).await?;
     let kept: Vec<&str> = acceptance
         .scope
         .split(' ')
         .filter(|scope| !scope.is_empty())
         .collect();
+    if basis.is_some() && (!kept.is_empty() || acceptance.remember) {
+        refuse(
+            &state,
+            &held,
+            from,
+            "a consent decision the request does not ask for",
+        )
+        .await?;
+        return Err(InteractionError::ConsentNotAsked);
+    }
     if kept.iter().any(|scope| !offer.contains(scope)) {
         refuse(&state, &held, from, "a scope outside the offer").await?;
         return Err(InteractionError::OutsideOffer);
@@ -328,28 +435,59 @@ async fn accept(
         .await?;
         return Err(InteractionError::RememberRefused);
     }
+    let chosen = Chosen {
+        patient: acceptance.patient.as_deref(),
+        encounter: acceptance.encounter.as_deref(),
+        purpose: acceptance.purpose.as_deref(),
+    };
+    match choice::choose(&state, &held.pending, from, chosen).await {
+        Ok(_) => {}
+        Err(refused @ (ChoiceError::Invalid(reason) | ChoiceError::Denied(reason))) => {
+            refuse(&state, &held, from, reason).await?;
+            return Err(refused.into());
+        }
+        Err(error) => return Err(error.into()),
+    }
     let decision = Decision {
         choice: Choice::Accept,
         scope: kept.join(" "),
         remember: acceptance.remember,
         interaction_client: held.ui.clone(),
+        basis: Some(
+            basis
+                .map_or("page", crate::authorize::consent::Basis::code)
+                .to_owned(),
+        ),
     };
     decide(&state, &challenge, &held, decision, from).await
 }
 
+/// Returns the request of `held` as the consent rules read it, offering
+/// `offer`.
+fn asked<'a>(held: &'a Held, offer: &'a [&'a str]) -> Asked<'a> {
+    Asked {
+        pending: &held.pending,
+        subject: held.pending.subject.as_deref().unwrap_or_default(),
+        fhir_user: held.pending.fhir_user.as_deref(),
+        client: &held.client,
+        offered: offer,
+    }
+}
+
 /// `POST {issuer}/interaction/challenges/{challenge}/reject`.
-async fn reject(
-    State(state): State<Arc<AppState>>,
-    Connected(from): Connected,
-    Path(challenge): Path<String>,
-    access: Access,
-) -> Result<Response, InteractionError> {
-    let held = held(&state, &access, &challenge).await?;
+async fn reject(on: OnChallenge) -> Result<Response, InteractionError> {
+    let OnChallenge {
+        state,
+        from,
+        challenge,
+        held,
+    } = on;
     let decision = Decision {
         choice: Choice::Reject,
         scope: String::new(),
         remember: false,
         interaction_client: held.ui.clone(),
+        basis: None,
     };
     decide(&state, &challenge, &held, decision, from).await
 }
@@ -444,6 +582,7 @@ async fn decide(
             vec![
                 ("scope", decision.scope.clone()),
                 ("remember", decision.remember.to_string()),
+                ("basis", decision.basis.clone().unwrap_or_default()),
             ],
         ),
         Choice::Reject => (audit::Event::InteractionRejected, REJECT_ROUTE, Vec::new()),

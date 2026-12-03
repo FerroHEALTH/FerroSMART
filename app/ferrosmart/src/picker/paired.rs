@@ -23,7 +23,7 @@ use http::HeaderMap;
 use serde_json::Value;
 
 use super::purpose::{self, Declared};
-use super::{PickerError, enter, is_fhir_id, openehr, read_patient};
+use super::{PickerError, enter, is_fhir_id, openehr};
 use crate::config::settings::Pairing;
 use crate::form::Params;
 use crate::launch::context::Context;
@@ -68,7 +68,28 @@ pub(super) async fn choose(
             ),
             Err(error) => pages::server_error(state, &error),
         },
-        Err(response) => *response,
+        Err(unread) => unread.page(state, &kept, id),
+    }
+}
+
+/// Why [`context_of`] found no context: the patient or their EHR could not
+/// be read.
+#[derive(Debug)]
+pub(crate) enum Unread {
+    /// The patient could not be read at the FHIR server.
+    Patient(PickerError),
+    /// Their EHR could not be looked up at the openEHR server.
+    Ehr(PickerError),
+}
+
+impl Unread {
+    /// Returns the page of `pending` that says why the patient `id` gave no
+    /// context.
+    pub(super) fn page(&self, state: &AppState, pending: &Pending, id: &str) -> Response {
+        match self {
+            Self::Patient(error) => super::patient_fault(state, pending, id, error),
+            Self::Ehr(error) => pages::server_error(state, error),
+        }
     }
 }
 
@@ -79,22 +100,24 @@ pub(super) async fn choose(
 /// may see.
 ///
 /// # Errors
-/// Returns the page that says why the patient or the EHR could not be read.
-pub(super) async fn context_of(
+/// Returns the [`Unread`] that says whether the patient or the EHR could
+/// not be read.
+pub(crate) async fn context_of(
     state: &AppState,
     pending: &Pending,
     from: IpAddr,
     pairing: &Pairing,
     (id, declared): (&str, Option<Declared<'_>>),
-) -> Result<Option<Context>, Box<Response>> {
+) -> Result<Option<Context>, Unread> {
     let Some(namespace) = state.settings().subject_namespaces.get(&pending.audience) else {
-        return Err(Box::new(pages::fault(state, Fault::Server)));
+        return Err(Unread::Ehr(PickerError::NoNamespace));
     };
-    let patient = read_patient(state, pending, from, &pairing.fhir_base, id).await?;
-    let subject_id = match subject_id(&patient, &pairing.subject_system) {
-        Ok(Some(subject_id)) => subject_id,
-        Ok(None) => return Ok(None),
-        Err(error) => return Err(Box::new(pages::server_error(state, &error))),
+    let patient = super::fetch_patient(state, pending, from, &pairing.fhir_base, id)
+        .await
+        .map_err(Unread::Patient)?;
+    let Some(subject_id) = subject_id(&patient, &pairing.subject_system).map_err(Unread::Ehr)?
+    else {
+        return Ok(None);
     };
     // NOTE: SMART on openEHR draft, Context Selection, `ehrId` names the EHR of the
     // selected FHIR Patient, which is looked up as the person.
@@ -105,7 +128,7 @@ pub(super) async fn context_of(
             ..Context::default()
         })),
         Ok(None) => Ok(None),
-        Err(error) => Err(Box::new(pages::server_error(state, &error))),
+        Err(error) => Err(Unread::Ehr(error)),
     }
 }
 

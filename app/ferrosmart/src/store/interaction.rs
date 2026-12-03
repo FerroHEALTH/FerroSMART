@@ -62,6 +62,9 @@ pub struct Decision {
     pub remember: bool,
     /// The UI's client, which the code's record names.
     pub interaction_client: String,
+    /// The basis the code of an accept rests on: `page` when the person
+    /// decided the consent in the UI, else the basis that answered it.
+    pub basis: Option<String>,
 }
 
 /// A live verifier: the request it returns to and the decision it carries.
@@ -127,7 +130,7 @@ impl Store {
     /// writes.
     pub async fn verified(&self, verifier_hash: &str) -> Result<Option<Verified>, StoreError> {
         let row = sqlx::query(
-            "SELECT c.pending_id, c.decision, c.scope, c.remember, c.interaction_client \
+            "SELECT c.pending_id, c.decision, c.scope, c.remember, c.interaction_client, c.basis \
              FROM interaction_challenge c JOIN pending_authorization p ON p.id = c.pending_id \
              WHERE c.verifier_hash = $1 AND c.verifier_used_at IS NULL \
              AND c.verifier_expires_at > now() AND p.expires_at > now()",
@@ -157,6 +160,7 @@ impl Store {
             interaction_client: row
                 .try_get::<Option<String>, _>("interaction_client")?
                 .unwrap_or_default(),
+            basis: row.try_get("basis")?,
         };
         Ok(Some(Verified {
             pending_id,
@@ -199,7 +203,7 @@ impl Transaction {
         let decided = sqlx::query(
             "UPDATE interaction_challenge c SET used_at = now(), interaction_client = $2, \
              decision = $3, scope = $4, remember = $5, verifier_hash = $6, \
-             verifier_expires_at = to_timestamp($7) \
+             verifier_expires_at = to_timestamp($7), basis = $8 \
              WHERE c.challenge_hash = $1 AND c.used_at IS NULL AND EXISTS \
              (SELECT 1 FROM pending_authorization p WHERE p.id = c.pending_id AND p.expires_at > now())",
         )
@@ -210,6 +214,7 @@ impl Transaction {
         .bind(decision.remember)
         .bind(verifier_hash)
         .bind(verifier_expires_at)
+        .bind(&decision.basis)
         .execute(&mut *self.tx)
         .await?;
         Ok(decided.rows_affected() == 1)

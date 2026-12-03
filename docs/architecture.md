@@ -3379,6 +3379,7 @@ differently.
 | `GET`, `POST /logout` | the end-session endpoint: checks the `id_token_hint` FerroSMART issued (accepted past its `exp`), the `client_id` against its `aud` and the `post_logout_redirect_uri` against the client's registration, then asks the person to confirm (`POST /logout/confirm`), ends their `online_access` grants and forwards to the upstream's end-session endpoint, whose redirect back (`GET /logout/return`) sends the browser to the app with its `state`; a refusal is a page | `rpinitiated §2`, `§3` |
 | `GET`, `POST /consent`, `/picker` | the consent and picker pages; with `[ferrosmart.interaction]` the consent step goes to the external UI and the built-in page takes no decision (13.34) | our own design |
 | `GET /interaction/challenges/{challenge}`; `POST .../accept`, `.../reject` | the interaction API of an external consent UI, behind the guard with the `system/interaction` scope and the configured UI client, each decision committed with its record (13.34) | `rfc6749 §4.1.1`; our own design (#825) |
+| `GET /interaction/challenges/{challenge}/patients`, `.../patients/{patient}/encounters` | the patient and encounter searches of a challenge that needs them, run as the person with an access record each (13.34) | `smart app-launch`, Obtain authorization code; our own design (#827) |
 | `GET /interaction/return` | the browser back from the UI with the decision's verifier, checked with the request cookie before the code is issued (13.34) | our own design (#825) |
 | `POST /token` | the token endpoint | `rfc6749 §3.2` |
 | `POST /introspect` | RFC 7662 | `rfc7662 §2` |
@@ -3410,7 +3411,7 @@ stored as their SHA-256, client secrets as Argon2id hashes.
 |---|---|---|
 | `client` | `client_id` | the RFC 7591 §2 metadata (`client_name`, `token_endpoint_auth_method`, `scope`, `grant_types`, `jwks` or `jwks_uri`, `redirect_uris`, `post_logout_redirect_uris`, `default_acr_values`, `require_pushed_authorization_requests`, the app's URLs), the secret's Argon2id hash, the upstream providers it may use, the resource servers its tokens may name (13.6 item 13), launch URI, `first_party`, `registered_by` (`admin` (13.27) or `self` (13.6 item 14)), disabled time |
 | `signing_key` | `kid` | state (`next`, `active`, `retiring`, `retired`) and the time it reached each one; the key itself stays in the files of `[ferrosmart.keys]` (13.11) |
-| `interaction_challenge` | challenge hash | the screen of a pending authorization an external UI answers (13.34): the request, the kind, the UI's decision with its client, scope and remember flag, and the verifier's hash, expiry and use time; at most one per request, deleted with it |
+| `interaction_challenge` | challenge hash | the screen of a pending authorization an external UI answers (13.34): the request, the kind, the UI's decision with its client, scope, remember flag and the basis of its code, and the verifier's hash, expiry and use time; at most one per request, deleted with it |
 | `pending_authorization` | random id | the validated request (client, redirect URI, scope, `state`, `nonce`, PKCE challenge, `aud`, launch, and the OpenID Connect `prompt`, `max_age` and `ui_locales` of 13.25, the `dpop_jkt` of 13.31), the upstream provider chosen, its `state`, `nonce` and PKCE verifier, expiry |
 | `authorization_code` | code hash | the grant it opens, the PKCE challenge, the `DPoP` key it is bound to (13.31), the redirect URI, expiry, redemption time, the basis of its consent (13.6 item 6) |
 | `authorization_grant` | grant id | client, subject, `fhirUser`, `aud`, scope, launch context, `auth_time`, upstream session, access (`offline`, `online`, none), the basis of its consent, the `DPoP` key a public client's refresh token is bound to (13.31), the standard claims its scope passes on, which the UserInfo Endpoint answers (`oidc core §5.3`; none without `openid`), creation and revocation times (`grant` is an SQL keyword, so the table takes RFC 6749 §1.3's full name) |
@@ -5713,9 +5714,39 @@ sequenceDiagram
   the UI; `prompt=consent` always does, since it always reaches `GET
   /consent`. A remembered consent, the administrator's registration and a
   first-party app still answer without the UI, by the rules of 13.6 item 6.
-  The patient picker, the chooser, the error pages, logout and the
-  management page keep their built-in pages until their own issues move
-  them (#826, #827, #828).
+  The chooser, the error pages, logout and the management page keep their
+  built-in pages until their own issues move them (#826, #828).
+- **The patient, encounter and purpose** (#827). A standalone launch that
+  needs context (`smart app-launch`, Obtain authorization code: "the EHR
+  may provide the end-user with a patient selection widget"; `smart
+  scopes-and-launch-context`, Standalone apps) hands the UI one `consent`
+  challenge from `GET /picker`, whose `needs` lists `patient`,
+  `encounter` and `purpose` as the request lacks them, with the purposes
+  the base lists and the person's recent and assigned patients (13.6 item
+  4). `consent` is false when a basis of 13.6 item 6 already answers the
+  consent: the accept then carries no `scope` and no `remember`, and the
+  code rests on that basis. `GET .../patients?name=&identifier=&purpose=`
+  searches as the person at the FHIR server (the paired one for a paired
+  openEHR base); at an openEHR base without a pairing it takes
+  `identifier` alone as the subject id and finds at most one EHR, and
+  `name` is refused. At a base that lists more than one purpose of use,
+  `purpose` is required before the first search and kept for the request;
+  an accept naming another is refused. `GET .../patients/{id}/encounters`
+  lists that patient's encounters at a FHIR server, another patient's left
+  out. `accept` carries `patient`, `encounter` and `purpose`: FerroSMART
+  reads the patient again as the person (the person's own record through
+  its Backend Services client, 13.33), checks the encounter is that
+  patient's, resolves an openEHR subject id to its `ehrId`, keeps the
+  patient on the recent list, and puts them in the launch context; an
+  accept without an encounter takes `launch/encounter` out of the offer.
+  A patient the person cannot read, an encounter of another patient, or a
+  patient with no EHR they may see is a `403 access_denied`; an accept
+  without a patient the request needs, or a choice it does not ask for, a
+  `400 invalid_request`; each is recorded as `interaction-refused` and
+  leaves the challenge live. A person whose `fhirUser` is their own
+  `Patient` is put in context as today and the challenge asks only the
+  encounter. No specification governs the four rules: our own design
+  (owner decisions on #827).
 
 The tests are `app/ferrosmart/tests/it/authorize/interaction.rs`, the
 OpenAPI cases of `openapi.rs` and the configuration case of `config.rs`.

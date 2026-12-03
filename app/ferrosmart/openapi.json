@@ -908,7 +908,7 @@
       ],
       "post": {
         "operationId": "acceptChallenge",
-        "summary": "Accepts a challenge with the resource scopes the person kept and their choice to remember it; the fixed scopes FerroSMART offered are granted either way.",
+        "summary": "Accepts a challenge with the patient, encounter and purpose it needs, read again as the person before they enter the launch context, and, when the UI asks the consent, the resource scopes the person kept and their choice to remember it; the fixed scopes FerroSMART offered are granted either way.",
         "security": [
           {
             "interaction": [
@@ -938,7 +938,7 @@
             }
           },
           "400": {
-            "description": "The body is no decision (`invalid_request`), it keeps a scope outside the offer (`invalid_scope`), or it remembers a consent to an app that registered itself (`invalid_request`). A refused decision is recorded and leaves the challenge live.",
+            "description": "The body is no decision, lacks a patient the request needs, names a choice the request does not ask for or a purpose the server does not list, carries a consent decision where none is asked (`invalid_request`), or keeps a scope outside the offer (`invalid_scope`), or remembers a consent to an app that registered itself (`invalid_request`). A refused decision is recorded and leaves the challenge live.",
             "content": {
               "application/json": {
                 "schema": {
@@ -951,7 +951,21 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/InteractionForbidden"
+            "description": "The token lacks the scope or is not the UI client's (`insufficient_scope`), or the person may not choose the patient or the encounter: a patient they cannot read, an encounter of another patient, or no EHR they may see (`access_denied`, recorded).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "404": {
             "$ref": "#/components/responses/NoChallenge"
@@ -961,6 +975,16 @@
           },
           "415": {
             "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "502": {
+            "description": "The resource server failed or refused the search (`server_error`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -1064,6 +1088,191 @@
               "text/html": {
                 "schema": {
                   "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/interaction/challenges/{challenge}/patients": {
+      "parameters": [
+        {
+          "name": "challenge",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The challenge FerroSMART sent the browser to the UI with."
+        }
+      ],
+      "get": {
+        "operationId": "searchChallengePatients",
+        "summary": "Searches the patients the person may see, as the person, for a challenge that needs a patient: by name or identifier at a FHIR server, by identifier alone as the subject id at an openEHR server without a pairing, which finds at most one.",
+        "security": [
+          {
+            "interaction": [
+              "system/interaction"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "identifier",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "purpose",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The purpose of use's code, required before the first search where the server lists several; it is then kept for the request."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The patients found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "patients"
+                  ],
+                  "properties": {
+                    "patients": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/InteractionPatient"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A search the request does not ask for, or one that names what the server cannot search by, or a purpose of use the server does not list, another than the one kept, or none where several are listed (`invalid_request`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/InteractionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoChallenge"
+          },
+          "502": {
+            "description": "The resource server failed or refused the search (`server_error`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/interaction/challenges/{challenge}/patients/{patient}/encounters": {
+      "parameters": [
+        {
+          "name": "challenge",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The challenge FerroSMART sent the browser to the UI with."
+        },
+        {
+          "name": "patient",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The FHIR `Patient` id."
+        }
+      ],
+      "get": {
+        "operationId": "searchChallengeEncounters",
+        "summary": "Searches the encounters of a patient the person may see, as the person, for a challenge that needs an encounter at a FHIR server; another patient's are left out.",
+        "security": [
+          {
+            "interaction": [
+              "system/interaction"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The encounters found, the latest start first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "encounters"
+                  ],
+                  "properties": {
+                    "encounters": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/InteractionEncounter"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request needs no encounter of this patient (`invalid_request`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/InteractionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoChallenge"
+          },
+          "502": {
+            "description": "The resource server failed or refused the search (`server_error`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -2098,7 +2307,13 @@
           "remember_allowed",
           "prompt",
           "consent_text",
-          "expires_at"
+          "expires_at",
+          "consent",
+          "needs",
+          "patient",
+          "purpose",
+          "purposes",
+          "patients"
         ],
         "properties": {
           "kind": {
@@ -2250,6 +2465,84 @@
           "expires_at": {
             "type": "integer",
             "description": "When the challenge lapses with its request, in seconds since the epoch."
+          },
+          "consent": {
+            "type": "boolean",
+            "description": "Whether the UI asks the consent decision; false when a basis already answers it (an administrator's registration, a first-party app or a remembered consent), and the accept then carries no `scope` and no `remember`."
+          },
+          "needs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "encounter",
+                "purpose"
+              ]
+            },
+            "description": "What the accept must still choose (SMART App Launch 2.2.0, Scopes and Launch Context, Standalone apps)."
+          },
+          "patient": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The patient already in context, such as the person's own record, whose encounter is still needed."
+          },
+          "purpose": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The purpose of use the request kept."
+          },
+          "purposes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "code",
+                "display"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "display": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The purposes of use the resource server lists."
+          },
+          "patients": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "recent",
+                  "assigned"
+                ],
+                "properties": {
+                  "recent": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/InteractionPatient"
+                    }
+                  },
+                  "assigned": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/InteractionPatient"
+                    }
+                  }
+                }
+              }
+            ],
+            "description": "The person's recent and assigned patients, when a patient is needed."
           }
         }
       },
@@ -2264,6 +2557,18 @@
           "remember": {
             "type": "boolean",
             "description": "Whether to remember the consent for this app at this server."
+          },
+          "patient": {
+            "type": "string",
+            "description": "The patient chosen, an `id` the patients search answered; required when `needs` lists `patient`."
+          },
+          "encounter": {
+            "type": "string",
+            "description": "The encounter chosen; without it, `launch/encounter` leaves the offer."
+          },
+          "purpose": {
+            "type": "string",
+            "description": "The purpose of use's code, the one kept when the request kept one."
           }
         }
       },
@@ -2277,6 +2582,82 @@
             "type": "string",
             "format": "uri",
             "description": "`{issuer}/interaction/return?verifier=`, for the browser."
+          }
+        }
+      },
+      "InteractionPatient": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "birth_date",
+          "gender",
+          "identifier"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "What `accept` names as `patient`: the FHIR `Patient` id, or the subject id at an openEHR server without a pairing."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "birth_date": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gender": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "identifier": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "time_created": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the EHR was created, at an openEHR server."
+          }
+        }
+      },
+      "InteractionEncounter": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "start",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "start": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       }

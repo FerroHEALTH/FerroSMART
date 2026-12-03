@@ -573,58 +573,18 @@ pub(crate) struct Asked<'a> {
 }
 
 /// Goes on once the person logged in and the context is complete: straight
-/// back to the app with a code when [`without_page`] answers for the person,
-/// or on the consent page a remembered consent covers `offered`, and the
-/// client's identity is assured; to the consent page otherwise.
+/// back to the app with a code when [`standing`] names a basis, to the
+/// consent page otherwise.
 pub(crate) async fn onward(
     state: &AppState,
     asked: &Asked<'_>,
     back: &Back,
     from: IpAddr,
 ) -> Response {
-    // NOTE: OpenID Connect Core 1.0 §3.1.2.1: prompt=consent asks the person for
-    // consent, so neither the registration nor a remembered consent answers.
-    if asked.pending.asking.prompt.consent {
-        return see_other(&state.settings().endpoint(CONSENT_ROUTE));
-    }
-    // NOTE: RFC 8252 §8.6, no request is processed automatically unless the client's
-    // identity is assured: a confidential client, or a public one's claimed https redirect;
-    // RFC 7591 §5, an app that registered itself asserts its own, so it never is.
-    if asked.client.registered_itself() || !asked.client.assured_by(&asked.pending.redirect_uri) {
-        return see_other(&state.settings().endpoint(CONSENT_ROUTE));
-    }
-    let skipped = without_page(
-        asked.client,
-        super::consent::Person::of(asked.fhir_user),
-        asked.offered,
-    );
-    let basis = if let Some(basis) = skipped {
-        basis
-    } else {
-        // NOTE: docs/architecture.md §13.6 item 6, a consent the person chose to
-        // remember answers again, for this client at this resource server, while it covers every scope offered.
-        let remembered = match state
-            .store()
-            .remembered(
-                asked.subject,
-                &asked.client.client_id,
-                &asked.pending.audience,
-            )
-            .await
-        {
-            Ok(remembered) => remembered,
-            Err(error) => return pages::server_error(state, &error),
-        };
-        let covered = remembered.is_some_and(|scope| {
-            asked
-                .offered
-                .iter()
-                .all(|wanted| scope.split(' ').any(|given| given == *wanted))
-        });
-        if !covered {
-            return see_other(&state.settings().endpoint(CONSENT_ROUTE));
-        }
-        super::consent::Basis::Remembered
+    let basis = match standing(state, asked).await {
+        Ok(Some(basis)) => basis,
+        Ok(None) => return see_other(&state.settings().endpoint(CONSENT_ROUTE)),
+        Err(error) => return pages::server_error(state, &error),
     };
     let pending = match found(state, state.store().finish(&asked.pending.id).await) {
         Ok(pending) => pending,
@@ -633,6 +593,55 @@ pub(crate) async fn onward(
     let mut response = approve(state, &pending, asked.offered, basis, back, from, None).await;
     set_cookie(state, &mut response, COOKIE, "", 0);
     response
+}
+
+/// Returns the basis on which `asked` gets its code with no consent page:
+/// [`without_page`] for the person, or a remembered consent that covers
+/// `offered`, when the client's identity is assured; `None` when the person
+/// is asked.
+///
+/// # Errors
+/// Returns the [`crate::store::StoreError`] of a remembered consent that
+/// could not be read.
+pub(crate) async fn standing(
+    state: &AppState,
+    asked: &Asked<'_>,
+) -> Result<Option<super::consent::Basis>, crate::store::StoreError> {
+    // NOTE: OpenID Connect Core 1.0 §3.1.2.1: prompt=consent asks the person for
+    // consent, so neither the registration nor a remembered consent answers.
+    if asked.pending.asking.prompt.consent {
+        return Ok(None);
+    }
+    // NOTE: RFC 8252 §8.6, no request is processed automatically unless the client's
+    // identity is assured: a confidential client, or a public one's claimed https redirect;
+    // RFC 7591 §5, an app that registered itself asserts its own, so it never is.
+    if asked.client.registered_itself() || !asked.client.assured_by(&asked.pending.redirect_uri) {
+        return Ok(None);
+    }
+    if let Some(basis) = without_page(
+        asked.client,
+        super::consent::Person::of(asked.fhir_user),
+        asked.offered,
+    ) {
+        return Ok(Some(basis));
+    }
+    // NOTE: docs/architecture.md §13.6 item 6, a consent the person chose to
+    // remember answers again, for this client at this resource server, while it covers every scope offered.
+    let remembered = state
+        .store()
+        .remembered(
+            asked.subject,
+            &asked.client.client_id,
+            &asked.pending.audience,
+        )
+        .await?;
+    let covered = remembered.is_some_and(|scope| {
+        asked
+            .offered
+            .iter()
+            .all(|wanted| scope.split(' ').any(|given| given == *wanted))
+    });
+    Ok(covered.then_some(super::consent::Basis::Remembered))
 }
 
 /// Returns the roles of `held` that a `[[ferrosmart.role]]` of `roles`

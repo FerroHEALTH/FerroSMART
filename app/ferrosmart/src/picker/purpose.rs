@@ -49,11 +49,42 @@ pub(super) async fn declared<'s>(
     pending: &Pending,
     form: &Params,
 ) -> Result<(Pending, Option<Declared<'s>>), Box<Response>> {
+    let sent = form.get(FIELD).filter(|code| !code.is_empty());
+    decide(state, pending, sent).await.map_err(|refused| {
+        Box::new(match refused {
+            Undecided::Refused => pages::fault(state, Fault::BadRequest),
+            Undecided::Store(error) => pages::server_error(state, &error),
+        })
+    })
+}
+
+/// Why no purpose could be declared.
+#[derive(Debug, thiserror::Error)]
+pub enum Undecided {
+    /// No purpose was sent while several are listed, or the code sent is
+    /// not listed or not the one the request kept.
+    #[error("the purpose of use is refused")]
+    Refused,
+    /// The store failed.
+    #[error("the purpose of use could not be kept")]
+    Store(#[source] crate::store::StoreError),
+}
+
+/// Returns the purpose the lookups of `pending` declare, `sent` being the
+/// code chosen, kept on the request from its first lookup on, as
+/// [`declared`] does.
+///
+/// # Errors
+/// Returns [`Undecided`] for a choice refused or a store that failed.
+pub(crate) async fn decide<'s>(
+    state: &'s AppState,
+    pending: &Pending,
+    sent: Option<&str>,
+) -> Result<(Pending, Option<Declared<'s>>), Undecided> {
     let Some(purposes) = state.settings().purposes.get(&pending.audience) else {
         return Ok((pending.clone(), None));
     };
-    let refuse = || Box::new(pages::fault(state, Fault::BadRequest));
-    let sent = form.get(FIELD).filter(|code| !code.is_empty());
+    let refuse = || Undecided::Refused;
     let code = match (
         pending.purpose_of_use.as_deref(),
         sent,
@@ -82,7 +113,7 @@ pub(super) async fn declared<'s>(
             }),
         )),
         Ok(false) => Err(refuse()),
-        Err(error) => Err(Box::new(pages::server_error(state, &error))),
+        Err(error) => Err(Undecided::Store(error)),
     }
 }
 
