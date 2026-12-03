@@ -86,4 +86,7 @@ those.
 requests served at once and, with `caller_rate`, the rate one caller may
 send. A request past a limit is refused with `408` (its body did not
 arrive in time), `413`, `429` or `503` (among them a handler that ran past
-`request_timeout`), and never queued without bound.
+`request_timeout`), and never queued without bound. The body of such a
+refusal is RFC 9457 problem details (`application/problem+json`): an
+`about:blank` problem whose `detail` is the refusal's reason and whose
+`instance` is the request id as a `urn:uuid:`.

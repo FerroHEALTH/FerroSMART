@@ -11,6 +11,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.41.0] - Unreleased
+
 ## [0.40.0] - 2026-12-02
 
 A contact point's token carries the eHDSI attributes IHE IUA names as its
