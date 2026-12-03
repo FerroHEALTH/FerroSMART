@@ -11,7 +11,17 @@ and this project adheres to
 
 ## [Unreleased]
 
-## [0.41.0] - Unreleased
+## [0.41.0] - 2026-12-03
+
+The `server-tls` feature moves to ferrohealth-server 0.16, so the products
+can move to it together. A product pins `=0.41.0` with its own move to
+ferrohealth-server 0.16; no call changes.
+
+### Changed
+
+- Breaking: the `server-tls` feature builds on ferrohealth-server 0.16,
+  where it built on 0.15; a product that enables it moves to
+  ferrohealth-server 0.16 with this release (#1082).
 
 ## [0.40.0] - 2026-12-02
 
@@ -2813,7 +2823,8 @@ it issues no token and holds no key that signs one.
   `TODO(#N)` guards, the issue and pull request templates, the labels, the
   rulesets and the `crates-io` environment.
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.40.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.41.0...HEAD
+[0.41.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.40.0...ferrohealth-smart-v0.41.0
 [0.40.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.39.1...ferrohealth-smart-v0.40.0
 [0.39.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.39.0...ferrohealth-smart-v0.39.1
 [0.39.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.38.2...ferrohealth-smart-v0.39.0
