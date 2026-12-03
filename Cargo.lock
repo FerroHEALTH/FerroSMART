@@ -1504,7 +1504,7 @@ dependencies = [
  "ferrohealth-smart",
  "ferrohealth-telemetry",
  "ferrohealth-ui",
- "fhir-types 0.7.0",
+ "fhir-types 0.8.0",
  "flate2",
  "fluent-templates",
  "http",
