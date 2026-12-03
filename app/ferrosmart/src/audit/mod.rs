@@ -300,6 +300,14 @@ pub enum Event {
     /// A person's recent patients forgotten at the management page
     /// (`docs/architecture.md` §13.6 item 4).
     RecentForgotten,
+    /// An external UI accepted a challenge for the person
+    /// (`docs/architecture.md` §13.34).
+    InteractionAccepted,
+    /// An external UI rejected a challenge for the person.
+    InteractionRejected,
+    /// An external UI's decision refused: a scope outside the offer, or a
+    /// remembered consent the client may not have.
+    InteractionRefused,
 }
 
 impl Event {
@@ -332,14 +340,17 @@ impl Event {
             Self::ClientDeleted => "client-deleted",
             Self::ClientEnabled => "client-enabled",
             Self::RecentForgotten => "recent-patients-forgotten",
+            Self::InteractionAccepted => "interaction-accepted",
+            Self::InteractionRejected => "interaction-rejected",
+            Self::InteractionRefused => "interaction-refused",
         }
     }
 
-    /// The outcome the record states: a minor failure for a refused launch,
-    /// success for every other write (DICOM PS3.15 A.5.3, `EventOutcomeIndicator`).
+    /// The outcome the record states: a minor failure for a refused launch
+    /// or interaction decision, success for every other write (DICOM PS3.15 A.5.3, `EventOutcomeIndicator`).
     const fn outcome(self) -> Outcome {
         match self {
-            Self::LaunchRefused => Outcome::MinorFailure,
+            Self::LaunchRefused | Self::InteractionRefused => Outcome::MinorFailure,
             _ => Outcome::Success,
         }
     }
@@ -371,6 +382,9 @@ impl Event {
             Self::ClientDeleted => "Client deleted",
             Self::ClientEnabled => "Client enabled",
             Self::RecentForgotten => "Recent patients forgotten",
+            Self::InteractionAccepted => "Interaction accepted",
+            Self::InteractionRejected => "Interaction rejected",
+            Self::InteractionRefused => "Interaction decision refused",
         }
     }
 
@@ -388,7 +402,9 @@ impl Event {
             Self::RefreshRotated
             | Self::RefreshKept
             | Self::RefreshRepeated
-            | Self::LaunchRedeemed => (USER_AUTHENTICATION, vec![own], "E"),
+            | Self::LaunchRedeemed
+            | Self::InteractionAccepted
+            | Self::InteractionRejected => (USER_AUTHENTICATION, vec![own], "E"),
             Self::ConsentRemembered | Self::ConsentAdministrative | Self::ConsentFirstParty => {
                 (SECURITY_ALERT, vec![SECURITY_ATTRIBUTES_CHANGED, own], "C")
             }
@@ -402,9 +418,10 @@ impl Event {
             Self::TokenRevoked | Self::GrantRevoked | Self::RecentForgotten => {
                 (SECURITY_ALERT, vec![own], "D")
             }
-            Self::RefreshReused | Self::CodeReused | Self::LaunchRefused => {
-                (SECURITY_ALERT, vec![own], "E")
-            }
+            Self::RefreshReused
+            | Self::CodeReused
+            | Self::LaunchRefused
+            | Self::InteractionRefused => (SECURITY_ALERT, vec![own], "E"),
         }
     }
 }

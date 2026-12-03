@@ -14,6 +14,7 @@ pub mod authorization;
 pub mod consent;
 pub mod first_party;
 pub mod grant;
+pub mod interaction;
 pub mod launch;
 pub mod logout;
 pub mod pushed;

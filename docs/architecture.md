@@ -2515,7 +2515,9 @@ discovery and token shapes for the two SaaS providers.
 
   | Write | `type` | subtypes | `action` |
   |---|---|---|---|
-  | a code issued, with its basis: `page`, `remembered`, `administrative` or `first-party` | `110114` | `authorization-code` | `C` |
+  | a code issued, with its basis: `page`, `remembered`, `administrative` or `first-party`, and the external UI's client when the person decided there (13.34) | `110114` | `authorization-code` | `C` |
+  | an external UI accepted or rejected a challenge for the person, naming the UI's client and the app (13.34) | `110114` | `interaction-accepted`, `interaction-rejected` | `E` |
+  | an external UI's decision refused: a scope outside the offer, or a remembered consent to an app that registered itself, with outcome `4` (13.34) | `110113` | `interaction-refused` | `E` |
   | a consent remembered | `110113` | `110137`, `consent-remembered` | `C` |
   | an app disconnected at the management page, with the remembered consent and the grants it ended | `110113` | `110137`, `consent-withdrawn` | `D` |
   | a code issued to a professional with no page, on the administrator's registration (13.6 item 6) | `110113` | `110137`, `consent-administrative` | `C` |
@@ -3375,7 +3377,9 @@ differently.
 | `POST /backchannel-logout` | the back-channel logout URI registered at the upstream provider, which ends the `online_access` grants of a login | `backchannel §2.5` to `§2.8` |
 | `GET /frontchannel-logout` | the front-channel logout URI registered at the upstream provider: with its `iss` and `sid`, it ends the sessions of that `sid` and their `online_access` grants; never cached, framed only by the provider's origins | `frontchannel §2` |
 | `GET`, `POST /logout` | the end-session endpoint: checks the `id_token_hint` FerroSMART issued (accepted past its `exp`), the `client_id` against its `aud` and the `post_logout_redirect_uri` against the client's registration, then asks the person to confirm (`POST /logout/confirm`), ends their `online_access` grants and forwards to the upstream's end-session endpoint, whose redirect back (`GET /logout/return`) sends the browser to the app with its `state`; a refusal is a page | `rpinitiated §2`, `§3` |
-| `GET`, `POST /consent`, `/picker` | the consent and picker pages | our own design |
+| `GET`, `POST /consent`, `/picker` | the consent and picker pages; with `[ferrosmart.interaction]` the consent step goes to the external UI and the built-in page takes no decision (13.34) | our own design |
+| `GET /interaction/challenges/{challenge}`; `POST .../accept`, `.../reject` | the interaction API of an external consent UI, behind the guard with the `system/interaction` scope and the configured UI client, each decision committed with its record (13.34) | `rfc6749 §4.1.1`; our own design (#825) |
+| `GET /interaction/return` | the browser back from the UI with the decision's verifier, checked with the request cookie before the code is issued (13.34) | our own design (#825) |
 | `POST /token` | the token endpoint | `rfc6749 §3.2` |
 | `POST /introspect` | RFC 7662 | `rfc7662 §2` |
 | `GET`, `POST /userinfo` | the UserInfo Endpoint (`userinfo_endpoint`): an active access token FerroSMART issued under a person's grant with `openid`, by `Bearer` or, bound, by `DPoP` with its proof and over the certificate it is bound to, answers `sub`, `fhirUser` and the standard claims its scope passes on, the ID Token's claims; a refusal is the RFC 6750 §3 challenge | `oidc core §5.3`; `rfc6750 §2.1`, `§3`; `rfc9449 §7`; `rfc8705 §3` |
@@ -3406,6 +3410,7 @@ stored as their SHA-256, client secrets as Argon2id hashes.
 |---|---|---|
 | `client` | `client_id` | the RFC 7591 §2 metadata (`client_name`, `token_endpoint_auth_method`, `scope`, `grant_types`, `jwks` or `jwks_uri`, `redirect_uris`, `post_logout_redirect_uris`, `default_acr_values`, `require_pushed_authorization_requests`, the app's URLs), the secret's Argon2id hash, the upstream providers it may use, the resource servers its tokens may name (13.6 item 13), launch URI, `first_party`, `registered_by` (`admin` (13.27) or `self` (13.6 item 14)), disabled time |
 | `signing_key` | `kid` | state (`next`, `active`, `retiring`, `retired`) and the time it reached each one; the key itself stays in the files of `[ferrosmart.keys]` (13.11) |
+| `interaction_challenge` | challenge hash | the screen of a pending authorization an external UI answers (13.34): the request, the kind, the UI's decision with its client, scope and remember flag, and the verifier's hash, expiry and use time; at most one per request, deleted with it |
 | `pending_authorization` | random id | the validated request (client, redirect URI, scope, `state`, `nonce`, PKCE challenge, `aud`, launch, and the OpenID Connect `prompt`, `max_age` and `ui_locales` of 13.25, the `dpop_jkt` of 13.31), the upstream provider chosen, its `state`, `nonce` and PKCE verifier, expiry |
 | `authorization_code` | code hash | the grant it opens, the PKCE challenge, the `DPoP` key it is bound to (13.31), the redirect URI, expiry, redemption time, the basis of its consent (13.6 item 6) |
 | `authorization_grant` | grant id | client, subject, `fhirUser`, `aud`, scope, launch context, `auth_time`, upstream session, access (`offline`, `online`, none), the basis of its consent, the `DPoP` key a public client's refresh token is bound to (13.31), the standard claims its scope passes on, which the UserInfo Endpoint answers (`oidc core §5.3`; none without `openid`), creation and revocation times (`grant` is an SQL keyword, so the table takes RFC 6749 §1.3's full name) |
@@ -3564,6 +3569,10 @@ scopes = ["user/Observation.rs", "user/Patient.rs"]    # user/ and patient/ scop
 [ferrosmart.branding]                          # content, never code (13.15)
 smart_style_url = "https://ehr.example.org/smart-style.json"  # an app's token response carries it
 consent_text = "We log every access in your record's audit trail."  # the deployment's own words
+
+# [ferrosmart.interaction]                    # optional: an external consent UI over the interaction API (13.34)
+# url = "https://consent.example.org/"        # https, no fragment; the browser arrives with ?challenge=
+# client_id = "consent-ui"                    # an administrator's private_key_jwt client with system/interaction
 
 [ferrosmart.brand]                             # optional: the User Access Brands Bundle at {issuer}/brands (13.23, §8)
 # name = "Example Hospital"                   # Organization.name; [ferrosmart] name when absent
@@ -5619,3 +5628,94 @@ sequenceDiagram
 
 The tests are `app/ferrosmart/tests/it/authorize/onward_exchange.rs`,
 `authorize.rs` and `authorize/wallet/patient_index.rs`.
+
+### 13.34 The interaction API
+
+An integrator may run the consent step in its own UI (#823, #825). RFC
+6749 §4.1.1 leaves to the server how it obtains the decision ("by asking
+the resource owner or by establishing approval via other means"), so the
+screen may move while every decision stays in FerroSMART: the request
+checks, the offer, whether a page is needed at all (13.6 item 6), the
+code, the tokens and the audit records. The person's credentials never
+reach the UI (RFC 9700 §2.4), and the UI never names the person: the
+person is the one FerroSMART's upstream login verified. The design
+follows the challenge, accept and reject pattern of a login and consent
+provider. No specification governs the API: our own design.
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant S as FerroSMART
+    participant U as External UI
+    B->>S: GET /consent, the request cookie
+    S->>S: store the challenge's SHA-256 with the request
+    S-->>B: 303 to {url}?challenge=c
+    B->>U: the UI's page
+    U->>S: GET /interaction/challenges/c, system/interaction
+    S-->>U: client, person, aud, scopes in words, remember_allowed
+    U->>S: POST .../accept { scope, remember }
+    S->>S: use up c, store the verifier's SHA-256, interaction-accepted
+    S-->>U: redirect_to /interaction/return?verifier=v
+    U-->>B: 303 to redirect_to
+    B->>S: GET /interaction/return?verifier=v, the request cookie
+    S->>S: check v and the cookie, issue the code (basis page)
+    S-->>B: 303 to the app with code, state and iss
+```
+
+- **The configuration.** `[ferrosmart.interaction]` names the UI's `url`,
+  an `https` URL with no fragment (`rfc6749 §3.1`), and its `client_id`.
+  Without the table the built-in pages answer. The UI's back end calls as
+  that client: an administrator's registration with `private_key_jwt`,
+  the client credentials grant and `system/interaction` in its ceiling,
+  holding an access token FerroSMART issued for its own issuer. The guard
+  of the admin API checks the token and the scope on every request, and
+  the handler reads the client's registration again (the exact-reads
+  rule), so a token of another client, or of a client that is no longer
+  an administrator's `private_key_jwt` client, is a `403`
+  `insufficient_scope`.
+- **The challenge.** Where the flow would draw the consent page, `GET
+  /consent` stores a challenge of 256 random bits as its SHA-256, bound to
+  the pending request and replacing any earlier one, and sends the browser
+  to `{url}?challenge=<c>` with `Referrer-Policy: no-referrer`. It lives
+  as long as its request (600 s). `GET /interaction/challenges/{c}`
+  answers the kind `consent`, the client's RFC 7591 §2 display metadata
+  (only the URLs on the redirect URI's host for an app that registered
+  itself, `rfc7591 §5`) with `registered_by`, the person's name, the
+  `aud`, the offered scopes with their plain words in the request's
+  `ui_locales` (`oidc core §3.1.2.1`), `remembered`, `remember_allowed`
+  (false for an app that registered itself), the `prompt` values and the
+  deployment's `consent_text`. An unknown, expired or used challenge is one
+  `404 not_found`, whichever it is.
+- **The decision.** `POST .../accept` takes `scope`, the resource scopes
+  the person kept, each one the challenge offered, and `remember`; the
+  fixed scopes FerroSMART offered are granted either way, as on the
+  built-in page (13.6 item 3). A scope outside the offer is a `400
+  invalid_scope` (`rfc6749 §4.1.2.1`), a `remember` for an app that
+  registered itself a `400 invalid_request`, and each is recorded as
+  `interaction-refused` with the challenge left live. A body with any
+  other member, such as a subject, is refused. `POST .../reject` takes no
+  body. Each answers `redirect_to`, uses the challenge up and draws a
+  verifier of 256 bits, kept as its SHA-256, which lives 60 seconds and is
+  used once; the decision commits with its `interaction-accepted` or
+  `interaction-rejected` record naming the person, the UI's client and the
+  app.
+- **The return.** `GET /interaction/return?verifier=<v>` reads the
+  verifier and compares the request cookie with the request it belongs to
+  before using it up, so a browser that did not begin the request gets the
+  `OtherBrowser` page and the browser that did can still return. A used
+  or expired verifier is the page that says the request lapsed. An accept
+  issues the code with basis `page`, remembering the consent when asked,
+  and its `authorization-code` record names the UI's client as
+  `interaction_client`; a reject sends `access_denied` to the app (RFC
+  6749 §4.1.2.1). The code never passes through the UI.
+- **What the UI cannot change.** `prompt=none` is answered
+  `login_required` at the authorization endpoint (13.25) and never reaches
+  the UI; `prompt=consent` always does, since it always reaches `GET
+  /consent`. A remembered consent, the administrator's registration and a
+  first-party app still answer without the UI, by the rules of 13.6 item 6.
+  The patient picker, the chooser, the error pages, logout and the
+  management page keep their built-in pages until their own issues move
+  them (#826, #827, #828).
+
+The tests are `app/ferrosmart/tests/it/authorize/interaction.rs`, the
+OpenAPI cases of `openapi.rs` and the configuration case of `config.rs`.

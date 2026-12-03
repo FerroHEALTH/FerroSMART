@@ -1,0 +1,155 @@
+<!-- SPDX-FileCopyrightText: Cadasto B.V. -->
+<!-- SPDX-License-Identifier: BUSL-1.1 -->
+
+# Run your own consent UI
+
+**For:** integrators who show the consent step in their own product.
+
+FerroSMART draws its own consent page by default. With
+`[ferrosmart.interaction]` it sends the browser to your UI instead, and
+your UI's back end reads what to show and sends the person's decision
+through the interaction API. FerroSMART keeps every decision that matters:
+who the person is, what may be offered, whether a page is needed at all,
+the code and the tokens. Your UI never sees the person's credentials or a
+code, and never says who the person is. RFC 6749 §4.1.1 leaves to the
+server how it asks the person; the API is FerroSMART's own design.
+
+The patient picker, the chooser, the error pages, logout and the
+management page keep FerroSMART's own pages for now.
+
+## Register the UI's client
+
+Your UI's back end is a confidential client with its JWK Set, the client
+credentials grant and `system/interaction` in its ceiling. Apply its
+document with `ferrosmart client apply`:
+
+```json
+{
+  "client_id": "consent-ui",
+  "client_name": "Example consent UI",
+  "token_endpoint_auth_method": "private_key_jwt",
+  "jwks_uri": "https://consent.example.org/jwks.json",
+  "scope": "system/interaction",
+  "grant_types": ["client_credentials"]
+}
+```
+
+Then name the UI and its client:
+
+```toml
+[ferrosmart.interaction]
+url = "https://consent.example.org/"
+client_id = "consent-ui"
+```
+
+`url` is an `https` URL with no fragment. FerroSMART refuses the client's
+calls when the client is not an administrator's `private_key_jwt` client.
+
+## Get a token
+
+Ask FerroSMART's token endpoint for a token for FerroSMART itself:
+
+```text
+POST {issuer}/token
+grant_type=client_credentials
+&scope=system/interaction
+&resource={issuer}
+&client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer
+&client_assertion=<your signed assertion>
+```
+
+Send it as `Authorization: Bearer <token>` on every call below. A token of
+another client, or without `system/interaction`, is refused with `403`
+and `insufficient_scope`.
+
+## The consent step
+
+1. Where FerroSMART would draw its consent page, it sends the browser to
+   `https://consent.example.org/?challenge=<c>`. The challenge lives as
+   long as the authorization request, at most 10 minutes.
+2. Your back end reads `GET {issuer}/interaction/challenges/<c>`:
+
+   ```json
+   {
+     "kind": "consent",
+     "client": {
+       "client_id": "app",
+       "client_name": "Example App",
+       "client_uri": "https://app.example.org/",
+       "logo_uri": "https://app.example.org/logo.png",
+       "policy_uri": "https://app.example.org/privacy",
+       "tos_uri": null,
+       "registered_by": "admin"
+     },
+     "person": { "name": "Example Clinician" },
+     "aud": "https://ehr.example.org/fhir",
+     "locale": "en",
+     "scopes": [
+       { "scope": "openid", "fixed": true, "words": "Who you are, by OpenID Connect", "operations": [] },
+       { "scope": "user/Observation.rs", "fixed": false, "words": "User · Measurements and test results (Observation)", "operations": ["Read", "Search"] }
+     ],
+     "remembered": false,
+     "remember_allowed": true,
+     "prompt": [],
+     "consent_text": null,
+     "expires_at": 1764763200
+   }
+   ```
+
+   Show each scope whose `fixed` is `false` with a box the person can
+   clear; the fixed ones are granted with the decision. `words` are in the
+   first of the request's `ui_locales` FerroSMART has words in, named by
+   `locale`. Offer a remember box only when `remember_allowed` is `true`:
+   an app that registered itself (`registered_by` `self`) is asked every
+   time. Show `consent_text`, the deployment's own words, when it is set.
+3. Your back end sends the decision:
+
+   ```text
+   POST {issuer}/interaction/challenges/<c>/accept
+   Content-Type: application/json
+
+   { "scope": "user/Observation.rs", "remember": true }
+   ```
+
+   or `POST {issuer}/interaction/challenges/<c>/reject` with no body.
+   `scope` lists the scopes the person kept, space-separated, each one the
+   challenge offered. Either call answers:
+
+   ```json
+   { "redirect_to": "https://smart.example.org/interaction/return?verifier=…" }
+   ```
+
+4. Send the browser to `redirect_to` within 60 seconds. FerroSMART checks
+   that it is the browser that began the request, then sends it to the app
+   with a code, or with `access_denied` after a reject.
+
+## Errors
+
+| Status | `error` | When |
+|---|---|---|
+| `400` | `invalid_scope` | `scope` names a scope the challenge did not offer; the challenge stays live |
+| `400` | `invalid_request` | `remember` for an app that registered itself, or a body with another member; the challenge stays live |
+| `401` | `invalid_token` | No token, or one FerroSMART did not issue for itself |
+| `403` | `insufficient_scope` | A token without `system/interaction`, or of another client |
+| `404` | `not_found` | The challenge is unknown, expired or used, or no `[ferrosmart.interaction]` is set |
+
+At the return, a browser without the request's cookie gets a page that
+says the request began elsewhere, and a used or expired verifier gets the
+page that says the request lapsed.
+
+## What your UI cannot change
+
+- `prompt=none` never reaches your UI: FerroSMART answers it with
+  `login_required`. `prompt=consent` always does.
+- A consent the person remembered, an administrator's registration for a
+  professional and a first-party app still skip the consent step, by
+  [the consent rules](../configure/consent.md).
+- A decision never widens the offer, and the person is always the one who
+  logged in upstream.
+
+The audit trail records each accept as `interaction-accepted`, each reject
+as `interaction-rejected` and each refused decision as
+`interaction-refused`, naming the person, your client and the app; the
+code's `authorization-code` record names your client as
+`interaction_client` ([Audit records](../operate/audit.md)). The
+operations are in the [admin API reference](../reference/admin-operations.md).

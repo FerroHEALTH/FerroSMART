@@ -14,6 +14,7 @@
 
 - [Launch an app](integrate/flows.md)
 - [Launch from an EHR](integrate/ehr-launch.md)
+- [Run your own consent UI](integrate/consent-ui.md)
 - [Put a server behind FerroSMART](integrate/resource-server.md)
 
 # How-to guides: deploy and operate

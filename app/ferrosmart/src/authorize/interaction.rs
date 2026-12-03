@@ -1,0 +1,133 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The browser's side of an external UI (`docs/architecture.md` §13.34).
+//!
+//! The redirect hands a screen to the UI under a challenge, and the return
+//! checks the decision's verifier and the request cookie before the flow
+//! goes on.
+//!
+//! The UI never sees a code: the browser that began the request brings the
+//! verifier back to FerroSMART, which checks the request cookie and issues
+//! the code itself. No specification governs the hand-over: our own design,
+//! the challenge, accept and reject pattern of a login and consent provider.
+
+use std::sync::Arc;
+
+use axum::extract::{RawQuery, State};
+use axum::response::Response;
+use http::HeaderMap;
+
+use crate::audit::Connected;
+use crate::config::settings::Interaction;
+use crate::form::Params;
+use crate::pages::{self, Fault};
+use crate::server::AppState;
+use crate::store::Pending;
+use crate::store::interaction::{Choice, Kind};
+
+use super::consent::{Basis, approve};
+use super::{
+    Back, COOKIE, Denial, constant_eq, cookie, found, random, see_other, set_cookie, sha256,
+};
+
+/// The return from the external UI under the issuer.
+pub const RETURN_ROUTE: &str = "/interaction/return";
+
+/// Hands the consent screen of `pending` to the UI `ui`: a fresh challenge,
+/// kept as its SHA-256 in place of any earlier one, and the browser sent to
+/// the UI's URL with it.
+pub(crate) async fn hand_over(state: &AppState, pending: &Pending, ui: &Interaction) -> Response {
+    let challenge = match random() {
+        Ok(challenge) => challenge,
+        Err(error) => return pages::server_error(state, &error),
+    };
+    if let Err(error) = state
+        .store()
+        .open_challenge(&pending.id, &sha256(&challenge), Kind::Consent)
+        .await
+    {
+        return pages::server_error(state, &error);
+    }
+    let mut url = ui.url.clone();
+    url.query_pairs_mut().append_pair("challenge", &challenge);
+    see_other(url.as_str())
+}
+
+/// `GET {issuer}/interaction/return?verifier=<v>`: the browser back from
+/// the UI with the verifier of its decision.
+///
+/// An unknown, expired or used verifier is the page that says the request
+/// lapsed; a browser without the request's cookie is refused before the
+/// verifier is used, so the browser that began the request can still
+/// return with it.
+pub async fn interaction_return(
+    State(state): State<Arc<AppState>>,
+    Connected(from): Connected,
+    headers: HeaderMap,
+    RawQuery(query): RawQuery,
+) -> Response {
+    let Some(hash) = presented(query.as_deref()).map(|verifier| sha256(&verifier)) else {
+        return pages::fault(&state, Fault::BadRequest);
+    };
+    let returned = match found(&state, state.store().verified(&hash).await) {
+        Ok(returned) => returned,
+        Err(response) => return *response,
+    };
+    // NOTE: no specification governs the binding: our own design, the code goes
+    // only to the browser that began the request, which its cookie names.
+    let ours = cookie(&headers, COOKIE)
+        .is_some_and(|id| constant_eq(id.as_bytes(), returned.pending_id.as_bytes()));
+    if !ours {
+        return pages::fault(&state, Fault::OtherBrowser);
+    }
+    match state.store().use_verifier(&hash).await {
+        Ok(true) => {}
+        Ok(false) => return pages::fault(&state, Fault::Lapsed),
+        Err(error) => return pages::server_error(&state, &error),
+    }
+    let pending = match found(&state, state.store().finish(&returned.pending_id).await) {
+        Ok(pending) => pending,
+        Err(response) => return *response,
+    };
+    let back = Back::of(&state, &pending);
+    let decision = returned.decision;
+    let mut response = match decision.choice {
+        Choice::Accept => {
+            let kept: Vec<&str> = decision
+                .scope
+                .split(' ')
+                .filter(|scope| !scope.is_empty())
+                .collect();
+            let basis = Basis::Person {
+                remember: decision.remember,
+            };
+            let through = Some(decision.interaction_client.as_str());
+            approve(&state, &pending, &kept, basis, &back, from, through).await
+        }
+        Choice::Reject => {
+            tracing::info!(
+                target: "ferrosmart::audit",
+                event = "authorization.declined",
+                client_id = ?pending.client_id,
+                "the person declined"
+            );
+            back.deny(Denial {
+                error: "access_denied",
+                description: "the person declined",
+            })
+        }
+    };
+    set_cookie(&state, &mut response, COOKIE, "", 0);
+    response
+}
+
+/// Returns the one non-empty `verifier` the raw query `query` names; none
+/// when it names none, or names a parameter twice.
+fn presented(query: Option<&str>) -> Option<String> {
+    Params::parse(query.unwrap_or_default().as_bytes(), &[])
+        .ok()?
+        .get("verifier")
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
+}

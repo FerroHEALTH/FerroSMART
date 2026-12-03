@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The `ferrohealth-smart` guard in front of the admin API.
+//! The `ferrohealth-smart` guard in front of the admin API and the
+//! interaction API.
 //!
 //! Every admin route requires [`ADMIN_SCOPE`] verbatim
 //! (`Requirement::Scope`), and the layer writes its audit line for each
@@ -126,22 +127,33 @@ pub(crate) async fn administrator(
     Ok(Some(record.client_id))
 }
 
-/// How the guard reads an admin request: every route the admin router
-/// matched requires [`ADMIN_SCOPE`].
+/// How the guard reads a request: every route its router matched requires
+/// one scope verbatim, [`ADMIN_SCOPE`] on the admin routes.
 #[derive(Debug, Clone, Copy)]
-pub struct Classifier;
+pub struct Classifier {
+    /// The interaction the audit line records.
+    interaction: &'static str,
+    /// The scope every route requires.
+    scope: &'static str,
+}
 
 impl Classify for Classifier {
     fn classify(&self, _method: &Method, _uri: &Uri, extensions: &Extensions) -> Option<Target> {
         let template = extensions.get::<MatchedPath>()?.as_str();
-        Some(Target::new(ADMIN, Requirement::Scope(ADMIN_SCOPE.to_owned())).route(template))
+        Some(
+            Target::new(self.interaction, Requirement::Scope(self.scope.to_owned()))
+                .route(template),
+        )
     }
 }
 
 /// The answer of a refusal: its status, the challenge with its reason code
 /// (RFC 6750 §3), and the RFC 6750 §3.1 error code in a JSON body.
 #[derive(Debug, Clone, Copy)]
-pub struct Body;
+pub struct Body {
+    /// The realm the challenge names.
+    realm: &'static str,
+}
 
 impl Render for Body {
     fn render(&self, denied: &Denied, _parts: &Parts) -> Response {
@@ -156,7 +168,7 @@ impl Render for Body {
         // NOTE: RFC 9110 §5.5, the challenge is built of visible ASCII; one that is
         // not a header value is left off, the status still refusing the request.
         if let Some(value) = denied
-            .challenge(Some(REALM))
+            .challenge(Some(self.realm))
             .and_then(|challenge| HeaderValue::from_str(&challenge).ok())
         {
             response
@@ -173,8 +185,21 @@ impl Render for Body {
 /// Returns the guard of the admin routes over `state`.
 #[must_use]
 pub fn layer(state: Arc<AppState>) -> AuthLayer<Classifier> {
+    scoped(state, ADMIN, ADMIN_SCOPE, REALM)
+}
+
+/// Returns the guard over `state` that admits FerroSMART's own access
+/// tokens holding `scope`, recording `interaction` and naming `realm` in its
+/// challenges.
+#[must_use]
+pub fn scoped(
+    state: Arc<AppState>,
+    interaction: &'static str,
+    scope: &'static str,
+    realm: &'static str,
+) -> AuthLayer<Classifier> {
     let gate = Gate::open()
         .with_bearer(Arc::new(OwnTokens { state }))
-        .with_realm(REALM);
-    AuthLayer::new(gate, Classifier).with_render(Body)
+        .with_realm(realm);
+    AuthLayer::new(gate, Classifier { interaction, scope }).with_render(Body { realm })
 }

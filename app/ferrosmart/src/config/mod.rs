@@ -174,6 +174,10 @@ pub struct FerroSmartSection {
     /// needs.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub backend: Option<BackendSection>,
+    /// `[ferrosmart.interaction]`: the external UI that answers the
+    /// screens of an authorization; without it the built-in pages answer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub interaction: Option<InteractionSection>,
 }
 
 /// `[ferrosmart.registration]`: an app's own registration at `POST
@@ -443,6 +447,7 @@ impl Default for FerroSmartSection {
             registration: RegistrationSection::default(),
             picker: PickerSection::default(),
             backend: None,
+            interaction: None,
         }
     }
 }
@@ -533,6 +538,20 @@ impl Default for BackendSection {
             keys: KeysSection::default(),
         }
     }
+}
+
+/// `[ferrosmart.interaction]`: the external UI an integrator builds over
+/// the interaction API (`docs/architecture.md` §13.34). No specification
+/// governs the section's shape: our own design.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct InteractionSection {
+    /// The `https` URL the browser is sent to with `?challenge=`.
+    pub url: String,
+    /// The administrator-registered `private_key_jwt` client the UI's back
+    /// end calls the interaction API as, with the client credentials grant
+    /// and `system/interaction` in its scope.
+    pub client_id: String,
 }
 
 /// `[ferrosmart.database]`.

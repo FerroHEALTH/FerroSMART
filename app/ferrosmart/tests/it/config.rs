@@ -109,6 +109,47 @@ fn a_style_url_other_than_https_is_refused() {
 }
 
 #[test]
+fn the_interaction_ui_is_an_https_url_and_names_its_client() {
+    let keys = Keys::new();
+    let with = |url: &str, client_id: &str| {
+        config(
+            &format!(
+                "[ferrosmart]\nissuer = \"https://smart.example.org\"\n\
+                 [ferrosmart.interaction]\nurl = {url:?}\nclient_id = {client_id:?}"
+            ),
+            &keys,
+        )
+        .resolve()
+        .map(|settings| settings.interaction)
+        .map_err(|refused| matches!(refused, Error::Interaction { .. }))
+    };
+    let resolved = with("https://ui.example.org/consent", "ui").expect("resolves");
+    let ui = resolved.expect("an interaction UI");
+    assert_eq!("https://ui.example.org/consent", ui.url.as_str());
+    assert_eq!("ui", ui.client_id);
+    // NOTE: RFC 6749 §3.1, TLS and no fragment.
+    for url in [
+        "http://ui.example.org/consent",
+        "https://ui.example.org/consent#screen",
+        "consent",
+    ] {
+        assert_eq!(Err(true), with(url, "ui"), "{url}");
+    }
+    assert_eq!(
+        Err(true),
+        with("https://ui.example.org/consent", " "),
+        "a client is named"
+    );
+    let without = config(
+        "[ferrosmart]\nissuer = \"https://smart.example.org\"",
+        &keys,
+    )
+    .resolve()
+    .expect("resolves");
+    assert_eq!(None, without.interaction, "the built-in pages by default");
+}
+
+#[test]
 fn the_audit_feed_is_optional_and_https_only() {
     let keys = Keys::new();
     let base = "[ferrosmart]\nissuer = \"https://smart.example.org\"\n";

@@ -1,9 +1,9 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "FerroSMART administration API",
+    "title": "FerroSMART administration and interaction API",
     "version": "0.0.0",
-    "description": "The endpoints an administrator's console calls at run time: client registration and its management (RFC 7591, RFC 7592), the client registry, the signing key ring and the audit records. The standard endpoints (`/authorize`, `/token`, `/introspect`, `/revoke` and the discovery documents) are described by their specifications.",
+    "description": "The endpoints an administrator's console calls at run time: client registration and its management (RFC 7591, RFC 7592), the client registry, the signing key ring and the audit records; and the interaction API an external login and consent UI answers the screens of an authorization through. The standard endpoints (`/authorize`, `/token`, `/introspect`, `/revoke` and the discovery documents) are described by their specifications.",
     "license": {
       "name": "BUSL-1.1",
       "identifier": "BUSL-1.1"
@@ -848,6 +848,228 @@
           }
         }
       }
+    },
+    "/interaction/challenges/{challenge}": {
+      "parameters": [
+        {
+          "name": "challenge",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The challenge FerroSMART sent the browser to the UI with."
+        }
+      ],
+      "get": {
+        "operationId": "readChallenge",
+        "summary": "What the UI shows for a challenge: the app, the person, the offered scopes in the request's languages and whether the consent may be remembered.",
+        "security": [
+          {
+            "interaction": [
+              "system/interaction"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The challenge.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InteractionChallenge"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/InteractionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoChallenge"
+          }
+        }
+      }
+    },
+    "/interaction/challenges/{challenge}/accept": {
+      "parameters": [
+        {
+          "name": "challenge",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The challenge FerroSMART sent the browser to the UI with."
+        }
+      ],
+      "post": {
+        "operationId": "acceptChallenge",
+        "summary": "Accepts a challenge with the resource scopes the person kept and their choice to remember it; the fixed scopes FerroSMART offered are granted either way.",
+        "security": [
+          {
+            "interaction": [
+              "system/interaction"
+            ]
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InteractionAcceptance"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The decision is kept and the challenge used up; the browser follows `redirect_to` within 60 seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InteractionRedirect"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is no decision (`invalid_request`), it keeps a scope outside the offer (`invalid_scope`), or it remembers a consent to an app that registered itself (`invalid_request`). A refused decision is recorded and leaves the challenge live.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/InteractionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoChallenge"
+          },
+          "413": {
+            "description": "The body is over 16 KiB."
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          }
+        }
+      }
+    },
+    "/interaction/challenges/{challenge}/reject": {
+      "parameters": [
+        {
+          "name": "challenge",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The challenge FerroSMART sent the browser to the UI with."
+        }
+      ],
+      "post": {
+        "operationId": "rejectChallenge",
+        "summary": "Rejects a challenge: the app receives `access_denied`.",
+        "security": [
+          {
+            "interaction": [
+              "system/interaction"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The decision is kept and the challenge used up; the browser follows `redirect_to` within 60 seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InteractionRedirect"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/InteractionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoChallenge"
+          }
+        }
+      }
+    },
+    "/interaction/return": {
+      "get": {
+        "operationId": "returnFromInteraction",
+        "summary": "The browser back from the UI: FerroSMART checks the verifier and the request cookie, then sends the browser to the app with a code or an error.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "verifier",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The verifier of the decision, from `redirect_to`, used once."
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "To the app's redirect URI with `code` or `error`, `state` and `iss` (RFC 6749 §4.1.2, §4.1.2.1; RFC 9207 §2).",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No verifier, or a parameter named twice.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The browser is not the one that began the request.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The verifier is unknown, expired or used, or the request lapsed.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -869,6 +1091,18 @@
         "type": "http",
         "scheme": "bearer",
         "description": "The registration access token a self-registered client received (RFC 7592 §3)."
+      },
+      "interaction": {
+        "type": "oauth2",
+        "description": "An access token FerroSMART issued for its own issuer to the client `[ferrosmart.interaction] client_id` names: an administrator's `private_key_jwt` client whose ceiling lists the scope.",
+        "flows": {
+          "clientCredentials": {
+            "tokenUrl": "https://issuer.invalid/token",
+            "scopes": {
+              "system/interaction": "The interaction API of an external login and consent UI."
+            }
+          }
+        }
       }
     },
     "responses": {
@@ -945,6 +1179,33 @@
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NoChallenge": {
+        "description": "No such challenge: unknown, expired or used, or the deployment has no external UI.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "InteractionForbidden": {
+        "description": "The token lacks the scope (RFC 6750 §3.1), or it is not the configured UI client's.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        },
+        "headers": {
+          "WWW-Authenticate": {
+            "schema": {
+              "type": "string"
             }
           }
         }
@@ -1821,6 +2082,201 @@
           "grants": {
             "type": "integer",
             "minimum": 0
+          }
+        }
+      },
+      "InteractionChallenge": {
+        "type": "object",
+        "required": [
+          "kind",
+          "client",
+          "person",
+          "aud",
+          "locale",
+          "scopes",
+          "remembered",
+          "remember_allowed",
+          "prompt",
+          "consent_text",
+          "expires_at"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "consent"
+            ],
+            "description": "The screen the challenge stands for."
+          },
+          "client": {
+            "type": "object",
+            "required": [
+              "client_id",
+              "client_name",
+              "client_uri",
+              "logo_uri",
+              "policy_uri",
+              "tos_uri",
+              "registered_by"
+            ],
+            "properties": {
+              "client_id": {
+                "type": "string"
+              },
+              "client_name": {
+                "type": "string"
+              },
+              "client_uri": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uri"
+              },
+              "logo_uri": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uri"
+              },
+              "policy_uri": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uri"
+              },
+              "tos_uri": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uri"
+              },
+              "registered_by": {
+                "type": "string",
+                "enum": [
+                  "admin",
+                  "self"
+                ],
+                "description": "`self` for an app that registered itself (RFC 7591), whose URLs are shown only when they share the redirect URI's scheme and host (RFC 7591 §5)."
+              }
+            },
+            "description": "The app's RFC 7591 §2 display metadata."
+          },
+          "person": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The name the upstream login gave the person."
+              }
+            }
+          },
+          "aud": {
+            "type": "string",
+            "description": "The resource server the token is for."
+          },
+          "locale": {
+            "type": "string",
+            "description": "The BCP 47 tag of the language of `words`, the first of the request's `ui_locales` FerroSMART has words in."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "scope",
+                "fixed",
+                "words",
+                "operations"
+              ],
+              "properties": {
+                "scope": {
+                  "type": "string"
+                },
+                "fixed": {
+                  "type": "boolean",
+                  "description": "An identity, launch or refresh scope, granted with the decision and shown without a box."
+                },
+                "words": {
+                  "type": "string"
+                },
+                "operations": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The operations a resource scope permits, in words."
+                }
+              }
+            },
+            "description": "The scopes FerroSMART offers, in the request's order."
+          },
+          "remembered": {
+            "type": "boolean",
+            "description": "A consent the person remembered for this app at this server exists."
+          },
+          "remember_allowed": {
+            "type": "boolean",
+            "description": "Whether the decision may remember the consent; false for an app that registered itself."
+          },
+          "prompt": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "login",
+                "consent",
+                "select_account"
+              ]
+            },
+            "description": "The request's `prompt` values (OpenID Connect Core 1.0 §3.1.2.1)."
+          },
+          "consent_text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The deployment's own words, `[ferrosmart.branding] consent_text`."
+          },
+          "expires_at": {
+            "type": "integer",
+            "description": "When the challenge lapses with its request, in seconds since the epoch."
+          }
+        }
+      },
+      "InteractionAcceptance": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "scope": {
+            "type": "string",
+            "description": "The resource scopes the person kept, space-separated, each one the challenge offered."
+          },
+          "remember": {
+            "type": "boolean",
+            "description": "Whether to remember the consent for this app at this server."
+          }
+        }
+      },
+      "InteractionRedirect": {
+        "type": "object",
+        "required": [
+          "redirect_to"
+        ],
+        "properties": {
+          "redirect_to": {
+            "type": "string",
+            "format": "uri",
+            "description": "`{issuer}/interaction/return?verifier=`, for the browser."
           }
         }
       }

@@ -27,7 +27,9 @@ pattern covers it. The subtype comes from FerroSMART's code system
 
 | Write | `type` | Subtypes | `action` |
 |---|---|---|---|
-| A code issued, with its basis as the `basis` detail: `page` (the person approved on the consent page), `remembered` (a remembered consent), `administrative` (a professional, on the administrator's registration) or `first-party` (a first-party app) | `110114` | `authorization-code` | `C` |
+| A code issued, with its basis as the `basis` detail: `page` (the person approved on the consent page), `remembered` (a remembered consent), `administrative` (a professional, on the administrator's registration) or `first-party` (a first-party app), and the external UI's client as `interaction_client` when the person decided in [your own consent UI](../integrate/consent-ui.md) | `110114` | `authorization-code` | `C` |
+| An external consent UI accepted or rejected a challenge, naming the person, the UI's client and the app | `110114` | `interaction-accepted`, `interaction-rejected` | `E` |
+| An external consent UI's decision refused, with the reason and outcome `4` | `110113` | `interaction-refused` | `E` |
 | A consent remembered | `110113` | `110137`, `consent-remembered` | `C` |
 | An app disconnected at the management page, with whether a remembered consent was forgotten and how many grants were revoked | `110113` | `110137`, `consent-withdrawn` | `D` |
 | A person's recent patients forgotten at the management page, with how many | `110113` | `recent-patients-forgotten` | `D` |
