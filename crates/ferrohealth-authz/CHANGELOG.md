@@ -14,7 +14,12 @@ and this project adheres to
 
 ## [Unreleased]
 
-## [0.34.0] - Unreleased
+## [0.34.0] - 2026-12-03
+
+### Changed
+
+- Breaking: the crate builds on `ferrohealth-smart` 0.41; a consumer moves
+  to both together (#1082).
 
 ## [0.33.0] - 2026-12-02
 
@@ -514,7 +519,8 @@ point behind `remote`. Products pin `=0.1.0` beside `ferrohealth-smart`
   `200` a permit, a `4xx` a deny and every other answer no decision,
   authorized with the client credentials token of `ferrohealth-smart`.
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-authz-v0.33.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-authz-v0.34.0...HEAD
+[0.34.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-authz-v0.33.0...ferrohealth-authz-v0.34.0
 [0.33.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-authz-v0.32.0...ferrohealth-authz-v0.33.0
 [0.32.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-authz-v0.31.1...ferrohealth-authz-v0.32.0
 [0.31.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-authz-v0.31.0...ferrohealth-authz-v0.31.1
