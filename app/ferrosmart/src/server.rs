@@ -210,7 +210,41 @@ pub fn router(state: Arc<AppState>) -> Router {
     let registry = Registry::new(vec![Arc::new(Database(state.store.clone()))]);
     let health = Health::new(registry, state.lifecycle.clone());
     let section = state.settings.server.clone();
-    let mut issuer = Router::new()
+    let mut issuer = browser_and_api(&state)
+        .merge(crate::admin::openapi::routes(
+            crate::audit_log::table()
+                .into_iter()
+                .chain(crate::admin::openapi::table())
+                .chain(crate::interaction::return_table())
+                .collect(),
+        ))
+        .with_state(Arc::clone(&state));
+    if state.brands.is_some() {
+        issuer = issuer.route(
+            crate::brands::BRANDS_ROUTE,
+            get(crate::brands::brands).with_state(Arc::clone(&state)),
+        );
+    }
+    // NOTE: FerroUI docs/consoles.md, "How a console builds": the asset router at
+    // its prefix, from the root, the path the shell's tags name.
+    let beside = Router::new()
+        .route(&state.settings.metadata_path(), get(metadata))
+        .with_state(state)
+        .nest_service(
+            ferrohealth_ui::serve::PREFIX,
+            ferrohealth_ui::serve::axum_router::router::<()>(),
+        );
+    Stack::new(issuer, health, &section, StackPolicy::default())
+        .beside(beside)
+        .into_router()
+}
+
+/// Returns the routes behind the fault layer, which turns a fault page into
+/// an `error` challenge when an external UI answers (`docs/architecture.md`
+/// §13.34): every route but the interaction return, the audit records and
+/// the OpenAPI document.
+fn browser_and_api(state: &Arc<AppState>) -> Router<Arc<AppState>> {
+    Router::new()
         .route(SMART_CONFIGURATION_ROUTE, get(smart_configuration))
         .route(JWKS_ROUTE, get(jwks))
         .route(UPSTREAM_JWKS_ROUTE, get(upstream_jwks))
@@ -278,36 +312,14 @@ pub fn router(state: Arc<AppState>) -> Router {
             MANAGE_ROUTE,
             get(authorize::manage::manage_get).post(authorize::manage::manage_post),
         )
-        .merge(crate::admin::router(&state))
-        .merge(crate::interaction::router(&state))
+        .merge(crate::admin::router(state))
+        .merge(crate::interaction::router(state))
         .merge(crate::admin::register::router())
         .merge(authorize::wallet::router())
-        .merge(crate::admin::openapi::routes(
-            crate::audit_log::table()
-                .into_iter()
-                .chain(crate::admin::openapi::table())
-                .chain(crate::interaction::return_table())
-                .collect(),
+        .layer(axum::middleware::from_fn_with_state(
+            Arc::clone(state),
+            authorize::interaction::faults,
         ))
-        .with_state(Arc::clone(&state));
-    if state.brands.is_some() {
-        issuer = issuer.route(
-            crate::brands::BRANDS_ROUTE,
-            get(crate::brands::brands).with_state(Arc::clone(&state)),
-        );
-    }
-    // NOTE: FerroUI docs/consoles.md, "How a console builds": the asset router at
-    // its prefix, from the root, the path the shell's tags name.
-    let beside = Router::new()
-        .route(&state.settings.metadata_path(), get(metadata))
-        .with_state(state)
-        .nest_service(
-            ferrohealth_ui::serve::PREFIX,
-            ferrohealth_ui::serve::axum_router::router::<()>(),
-        );
-    Stack::new(issuer, health, &section, StackPolicy::default())
-        .beside(beside)
-        .into_router()
 }
 
 /// `GET /.well-known/oauth-authorization-server{path}` (RFC 8414 §3).

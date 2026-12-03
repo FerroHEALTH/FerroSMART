@@ -17,6 +17,7 @@ use std::sync::Arc;
 use axum::extract::{RawQuery, State};
 use axum::response::Response;
 use http::HeaderMap;
+use serde_json::{Value, json};
 
 use crate::audit::Connected;
 use crate::config::settings::Interaction;
@@ -43,20 +44,64 @@ pub(crate) async fn hand_over(
     ui: &Interaction,
     kind: Kind,
 ) -> Response {
-    let challenge = match random() {
-        Ok(challenge) => challenge,
-        Err(error) => return pages::server_error(state, &error),
-    };
-    if let Err(error) = state
-        .store()
-        .open_challenge(&pending.id, &sha256(&challenge), kind)
-        .await
-    {
-        return pages::server_error(state, &error);
+    match challenge_url(state, pending, ui, (kind, None)).await {
+        Ok(url) => see_other(url.as_str()),
+        Err(error) => pages::server_error(state, error.as_ref()),
     }
+}
+
+/// Stores a fresh challenge of `kind` with `detail` for `pending` and
+/// returns the UI's URL that carries it.
+async fn challenge_url(
+    state: &AppState,
+    pending: &Pending,
+    ui: &Interaction,
+    (kind, detail): (Kind, Option<&Value>),
+) -> Result<url::Url, Box<dyn std::error::Error + Send + Sync>> {
+    let challenge = random()?;
+    state
+        .store()
+        .open_challenge(&pending.id, &sha256(&challenge), (kind, detail))
+        .await?;
     let mut url = ui.url.clone();
     url.query_pairs_mut().append_pair("challenge", &challenge);
-    see_other(url.as_str())
+    Ok(url)
+}
+
+/// The layer that turns a fault page into an `error` challenge for the UI.
+///
+/// It does so when the browser's request cookie names a live authorization
+/// request; every other response, and a fault with no such request or whose
+/// challenge cannot be stored, goes out as it is.
+pub async fn faults(
+    State(state): State<Arc<AppState>>,
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    let id = cookie(request.headers(), COOKIE);
+    let response = next.run(request).await;
+    let (Some(ui), Some(id), Some(faulted)) = (
+        &state.settings().interaction,
+        id,
+        response.extensions().get::<pages::Faulted>(),
+    ) else {
+        return response;
+    };
+    let Ok(Some(pending)) = state.store().pending(&id).await else {
+        return response;
+    };
+    let detail = json!({
+        "error": faulted.error,
+        "roles": faulted.roles,
+        "redirect_to": faulted.redirect_to,
+    });
+    match challenge_url(&state, &pending, ui, (Kind::Error, Some(&detail))).await {
+        Ok(url) => see_other(url.as_str()),
+        Err(error) => {
+            tracing::warn!(error = %ferrohealth_server::run::chain(error.as_ref()), "no error challenge could be stored");
+            response
+        }
+    }
 }
 
 /// `GET {issuer}/interaction/return?verifier=<v>`: the browser back from

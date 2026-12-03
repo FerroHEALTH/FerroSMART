@@ -39,7 +39,7 @@ use crate::clients::{AuthMethod, Client, Registration};
 use crate::config::settings::Interaction;
 use crate::picker::choice::{self, ChoiceError, Chosen};
 use crate::server::AppState;
-use crate::store::interaction::{Choice, Decision, Kind};
+use crate::store::interaction::{Challenged, Choice, Decision, Kind};
 use crate::store::{Pending, Purpose, StoreError};
 
 /// The scope the UI's access token carries. FerroSMART grants it, like its
@@ -203,6 +203,8 @@ struct Held {
     pending: Pending,
     /// The screen the challenge stands for.
     kind: Kind,
+    /// What an `error` challenge shows.
+    detail: Option<Value>,
     /// The request's client.
     client: Client,
     /// The UI's client.
@@ -217,16 +219,25 @@ async fn held(
     challenge: &str,
 ) -> Result<Held, InteractionError> {
     let ui = interface(state, access).await?;
-    let (pending, kind) = state
+    let Challenged {
+        pending,
+        kind,
+        detail,
+    } = state
         .store()
         .challenged(&sha256(challenge))
         .await?
-        .filter(|(pending, kind)| {
-            pending.purpose == Purpose::Authorize
-                && match kind {
-                    Kind::Consent => pending.subject.is_some(),
-                    Kind::Login => pending.subject.is_none() && pending.upstream_provider.is_none(),
+        .filter(|held| {
+            let pending = &held.pending;
+            match held.kind {
+                Kind::Consent => pending.purpose == Purpose::Authorize && pending.subject.is_some(),
+                Kind::Login => {
+                    pending.purpose == Purpose::Authorize
+                        && pending.subject.is_none()
+                        && pending.upstream_provider.is_none()
                 }
+                Kind::Error => true,
+            }
         })
         .ok_or(InteractionError::NotFound)?;
     let client = match &pending.client_id {
@@ -237,6 +248,7 @@ async fn held(
     Ok(Held {
         pending,
         kind,
+        detail,
         client,
         ui: ui.client_id.clone(),
     })
@@ -328,8 +340,10 @@ async fn challenge(on: OnChallenge) -> Result<Response, InteractionError> {
     let OnChallenge {
         state, from, held, ..
     } = on;
-    if held.kind == Kind::Login {
-        return Ok(login::document(&state, &held));
+    match held.kind {
+        Kind::Login => return Ok(login::document(&state, &held)),
+        Kind::Error => return Ok(error_document(&held)),
+        Kind::Consent => {}
     }
     let offer = offered(&held.pending);
     let consent = standing(&state, &asked(&held, &offer)).await?.is_none();
@@ -523,6 +537,23 @@ fn client_document(client: &Client, redirect_uri: &str) -> Value {
         "tos_uri": about.terms.as_ref().map(url::Url::as_str),
         "registered_by": if client.registered_itself() { "self" } else { "admin" },
     })
+}
+
+/// Returns the `error` challenge of `held`: the fault's code, the client's
+/// display metadata, and on the no-scope fault the roles that would grant
+/// a scope with the way back to the app that carries `access_denied` (RFC
+/// 6749 §4.1.2.1).
+fn error_document(held: &Held) -> Response {
+    let detail = held.detail.clone().unwrap_or_default();
+    let document = json!({
+        "kind": Kind::Error.as_str(),
+        "error": detail.get("error").cloned().unwrap_or(Value::Null),
+        "client": client_document(&held.client, &held.pending.redirect_uri),
+        "roles": detail.get("roles").cloned().unwrap_or_else(|| json!([])),
+        "redirect_to": detail.get("redirect_to").cloned().unwrap_or(Value::Null),
+        "expires_at": held.pending.expires_at,
+    });
+    crate::admin::no_store(Json(document).into_response())
 }
 
 /// Refuses a challenge that is not a consent's.

@@ -72,7 +72,36 @@ pub enum Fault {
     Server,
 }
 
+/// The marker a fault page carries, which the interaction layer turns into
+/// an `error` challenge (`docs/architecture.md` §13.34).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Faulted {
+    /// The fault's code.
+    pub error: &'static str,
+    /// The roles that would grant a scope, on the no-scope page.
+    pub roles: Vec<String>,
+    /// The way back to the app with `access_denied`, on the no-scope page.
+    pub redirect_to: Option<String>,
+}
+
 impl Fault {
+    /// The fault's code, as an `error` challenge names it. No specification
+    /// governs the codes: our own design.
+    #[must_use]
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::UnknownClient => "unknown_client",
+            Self::UnknownRedirect => "unknown_redirect",
+            Self::Lapsed => "lapsed",
+            Self::OtherBrowser => "other_browser",
+            Self::BadRequest => "bad_request",
+            Self::NoOwnRecord => "no_own_record",
+            Self::Assurance => "assurance",
+            Self::Refused => "refused",
+            Self::Server => "server_error",
+        }
+    }
+
     /// The page's status, its words' ids and the HTTP status.
     const fn parts(self) -> (Status, StatusCode, &'static str, &'static str) {
         match self {
@@ -155,7 +184,13 @@ pub fn fault(state: &AppState, fault: Fault) -> Response {
     );
     let title = locale.lookup(&*CATALOG, title);
     let page = Html::join([brand_lockup(state, &locale), page]);
-    respond(state, code, &locale, title, page, Sources::default())
+    let mut response = respond(state, code, &locale, title, page, Sources::default());
+    response.extensions_mut().insert(Faulted {
+        error: fault.code(),
+        roles: Vec::new(),
+        redirect_to: None,
+    });
+    response
 }
 
 /// Returns the page that tells the person no scope `client` asked is theirs.
@@ -195,14 +230,20 @@ pub fn no_scope(state: &AppState, client: &Client, roles: &[&str], back: &str) -
         },
     );
     let page = Html::join([brand_lockup(state, &locale), page]);
-    respond(
+    let mut response = respond(
         state,
         StatusCode::FORBIDDEN,
         &locale,
         title,
         page,
         Sources::default(),
-    )
+    );
+    response.extensions_mut().insert(Faulted {
+        error: "no_scope",
+        roles: roles.iter().map(|role| (*role).to_owned()).collect(),
+        redirect_to: Some(back.to_owned()),
+    });
+    response
 }
 
 /// Logs `error` with its whole chain and returns the server's fault page.
