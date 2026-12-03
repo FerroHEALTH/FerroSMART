@@ -23,6 +23,7 @@ use url::Url;
 use crate::form::Params;
 use crate::pages::{self, Fault};
 use crate::server::AppState;
+use crate::store::interaction::Kind;
 use crate::store::{Asking, Pending, Purpose};
 use crate::upstream::LoginProvider;
 
@@ -215,7 +216,7 @@ pub(super) fn sign_in_at(
 
 /// Returns the providers the person of `pending` may choose from: those its
 /// client allows, or every provider for the management page.
-async fn allowed<'a>(
+pub(crate) async fn allowed<'a>(
     state: &'a AppState,
     pending: &Pending,
 ) -> Result<Vec<&'a LoginProvider>, Box<Response>> {
@@ -245,6 +246,12 @@ pub async fn choose_get(State(state): State<Arc<AppState>>, headers: HeaderMap) 
         Ok(pending) => pending,
         Err(page) => return *page,
     };
+    // NOTE: RFC 9700 §2.4, the UI shows the providers alone and the credentials go
+    // only to the provider chosen (docs/architecture.md §13.34); the management page
+    // keeps its own chooser.
+    if let (Some(ui), Purpose::Authorize) = (&state.settings().interaction, pending.purpose) {
+        return super::interaction::hand_over(&state, &pending, ui, Kind::Login).await;
+    }
     match allowed(&state, &pending).await {
         Ok(providers) => pages::chooser(&state, &headers, &pending, &providers),
         Err(page) => *page,
@@ -262,9 +269,19 @@ pub async fn choose_post(
         Ok(chosen) => chosen,
         Err(page) => return *page,
     };
+    depart(&state, &pending, provider).await
+}
+
+/// Records `provider` as the one `pending` logs in at and sends the browser
+/// to its login, with what the request asks of it.
+pub(super) async fn depart(
+    state: &AppState,
+    pending: &Pending,
+    provider: &LoginProvider,
+) -> Response {
     let Ok((departure, [upstream_state, nonce, verifier])) = sign_in_at(provider, &pending.asking)
     else {
-        return pages::fault(&state, Fault::Server);
+        return pages::fault(state, Fault::Server);
     };
     match state
         .store()
@@ -275,9 +292,9 @@ pub async fn choose_post(
         )
         .await
     {
-        Ok(true) => departure.respond(&state, &pending.id),
-        Ok(false) => pages::fault(&state, Fault::Lapsed),
-        Err(error) => pages::server_error(&state, &error),
+        Ok(true) => departure.respond(state, &pending.id),
+        Ok(false) => pages::fault(state, Fault::Lapsed),
+        Err(error) => pages::server_error(state, &error),
     }
 }
 

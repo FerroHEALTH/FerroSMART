@@ -679,6 +679,9 @@ pub struct Asking {
     /// `ui_locales`: the languages the pages are wanted in, most preferred
     /// first, space separated.
     pub ui_locales: Option<String>,
+    /// `login_hint`: a hint of the identifier the person may log in with,
+    /// passed to an OpenID Connect upstream and never taken as who they are.
+    pub login_hint: Option<String>,
     /// Whether the upstream login was begun again because its
     /// authentication was older than `max_age`.
     pub reauthenticated: bool,

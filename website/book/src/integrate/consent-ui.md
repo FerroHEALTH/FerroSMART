@@ -15,9 +15,10 @@ code, and never says who the person is. RFC 6749 §4.1.1 leaves to the
 server how it asks the person; the API is FerroSMART's own design.
 
 The patient, encounter and purpose choices of a standalone launch go
-through the same challenge ([below](#the-patient-encounter-and-purpose)).
-The chooser, the error pages, logout and the management page keep
-FerroSMART's own pages for now.
+through the same challenge ([below](#the-patient-encounter-and-purpose)),
+and the choice of the identity provider a person logs in at has its own
+`login` challenge ([below](#the-login-provider)). The error pages, logout
+and the management page keep FerroSMART's own pages for now.
 
 ## Register the UI's client
 
@@ -167,10 +168,48 @@ to your UI from its picker step with a challenge that adds:
   before they enter the launch context. Without `encounter`, the app is
   not granted `launch/encounter`.
 
+## The login provider
+
+When the app may log in at more than one identity provider, FerroSMART
+sends the browser to your UI before the login, with a challenge of kind
+`login`:
+
+```json
+{
+  "kind": "login",
+  "client": { "client_id": "app", "client_name": "Example App", "registered_by": "admin" },
+  "upstreams": [
+    { "name": "staff", "label": "Hospital staff", "protocol": "oidc" },
+    { "name": "patients", "label": "Patients", "protocol": "oidc" }
+  ],
+  "login_hint": "someone@example.org",
+  "ui_locales": "nl en",
+  "expires_at": 1764763200
+}
+```
+
+Show one button per provider, never a field for a password: the person's
+credentials go only to the provider. Send the choice:
+
+```text
+POST {issuer}/interaction/challenges/<c>/login
+Content-Type: application/json
+
+{ "upstream": "staff" }
+```
+
+and send the browser to the `redirect_to` it answers. FerroSMART checks
+that it is the browser that began the request, then starts that provider's
+login with the app's `prompt`, `max_age`, `login_hint` and `ui_locales`.
+`login_hint` reaches an OpenID Connect provider only; a SAML 2.0 provider
+and the EUDI Wallet have no such hint and do not receive it. It is a hint:
+FerroSMART never takes it as who the person is.
+
 ## Errors
 
 | Status | `error` | When |
 |---|---|---|
+| `400` | `invalid_request` | A provider the app may not use, or an operation on a challenge of the other kind |
 | `400` | `invalid_scope` | `scope` names a scope the challenge did not offer; the challenge stays live |
 | `400` | `invalid_request` | `remember` for an app that registered itself, or a body with another member; the challenge stays live |
 | `401` | `invalid_token` | No token, or one FerroSMART did not issue for itself |

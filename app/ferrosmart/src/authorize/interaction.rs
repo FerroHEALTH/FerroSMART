@@ -34,17 +34,22 @@ use super::{
 /// The return from the external UI under the issuer.
 pub const RETURN_ROUTE: &str = "/interaction/return";
 
-/// Hands the consent screen of `pending` to the UI `ui`: a fresh challenge,
+/// Hands the screen `kind` of `pending` to the UI `ui`: a fresh challenge,
 /// kept as its SHA-256 in place of any earlier one, and the browser sent to
 /// the UI's URL with it.
-pub(crate) async fn hand_over(state: &AppState, pending: &Pending, ui: &Interaction) -> Response {
+pub(crate) async fn hand_over(
+    state: &AppState,
+    pending: &Pending,
+    ui: &Interaction,
+    kind: Kind,
+) -> Response {
     let challenge = match random() {
         Ok(challenge) => challenge,
         Err(error) => return pages::server_error(state, &error),
     };
     if let Err(error) = state
         .store()
-        .open_challenge(&pending.id, &sha256(&challenge), Kind::Consent)
+        .open_challenge(&pending.id, &sha256(&challenge), kind)
         .await
     {
         return pages::server_error(state, &error);
@@ -86,6 +91,14 @@ pub async fn interaction_return(
         Ok(false) => return pages::fault(&state, Fault::Lapsed),
         Err(error) => return pages::server_error(&state, &error),
     }
+    if returned.decision.choice == Choice::Login {
+        return log_in(
+            &state,
+            &returned.pending_id,
+            returned.decision.upstream.as_deref(),
+        )
+        .await;
+    }
     let pending = match found(&state, state.store().finish(&returned.pending_id).await) {
         Ok(pending) => pending,
         Err(response) => return *response,
@@ -109,6 +122,7 @@ pub async fn interaction_return(
             let through = Some(decision.interaction_client.as_str());
             approve(&state, &pending, &kept, basis, &back, from, through).await
         }
+        Choice::Login => pages::fault(&state, Fault::Server),
         Choice::Reject => {
             tracing::info!(
                 target: "ferrosmart::audit",
@@ -124,6 +138,30 @@ pub async fn interaction_return(
     };
     set_cookie(&state, &mut response, COOKIE, "", 0);
     response
+}
+
+/// Begins the login of the request `pending_id` at the provider `upstream`
+/// the UI chose, while the request still waits for one and its client still
+/// allows it.
+async fn log_in(state: &AppState, pending_id: &str, upstream: Option<&str>) -> Response {
+    let pending = match found(state, state.store().pending(pending_id).await) {
+        Ok(pending) => pending,
+        Err(response) => return *response,
+    };
+    if pending.upstream_provider.is_some() {
+        return pages::fault(state, Fault::Lapsed);
+    }
+    let allowed = match super::choose::allowed(state, &pending).await {
+        Ok(allowed) => allowed,
+        Err(response) => return *response,
+    };
+    match allowed
+        .into_iter()
+        .find(|provider| Some(provider.name()) == upstream)
+    {
+        Some(provider) => super::choose::depart(state, &pending, provider).await,
+        None => pages::fault(state, Fault::BadRequest),
+    }
 }
 
 /// Returns the one non-empty `verifier` the raw query `query` names; none

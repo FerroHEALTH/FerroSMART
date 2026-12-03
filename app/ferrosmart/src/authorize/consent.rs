@@ -148,7 +148,13 @@ pub async fn consent_get(State(state): State<Arc<AppState>>, headers: HeaderMap)
     // NOTE: RFC 6749 §4.1.1 leaves to the server how it asks the person, so a
     // deployment's own UI may ask in its place (docs/architecture.md §13.34).
     if let Some(ui) = &state.settings().interaction {
-        return super::interaction::hand_over(&state, &pending, ui).await;
+        return super::interaction::hand_over(
+            &state,
+            &pending,
+            ui,
+            crate::store::interaction::Kind::Consent,
+        )
+        .await;
     }
     // NOTE: RFC 8252 §8.6, a request shown the page though a remembered consent
     // covers it starts from that decision, the remember box ticked.

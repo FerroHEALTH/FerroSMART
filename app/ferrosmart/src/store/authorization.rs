@@ -18,7 +18,7 @@ use crate::store::{
 pub(super) const PENDING: &str = "SELECT id, client_id, redirect_uri, scope, state, nonce, code_challenge, \
     dpop_jkt, audience, upstream_state, upstream_nonce, upstream_verifier, form_token, subject, fhir_user, \
     display_name, offered_scope, auth_time, extract(epoch FROM expires_at)::bigint AS expires, purpose, \
-    upstream_session, launch_context, roles, prompt, max_age, ui_locales, reauthenticated, \
+    upstream_session, launch_context, roles, prompt, max_age, ui_locales, login_hint, reauthenticated, \
     upstream_provider, person_claims, purpose_of_use, asked_acr, acr FROM pending_authorization";
 
 impl Store {
@@ -31,9 +31,9 @@ impl Store {
             "INSERT INTO pending_authorization (id, client_id, redirect_uri, scope, state, nonce, \
              code_challenge, audience, upstream_state, upstream_nonce, upstream_verifier, form_token, \
              expires_at, purpose, launch_context, prompt, max_age, ui_locales, upstream_provider, asked_acr, \
-             dpop_jkt) \
+             dpop_jkt, login_hint) \
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, to_timestamp($13), $14, $15, \
-             $16, $17, $18, $19, $20, $21)",
+             $16, $17, $18, $19, $20, $21, $22)",
         )
         .bind(&pending.id)
         .bind(&pending.client_id)
@@ -56,6 +56,7 @@ impl Store {
         .bind(&pending.upstream_provider)
         .bind(pending.asking.acr.map(AssuranceLevel::as_str))
         .bind(&pending.dpop_jkt)
+        .bind(&pending.asking.login_hint)
         .execute(&self.pool)
         .await?;
         Ok(())
@@ -239,7 +240,7 @@ impl Store {
              RETURNING id, client_id, redirect_uri, scope, state, nonce, code_challenge, dpop_jkt, audience, \
              upstream_state, upstream_nonce, upstream_verifier, form_token, subject, fhir_user, \
              display_name, offered_scope, auth_time, extract(epoch FROM expires_at)::bigint AS expires, purpose, \
-             upstream_session, launch_context, roles, prompt, max_age, ui_locales, reauthenticated, \
+             upstream_session, launch_context, roles, prompt, max_age, ui_locales, login_hint, reauthenticated, \
              upstream_provider, person_claims, purpose_of_use, asked_acr, acr",
         )
         .bind(id)
@@ -402,6 +403,7 @@ pub(super) fn read_pending(row: &sqlx::postgres::PgRow) -> Result<Pending, Store
             prompt: Prompt::of(&row.try_get::<String, _>("prompt")?),
             max_age: row.try_get("max_age")?,
             ui_locales: row.try_get("ui_locales")?,
+            login_hint: row.try_get("login_hint")?,
             reauthenticated: row.try_get("reauthenticated")?,
             acr: level(row, "asked_acr")?,
         },

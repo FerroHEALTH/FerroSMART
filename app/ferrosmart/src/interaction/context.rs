@@ -36,6 +36,7 @@ pub async fn patients(
     let OnChallenge {
         state, from, held, ..
     } = on;
+    super::consent_only(&held)?;
     let params = Params::parse(query.unwrap_or_default().as_bytes(), &[])
         .map_err(|_repeated| ChoiceError::Invalid("a parameter is named twice"))?;
     let named = |name: &str| {
@@ -62,6 +63,7 @@ pub async fn encounters(
     let OnChallenge {
         state, from, held, ..
     } = on;
+    super::consent_only(&held)?;
     let found = choice::encounters(&state, &held.pending, from, &patient).await?;
     Ok(crate::admin::no_store(
         Json(json!({ "encounters": found })).into_response(),

@@ -3380,7 +3380,8 @@ differently.
 | `GET`, `POST /consent`, `/picker` | the consent and picker pages; with `[ferrosmart.interaction]` the consent step goes to the external UI and the built-in page takes no decision (13.34) | our own design |
 | `GET /interaction/challenges/{challenge}`; `POST .../accept`, `.../reject` | the interaction API of an external consent UI, behind the guard with the `system/interaction` scope and the configured UI client, each decision committed with its record (13.34) | `rfc6749 §4.1.1`; our own design (#825) |
 | `GET /interaction/challenges/{challenge}/patients`, `.../patients/{patient}/encounters` | the patient and encounter searches of a challenge that needs them, run as the person with an access record each (13.34) | `smart app-launch`, Obtain authorization code; our own design (#827) |
-| `GET /interaction/return` | the browser back from the UI with the decision's verifier, checked with the request cookie before the code is issued (13.34) | our own design (#825) |
+| `POST /interaction/challenges/{challenge}/login` | the UI's choice of an upstream provider for a `login` challenge (13.34) | `rfc9700 §2.4`; our own design (#826) |
+| `GET /interaction/return` | the browser back from the UI with the decision's verifier, checked with the request cookie before the chosen provider's login begins or the code is issued (13.34) | our own design (#825, #826) |
 | `POST /token` | the token endpoint | `rfc6749 §3.2` |
 | `POST /introspect` | RFC 7662 | `rfc7662 §2` |
 | `GET`, `POST /userinfo` | the UserInfo Endpoint (`userinfo_endpoint`): an active access token FerroSMART issued under a person's grant with `openid`, by `Bearer` or, bound, by `DPoP` with its proof and over the certificate it is bound to, answers `sub`, `fhirUser` and the standard claims its scope passes on, the ID Token's claims; a refusal is the RFC 6750 §3 challenge | `oidc core §5.3`; `rfc6750 §2.1`, `§3`; `rfc9449 §7`; `rfc8705 §3` |
@@ -3412,7 +3413,7 @@ stored as their SHA-256, client secrets as Argon2id hashes.
 | `client` | `client_id` | the RFC 7591 §2 metadata (`client_name`, `token_endpoint_auth_method`, `scope`, `grant_types`, `jwks` or `jwks_uri`, `redirect_uris`, `post_logout_redirect_uris`, `default_acr_values`, `require_pushed_authorization_requests`, the app's URLs), the secret's Argon2id hash, the upstream providers it may use, the resource servers its tokens may name (13.6 item 13), launch URI, `first_party`, `registered_by` (`admin` (13.27) or `self` (13.6 item 14)), disabled time |
 | `signing_key` | `kid` | state (`next`, `active`, `retiring`, `retired`) and the time it reached each one; the key itself stays in the files of `[ferrosmart.keys]` (13.11) |
 | `interaction_challenge` | challenge hash | the screen of a pending authorization an external UI answers (13.34): the request, the kind, the UI's decision with its client, scope, remember flag and the basis of its code, and the verifier's hash, expiry and use time; at most one per request, deleted with it |
-| `pending_authorization` | random id | the validated request (client, redirect URI, scope, `state`, `nonce`, PKCE challenge, `aud`, launch, and the OpenID Connect `prompt`, `max_age` and `ui_locales` of 13.25, the `dpop_jkt` of 13.31), the upstream provider chosen, its `state`, `nonce` and PKCE verifier, expiry |
+| `pending_authorization` | random id | the validated request (client, redirect URI, scope, `state`, `nonce`, PKCE challenge, `aud`, launch, and the OpenID Connect `prompt`, `max_age`, `ui_locales` and `login_hint` of 13.25, the `dpop_jkt` of 13.31), the upstream provider chosen, its `state`, `nonce` and PKCE verifier, expiry |
 | `authorization_code` | code hash | the grant it opens, the PKCE challenge, the `DPoP` key it is bound to (13.31), the redirect URI, expiry, redemption time, the basis of its consent (13.6 item 6) |
 | `authorization_grant` | grant id | client, subject, `fhirUser`, `aud`, scope, launch context, `auth_time`, upstream session, access (`offline`, `online`, none), the basis of its consent, the `DPoP` key a public client's refresh token is bound to (13.31), the standard claims its scope passes on, which the UserInfo Endpoint answers (`oidc core §5.3`; none without `openid`), creation and revocation times (`grant` is an SQL keyword, so the table takes RFC 6749 §1.3's full name) |
 | `refresh_token` | token hash | grant, predecessor, idle expiry, use time (set when rotated, kept for reuse detection), revocation |
@@ -4736,6 +4737,7 @@ The tests are in `app/ferrosmart/tests/it/authorize/core_op.rs`.
 | Signing ID Tokens with RS256 | every ID Token is signed RS256 with the current key of `[ferrosmart.keys]`, and the discovery document names `RS256` | `oidc core §15.1`, `§2`; `discovery §3` | `the_id_token_is_rs256_and_carries_the_upstream_login_s_auth_time`, `the_document_names_rs256_the_display_values_and_the_page_languages` |
 | `prompt`, with `none` and `login` | `none` answers `login_required` to the app with no page and no login, as FerroSMART holds no session in which the person is already authenticated; `none` beside another value is `invalid_request`; `login` and `select_account` go to the upstream login; `consent` shows the consent page where a remembered consent or the registration would answer (13.6 item 6); another value is taken and ignored, which no specification governs: our own design | `oidc core §15.1`, `§3.1.2.1`, `§3.1.2.6` | `prompt_none_answers_login_required_without_a_page`, `prompt_login_and_select_account_reach_the_upstream_login`, `prompt_consent_shows_the_page_an_approval_would_skip` |
 | `display` | `page`, `popup`, `touch` and `wap` are taken, and the same page answers at any size; `display_values_supported` names the four | `oidc core §15.1`, `§3.1.2.1`; `discovery §3` | `display_locales_and_acr_values_are_taken`, `the_document_names_rs256_the_display_values_and_the_page_languages` |
+| `login_hint` | goes to an OpenID Connect upstream login (#826) and is listed in the interaction API's `login` challenge (13.34); a SAML 2.0 or EUDI Wallet login has no equivalent hint and does not receive it. It is a hint only: it never names the person, pre-selects a subject or skips a login | `oidc core §3.1.2.1` | `oidc::tests::a_login_hint_is_passed_on_once_and_an_empty_one_is_none` |
 | `ui_locales` and `claims_locales` | `ui_locales` goes to the upstream login, and the pages take its first language the catalog holds before the browser's `Accept-Language`; `ui_locales_supported` names the catalog's languages. `claims_locales` is taken; no claim FerroSMART returns depends on a language, so the document names no `claims_locales_supported` | `oidc core §15.1`, `§3.1.2.1`, `§5.2`; `discovery §3` | `display_locales_and_acr_values_are_taken` |
 | `auth_time` | every ID Token carries `auth_time`, the upstream ID Token's own, or the time the upstream login returned when it names none; a refresh keeps it | `oidc core §15.1`, `§2` | `the_id_token_is_rs256_and_carries_the_upstream_login_s_auth_time` |
 | `max_age` | goes to the upstream login; an upstream `auth_time` older than `max_age`, or none, begins the upstream login again with `prompt=login`, once, and a login still older answers `login_required`; `max_age=0` is `prompt=login`; a value that is no number of seconds is `invalid_request` | `oidc core §15.1`, `§3.1.2.1`, `§3.1.2.6` | `an_upstream_login_older_than_max_age_is_begun_again_with_prompt_login` |
@@ -5714,8 +5716,23 @@ sequenceDiagram
   the UI; `prompt=consent` always does, since it always reaches `GET
   /consent`. A remembered consent, the administrator's registration and a
   first-party app still answer without the UI, by the rules of 13.6 item 6.
-  The chooser, the error pages, logout and the management page keep their
-  built-in pages until their own issues move them (#826, #828).
+  The error pages, logout and the management page (with its chooser) keep
+  their built-in pages until #828 moves them.
+- **The chooser** (#826). Where FerroSMART would draw `/login` for an
+  authorization request (the client may use more than one upstream
+  provider), it hands the UI a `login` challenge before the person logs
+  in: the client's display metadata, the providers it may use (name,
+  label, protocol), the request's `login_hint` and `ui_locales`. `POST
+  .../login` takes `upstream`, refuses one the client may not use (`400
+  invalid_request`, recorded as `interaction-refused`, the challenge left
+  live), uses the challenge up and answers `redirect_to`; the return checks
+  the request cookie before it begins that provider's login with the
+  request's `prompt`, `max_age`, `login_hint` and `ui_locales` (`oidc core
+  §3.1.2.1`). The UI shows buttons and never a credential field: the
+  credentials go only to the provider (RFC 9700 §2.4). `prompt=select_account`
+  draws no chooser: with one provider, account selection belongs to that
+  provider, which receives the prompt. A `login` challenge takes no
+  accept, reject or search, and a `consent` challenge takes no `login`.
 - **The patient, encounter and purpose** (#827). A standalone launch that
   needs context (`smart app-launch`, Obtain authorization code: "the EHR
   may provide the end-user with a patient selection widget"; `smart

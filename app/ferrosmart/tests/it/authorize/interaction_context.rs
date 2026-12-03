@@ -41,6 +41,7 @@ async fn over_fhir() -> (Case, MockServer) {
         resource: &resource,
         base: &base,
         scope: FHIR_SCOPE,
+        extra: "",
     })
     .await;
     (case, fhir)
@@ -74,6 +75,7 @@ async fn over_openehr() -> (Case, MockServer) {
         resource: &resource,
         base: &base,
         scope: OPENEHR_SCOPE,
+        extra: "",
     })
     .await;
     (case, openehr)
@@ -113,7 +115,11 @@ async fn accepted(case: &Case, ui: &str, (cookie, challenge): (&str, &str), body
 
 /// Asserts the JSON `answer` holds to the schema the served OpenAPI
 /// document gives the operation `method` `template`.
-async fn holds_answer(case: &Case, (method, template): (&str, &str), answer: (StatusCode, Value)) {
+pub(super) async fn holds_answer(
+    case: &Case,
+    (method, template): (&str, &str),
+    answer: (StatusCode, Value),
+) {
     let (_, _, document) = case.smart.get("/admin/openapi.json", None).await;
     let document: Value = serde_json::from_str(&document).expect("the OpenAPI document");
     let (status, body) = answer;
