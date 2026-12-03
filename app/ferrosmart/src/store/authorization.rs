@@ -15,7 +15,7 @@ use crate::store::{
 };
 
 /// The columns of a pending authorization, as [`read_pending`] reads them.
-const PENDING: &str = "SELECT id, client_id, redirect_uri, scope, state, nonce, code_challenge, \
+pub(super) const PENDING: &str = "SELECT id, client_id, redirect_uri, scope, state, nonce, code_challenge, \
     dpop_jkt, audience, upstream_state, upstream_nonce, upstream_verifier, form_token, subject, fhir_user, \
     display_name, offered_scope, auth_time, extract(epoch FROM expires_at)::bigint AS expires, purpose, \
     upstream_session, launch_context, roles, prompt, max_age, ui_locales, reauthenticated, \
@@ -363,7 +363,7 @@ impl Transaction {
 }
 
 /// Reads a pending authorization row.
-fn read_pending(row: &sqlx::postgres::PgRow) -> Result<Pending, StoreError> {
+pub(super) fn read_pending(row: &sqlx::postgres::PgRow) -> Result<Pending, StoreError> {
     let id: String = row.try_get("id")?;
     let purpose = match row.try_get::<String, _>("purpose")?.as_str() {
         "manage" => Purpose::Manage,

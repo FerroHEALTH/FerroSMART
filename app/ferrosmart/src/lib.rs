@@ -24,6 +24,7 @@ pub mod command;
 pub mod config;
 pub mod discovery;
 pub mod form;
+pub mod interaction;
 pub mod introspect;
 pub mod keygen;
 pub mod launch;

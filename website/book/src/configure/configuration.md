@@ -220,6 +220,17 @@ The deployment's own words on the pages. Content, never code.
 | `consent_text` | The deployment's words on the consent page, such as what it does with the access a person gives |
 | `smart_style_url` | The `smart_style_url` every token response carries: an `https` URL of the deployment's SMART style document; empty for none |
 
+## `[ferrosmart.interaction]`
+
+An external consent UI over the interaction API
+([Run your own consent UI](../integrate/consent-ui.md)). Without the table
+FerroSMART draws its own consent page.
+
+| Key | What it is |
+|---|---|
+| `url` | Where the browser goes with `?challenge=`: an `https` URL with no fragment |
+| `client_id` | The UI's client: an administrator's `private_key_jwt` client with the client credentials grant and `system/interaction` in its ceiling |
+
 ## `[ferrosmart.brand]`
 
 The deployment's User Access Brands Bundle (SMART App Launch 2.2.0, User

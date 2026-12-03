@@ -17,7 +17,7 @@ use super::*;
 const SCOPE: &str = "openid fhirUser user/Observation.rs";
 
 /// Runs `statement` against the case's database.
-async fn execute(smart: &Smart, statement: &'static str) -> Result<u64, sqlx::Error> {
+pub(super) async fn execute(smart: &Smart, statement: &'static str) -> Result<u64, sqlx::Error> {
     let url = secrecy::ExposeSecret::expose_secret(&smart.database.url).to_owned();
     let mut connection = sqlx::PgConnection::connect(&url).await?;
     Ok(sqlx::query(statement)
@@ -27,7 +27,7 @@ async fn execute(smart: &Smart, statement: &'static str) -> Result<u64, sqlx::Er
 }
 
 /// Marks the app `app` as one that registered itself.
-async fn registers_itself(smart: &Smart) {
+pub(super) async fn registers_itself(smart: &Smart) {
     let marked = execute(
         smart,
         "UPDATE client SET registered_by = 'self' WHERE client_id = 'app'",

@@ -237,7 +237,7 @@ impl FromRequestParts<Arc<AppState>> for OnClient {
 }
 
 /// Returns `response` marked never to be stored (RFC 9111 §5.2.2.5).
-fn no_store(mut response: Response) -> Response {
+pub(crate) fn no_store(mut response: Response) -> Response {
     response
         .headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));

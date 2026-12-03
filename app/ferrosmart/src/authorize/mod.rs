@@ -14,6 +14,7 @@
 pub mod callback;
 pub mod choose;
 pub mod consent;
+pub mod interaction;
 pub mod manage;
 mod oidc;
 pub mod par;

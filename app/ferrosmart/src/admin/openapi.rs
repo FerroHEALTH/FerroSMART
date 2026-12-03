@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The OpenAPI 3.1 document of the administration API, and the operation
-//! table every admin route is built from, so the document and the router
-//! name the same operations (`docs/architecture.md` §13.8).
+//! The OpenAPI 3.1 document of the administration and interaction APIs.
+//!
+//! Every route of theirs is built from the operation table, so the document
+//! and the router name the same operations (`docs/architecture.md` §13.8).
 //!
 //! The standard endpoints (`/authorize`, `/token`, `/introspect`, `/revoke`
 //! and the discovery documents) are described by their RFCs and are not in
@@ -110,14 +111,18 @@ pub fn routes(operations: Vec<Operation>) -> Router<Arc<AppState>> {
 }
 
 /// Returns every operation the document describes, as method and route
-/// template: the admin API, client registration, the audit records and the
-/// document itself.
+/// template.
+///
+/// They are the admin API, client registration, the audit records, the
+/// interaction API with its browser return, and the document itself.
 #[must_use]
 pub fn operations() -> Vec<(Method, &'static str)> {
     super::table()
         .into_iter()
         .chain(super::register::table())
         .chain(crate::audit_log::table())
+        .chain(crate::interaction::table())
+        .chain(crate::interaction::return_table())
         .chain(table())
         .map(|operation| (operation.method, operation.path))
         .collect()

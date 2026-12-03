@@ -18,7 +18,7 @@ use ferrohealth_ui::theme::Preferences;
 use ferrohealth_ui::view::button::{Variant, label};
 use ferrohealth_ui::view::error_page::{ErrorPage, Status, Way, error_page};
 use ferrohealth_ui::view::form::{check, check_field, field, fieldset};
-use ferrohealth_ui::view::scope::{ScopeGrant, scope_grants};
+use ferrohealth_ui::view::scope::{Grant, Operation, ScopeGrant, scope_grants};
 use ferrohealth_ui::view::shell::{
     Document, Footer, centred, document, ferrosmart_mark, lockup_plain,
 };
@@ -1038,6 +1038,69 @@ fn scope_list(locale: &Locale, label: &str, scopes: &[&str]) -> Html {
         Html::raw(format!("<p>{}</p>", Html::text(words)))
     };
     Html::join([scope_grants(locale, label, grants), named])
+}
+
+/// One offered scope in the plain words of a request's languages, as the
+/// interaction API hands it to an external UI (`docs/architecture.md`
+/// §13.34).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScopeWords {
+    /// What the scope reaches or asks for, as the consent page says it.
+    pub words: String,
+    /// The operations a resource scope permits, in words; empty for any
+    /// other scope.
+    pub operations: Vec<String>,
+}
+
+/// Returns the language `pending`'s `ui_locales` ask for, as the consent
+/// page negotiates it without a browser's own (OpenID Connect Core 1.0
+/// §3.1.2.1), and the plain words of each scope of `scopes` in it.
+#[must_use]
+pub fn scope_words(pending: &Pending, scopes: &[&str]) -> (String, Vec<ScopeWords>) {
+    let locale = negotiated(&HeaderMap::new(), pending);
+    let words = scopes
+        .iter()
+        .map(|scope| {
+            if crate::scopes::is_extension(scope) {
+                let words = locale.lookup_with(
+                    &*CATALOG,
+                    "scope-extension",
+                    &[("scopes", Arg::from(*scope))],
+                );
+                return ScopeWords {
+                    words,
+                    operations: Vec::new(),
+                };
+            }
+            let read = ScopeGrant::read(&locale, *scope, |read| {
+                (
+                    resource_words(&locale, &read.resource),
+                    read.resource == "*",
+                )
+            });
+            match read.grant {
+                Grant::Granted {
+                    scope, resource, ..
+                } => ScopeWords {
+                    words: format!("{} · {resource}", scope.compartment.words(&locale).text()),
+                    operations: Operation::ALL
+                        .into_iter()
+                        .filter(|each| scope.operations.permits(*each))
+                        .map(|each| each.words(&locale).text().to_owned())
+                        .collect(),
+                },
+                Grant::Request(request) => ScopeWords {
+                    words: request.words(&locale).text().to_owned(),
+                    operations: Vec::new(),
+                },
+                Grant::Refused(why) => ScopeWords {
+                    words: why.text().to_owned(),
+                    operations: Vec::new(),
+                },
+            }
+        })
+        .collect();
+    (locale.tag(), words)
 }
 
 /// Returns the plain words for the FHIR resource type `resource` in

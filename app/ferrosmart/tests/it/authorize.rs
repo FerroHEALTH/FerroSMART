@@ -2628,6 +2628,7 @@ mod ehr_picker;
 mod encounter_picker;
 mod fhir_user_lookup;
 mod id_token_algorithms;
+mod interaction;
 mod logout;
 mod onward_exchange;
 mod paired_picker;

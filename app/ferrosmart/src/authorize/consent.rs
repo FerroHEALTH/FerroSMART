@@ -145,6 +145,11 @@ pub async fn consent_get(State(state): State<Arc<AppState>>, headers: HeaderMap)
         Ok(client) => client,
         Err(response) => return *response,
     };
+    // NOTE: RFC 6749 §4.1.1 leaves to the server how it asks the person, so a
+    // deployment's own UI may ask in its place (docs/architecture.md §13.34).
+    if let Some(ui) = &state.settings().interaction {
+        return super::interaction::hand_over(&state, &pending, ui).await;
+    }
     // NOTE: RFC 8252 §8.6, a request shown the page though a remembered consent
     // covers it starts from that decision, the remember box ticked.
     let remembered = match &pending.subject {
@@ -171,6 +176,11 @@ pub async fn consent_post(
     let Ok(form) = Params::parse(&body, &["scope"]) else {
         return pages::fault(&state, Fault::BadRequest);
     };
+    // NOTE: our own design, with an external UI the built-in page is never drawn,
+    // so no decision is posted to it.
+    if state.settings().interaction.is_some() {
+        return pages::fault(&state, Fault::BadRequest);
+    }
     let pending = match logged_in(&state, &headers).await {
         Ok(pending) => pending,
         Err(response) => return *response,
@@ -194,7 +204,16 @@ pub async fn consent_post(
         // time, so no consent to it is remembered.
         let remember = form.get("remember") == Some("yes") && !client.registered_itself();
         let basis = Basis::Person { remember };
-        approve(&state, &pending, &form.all("scope"), basis, &back, from).await
+        approve(
+            &state,
+            &pending,
+            &form.all("scope"),
+            basis,
+            &back,
+            from,
+            None,
+        )
+        .await
     } else {
         tracing::info!(
             target: "ferrosmart::audit",
@@ -301,7 +320,8 @@ pub fn without_page(client: &Client, person: Person, offered: &[&str]) -> Option
 }
 
 /// Issues the code for the offered fixed scopes and the resource scopes the
-/// person kept, and sends the browser back to the app with it.
+/// person kept, and sends the browser back to the app with it; `through`
+/// names the external UI's client when the person decided there.
 pub(super) async fn approve(
     state: &AppState,
     pending: &Pending,
@@ -309,6 +329,7 @@ pub(super) async fn approve(
     basis: Basis,
     back: &Back,
     from: IpAddr,
+    through: Option<&str>,
 ) -> Response {
     let offered = pending.offered_scope.as_deref().unwrap_or_default();
     let mut granted: Vec<&str> = offered
@@ -365,7 +386,7 @@ pub(super) async fn approve(
         person_claims: pending.person_claims.granted(&granted.join(" ")),
         acr: pending.acr,
     };
-    if let Err(error) = issue_code(state, &hash, &grant, basis, from).await {
+    if let Err(error) = issue_code(state, &hash, &grant, basis, from, through).await {
         tracing::error!(error = %ferrohealth_server::run::chain(&error), "the code could not be stored");
         return back.deny(Denial {
             error: "server_error",
@@ -384,8 +405,14 @@ async fn issue_code(
     grant: &Code,
     basis: Basis,
     from: IpAddr,
+    through: Option<&str>,
 ) -> Result<(), audit::RecordFailure> {
-    let endpoint = state.settings().endpoint_url(CONSENT_ROUTE);
+    let route = if through.is_some() {
+        super::interaction::RETURN_ROUTE
+    } else {
+        CONSENT_ROUTE
+    };
+    let endpoint = state.settings().endpoint_url(route);
     let happening = |event, details| audit::Happening {
         event,
         issuer: &state.settings().issuer,
@@ -443,16 +470,14 @@ async fn issue_code(
         .map_err(audit::RecordFailure::Store)?;
     }
     // NOTE: no specification governs audit content: our own design, the record of a
-    // code names the basis it was issued on.
-    lane.commit_happening(
-        tx,
-        &happening(
-            audit::Event::CodeIssued,
-            vec![
-                ("scope", grant.scope.clone()),
-                ("basis", String::from(basis.code())),
-            ],
-        ),
-    )
-    .await
+    // code names the basis it was issued on and the external UI the person decided at.
+    let mut details = vec![
+        ("scope", grant.scope.clone()),
+        ("basis", String::from(basis.code())),
+    ];
+    if let Some(client) = through {
+        details.push(("interaction_client", client.to_owned()));
+    }
+    lane.commit_happening(tx, &happening(audit::Event::CodeIssued, details))
+        .await
 }

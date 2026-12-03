@@ -3,9 +3,10 @@
 --
 -- An authorization in flight (docs/architecture.md sections 13.6 and 13.9):
 -- the pushed request a request_uri names, the validated request through its
--- login, the code it ends in, the EHR launches an app redeems, and the jti of
--- every client assertion and launch JWT until it expires. Request URIs, codes
--- and launch values are kept only as SHA-256.
+-- login, the screen an external UI answers for it, the code it ends in, the
+-- EHR launches an app redeems, and the jti of every client assertion and
+-- launch JWT until it expires. Request URIs, codes, challenges and launch
+-- values are kept only as SHA-256.
 
 -- A pushed authorization request (RFC 9126 §2), used once (§4).
 CREATE TABLE pushed_request (
@@ -54,6 +55,29 @@ CREATE TABLE pending_authorization (
         CHECK (acr IN ('low', 'substantial', 'high'))
 );
 CREATE INDEX pending_authorization_expires_at ON pending_authorization (expires_at);
+
+-- A screen of a pending authorization handed to the external UI of
+-- [ferrosmart.interaction] (docs/architecture.md section 13.34): the
+-- challenge, at most one live per request, used up by its accept or reject,
+-- and the verifier of that decision, used once at the return. Both are kept
+-- only as SHA-256; the row goes with its request.
+CREATE TABLE interaction_challenge (
+    challenge_hash text PRIMARY KEY,
+    pending_id text NOT NULL
+        REFERENCES pending_authorization (id) ON DELETE CASCADE,
+    kind text NOT NULL CONSTRAINT interaction_challenge_kind_check
+        CHECK (kind IN ('consent')),
+    used_at timestamptz,
+    interaction_client text,
+    decision text CONSTRAINT interaction_challenge_decision_check
+        CHECK (decision IN ('accept', 'reject')),
+    scope text,
+    remember boolean NOT NULL DEFAULT false,
+    verifier_hash text CONSTRAINT interaction_challenge_verifier_hash_key UNIQUE,
+    verifier_expires_at timestamptz,
+    verifier_used_at timestamptz
+);
+CREATE INDEX interaction_challenge_pending_id ON interaction_challenge (pending_id);
 
 CREATE TABLE authorization_code (
     code_hash text PRIMARY KEY,

@@ -279,12 +279,14 @@ pub fn router(state: Arc<AppState>) -> Router {
             get(authorize::manage::manage_get).post(authorize::manage::manage_post),
         )
         .merge(crate::admin::router(&state))
+        .merge(crate::interaction::router(&state))
         .merge(crate::admin::register::router())
         .merge(authorize::wallet::router())
         .merge(crate::admin::openapi::routes(
             crate::audit_log::table()
                 .into_iter()
                 .chain(crate::admin::openapi::table())
+                .chain(crate::interaction::return_table())
                 .collect(),
         ))
         .with_state(Arc::clone(&state));

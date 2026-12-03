@@ -49,6 +49,12 @@ pub enum Error {
         /// The rule broken.
         rule: &'static str,
     },
+    /// `[ferrosmart.interaction]` breaks a rule.
+    #[error("`ferrosmart.interaction`: {rule}")]
+    Interaction {
+        /// The rule broken.
+        rule: &'static str,
+    },
     /// An upstream provider's table breaks a rule.
     #[error("`ferrosmart.upstream`: {rule}")]
     Upstream {

@@ -101,6 +101,18 @@ pub struct Settings {
     /// FerroSMART's own SMART Backend Services client, when
     /// `[ferrosmart.backend]` is set.
     pub backend: Option<Backend>,
+    /// The external UI of `[ferrosmart.interaction]`, when it is set.
+    pub interaction: Option<Interaction>,
+}
+
+/// The external UI that answers the screens of an authorization, resolved
+/// from `[ferrosmart.interaction]` (`docs/architecture.md` §13.34).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Interaction {
+    /// Where the browser is sent with `?challenge=`.
+    pub url: Url,
+    /// The client the UI's back end calls the interaction API as.
+    pub client_id: String,
 }
 
 /// FerroSMART's own SMART Backend Services client, resolved from
@@ -270,6 +282,7 @@ impl Config {
             brand: brand(section)?,
             audit: audit(&section.audit, &issuer)?,
             backend: backend(section, &keys)?,
+            interaction: interaction(section.interaction.as_ref())?,
         })
     }
 }
@@ -360,6 +373,30 @@ fn backend(
         keys: Arc::new(ring),
     }))
 }
+/// Returns the external UI `section` names: an `https` URL with no
+/// fragment, and the client it calls the interaction API as.
+fn interaction(
+    section: Option<&crate::config::InteractionSection>,
+) -> Result<Option<Interaction>, Error> {
+    let Some(section) = section else {
+        return Ok(None);
+    };
+    let rule = |rule| Error::Interaction { rule };
+    // NOTE: RFC 6749 §3.1, the UI is part of the authorization endpoint's
+    // exchange with the person, so it requires TLS and names no fragment.
+    let url = Url::parse(&section.url)
+        .ok()
+        .filter(|url| url.scheme() == "https" && url.fragment().is_none())
+        .ok_or(rule("`url` is an https URL with no fragment"))?;
+    if section.client_id.trim().is_empty() {
+        return Err(rule("`client_id` names the UI's registered client"));
+    }
+    Ok(Some(Interaction {
+        url,
+        client_id: section.client_id.clone(),
+    }))
+}
+
 /// Returns the audit lane `section` describes for the server at `issuer`.
 fn audit(section: &AuditSection, issuer: &Url) -> Result<AuditSettings, Error> {
     let feed = section
