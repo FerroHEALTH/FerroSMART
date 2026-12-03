@@ -45,6 +45,7 @@ CREATE TABLE pending_authorization (
     prompt text NOT NULL DEFAULT '',
     max_age bigint CONSTRAINT pending_authorization_max_age_check CHECK (max_age >= 0),
     ui_locales text,
+    login_hint text,
     reauthenticated boolean NOT NULL DEFAULT false,
     person_claims jsonb,
     upstream_provider text,
@@ -66,11 +67,12 @@ CREATE TABLE interaction_challenge (
     pending_id text NOT NULL
         REFERENCES pending_authorization (id) ON DELETE CASCADE,
     kind text NOT NULL CONSTRAINT interaction_challenge_kind_check
-        CHECK (kind IN ('consent')),
+        CHECK (kind IN ('login', 'consent')),
     used_at timestamptz,
     interaction_client text,
     decision text CONSTRAINT interaction_challenge_decision_check
-        CHECK (decision IN ('accept', 'reject')),
+        CHECK (decision IN ('login', 'accept', 'reject')),
+    upstream text,
     scope text,
     remember boolean NOT NULL DEFAULT false,
     basis text CONSTRAINT interaction_challenge_basis_check

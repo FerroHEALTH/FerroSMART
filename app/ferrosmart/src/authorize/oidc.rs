@@ -56,6 +56,12 @@ pub(super) fn read(params: &Params) -> Result<Asking, Denial> {
         asking.max_age = Some(seconds);
     }
     asking.ui_locales = params.get("ui_locales").map(str::to_owned);
+    // NOTE: OpenID Connect Core 1.0 §3.1.2.1, login_hint is a hint to the server
+    // about the login identifier, so it is passed on and never taken as an identity.
+    asking.login_hint = params
+        .get("login_hint")
+        .filter(|hint| !hint.is_empty())
+        .map(str::to_owned);
     asking.acr = params
         .get("acr_values")
         .and_then(crate::assurance::requested);
@@ -64,8 +70,8 @@ pub(super) fn read(params: &Params) -> Result<Asking, Denial> {
 
 /// Returns the upstream authorization request `url` carrying what `asking`
 /// passes on: `prompt` (`login`, `select_account`, beside any value the
-/// request already carries), `max_age` and `ui_locales` (OpenID Connect
-/// Core 1.0 §3.1.2.1), and as `acr_values` the provider's values that reach
+/// request already carries), `max_age`, `ui_locales` and `login_hint`
+/// (OpenID Connect Core 1.0 §3.1.2.1), and as `acr_values` the provider's values that reach
 /// both the level asked and the provider's minimum, by its `assurance`.
 pub(super) fn upstream(mut url: Url, asking: &Asking, assurance: &Assurance) -> Url {
     let mut pairs: Vec<(String, String)> = url.query_pairs().into_owned().collect();
@@ -91,6 +97,10 @@ pub(super) fn upstream(mut url: Url, asking: &Asking, assurance: &Assurance) -> 
     }
     if let Some(ui_locales) = &asking.ui_locales {
         pairs.push((String::from("ui_locales"), ui_locales.clone()));
+    }
+    if let Some(login_hint) = &asking.login_hint {
+        pairs.retain(|(name, _)| name != "login_hint");
+        pairs.push((String::from("login_hint"), login_hint.clone()));
     }
     if let Some(level) = asking.acr.max(assurance.minimum()) {
         let values = assurance.values_from(level);
@@ -159,6 +169,24 @@ mod tests {
         assert!(pairs.contains(&(String::from("ui_locales"), String::from("nl en"))));
         assert_eq!(1, pairs.iter().filter(|(name, _)| name == "prompt").count());
         assert!(!pairs.iter().any(|(name, _)| name == "acr_values"));
+    }
+
+    #[test]
+    fn a_login_hint_is_passed_on_once_and_an_empty_one_is_none() {
+        let asking = read_query("login_hint=synthetic%40example.org").expect("taken");
+        assert_eq!(Some("synthetic@example.org"), asking.login_hint.as_deref());
+        let url = upstream(
+            Url::parse("https://idp.example.org/authorize?login_hint=other").expect("a URL"),
+            &asking,
+            &Assurance::default(),
+        );
+        let hints: Vec<String> = url
+            .query_pairs()
+            .filter(|(name, _)| name == "login_hint")
+            .map(|(_, value)| value.into_owned())
+            .collect();
+        assert_eq!(vec![String::from("synthetic@example.org")], hints);
+        assert_eq!(None, read_query("login_hint=").expect("taken").login_hint);
     }
 
     #[test]

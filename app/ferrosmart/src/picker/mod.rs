@@ -191,7 +191,13 @@ pub(crate) async fn own_record(
                 {
                     return pages::server_error(state, &error);
                 }
-                return crate::authorize::interaction::hand_over(state, pending, ui).await;
+                return crate::authorize::interaction::hand_over(
+                    state,
+                    pending,
+                    ui,
+                    crate::store::interaction::Kind::Consent,
+                )
+                .await;
             }
             return see_other(&format!(
                 "{}?patient={id}",
@@ -332,7 +338,13 @@ pub async fn picker_get(
     // NOTE: SMART App Launch 2.2.0, Obtain authorization code, the patient selection
     // widget is the deployment's own UI when it names one (docs/architecture.md §13.34).
     if let Some(ui) = &state.settings().interaction {
-        return crate::authorize::interaction::hand_over(&state, &pending, ui).await;
+        return crate::authorize::interaction::hand_over(
+            &state,
+            &pending,
+            ui,
+            crate::store::interaction::Kind::Consent,
+        )
+        .await;
     }
     let Ok(params) = Params::parse(query.unwrap_or_default().as_bytes(), &[]) else {
         return pages::fault(&state, Fault::BadRequest);

@@ -11,12 +11,13 @@
 
 use sqlx::Row as _;
 
-use crate::store::authorization::{PENDING, read_pending};
 use crate::store::{Pending, Store, StoreError, Transaction};
 
 /// The screen a challenge stands for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
+    /// The upstream provider the person logs in at.
+    Login,
     /// The consent decision.
     Consent,
 }
@@ -26,6 +27,7 @@ impl Kind {
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
+            Self::Login => "login",
             Self::Consent => "consent",
         }
     }
@@ -34,6 +36,8 @@ impl Kind {
 /// What the UI decided.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Choice {
+    /// The person chose the upstream provider to log in at.
+    Login,
     /// The person allowed the request.
     Accept,
     /// The person declined it.
@@ -44,6 +48,7 @@ impl Choice {
     /// The choice as the store writes it.
     const fn as_str(self) -> &'static str {
         match self {
+            Self::Login => "login",
             Self::Accept => "accept",
             Self::Reject => "reject",
         }
@@ -65,6 +70,8 @@ pub struct Decision {
     /// The basis the code of an accept rests on: `page` when the person
     /// decided the consent in the UI, else the basis that answered it.
     pub basis: Option<String>,
+    /// The upstream provider a login choice names.
+    pub upstream: Option<String>,
 }
 
 /// A live verifier: the request it returns to and the decision it carries.
@@ -106,19 +113,39 @@ impl Store {
     }
 
     /// Returns the live request whose unused challenge has the SHA-256
-    /// `challenge_hash`.
+    /// `challenge_hash`, with the challenge's kind.
     ///
     /// # Errors
-    /// Returns [`StoreError::Database`] when the query fails.
-    pub async fn challenged(&self, challenge_hash: &str) -> Result<Option<Pending>, StoreError> {
-        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
-            "{PENDING} WHERE id = (SELECT pending_id FROM interaction_challenge \
-             WHERE challenge_hash = $1 AND used_at IS NULL) AND expires_at > now()"
-        )))
+    /// Returns [`StoreError::Database`] when the query fails, and
+    /// [`StoreError::Corrupt`] for a kind the server never writes.
+    pub async fn challenged(
+        &self,
+        challenge_hash: &str,
+    ) -> Result<Option<(Pending, Kind)>, StoreError> {
+        let row = sqlx::query(
+            "SELECT pending_id, kind FROM interaction_challenge \
+             WHERE challenge_hash = $1 AND used_at IS NULL",
+        )
         .bind(challenge_hash)
         .fetch_optional(&self.pool)
         .await?;
-        row.map(|row| read_pending(&row)).transpose()
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        let pending_id: String = row.try_get("pending_id")?;
+        let kind = match row.try_get::<String, _>("kind")?.as_str() {
+            "login" => Kind::Login,
+            "consent" => Kind::Consent,
+            _ => {
+                return Err(StoreError::Corrupt {
+                    client_id: pending_id,
+                });
+            }
+        };
+        Ok(self
+            .pending(&pending_id)
+            .await?
+            .map(|pending| (pending, kind)))
     }
 
     /// Returns the unused, unexpired verifier whose SHA-256 is
@@ -130,7 +157,8 @@ impl Store {
     /// writes.
     pub async fn verified(&self, verifier_hash: &str) -> Result<Option<Verified>, StoreError> {
         let row = sqlx::query(
-            "SELECT c.pending_id, c.decision, c.scope, c.remember, c.interaction_client, c.basis \
+            "SELECT c.pending_id, c.decision, c.scope, c.remember, c.interaction_client, c.basis, \
+             c.upstream \
              FROM interaction_challenge c JOIN pending_authorization p ON p.id = c.pending_id \
              WHERE c.verifier_hash = $1 AND c.verifier_used_at IS NULL \
              AND c.verifier_expires_at > now() AND p.expires_at > now()",
@@ -143,6 +171,7 @@ impl Store {
         };
         let pending_id: String = row.try_get("pending_id")?;
         let choice = match row.try_get::<Option<String>, _>("decision")?.as_deref() {
+            Some("login") => Choice::Login,
             Some("accept") => Choice::Accept,
             Some("reject") => Choice::Reject,
             _ => {
@@ -161,6 +190,7 @@ impl Store {
                 .try_get::<Option<String>, _>("interaction_client")?
                 .unwrap_or_default(),
             basis: row.try_get("basis")?,
+            upstream: row.try_get("upstream")?,
         };
         Ok(Some(Verified {
             pending_id,
@@ -203,7 +233,7 @@ impl Transaction {
         let decided = sqlx::query(
             "UPDATE interaction_challenge c SET used_at = now(), interaction_client = $2, \
              decision = $3, scope = $4, remember = $5, verifier_hash = $6, \
-             verifier_expires_at = to_timestamp($7), basis = $8 \
+             verifier_expires_at = to_timestamp($7), basis = $8, upstream = $9 \
              WHERE c.challenge_hash = $1 AND c.used_at IS NULL AND EXISTS \
              (SELECT 1 FROM pending_authorization p WHERE p.id = c.pending_id AND p.expires_at > now())",
         )
@@ -215,6 +245,7 @@ impl Transaction {
         .bind(verifier_hash)
         .bind(verifier_expires_at)
         .bind(&decision.basis)
+        .bind(&decision.upstream)
         .execute(&mut *self.tx)
         .await?;
         Ok(decided.rows_affected() == 1)

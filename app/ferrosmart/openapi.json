@@ -863,7 +863,7 @@
       ],
       "get": {
         "operationId": "readChallenge",
-        "summary": "What the UI shows for a challenge: the app, the person, the offered scopes in the request's languages and whether the consent may be remembered.",
+        "summary": "What the UI shows for a challenge: for a `login`, the providers the client may use; for a `consent`, the app, the person, the offered scopes in the request's languages, what context is still needed and whether the consent may be remembered.",
         "security": [
           {
             "interaction": [
@@ -877,7 +877,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/InteractionChallenge"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/InteractionChallenge"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InteractionLoginChallenge"
+                    }
+                  ]
                 }
               }
             }
@@ -938,7 +945,7 @@
             }
           },
           "400": {
-            "description": "The body is no decision, lacks a patient the request needs, names a choice the request does not ask for or a purpose the server does not list, carries a consent decision where none is asked (`invalid_request`), or keeps a scope outside the offer (`invalid_scope`), or remembers a consent to an app that registered itself (`invalid_request`). A refused decision is recorded and leaves the challenge live.",
+            "description": "The body is no decision, lacks a patient the request needs, names a choice the request does not ask for or a purpose the server does not list, carries a consent decision where none is asked (`invalid_request`), or keeps a scope outside the offer (`invalid_scope`), or remembers a consent to an app that registered itself (`invalid_request`). A refused decision is recorded and leaves the challenge live. A challenge that is no consent is refused the same way.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1030,6 +1037,16 @@
           },
           "404": {
             "$ref": "#/components/responses/NoChallenge"
+          },
+          "400": {
+            "description": "The challenge is no consent (`invalid_request`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -1037,7 +1054,7 @@
     "/interaction/return": {
       "get": {
         "operationId": "returnFromInteraction",
-        "summary": "The browser back from the UI: FerroSMART checks the verifier and the request cookie, then sends the browser to the app with a code or an error.",
+        "summary": "The browser back from the UI: FerroSMART checks the verifier and the request cookie, then begins the chosen provider's login after a `login`, or sends the browser to the app with a code or an error after a `consent`.",
         "security": [],
         "parameters": [
           {
@@ -1052,7 +1069,7 @@
         ],
         "responses": {
           "303": {
-            "description": "To the app's redirect URI with `code` or `error`, `state` and `iss` (RFC 6749 §4.1.2, §4.1.2.1; RFC 9207 §2).",
+            "description": "To the chosen provider's login after a `login`; to the app's redirect URI with `code` or `error`, `state` and `iss` after a `consent` (RFC 6749 §4.1.2, §4.1.2.1; RFC 9207 §2).",
             "headers": {
               "Location": {
                 "schema": {
@@ -1164,7 +1181,7 @@
             }
           },
           "400": {
-            "description": "A search the request does not ask for, or one that names what the server cannot search by, or a purpose of use the server does not list, another than the one kept, or none where several are listed (`invalid_request`).",
+            "description": "A search the request does not ask for, or one that names what the server cannot search by, or a purpose of use the server does not list, another than the one kept, or none where several are listed (`invalid_request`). A challenge that is no consent is refused the same way.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1249,7 +1266,7 @@
             }
           },
           "400": {
-            "description": "The request needs no encounter of this patient (`invalid_request`).",
+            "description": "The request needs no encounter of this patient (`invalid_request`). A challenge that is no consent is refused the same way.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1276,6 +1293,71 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/interaction/challenges/{challenge}/login": {
+      "parameters": [
+        {
+          "name": "challenge",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The challenge FerroSMART sent the browser to the UI with."
+        }
+      ],
+      "post": {
+        "operationId": "chooseUpstream",
+        "summary": "Answers a `login` challenge with the provider the person chose; the browser follows `redirect_to`, and FerroSMART checks the request cookie before that provider's login begins. The UI shows buttons, never a credential field (RFC 9700 §2.4).",
+        "security": [
+          {
+            "interaction": [
+              "system/interaction"
+            ]
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InteractionLogin"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The decision is kept and the challenge used up; the browser follows `redirect_to` within 60 seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InteractionRedirect"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is no choice, the challenge is no login, or the client may not use the provider (`invalid_request`, recorded); the challenge stays live.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/InteractionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoChallenge"
           }
         }
       }
@@ -2658,6 +2740,143 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "InteractionLoginChallenge": {
+        "type": "object",
+        "required": [
+          "kind",
+          "client",
+          "upstreams",
+          "login_hint",
+          "ui_locales",
+          "expires_at"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "login"
+            ]
+          },
+          "client": {
+            "type": "object",
+            "required": [
+              "client_id",
+              "client_name",
+              "client_uri",
+              "logo_uri",
+              "policy_uri",
+              "tos_uri",
+              "registered_by"
+            ],
+            "properties": {
+              "client_id": {
+                "type": "string"
+              },
+              "client_name": {
+                "type": "string"
+              },
+              "client_uri": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uri"
+              },
+              "logo_uri": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uri"
+              },
+              "policy_uri": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uri"
+              },
+              "tos_uri": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uri"
+              },
+              "registered_by": {
+                "type": "string",
+                "enum": [
+                  "admin",
+                  "self"
+                ],
+                "description": "`self` for an app that registered itself (RFC 7591), whose URLs are shown only when they share the redirect URI's scheme and host (RFC 7591 §5)."
+              }
+            },
+            "description": "The app's RFC 7591 §2 display metadata."
+          },
+          "upstreams": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "label",
+                "protocol"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "What `login` names as `upstream`."
+                },
+                "label": {
+                  "type": "string",
+                  "description": "The words the built-in chooser shows."
+                },
+                "protocol": {
+                  "type": "string",
+                  "enum": [
+                    "oidc",
+                    "saml",
+                    "openid4vp"
+                  ]
+                }
+              }
+            },
+            "description": "The upstream providers the client may use."
+          },
+          "login_hint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The request's `login_hint` (OpenID Connect Core 1.0 §3.1.2.1): a hint only, never who the person is. FerroSMART passes it to an OpenID Connect provider and to no other."
+          },
+          "ui_locales": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The request's `ui_locales`."
+          },
+          "expires_at": {
+            "type": "integer",
+            "description": "When the challenge lapses with its request, in seconds since the epoch."
+          }
+        }
+      },
+      "InteractionLogin": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "upstream"
+        ],
+        "properties": {
+          "upstream": {
+            "type": "string",
+            "description": "The name of the provider the person chose."
           }
         }
       }

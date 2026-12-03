@@ -28,6 +28,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 pub mod context;
+pub mod login;
 
 use crate::admin::openapi::Operation;
 use crate::audit::{self, Connected, Happening, RecordFailure};
@@ -88,6 +89,7 @@ pub fn table() -> Vec<Operation> {
         Operation::post(REJECT_ROUTE, reject),
         Operation::get(context::PATIENTS_ROUTE, context::patients),
         Operation::get(context::ENCOUNTERS_ROUTE, context::encounters),
+        Operation::post(login::LOGIN_ROUTE, login::login),
     ]
 }
 
@@ -122,6 +124,12 @@ pub enum InteractionError {
     /// The decision remembers a consent the client may not have remembered.
     #[error("the consent to an app that registered itself is never remembered")]
     RememberRefused,
+    /// The operation does not take a challenge of this kind.
+    #[error("the challenge is not of the kind this operation takes")]
+    OtherKind,
+    /// The login names an upstream provider the client may not use.
+    #[error("the client may not use the upstream provider")]
+    UnknownUpstream,
     /// The decision keeps scopes or remembers a consent where a basis
     /// already answers the consent.
     #[error("the request asks no consent decision")]
@@ -153,6 +161,8 @@ impl InteractionError {
             Self::Unreadable(_)
             | Self::RememberRefused
             | Self::ConsentNotAsked
+            | Self::OtherKind
+            | Self::UnknownUpstream
             | Self::Choice(ChoiceError::Invalid(_)) => (StatusCode::BAD_REQUEST, "invalid_request"),
             // NOTE: RFC 6749 §4.1.2.1, access_denied: the server denies the choice.
             Self::Choice(ChoiceError::Denied(_)) => (StatusCode::FORBIDDEN, "access_denied"),
@@ -188,8 +198,11 @@ impl IntoResponse for InteractionError {
 /// A challenge the UI holds: the request it stands for, its client, and the
 /// UI's own client.
 struct Held {
-    /// The pending request, its person logged in.
+    /// The pending request: its person logged in for a consent, not yet for
+    /// a login.
     pending: Pending,
+    /// The screen the challenge stands for.
+    kind: Kind,
     /// The request's client.
     client: Client,
     /// The UI's client.
@@ -204,11 +217,17 @@ async fn held(
     challenge: &str,
 ) -> Result<Held, InteractionError> {
     let ui = interface(state, access).await?;
-    let pending = state
+    let (pending, kind) = state
         .store()
         .challenged(&sha256(challenge))
         .await?
-        .filter(|pending| pending.subject.is_some() && pending.purpose == Purpose::Authorize)
+        .filter(|(pending, kind)| {
+            pending.purpose == Purpose::Authorize
+                && match kind {
+                    Kind::Consent => pending.subject.is_some(),
+                    Kind::Login => pending.subject.is_none() && pending.upstream_provider.is_none(),
+                }
+        })
         .ok_or(InteractionError::NotFound)?;
     let client = match &pending.client_id {
         Some(client_id) => state.store().client(client_id).await?,
@@ -217,6 +236,7 @@ async fn held(
     .ok_or(InteractionError::NotFound)?;
     Ok(Held {
         pending,
+        kind,
         client,
         ui: ui.client_id.clone(),
     })
@@ -308,6 +328,9 @@ async fn challenge(on: OnChallenge) -> Result<Response, InteractionError> {
     let OnChallenge {
         state, from, held, ..
     } = on;
+    if held.kind == Kind::Login {
+        return Ok(login::document(&state, &held));
+    }
     let offer = offered(&held.pending);
     let consent = standing(&state, &asked(&held, &offer)).await?.is_none();
     let shown = choice::shown(&state, &held.pending, from)
@@ -336,20 +359,11 @@ async fn challenge(on: OnChallenge) -> Result<Response, InteractionError> {
             })
         })
         .collect();
-    let about = client.shown_about(&pending.redirect_uri);
     let consent_text = &state.settings().branding.consent_text;
     let mut document = json!({
         "kind": Kind::Consent.as_str(),
         "consent": consent,
-        "client": {
-            "client_id": client.client_id,
-            "client_name": client.name,
-            "client_uri": about.home.as_ref().map(url::Url::as_str),
-            "logo_uri": about.logo.as_ref().map(url::Url::as_str),
-            "policy_uri": about.policy.as_ref().map(url::Url::as_str),
-            "tos_uri": about.terms.as_ref().map(url::Url::as_str),
-            "registered_by": if client.registered_itself() { "self" } else { "admin" },
-        },
+        "client": client_document(&client, &pending.redirect_uri),
         "person": { "name": pending.display_name },
         "aud": pending.audience,
         "locale": locale,
@@ -394,6 +408,7 @@ async fn accept(
         challenge,
         held,
     } = on;
+    consent_only(&held)?;
     let Json(acceptance) = body.map_err(InteractionError::Unreadable)?;
     // NOTE: SMART App Launch 2.2.0, Scopes and Launch Context, Standalone apps, an
     // accept without an encounter takes launch/encounter out of the offer.
@@ -458,6 +473,7 @@ async fn accept(
                 .map_or("page", crate::authorize::consent::Basis::code)
                 .to_owned(),
         ),
+        upstream: None,
     };
     decide(&state, &challenge, &held, decision, from).await
 }
@@ -482,14 +498,40 @@ async fn reject(on: OnChallenge) -> Result<Response, InteractionError> {
         challenge,
         held,
     } = on;
+    consent_only(&held)?;
     let decision = Decision {
         choice: Choice::Reject,
         scope: String::new(),
         remember: false,
         interaction_client: held.ui.clone(),
         basis: None,
+        upstream: None,
     };
     decide(&state, &challenge, &held, decision, from).await
+}
+
+/// Returns the RFC 7591 §2 display metadata of `client` the UI shows for a
+/// request that redirects to `redirect_uri`, with who registered it.
+fn client_document(client: &Client, redirect_uri: &str) -> Value {
+    let about = client.shown_about(redirect_uri);
+    json!({
+        "client_id": client.client_id,
+        "client_name": client.name,
+        "client_uri": about.home.as_ref().map(url::Url::as_str),
+        "logo_uri": about.logo.as_ref().map(url::Url::as_str),
+        "policy_uri": about.policy.as_ref().map(url::Url::as_str),
+        "tos_uri": about.terms.as_ref().map(url::Url::as_str),
+        "registered_by": if client.registered_itself() { "self" } else { "admin" },
+    })
+}
+
+/// Refuses a challenge that is not a consent's.
+fn consent_only(held: &Held) -> Result<(), InteractionError> {
+    if held.kind == Kind::Consent {
+        Ok(())
+    } else {
+        Err(InteractionError::OtherKind)
+    }
 }
 
 /// Returns the scopes FerroSMART offered for `pending`.
@@ -586,6 +628,11 @@ async fn decide(
             ],
         ),
         Choice::Reject => (audit::Event::InteractionRejected, REJECT_ROUTE, Vec::new()),
+        Choice::Login => (
+            audit::Event::InteractionAccepted,
+            login::LOGIN_ROUTE,
+            vec![("upstream", decision.upstream.clone().unwrap_or_default())],
+        ),
     };
     let endpoint = state.settings().endpoint_url(route);
     let record = happening(state, held, event, from, &endpoint, details);

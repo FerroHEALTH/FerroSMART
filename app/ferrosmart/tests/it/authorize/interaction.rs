@@ -55,6 +55,8 @@ pub(super) struct Over<'a> {
     pub(super) base: &'a str,
     /// The scope every request asks for.
     pub(super) scope: &'a str,
+    /// More `[ferrosmart]` tables, such as another upstream provider.
+    pub(super) extra: &'a str,
 }
 
 impl Case {
@@ -66,6 +68,7 @@ impl Case {
             resource: "",
             base: RESOURCE,
             scope: SCOPE,
+            extra: "",
         })
         .await
     }
@@ -98,7 +101,7 @@ impl Case {
             over.role,
             &clients,
             &[REDIRECT],
-            INTERACTION,
+            &format!("{INTERACTION}{}", over.extra),
         )
         .await;
         Self {
