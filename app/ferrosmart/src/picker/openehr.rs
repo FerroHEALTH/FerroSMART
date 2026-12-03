@@ -43,7 +43,7 @@ pub const OPERATION_SYSTEM: &str = "urn:openehr:its-rest:operation";
 
 /// The longest subject id or `ehr_id` the picker sends. No specification
 /// bounds either: our own design.
-const MAX_ID: usize = 255;
+pub(super) const MAX_ID: usize = 255;
 
 /// The EHR a lookup found, as the page shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]

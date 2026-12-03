@@ -52,10 +52,11 @@ use crate::pages::{self, Fault};
 use crate::server::AppState;
 use crate::store::Pending;
 
+pub mod choice;
 pub mod encounter;
 pub mod fhir_user;
 pub mod openehr;
-mod paired;
+pub(crate) mod paired;
 pub mod patient_index;
 pub mod purpose;
 pub(crate) mod send;
@@ -169,22 +170,35 @@ pub(crate) async fn own_record(
         match paired::context_of(state, pending, from, pairing, (id, None)).await {
             Ok(Some(context)) => context,
             Ok(None) => return pages::fault(state, Fault::NoOwnRecord),
-            Err(response) => return *response,
+            Err(unread) => return unread.page(state, pending, id),
         }
     } else {
         if let Err(response) = read_patient(state, pending, from, &pending.audience, id).await {
             return *response;
         }
+        let context = Context {
+            patient: Some(id.to_owned()),
+            ..Context::default()
+        };
         if encounter::wanted(state, pending) {
+            // NOTE: SMART App Launch 2.2.0, Obtain authorization code, the external UI
+            // chooses the encounter; the person's own record is the patient in context.
+            if let Some(ui) = &state.settings().interaction {
+                if let Err(error) = state
+                    .store()
+                    .set_launch_context(&pending.id, &context)
+                    .await
+                {
+                    return pages::server_error(state, &error);
+                }
+                return crate::authorize::interaction::hand_over(state, pending, ui).await;
+            }
             return see_other(&format!(
                 "{}?patient={id}",
                 state.settings().endpoint(PICKER_ROUTE)
             ));
         }
-        Context {
-            patient: Some(id.to_owned()),
-            ..Context::default()
-        }
+        context
     };
     enter(state, pending, &context, from).await
 }
@@ -298,6 +312,9 @@ pub enum PickerError {
     /// The store could not read or keep the person's recent patients.
     #[error("the recent patients could not be read or kept")]
     Store(#[source] crate::store::StoreError),
+    /// The openEHR base names no subject namespace to look an EHR up in.
+    #[error("the openEHR base names no subject namespace")]
+    NoNamespace,
 }
 
 /// `GET {issuer}/picker?name=&identifier=`: the picker page, with the
@@ -312,6 +329,11 @@ pub async fn picker_get(
         Ok(pending) => pending,
         Err(response) => return *response,
     };
+    // NOTE: SMART App Launch 2.2.0, Obtain authorization code, the patient selection
+    // widget is the deployment's own UI when it names one (docs/architecture.md §13.34).
+    if let Some(ui) = &state.settings().interaction {
+        return crate::authorize::interaction::hand_over(&state, &pending, ui).await;
+    }
     let Ok(params) = Params::parse(query.unwrap_or_default().as_bytes(), &[]) else {
         return pages::fault(&state, Fault::BadRequest);
     };
@@ -345,10 +367,33 @@ pub async fn picker_get(
             Err(error) => pages::server_error(&state, &error),
         };
     }
-    let mut url = match patient_url(base, None) {
-        Ok(url) => url,
-        Err(error) => return pages::server_error(&state, &error),
-    };
+    match search(&state, &pending, from, base, (name, identifier)).await {
+        Ok(found) => pages::picker(
+            &state,
+            &headers,
+            &pending,
+            Some((name, identifier)),
+            pages::Listed::Found(&found),
+        ),
+        Err(error) => pages::server_error(&state, &error),
+    }
+}
+
+/// Searches `Patient` at the FHIR base `base` by `name` and `identifier` as
+/// the person of `pending`, and returns the patients found, at most
+/// [`MAX_RESULTS`].
+///
+/// # Errors
+/// Returns the [`PickerError`] of a search that failed or answered no
+/// Bundle.
+pub(crate) async fn search(
+    state: &AppState,
+    pending: &Pending,
+    from: IpAddr,
+    base: &str,
+    (name, identifier): (Option<&str>, Option<&str>),
+) -> Result<Vec<Found>, PickerError> {
+    let mut url = patient_url(base, None).map_err(PickerError::Url)?;
     {
         let mut pairs = url.query_pairs_mut();
         if let Some(name) = name {
@@ -359,26 +404,12 @@ pub async fn picker_get(
         }
         pairs.append_pair("_count", &MAX_RESULTS.to_string());
     }
-    match send::as_person(
-        &state,
-        &pending,
-        from,
-        &fhir_ask(&url, base, Action::Query, PICKER_SCOPE),
-    )
-    .await
-    {
-        Ok(Value::Object(bundle)) if bundle.get("resourceType") == Some(&Value::from("Bundle")) => {
-            let found = patients(&Value::Object(bundle));
-            pages::picker(
-                &state,
-                &headers,
-                &pending,
-                Some((name, identifier)),
-                pages::Listed::Found(&found),
-            )
+    let ask = fhir_ask(&url, base, Action::Query, PICKER_SCOPE);
+    match send::as_person(state, pending, from, &ask).await? {
+        bundle @ Value::Object(_) if bundle.get("resourceType") == Some(&Value::from("Bundle")) => {
+            Ok(patients(&bundle))
         }
-        Ok(_) => pages::server_error(&state, &PickerError::Unreadable),
-        Err(error) => pages::server_error(&state, &error),
+        _ => Err(PickerError::Unreadable),
     }
 }
 
@@ -397,6 +428,11 @@ pub async fn picker_post(
     let Ok(form) = Params::parse(&body, &[]) else {
         return pages::fault(&state, Fault::BadRequest);
     };
+    // NOTE: our own design, with an external UI the picker page is never drawn, so
+    // no choice is posted to it.
+    if state.settings().interaction.is_some() {
+        return pages::fault(&state, Fault::BadRequest);
+    }
     let sent = form.get("form_token").unwrap_or_default();
     if !crate::authorize::constant_eq(sent.as_bytes(), pending.form_token.as_bytes()) {
         return pages::fault(&state, Fault::BadRequest);
@@ -442,9 +478,6 @@ pub async fn picker_post(
 
 /// Reads the patient `id` at the FHIR base `base` for the signed-in person
 /// of `pending`, or returns the page that says why it could not.
-///
-/// The person's own record is read by FerroSMART's Backend Services client
-/// on their behalf; any other patient is read again as the person.
 async fn read_patient(
     state: &AppState,
     pending: &Pending,
@@ -452,10 +485,41 @@ async fn read_patient(
     base: &str,
     id: &str,
 ) -> Result<Value, Box<Response>> {
-    let url = patient_url(base, Some(id))
-        .map_err(|error| Box::new(pages::server_error(state, &error)))?;
-    let person = send::Person::of(pending)
-        .ok_or_else(|| Box::new(pages::server_error(state, &PickerError::Unreadable)))?;
+    fetch_patient(state, pending, from, base, id)
+        .await
+        .map_err(|error| Box::new(patient_fault(state, pending, id, &error)))
+}
+
+/// Returns the page of a patient `id` that could not be read for the person
+/// of `pending`: their own record unreadable, a patient they may not see, or
+/// a server failure.
+fn patient_fault(state: &AppState, pending: &Pending, id: &str, error: &PickerError) -> Response {
+    let own = own_patient(state, &pending.audience, pending.fhir_user.as_deref()) == Some(id);
+    match error {
+        PickerError::Refused(_) if own => pages::fault(state, Fault::NoOwnRecord),
+        PickerError::Refused(_) => pages::fault(state, Fault::BadRequest),
+        error => pages::server_error(state, error),
+    }
+}
+
+/// Reads the patient `id` at the FHIR base `base` for the signed-in person
+/// of `pending`.
+///
+/// The person's own record is read by FerroSMART's Backend Services client
+/// on their behalf; any other patient is read again as the person.
+///
+/// # Errors
+/// Returns [`PickerError::Refused`] for a patient the server will not read
+/// for the person, and the [`PickerError`] of any other failure.
+pub(crate) async fn fetch_patient(
+    state: &AppState,
+    pending: &Pending,
+    from: IpAddr,
+    base: &str,
+    id: &str,
+) -> Result<Value, PickerError> {
+    let url = patient_url(base, Some(id)).map_err(PickerError::Url)?;
+    let person = send::Person::of(pending).ok_or(PickerError::Unreadable)?;
     let own = own_patient(state, &pending.audience, pending.fhir_user.as_deref()) == Some(id);
     let read = if own {
         // NOTE: SMART App Launch 2.2.0, Backend Services, no user authorization
@@ -468,17 +532,9 @@ async fn read_patient(
         let ask = fhir_ask(&url, base, Action::Read, PICKER_SCOPE);
         send::as_the(state, &person, from, &ask).await
     };
-    match read {
-        Ok(resource) if resource.get("id").and_then(Value::as_str) == Some(id) => Ok(resource),
-        Ok(_) => Err(Box::new(pages::server_error(
-            state,
-            &PickerError::Unreadable,
-        ))),
-        Err(PickerError::Refused(_)) if own => {
-            Err(Box::new(pages::fault(state, Fault::NoOwnRecord)))
-        }
-        Err(PickerError::Refused(_)) => Err(Box::new(pages::fault(state, Fault::BadRequest))),
-        Err(error) => Err(Box::new(pages::server_error(state, &error))),
+    match read? {
+        resource if resource.get("id").and_then(Value::as_str) == Some(id) => Ok(resource),
+        _ => Err(PickerError::Unreadable),
     }
 }
 

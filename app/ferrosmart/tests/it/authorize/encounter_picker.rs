@@ -11,14 +11,14 @@ use super::*;
 /// The scope the app asks for.
 const SCOPE: &str = "openid fhirUser launch/patient launch/encounter patient/Observation.rs";
 /// The person who may see the patient and the encounter.
-const ALLOWED: &str = "Practitioner/synthetic-1";
+pub(super) const ALLOWED: &str = "Practitioner/synthetic-1";
 
 /// A FHIR server that holds the patient `p-1` with the encounters `e-1` and
 /// `e-2`, and `e-9` of another patient, all of which only [`ALLOWED`] may
 /// see; it keeps the claims of every token it was shown.
-struct Fhir {
+pub(super) struct Fhir {
     /// The claims of the tokens it was shown.
-    seen: Arc<std::sync::Mutex<Vec<Value>>>,
+    pub(super) seen: Arc<std::sync::Mutex<Vec<Value>>>,
 }
 
 impl wiremock::Respond for Fhir {

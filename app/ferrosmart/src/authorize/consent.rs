@@ -261,6 +261,19 @@ impl Basis {
             Self::FirstParty => "first-party",
         }
     }
+
+    /// Returns the basis `code` names, the person's choice to remember
+    /// being `remember` on a `page`.
+    #[must_use]
+    pub fn of(code: &str, remember: bool) -> Option<Self> {
+        match code {
+            "page" => Some(Self::Person { remember }),
+            "remembered" => Some(Self::Remembered),
+            "administrative" => Some(Self::Administrative),
+            "first-party" => Some(Self::FirstParty),
+            _ => None,
+        }
+    }
 }
 
 /// Who the person is, by the resource type their `fhirUser` names (SMART

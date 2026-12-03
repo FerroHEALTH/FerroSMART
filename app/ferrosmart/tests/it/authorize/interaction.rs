@@ -28,18 +28,51 @@ const INTERACTION: &str = "[ferrosmart.interaction]\nurl = \"https://ui.example.
 
 /// FerroSMART with an external UI, its client `ui` and a second client
 /// `other` whose ceiling also lists `system/interaction`.
-struct Case {
+pub(super) struct Case {
     /// FerroSMART.
-    smart: Smart,
+    pub(super) smart: Smart,
     /// The key both clients sign their assertions with.
     key: AssertionKey,
     /// The key's directory, kept for the case's length.
     _dir: TempDir,
+    /// The scope every request asks for.
+    scope: String,
+    /// The resource server every request is for.
+    aud: String,
+}
+
+/// What a case is started over: the app's ceiling and the clinician
+/// role's scopes as TOML arrays, the `[[ferrosmart.resource]]` tables and
+/// the base the UI's clients name, and the scope every request asks for.
+pub(super) struct Over<'a> {
+    /// The app's ceiling.
+    pub(super) ceiling: &'a str,
+    /// The clinician role's scopes.
+    pub(super) role: &'a str,
+    /// The resource tables.
+    pub(super) resource: &'a str,
+    /// The base the UI's clients name.
+    pub(super) base: &'a str,
+    /// The scope every request asks for.
+    pub(super) scope: &'a str,
 }
 
 impl Case {
-    /// Starts the case.
+    /// Starts the case over the default resource server.
     async fn start() -> Self {
+        Self::start_over(&Over {
+            ceiling: "[\"openid\", \"fhirUser\", \"user/Observation.rs\", \"user/Patient.rs\"]",
+            role: "[\"user/Observation.rs\"]",
+            resource: "",
+            base: RESOURCE,
+            scope: SCOPE,
+        })
+        .await
+    }
+
+    /// Starts the case over `over`.
+    pub(super) async fn start_over(over: &Over<'_>) -> Self {
+        let base = over.base;
         let dir = tempfile::tempdir().expect("a directory");
         let pem = std::fs::read(crate::support::ec_key(dir.path(), "ui.pem")).expect("the key");
         let key = AssertionKey::from_pem(
@@ -51,17 +84,18 @@ impl Case {
         let set = crate::support::inline(&json!({ "keys": [key.public_jwk()] }));
         let clients = format!(
             "[[client]]\nclient_id = \"ui\"\ntoken_endpoint_auth_method = \"private_key_jwt\"\n\
-             jwks = {set}\nresources = [{RESOURCE:?}]\nscope = [\"system/interaction\"]\n\
+             jwks = {set}\nresources = [{base:?}]\nscope = [\"system/interaction\"]\n\
              grant_types = [\"client_credentials\"]\n\
              [[client]]\nclient_id = \"other\"\ntoken_endpoint_auth_method = \"private_key_jwt\"\n\
-             jwks = {set}\nresources = [{RESOURCE:?}]\n\
+             jwks = {set}\nresources = [{base:?}]\n\
              scope = [\"system/interaction\", \"system/introspect\"]\n\
-             grant_types = [\"client_credentials\"]\n"
+             grant_types = [\"client_credentials\"]\n{resource}",
+            resource = over.resource
         );
         let smart = Smart::start_setting(
             "[\"authorization_code\"]",
-            "[\"openid\", \"fhirUser\", \"user/Observation.rs\", \"user/Patient.rs\"]",
-            "[\"user/Observation.rs\"]",
+            over.ceiling,
+            over.role,
             &clients,
             &[REDIRECT],
             INTERACTION,
@@ -71,12 +105,14 @@ impl Case {
             smart,
             key,
             _dir: dir,
+            scope: over.scope.to_owned(),
+            aud: base.to_owned(),
         }
     }
 
     /// Returns an access token for FerroSMART itself that `client` holds
     /// with `scope`, from the client credentials grant.
-    async fn token(&self, client: &str, scope: &str) -> String {
+    pub(super) async fn token(&self, client: &str, scope: &str) -> String {
         let now = jiff::Timestamp::now().as_second();
         let mut jti = [0_u8; 16];
         aws_lc_rs::rand::fill(&mut jti).expect("random");
@@ -106,7 +142,7 @@ impl Case {
 
     /// Calls the interaction API at `path` with `token`, posting `body` when
     /// it is one, and returns the status, the headers and the JSON answer.
-    async fn api(
+    pub(super) async fn api(
         &self,
         path: &str,
         token: Option<&str>,
@@ -135,7 +171,18 @@ impl Case {
     /// Runs a request with `overrides` past the login and returns the
     /// cookie and where the callback sends the browser.
     async fn login(&self, overrides: &[(&str, &str)]) -> (String, Url) {
-        let mut asked = vec![("scope", SCOPE)];
+        self.login_as(overrides, PERSON).await
+    }
+
+    /// Runs a request with `overrides` past the login of the clinician
+    /// whose `fhirUser` is `fhir_user`, and returns the cookie and where the
+    /// callback sends the browser.
+    pub(super) async fn login_as(
+        &self,
+        overrides: &[(&str, &str)],
+        fhir_user: &str,
+    ) -> (String, Url) {
+        let mut asked = vec![("scope", self.scope.as_str()), ("aud", self.aud.as_str())];
         asked.extend_from_slice(overrides);
         let (status, headers, body) = self.smart.get(&authorize_path(&asked), None).await;
         assert_eq!(StatusCode::SEE_OTHER, status, "{body}");
@@ -143,7 +190,12 @@ impl Case {
         let cookie = set_cookie(&headers);
         self.smart
             .provider
-            .answer(&param(&upstream, "nonce").expect("a nonce"), &["clinician"])
+            .answer_as(
+                &param(&upstream, "nonce").expect("a nonce"),
+                &["clinician"],
+                "synthetic-person",
+                fhir_user,
+            )
             .await;
         let callback = format!(
             "/callback?code=c&state={}",
@@ -157,9 +209,23 @@ impl Case {
     /// Runs a request with `overrides` to the UI and returns the cookie and
     /// the challenge the browser carries there.
     async fn to_ui(&self, overrides: &[(&str, &str)]) -> (String, String) {
-        let (cookie, back) = self.login(overrides).await;
-        assert_eq!("/consent", back.path(), "on to the consent step");
-        let (status, headers, page) = self.smart.get("/consent", Some(&cookie)).await;
+        self.to_ui_as(overrides, PERSON).await
+    }
+
+    /// Runs a request with `overrides` to the UI as the person whose
+    /// `fhirUser` is `fhir_user`, through the consent step or the picker,
+    /// and returns the cookie and the challenge the browser carries there.
+    pub(super) async fn to_ui_as(
+        &self,
+        overrides: &[(&str, &str)],
+        fhir_user: &str,
+    ) -> (String, String) {
+        let (cookie, back) = self.login_as(overrides, fhir_user).await;
+        assert!(
+            ["/consent", "/picker"].contains(&back.path()),
+            "on to the consent step or the picker: {back}"
+        );
+        let (status, headers, page) = self.smart.get(back.path(), Some(&cookie)).await;
         assert_eq!(StatusCode::SEE_OTHER, status, "never the page: {page}");
         let ui = location(&headers);
         assert!(ui.as_str().starts_with(UI), "to the UI: {ui}");
@@ -174,7 +240,7 @@ impl Case {
     }
 
     /// Follows `redirect_to` with the request cookie `cookie`, if any.
-    async fn back(
+    pub(super) async fn back(
         &self,
         redirect_to: &Value,
         cookie: Option<&str>,
@@ -188,12 +254,12 @@ impl Case {
 }
 
 /// Returns the challenge route of `challenge` with `suffix`.
-fn route(challenge: &str, suffix: &str) -> String {
+pub(super) fn route(challenge: &str, suffix: &str) -> String {
     format!("/interaction/challenges/{challenge}{suffix}")
 }
 
 /// Returns the `AuditEvent` records of `smart` whose own event is `code`.
-async fn recorded(smart: &Smart, code: &str) -> Vec<Value> {
+pub(super) async fn recorded(smart: &Smart, code: &str) -> Vec<Value> {
     records(&smart.store)
         .await
         .into_iter()

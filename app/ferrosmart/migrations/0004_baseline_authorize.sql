@@ -73,6 +73,8 @@ CREATE TABLE interaction_challenge (
         CHECK (decision IN ('accept', 'reject')),
     scope text,
     remember boolean NOT NULL DEFAULT false,
+    basis text CONSTRAINT interaction_challenge_basis_check
+        CHECK (basis IN ('page', 'remembered', 'administrative', 'first-party')),
     verifier_hash text CONSTRAINT interaction_challenge_verifier_hash_key UNIQUE,
     verifier_expires_at timestamptz,
     verifier_used_at timestamptz

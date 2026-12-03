@@ -14,8 +14,10 @@ the code and the tokens. Your UI never sees the person's credentials or a
 code, and never says who the person is. RFC 6749 §4.1.1 leaves to the
 server how it asks the person; the API is FerroSMART's own design.
 
-The patient picker, the chooser, the error pages, logout and the
-management page keep FerroSMART's own pages for now.
+The patient, encounter and purpose choices of a standalone launch go
+through the same challenge ([below](#the-patient-encounter-and-purpose)).
+The chooser, the error pages, logout and the management page keep
+FerroSMART's own pages for now.
 
 ## Register the UI's client
 
@@ -123,6 +125,48 @@ and `insufficient_scope`.
    that it is the browser that began the request, then sends it to the app
    with a code, or with `access_denied` after a reject.
 
+## The patient, encounter and purpose
+
+A standalone launch that asks for `launch/patient` (and `launch/encounter`
+at a FHIR server) still needs its context, so FerroSMART sends the browser
+to your UI from its picker step with a challenge that adds:
+
+```json
+{
+  "consent": false,
+  "needs": ["patient", "encounter"],
+  "patient": null,
+  "purpose": null,
+  "purposes": [],
+  "patients": { "recent": [], "assigned": [] }
+}
+```
+
+- `needs` lists what the accept must choose. `patient` holds the patient
+  already in context, such as a patient's own record, when only the
+  encounter is left.
+- `consent` is `false` when the consent is already answered (an
+  administrator's registration for a professional, a first-party app, or a
+  remembered consent). Show the choices alone then, and send no `scope` and
+  no `remember`.
+- Search with `GET {issuer}/interaction/challenges/<c>/patients?name=&identifier=`.
+  At an openEHR server without a FHIR pairing, send `identifier` alone,
+  the patient's subject id; it finds at most one EHR.
+- Where `purposes` lists more than one purpose of use, send `purpose` with
+  the first search. FerroSMART keeps it for the request, and an accept
+  naming another is refused.
+- List a patient's encounters with
+  `GET {issuer}/interaction/challenges/<c>/patients/<id>/encounters`.
+- Accept with the choices:
+
+  ```json
+  { "patient": "p-1", "encounter": "e-2" }
+  ```
+
+  FerroSMART reads the patient and the encounter again as the person
+  before they enter the launch context. Without `encounter`, the app is
+  not granted `launch/encounter`.
+
 ## Errors
 
 | Status | `error` | When |
@@ -130,7 +174,10 @@ and `insufficient_scope`.
 | `400` | `invalid_scope` | `scope` names a scope the challenge did not offer; the challenge stays live |
 | `400` | `invalid_request` | `remember` for an app that registered itself, or a body with another member; the challenge stays live |
 | `401` | `invalid_token` | No token, or one FerroSMART did not issue for itself |
+| `400` | `invalid_request` | An accept without a patient the request needs, a choice it does not ask for, a purpose the server does not list, or a `scope` or `remember` where `consent` is `false`; the challenge stays live |
 | `403` | `insufficient_scope` | A token without `system/interaction`, or of another client |
+| `403` | `access_denied` | A patient the person cannot read, an encounter of another patient, or a patient with no EHR the person may see; the challenge stays live |
+| `502` | `server_error` | The resource server failed the search or the read |
 | `404` | `not_found` | The challenge is unknown, expired or used, or no `[ferrosmart.interaction]` is set |
 
 At the return, a browser without the request's cookie gets a page that
