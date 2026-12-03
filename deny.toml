@@ -10,6 +10,11 @@
 [advisories]
 version = 2
 yanked = "deny"
+# An unmaintained crate anywhere in the graph is a finding, as it is for every
+# other advisory kind. cargo-deny 0.22.0 moved the default scope to
+# "workspace" (direct dependencies only)
+# (https://embarkstudios.github.io/cargo-deny/checks/advisories/cfg.html#the-unmaintained-field-optional).
+unmaintained = "all"
 # An exception is dated and names the event that deletes it.
 ignore = []
 
