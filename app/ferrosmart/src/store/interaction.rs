@@ -23,6 +23,9 @@ pub enum Kind {
     Error,
     /// The consent decision.
     Consent,
+    /// The confirmation of a logout (OpenID Connect RP-Initiated Logout 1.0
+    /// §2).
+    Logout,
 }
 
 impl Kind {
@@ -33,6 +36,7 @@ impl Kind {
             Self::Login => "login",
             Self::Error => "error",
             Self::Consent => "consent",
+            Self::Logout => "logout",
         }
     }
 }
@@ -89,11 +93,20 @@ pub struct Challenged {
     pub detail: Option<serde_json::Value>,
 }
 
+/// The request a verifier returns to, each the value of its own cookie.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Target {
+    /// A pending authorization.
+    Authorization(String),
+    /// A pending logout.
+    Logout(String),
+}
+
 /// A live verifier: the request it returns to and the decision it carries.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Verified {
-    /// The pending request, the browser's cookie.
-    pub pending_id: String,
+    /// The request it returns to.
+    pub target: Target,
     /// The decision.
     pub decision: Decision,
 }
@@ -138,7 +151,7 @@ impl Store {
     pub async fn challenged(&self, challenge_hash: &str) -> Result<Option<Challenged>, StoreError> {
         let row = sqlx::query(
             "SELECT pending_id, kind, detail FROM interaction_challenge \
-             WHERE challenge_hash = $1 AND used_at IS NULL",
+             WHERE challenge_hash = $1 AND used_at IS NULL AND pending_id IS NOT NULL",
         )
         .bind(challenge_hash)
         .fetch_optional(&self.pool)
@@ -148,6 +161,7 @@ impl Store {
         };
         let pending_id: String = row.try_get("pending_id")?;
         let kind = match row.try_get::<String, _>("kind")?.as_str() {
+            "logout" => Kind::Logout,
             "login" => Kind::Login,
             "error" => Kind::Error,
             "consent" => Kind::Consent,
@@ -167,6 +181,55 @@ impl Store {
         }))
     }
 
+    /// Hands the logout `logout_id` to the UI under the challenge whose
+    /// SHA-256 is `challenge_hash`, replacing any challenge it had before.
+    ///
+    /// # Errors
+    /// Returns [`StoreError::Database`] when a statement fails.
+    pub async fn open_logout_challenge(
+        &self,
+        logout_id: &str,
+        challenge_hash: &str,
+    ) -> Result<(), StoreError> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("DELETE FROM interaction_challenge WHERE pending_logout_id = $1")
+            .bind(logout_id)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query(
+            "INSERT INTO interaction_challenge (challenge_hash, pending_logout_id, kind) \
+             VALUES ($1, $2, 'logout')",
+        )
+        .bind(challenge_hash)
+        .bind(logout_id)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Returns the live logout whose unused challenge has the SHA-256
+    /// `challenge_hash`.
+    ///
+    /// # Errors
+    /// Returns [`StoreError::Database`] when a query fails.
+    pub async fn logout_challenged(
+        &self,
+        challenge_hash: &str,
+    ) -> Result<Option<crate::store::logout::PendingLogout>, StoreError> {
+        let id: Option<String> = sqlx::query_scalar(
+            "SELECT pending_logout_id FROM interaction_challenge \
+             WHERE challenge_hash = $1 AND used_at IS NULL AND pending_logout_id IS NOT NULL",
+        )
+        .bind(challenge_hash)
+        .fetch_optional(&self.pool)
+        .await?;
+        match id {
+            Some(id) => self.pending_logout(&id).await,
+            None => Ok(None),
+        }
+    }
+
     /// Returns the unused, unexpired verifier whose SHA-256 is
     /// `verifier_hash`, while its request lives.
     ///
@@ -176,11 +239,14 @@ impl Store {
     /// writes.
     pub async fn verified(&self, verifier_hash: &str) -> Result<Option<Verified>, StoreError> {
         let row = sqlx::query(
-            "SELECT c.pending_id, c.decision, c.scope, c.remember, c.interaction_client, c.basis, \
-             c.upstream \
-             FROM interaction_challenge c JOIN pending_authorization p ON p.id = c.pending_id \
+            "SELECT c.pending_id, c.pending_logout_id, c.decision, c.scope, c.remember, \
+             c.interaction_client, c.basis, c.upstream \
+             FROM interaction_challenge c \
+             LEFT JOIN pending_authorization p ON p.id = c.pending_id \
+             LEFT JOIN pending_logout l ON l.id = c.pending_logout_id \
              WHERE c.verifier_hash = $1 AND c.verifier_used_at IS NULL \
-             AND c.verifier_expires_at > now() AND p.expires_at > now()",
+             AND c.verifier_expires_at > now() \
+             AND (p.expires_at > now() OR l.expires_at > now())",
         )
         .bind(verifier_hash)
         .fetch_optional(&self.pool)
@@ -188,14 +254,25 @@ impl Store {
         let Some(row) = row else {
             return Ok(None);
         };
-        let pending_id: String = row.try_get("pending_id")?;
+        let target = match (
+            row.try_get::<Option<String>, _>("pending_id")?,
+            row.try_get::<Option<String>, _>("pending_logout_id")?,
+        ) {
+            (Some(id), None) => Target::Authorization(id),
+            (None, Some(id)) => Target::Logout(id),
+            _ => {
+                return Err(StoreError::Corrupt {
+                    client_id: String::new(),
+                });
+            }
+        };
         let choice = match row.try_get::<Option<String>, _>("decision")?.as_deref() {
             Some("login") => Choice::Login,
             Some("accept") => Choice::Accept,
             Some("reject") => Choice::Reject,
             _ => {
                 return Err(StoreError::Corrupt {
-                    client_id: pending_id,
+                    client_id: String::new(),
                 });
             }
         };
@@ -211,10 +288,7 @@ impl Store {
             basis: row.try_get("basis")?,
             upstream: row.try_get("upstream")?,
         };
-        Ok(Some(Verified {
-            pending_id,
-            decision,
-        }))
+        Ok(Some(Verified { target, decision }))
     }
 
     /// Uses up the verifier whose SHA-256 is `verifier_hash`, and returns
@@ -269,8 +343,10 @@ impl Transaction {
             "UPDATE interaction_challenge c SET used_at = now(), interaction_client = $2, \
              decision = $3, scope = $4, remember = $5, verifier_hash = $6, \
              verifier_expires_at = to_timestamp($7), basis = $8, upstream = $9 \
-             WHERE c.challenge_hash = $1 AND c.used_at IS NULL AND EXISTS \
-             (SELECT 1 FROM pending_authorization p WHERE p.id = c.pending_id AND p.expires_at > now())",
+             WHERE c.challenge_hash = $1 AND c.used_at IS NULL AND (EXISTS \
+             (SELECT 1 FROM pending_authorization p WHERE p.id = c.pending_id AND p.expires_at > now()) \
+             OR EXISTS (SELECT 1 FROM pending_logout l \
+             WHERE l.id = c.pending_logout_id AND l.expires_at > now()))",
         )
         .bind(challenge_hash)
         .bind(&decision.interaction_client)

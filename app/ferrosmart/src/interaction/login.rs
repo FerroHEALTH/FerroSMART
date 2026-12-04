@@ -119,5 +119,5 @@ pub async fn login(
         basis: None,
         upstream: Some(provider.name().to_owned()),
     };
-    decide(&state, &challenge, &held, decision, from).await
+    decide(&state, &challenge, held.who(), decision, from).await
 }

@@ -130,7 +130,12 @@ async fn end_session(state: &AppState, encoded: &[u8]) -> Response {
     if let Err(error) = state.store().begin_logout(&pending).await {
         return pages::server_error(state, &error);
     }
-    let mut response = pages::logout::confirm(state, &pending, &forms_reach(state, &pending));
+    // NOTE: RP-Initiated Logout 1.0 §2, the OP asks the person to confirm, and a
+    // deployment's own UI may ask in its place (docs/architecture.md §13.34).
+    let mut response = match &state.settings().interaction {
+        Some(ui) => crate::authorize::interaction::hand_over_logout(state, &pending, ui).await,
+        None => pages::logout::confirm(state, &pending, &forms_reach(state, &pending)),
+    };
     set_cookie(
         state,
         &mut response,
@@ -287,27 +292,53 @@ pub async fn end_session_confirm(
         Ok(answered) => answered,
         Err(page) => return *page,
     };
+    conclude(&state, &pending, decision, from).await
+}
+
+/// Ends the logout `id` the external UI answered, `confirmed` or not, once
+/// its verifier and the logout cookie checked.
+pub(crate) async fn concluded(
+    state: &AppState,
+    id: &str,
+    confirmed: bool,
+    from: IpAddr,
+) -> Response {
+    match state.store().pending_logout(id).await {
+        Ok(Some(pending)) => conclude(state, &pending, confirmed, from).await,
+        Ok(None) => pages::fault(state, Fault::Lapsed),
+        Err(error) => pages::server_error(state, &error),
+    }
+}
+
+/// Answers the person's `decision` on `pending`: a logout ends their online
+/// grants and goes on to the upstream logout or the app, a stay keeps them.
+async fn conclude(
+    state: &AppState,
+    pending: &PendingLogout,
+    decision: bool,
+    from: IpAddr,
+) -> Response {
     if !decision {
         return match state
             .store()
             .take_logout(&pending.id, &pending.upstream_state)
             .await
         {
-            Ok(_) => pages::logout::stayed(&state),
-            Err(error) => pages::server_error(&state, &error),
+            Ok(_) => pages::logout::stayed(state),
+            Err(error) => pages::server_error(state, &error),
         };
     }
-    let upstream = provider_of(&state, &pending)
+    let upstream = provider_of(state, pending)
         .and_then(crate::upstream::LoginProvider::oidc)
         .and_then(|party| party.end_session_url(None, Some(pending.upstream_state.as_str())));
-    match logged_out(&state, &pending, upstream.is_none(), from).await {
+    match logged_out(state, pending, upstream.is_none(), from).await {
         // NOTE: RP-Initiated Logout 1.0 §2, the OP that is itself an RP forwards the
         // person to its OP's logout, whose redirect brings them back.
         Ok(()) => match upstream {
             Some(upstream) => see_other(upstream.as_str()),
-            None => finished(&state, &pending),
+            None => finished(state, pending),
         },
-        Err(error) => pages::server_error(&state, &error),
+        Err(error) => pages::server_error(state, &error),
     }
 }
 

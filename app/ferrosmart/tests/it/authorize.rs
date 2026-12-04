@@ -2632,6 +2632,7 @@ mod interaction;
 mod interaction_context;
 mod interaction_errors;
 mod interaction_login;
+mod interaction_logout;
 mod logout;
 mod onward_exchange;
 mod paired_picker;
