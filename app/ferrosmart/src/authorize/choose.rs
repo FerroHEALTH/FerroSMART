@@ -247,9 +247,8 @@ pub async fn choose_get(State(state): State<Arc<AppState>>, headers: HeaderMap) 
         Err(page) => return *page,
     };
     // NOTE: RFC 9700 §2.4, the UI shows the providers alone and the credentials go
-    // only to the provider chosen (docs/architecture.md §13.34); the management page
-    // keeps its own chooser.
-    if let (Some(ui), Purpose::Authorize) = (&state.settings().interaction, pending.purpose) {
+    // only to the provider chosen (docs/architecture.md §13.34).
+    if let Some(ui) = &state.settings().interaction {
         return super::interaction::hand_over(&state, &pending, ui, Kind::Login).await;
     }
     match allowed(&state, &pending).await {

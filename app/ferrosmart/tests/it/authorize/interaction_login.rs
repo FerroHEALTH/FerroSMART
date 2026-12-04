@@ -207,3 +207,77 @@ async fn a_consent_challenge_takes_no_login() {
     assert_eq!(json!("consent"), shown["kind"]);
     case.smart.stop().await;
 }
+
+#[tokio::test]
+async fn a_management_visit_chooses_its_provider_through_the_ui() {
+    let (case, _patients, _dir) = over_two().await;
+    let ui = case.token("ui", "system/interaction").await;
+    let (status, headers, _) = case.smart.get("/manage", None).await;
+    assert_eq!(StatusCode::SEE_OTHER, status);
+    assert_eq!(
+        "/login",
+        location(&headers).path(),
+        "two providers, so the chooser"
+    );
+    let cookie = set_cookie(&headers);
+    let (status, headers, page) = case.smart.get("/login", Some(&cookie)).await;
+    assert_eq!(StatusCode::SEE_OTHER, status, "never the page: {page}");
+    let challenge = param(&location(&headers), "challenge").expect("a challenge");
+
+    let (status, _, shown) = case.api(&route(&challenge, ""), Some(&ui), None).await;
+    assert_eq!(StatusCode::OK, status, "{shown}");
+    holds_answer(
+        &case,
+        ("get", "/interaction/challenges/{challenge}"),
+        (status, shown.clone()),
+    )
+    .await;
+    assert_eq!(json!("login"), shown["kind"]);
+    assert_eq!(
+        Value::Null,
+        shown["client"],
+        "a management visit has no client"
+    );
+    assert_eq!(
+        2,
+        shown["upstreams"].as_array().map_or(0, Vec::len),
+        "{shown}"
+    );
+
+    let login = route(&challenge, "/login");
+    let (status, _, _) = case
+        .api(&login, Some(&ui), Some(&json!({ "upstream": "elsewhere" })))
+        .await;
+    assert_eq!(StatusCode::BAD_REQUEST, status);
+    assert_eq!(1, recorded(&case.smart, "interaction-refused").await.len());
+    let (status, _, decided) = case
+        .api(&login, Some(&ui), Some(&json!({ "upstream": "idp" })))
+        .await;
+    assert_eq!(StatusCode::OK, status, "{decided}");
+    let redirect_to = decided.get("redirect_to").expect("a redirect_to");
+    let (status, _) = case.back(redirect_to, None).await;
+    assert_eq!(
+        StatusCode::FORBIDDEN,
+        status,
+        "another browser never begins the login"
+    );
+    let (status, headers) = case.back(redirect_to, Some(&cookie)).await;
+    assert_eq!(StatusCode::SEE_OTHER, status);
+    let upstream = location(&headers);
+    case.smart
+        .provider
+        .answer(&param(&upstream, "nonce").expect("a nonce"), &["clinician"])
+        .await;
+    let callback = format!(
+        "/callback?code=m&state={}",
+        param(&upstream, "state").expect("a state")
+    );
+    let (_, headers, _) = case.smart.get(&callback, Some(&cookie)).await;
+    assert_eq!("/manage", location(&headers).path());
+    let (status, headers, _) = case.smart.get("/manage", Some(&cookie)).await;
+    assert_eq!(StatusCode::SEE_OTHER, status);
+    let manage = param(&location(&headers), "challenge").expect("a manage challenge");
+    let (_, _, shown) = case.api(&route(&manage, ""), Some(&ui), None).await;
+    assert_eq!(json!("manage"), shown["kind"]);
+    case.smart.stop().await;
+}

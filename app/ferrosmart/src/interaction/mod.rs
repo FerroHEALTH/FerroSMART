@@ -215,8 +215,8 @@ struct Held {
     kind: Kind,
     /// What an `error` challenge shows.
     detail: Option<Value>,
-    /// The request's client.
-    client: Client,
+    /// The request's client; none for a management visit's login.
+    client: Option<Client>,
     /// The UI's client.
     ui: String,
 }
@@ -242,7 +242,7 @@ async fn held(
             match held.kind {
                 Kind::Consent => pending.purpose == Purpose::Authorize && pending.subject.is_some(),
                 Kind::Login => {
-                    pending.purpose == Purpose::Authorize
+                    matches!(pending.purpose, Purpose::Authorize | Purpose::Manage)
                         && pending.subject.is_none()
                         && pending.upstream_provider.is_none()
                 }
@@ -251,11 +251,19 @@ async fn held(
             }
         })
         .ok_or(InteractionError::NotFound)?;
+    // NOTE: our own design, a management visit's login has no client; every
+    // other challenge's request names one that is still registered.
     let client = match &pending.client_id {
-        Some(client_id) => state.store().client(client_id).await?,
-        None => None,
-    }
-    .ok_or(InteractionError::NotFound)?;
+        Some(client_id) => Some(
+            state
+                .store()
+                .client(client_id)
+                .await?
+                .ok_or(InteractionError::NotFound)?,
+        ),
+        None if pending.purpose == Purpose::Manage => None,
+        None => return Err(InteractionError::NotFound),
+    };
     Ok(Held {
         pending,
         kind,
@@ -425,13 +433,14 @@ async fn challenge(answering: Answering) -> Result<Response, InteractionError> {
         Kind::Consent => {}
     }
     let offer = offered(&held.pending);
-    let consent = standing(&state, &asked(&held, &offer)).await?.is_none();
+    let client = consent_only(&held)?.clone();
+    let consent = standing(&state, &asked(&held, &client, &offer))
+        .await?
+        .is_none();
     let shown = choice::shown(&state, &held.pending, from)
         .await
         .map_err(ChoiceError::Picker)?;
-    let Held {
-        pending, client, ..
-    } = held;
+    let Held { pending, .. } = held;
     let subject = pending.subject.as_deref().unwrap_or_default();
     let remembered = state
         .store()
@@ -516,7 +525,8 @@ async fn accept(
         .into_iter()
         .filter(|scope| !(without_encounter && *scope == "launch/encounter"))
         .collect();
-    let basis = standing(&state, &asked(&held, &offer)).await?;
+    let client = consent_only(&held)?.clone();
+    let basis = standing(&state, &asked(&held, &client, &offer)).await?;
     let kept: Vec<&str> = acceptance
         .scope
         .split(' ')
@@ -538,7 +548,7 @@ async fn accept(
     }
     // NOTE: RFC 7591 §5, an app that registered itself asserts its own metadata,
     // so a consent to it is never remembered.
-    if acceptance.remember && held.client.registered_itself() {
+    if acceptance.remember && client.registered_itself() {
         refuse(
             &state,
             &held,
@@ -578,12 +588,12 @@ async fn accept(
 
 /// Returns the request of `held` as the consent rules read it, offering
 /// `offer`.
-fn asked<'a>(held: &'a Held, offer: &'a [&'a str]) -> Asked<'a> {
+fn asked<'a>(held: &'a Held, client: &'a Client, offer: &'a [&'a str]) -> Asked<'a> {
     Asked {
         pending: &held.pending,
         subject: held.pending.subject.as_deref().unwrap_or_default(),
         fhir_user: held.pending.fhir_user.as_deref(),
-        client: &held.client,
+        client,
         offered: offer,
     }
 }
@@ -637,7 +647,10 @@ fn error_document(held: &Held) -> Response {
     let document = json!({
         "kind": Kind::Error.as_str(),
         "error": detail.get("error").cloned().unwrap_or(Value::Null),
-        "client": client_document(&held.client, &held.pending.redirect_uri),
+        "client": held
+            .client
+            .as_ref()
+            .map(|client| client_document(client, &held.pending.redirect_uri)),
         "roles": detail.get("roles").cloned().unwrap_or_else(|| json!([])),
         "redirect_to": detail.get("redirect_to").cloned().unwrap_or(Value::Null),
         "expires_at": held.pending.expires_at,
@@ -646,11 +659,10 @@ fn error_document(held: &Held) -> Response {
 }
 
 /// Refuses a challenge that is not a consent's.
-fn consent_only(held: &Held) -> Result<(), InteractionError> {
-    if held.kind == Kind::Consent {
-        Ok(())
-    } else {
-        Err(InteractionError::OtherKind)
+fn consent_only(held: &Held) -> Result<&Client, InteractionError> {
+    match (&held.kind, &held.client) {
+        (Kind::Consent, Some(client)) => Ok(client),
+        _ => Err(InteractionError::OtherKind),
     }
 }
 
@@ -682,7 +694,7 @@ impl Held {
     fn who(&self) -> Who<'_> {
         Who {
             ui: &self.ui,
-            app: Some(&self.client.client_id),
+            app: self.client.as_ref().map(|client| client.client_id.as_str()),
             subject: self.pending.subject.as_deref(),
         }
     }
