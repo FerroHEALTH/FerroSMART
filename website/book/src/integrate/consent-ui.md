@@ -22,7 +22,8 @@ request has its `error` challenge ([below](#errors-that-end-a-request)).
 A logout's confirmation has its `logout` challenge
 ([below](#logout)), and the management page its `manage` challenge
 ([below](#the-management-page)). The management visit's choice of an
-identity provider stays FerroSMART's own page.
+identity provider is a `login` challenge with `client` set to `null`,
+offering every identity provider the management page offers.
 
 ## Register the UI's client
 

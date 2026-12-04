@@ -5717,9 +5717,10 @@ sequenceDiagram
   /consent`. A remembered consent, the administrator's registration and a
   first-party app still answer without the UI, by the rules of 13.6 item 6.
   Every screen of an authorization, logout and the management page goes
-  to the UI once `[ferrosmart.interaction]` is set; the management visit's
-  chooser of upstream providers stays built-in, since that visit has no
-  client to name the providers it may use.
+  to the UI once `[ferrosmart.interaction]` is set. A management visit's
+  chooser is a `login` challenge too (#1100): it has no client, so its
+  `client` is null and it offers every provider `/manage` offers. No
+  specification governs this: our own design.
 - **The management page** (#828). `{issuer}/manage` stays the
   `management_endpoint` (`smart conformance`, Metadata): it logs the person
   in upstream and hands the UI a `manage` challenge bound to them, which

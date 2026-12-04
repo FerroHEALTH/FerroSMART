@@ -28,9 +28,15 @@ use crate::upstream::LoginProvider;
 /// The UI's choice of an upstream provider.
 pub const LOGIN_ROUTE: &str = "/interaction/challenges/{challenge}/login";
 
-/// Returns the providers the client of `held` may use.
+/// Returns the providers the client of `held` may use, or every provider
+/// for a management visit, as `/manage` offers them.
 fn allowed<'s>(state: &'s AppState, held: &Held) -> Vec<&'s LoginProvider> {
-    state.providers().allowed(&held.client.upstreams)
+    match &held.client {
+        Some(client) => state.providers().allowed(&client.upstreams),
+        // NOTE: no specification governs this: our own design, a management visit
+        // has no client, so it offers every provider the built-in chooser does.
+        None => state.providers().iter().collect(),
+    }
 }
 
 /// Returns the protocol `provider` logs in by, as the challenge names it.
@@ -61,7 +67,10 @@ pub(super) fn document(state: &AppState, held: &Held) -> Response {
     let pending = &held.pending;
     let document = json!({
         "kind": Kind::Login.as_str(),
-        "client": client_document(&held.client, &pending.redirect_uri),
+        "client": held
+            .client
+            .as_ref()
+            .map(|client| client_document(client, &pending.redirect_uri)),
         "upstreams": upstreams,
         "login_hint": pending.asking.login_hint,
         "ui_locales": pending.asking.ui_locales,
