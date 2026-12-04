@@ -1,0 +1,197 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The logout confirmation through the interaction API
+//! (`docs/architecture.md` §13.34, #828): after the checks of OpenID
+//! Connect RP-Initiated Logout 1.0 §2 and §3, a `logout` challenge whose
+//! accept ends the person's online grants and goes on to the upstream
+//! logout, and whose reject keeps them, each through the logout cookie. No
+//! specification governs the API: our own design.
+
+use ferrosmart::logout::end_session::LOGOUT_COOKIE;
+
+use super::interaction::{Case, recorded, route};
+use super::interaction_context::holds_answer;
+use super::*;
+
+/// Runs an authorization through the UI and returns the ID Token issued.
+async fn id_token(case: &Case, ui: &str) -> String {
+    let path = authorize_path(&[("scope", "openid fhirUser user/Observation.rs")]);
+    let (_, headers, _) = case.smart.get(&path, None).await;
+    let upstream = location(&headers);
+    let cookie = set_cookie(&headers);
+    case.smart
+        .provider
+        .answer(&param(&upstream, "nonce").expect("a nonce"), &["clinician"])
+        .await;
+    let callback = format!(
+        "/callback?code=c&state={}",
+        param(&upstream, "state").expect("a state")
+    );
+    case.smart.get(&callback, Some(&cookie)).await;
+    let (_, headers, _) = case.smart.get("/consent", Some(&cookie)).await;
+    let challenge = param(&location(&headers), "challenge").expect("a challenge");
+    let (_, _, decided) = case
+        .api(
+            &route(&challenge, "/accept"),
+            Some(ui),
+            Some(&json!({ "scope": "user/Observation.rs" })),
+        )
+        .await;
+    let (_, headers) = case
+        .back(
+            decided.get("redirect_to").expect("a redirect_to"),
+            Some(&cookie),
+        )
+        .await;
+    let code = param(&location(&headers), "code").expect("a code");
+    let exchange = [
+        ("grant_type", "authorization_code"),
+        ("code", code.as_str()),
+        ("redirect_uri", REDIRECT),
+        ("code_verifier", VERIFIER),
+        ("client_id", "app"),
+    ];
+    let (status, _, body) = case.smart.post("/token", &exchange, None).await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+    let body: Value = serde_json::from_str(&body).expect("JSON");
+    body.get("id_token")
+        .and_then(Value::as_str)
+        .expect("an ID Token")
+        .to_owned()
+}
+
+/// Asks for the logout with `hint` and returns the logout cookie and the
+/// challenge the browser carries to the UI.
+async fn to_logout(case: &Case, hint: &str) -> (String, String) {
+    let path = format!(
+        "/logout?{}",
+        url::form_urlencoded::Serializer::new(String::new())
+            .extend_pairs([
+                ("id_token_hint", hint),
+                ("post_logout_redirect_uri", POST_LOGOUT),
+                ("state", "synthetic-logout-state"),
+            ])
+            .finish()
+    );
+    let (status, headers, page) = case.smart.get(&path, None).await;
+    assert_eq!(StatusCode::SEE_OTHER, status, "never the page: {page}");
+    let ui = location(&headers);
+    assert!(
+        ui.as_str().starts_with("https://ui.example.org/consent"),
+        "{ui}"
+    );
+    let cookie = headers
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .find_map(|value| value.strip_prefix(&format!("{LOGOUT_COOKIE}=")))
+        .and_then(|rest| rest.split(';').next())
+        .expect("the logout cookie")
+        .to_owned();
+    (cookie, param(&ui, "challenge").expect("a challenge"))
+}
+
+/// Follows `redirect_to` with the logout cookie `cookie`, if any.
+async fn back(
+    case: &Case,
+    redirect_to: &Value,
+    cookie: Option<&str>,
+) -> (StatusCode, http::HeaderMap) {
+    let url = Url::parse(redirect_to.as_str().expect("a redirect_to")).expect("a URL");
+    let path = format!("{}?{}", url.path(), url.query().unwrap_or_default());
+    let mut request = Request::get(path);
+    if let Some(cookie) = cookie {
+        request = request.header(header::COOKIE, format!("{LOGOUT_COOKIE}={cookie}"));
+    }
+    let (status, headers, _) = case
+        .smart
+        .send(request.body(Body::empty()).expect("a request"))
+        .await;
+    (status, headers)
+}
+
+#[tokio::test]
+async fn an_accepted_logout_goes_on_to_the_upstream_logout() {
+    let case = Case::start().await;
+    let ui = case.token("ui", "system/interaction").await;
+    let hint = id_token(&case, &ui).await;
+    let (cookie, challenge) = to_logout(&case, &hint).await;
+
+    let (status, _, shown) = case.api(&route(&challenge, ""), Some(&ui), None).await;
+    assert_eq!(StatusCode::OK, status, "{shown}");
+    holds_answer(
+        &case,
+        ("get", "/interaction/challenges/{challenge}"),
+        (status, shown.clone()),
+    )
+    .await;
+    assert_eq!(json!("logout"), shown["kind"]);
+    assert_eq!(json!("app"), shown["client_id"]);
+    assert_eq!(json!(true), shown["person_known"]);
+    assert_eq!(json!(true), shown["returns_to_app"]);
+    for suffix in ["/patients?name=x", "/login"] {
+        let body = (suffix == "/login").then(|| json!({ "upstream": "idp" }));
+        let (status, _, _) = case
+            .api(&route(&challenge, suffix), Some(&ui), body.as_ref())
+            .await;
+        assert_eq!(
+            StatusCode::NOT_FOUND,
+            status,
+            "{suffix} takes no logout challenge"
+        );
+    }
+
+    let (status, _, decided) = case
+        .api(&route(&challenge, "/accept"), Some(&ui), Some(&json!({})))
+        .await;
+    assert_eq!(StatusCode::OK, status, "{decided}");
+    let redirect_to = decided.get("redirect_to").expect("a redirect_to");
+    let (status, _) = back(&case, redirect_to, None).await;
+    assert_eq!(StatusCode::FORBIDDEN, status, "another browser");
+    let (status, headers) = back(&case, redirect_to, Some(&cookie)).await;
+    assert_eq!(StatusCode::SEE_OTHER, status);
+    let upstream = location(&headers);
+    assert!(
+        upstream
+            .as_str()
+            .starts_with(&case.smart.provider.server.uri()),
+        "on to the provider's logout: {upstream}"
+    );
+    let (status, _) = back(&case, redirect_to, Some(&cookie)).await;
+    assert_eq!(StatusCode::NOT_FOUND, status, "a verifier is used once");
+    let (status, _, _) = case.api(&route(&challenge, ""), Some(&ui), None).await;
+    assert_eq!(StatusCode::NOT_FOUND, status, "a used challenge");
+    assert!(
+        events(&records(&case.smart.store).await).contains(&String::from("logged-out")),
+        "the logout is recorded"
+    );
+    assert_eq!(2, recorded(&case.smart, "interaction-accepted").await.len());
+    case.smart.stop().await;
+}
+
+#[tokio::test]
+async fn a_rejected_logout_keeps_the_grants() {
+    let case = Case::start().await;
+    let ui = case.token("ui", "system/interaction").await;
+    let hint = id_token(&case, &ui).await;
+    let (cookie, challenge) = to_logout(&case, &hint).await;
+    let (status, _, decided) = case
+        .api(&route(&challenge, "/reject"), Some(&ui), None)
+        .await;
+    assert_eq!(StatusCode::OK, status, "{decided}");
+    let (status, headers) = back(
+        &case,
+        decided.get("redirect_to").expect("a redirect_to"),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(StatusCode::OK, status, "the stayed page");
+    assert!(headers.get(header::LOCATION).is_none());
+    assert!(
+        !events(&records(&case.smart.store).await).contains(&String::from("logged-out")),
+        "nothing ended"
+    );
+    assert_eq!(1, recorded(&case.smart, "interaction-rejected").await.len());
+    case.smart.stop().await;
+}

@@ -19,7 +19,9 @@ through the same challenge ([below](#the-patient-encounter-and-purpose)),
 and the choice of the identity provider a person logs in at has its own
 `login` challenge ([below](#the-login-provider)), as an error that ends a
 request has its `error` challenge ([below](#errors-that-end-a-request)).
-Logout and the management page keep FerroSMART's own pages for now.
+A logout's confirmation has its `logout` challenge
+([below](#logout)). The management page keeps FerroSMART's own page for
+now.
 
 ## Register the UI's client
 
@@ -227,6 +229,29 @@ UI with a challenge of kind `error` in place of its own error page:
 grant a scope the app asked for, and `redirect_to` sends the browser back
 to the app with `access_denied`. A failure with no request in the browser
 still shows FerroSMART's own page.
+
+## Logout
+
+When an app sends the person to `{issuer}/logout`, FerroSMART checks the
+request (OpenID Connect RP-Initiated Logout 1.0) and sends the browser to
+your UI to confirm, with a challenge of kind `logout`:
+
+```json
+{
+  "kind": "logout",
+  "client_id": "app",
+  "deployment": "Example Hospital",
+  "person_known": true,
+  "returns_to_app": true,
+  "expires_at": 1764763200
+}
+```
+
+Accept with `POST {issuer}/interaction/challenges/<c>/accept` and an empty
+JSON object to log the person out: their `online_access` grants end and
+the browser goes on to the identity provider's logout, then back to the
+app when `returns_to_app` is `true`. Reject to keep them. Either answers
+`redirect_to`, which the browser follows within 60 seconds.
 
 ## Errors
 

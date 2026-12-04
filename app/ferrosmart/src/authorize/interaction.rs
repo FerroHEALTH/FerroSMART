@@ -25,7 +25,7 @@ use crate::form::Params;
 use crate::pages::{self, Fault};
 use crate::server::AppState;
 use crate::store::Pending;
-use crate::store::interaction::{Choice, Kind};
+use crate::store::interaction::{Choice, Kind, Target};
 
 use super::consent::{Basis, approve};
 use super::{
@@ -48,6 +48,30 @@ pub(crate) async fn hand_over(
         Ok(url) => see_other(url.as_str()),
         Err(error) => pages::server_error(state, error.as_ref()),
     }
+}
+
+/// Hands the confirmation of the logout `pending` to the UI `ui`: a fresh
+/// challenge, kept as its SHA-256 in place of any earlier one, and the
+/// browser sent to the UI's URL with it.
+pub(crate) async fn hand_over_logout(
+    state: &AppState,
+    pending: &crate::store::logout::PendingLogout,
+    ui: &Interaction,
+) -> Response {
+    let challenge = match random() {
+        Ok(challenge) => challenge,
+        Err(error) => return pages::server_error(state, &error),
+    };
+    if let Err(error) = state
+        .store()
+        .open_logout_challenge(&pending.id, &sha256(&challenge))
+        .await
+    {
+        return pages::server_error(state, &error);
+    }
+    let mut url = ui.url.clone();
+    url.query_pairs_mut().append_pair("challenge", &challenge);
+    see_other(url.as_str())
 }
 
 /// Stores a fresh challenge of `kind` with `detail` for `pending` and
@@ -126,8 +150,12 @@ pub async fn interaction_return(
     };
     // NOTE: no specification governs the binding: our own design, the code goes
     // only to the browser that began the request, which its cookie names.
-    let ours = cookie(&headers, COOKIE)
-        .is_some_and(|id| constant_eq(id.as_bytes(), returned.pending_id.as_bytes()));
+    let (target, named) = match &returned.target {
+        Target::Authorization(id) => (id.as_str(), COOKIE),
+        Target::Logout(id) => (id.as_str(), crate::logout::end_session::LOGOUT_COOKIE),
+    };
+    let ours =
+        cookie(&headers, named).is_some_and(|id| constant_eq(id.as_bytes(), target.as_bytes()));
     if !ours {
         return pages::fault(&state, Fault::OtherBrowser);
     }
@@ -136,15 +164,14 @@ pub async fn interaction_return(
         Ok(false) => return pages::fault(&state, Fault::Lapsed),
         Err(error) => return pages::server_error(&state, &error),
     }
-    if returned.decision.choice == Choice::Login {
-        return log_in(
-            &state,
-            &returned.pending_id,
-            returned.decision.upstream.as_deref(),
-        )
-        .await;
+    if let Target::Logout(id) = &returned.target {
+        let confirmed = returned.decision.choice == Choice::Accept;
+        return crate::logout::end_session::concluded(&state, id, confirmed, from).await;
     }
-    let pending = match found(&state, state.store().finish(&returned.pending_id).await) {
+    if returned.decision.choice == Choice::Login {
+        return log_in(&state, target, returned.decision.upstream.as_deref()).await;
+    }
+    let pending = match found(&state, state.store().finish(target).await) {
         Ok(pending) => pending,
         Err(response) => return *response,
     };

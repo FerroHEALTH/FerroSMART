@@ -57,17 +57,19 @@ CREATE TABLE pending_authorization (
 );
 CREATE INDEX pending_authorization_expires_at ON pending_authorization (expires_at);
 
--- A screen of a pending authorization handed to the external UI of
--- [ferrosmart.interaction] (docs/architecture.md section 13.34): the
--- challenge, at most one live per request, used up by its accept or reject,
+-- A screen of a pending authorization, or of a pending logout, handed to the
+-- external UI of [ferrosmart.interaction] (docs/architecture.md section
+-- 13.34): the challenge, at most one live per request, used up by its decision,
 -- and the verifier of that decision, used once at the return. Both are kept
 -- only as SHA-256; the row goes with its request.
 CREATE TABLE interaction_challenge (
     challenge_hash text PRIMARY KEY,
-    pending_id text NOT NULL
+    pending_id text
         REFERENCES pending_authorization (id) ON DELETE CASCADE,
+    pending_logout_id text
+        REFERENCES pending_logout (id) ON DELETE CASCADE,
     kind text NOT NULL CONSTRAINT interaction_challenge_kind_check
-        CHECK (kind IN ('login', 'consent', 'error')),
+        CHECK (kind IN ('login', 'consent', 'error', 'logout')),
     detail jsonb,
     used_at timestamptz,
     interaction_client text,
@@ -80,9 +82,12 @@ CREATE TABLE interaction_challenge (
         CHECK (basis IN ('page', 'remembered', 'administrative', 'first-party')),
     verifier_hash text CONSTRAINT interaction_challenge_verifier_hash_key UNIQUE,
     verifier_expires_at timestamptz,
-    verifier_used_at timestamptz
+    verifier_used_at timestamptz,
+    CONSTRAINT interaction_challenge_request_check
+        CHECK (num_nonnulls(pending_id, pending_logout_id) = 1)
 );
 CREATE INDEX interaction_challenge_pending_id ON interaction_challenge (pending_id);
+CREATE INDEX interaction_challenge_pending_logout_id ON interaction_challenge (pending_logout_id);
 
 CREATE TABLE authorization_code (
     code_hash text PRIMARY KEY,

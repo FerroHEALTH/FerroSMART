@@ -863,7 +863,7 @@
       ],
       "get": {
         "operationId": "readChallenge",
-        "summary": "What the UI shows for a challenge: for a `login`, the providers the client may use; for a `consent`, the app, the person, the offered scopes in the request's languages, what context is still needed and whether the consent may be remembered; for an `error`, the fault that ends the request.",
+        "summary": "What the UI shows for a challenge: for a `login`, the providers the client may use; for a `consent`, the app, the person, the offered scopes in the request's languages, what context is still needed and whether the consent may be remembered; for an `error`, the fault that ends the request; for a `logout`, the logout to confirm.",
         "security": [
           {
             "interaction": [
@@ -886,6 +886,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/InteractionErrorChallenge"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InteractionLogoutChallenge"
                     }
                   ]
                 }
@@ -918,7 +921,7 @@
       ],
       "post": {
         "operationId": "acceptChallenge",
-        "summary": "Accepts a challenge with the patient, encounter and purpose it needs, read again as the person before they enter the launch context, and, when the UI asks the consent, the resource scopes the person kept and their choice to remember it; the fixed scopes FerroSMART offered are granted either way.",
+        "summary": "Accepts a challenge with the patient, encounter and purpose it needs, read again as the person before they enter the launch context, and, when the UI asks the consent, the resource scopes the person kept and their choice to remember it; the fixed scopes FerroSMART offered are granted either way. On a `logout` challenge, an accept takes no body and confirms the logout: the person's `online_access` grants end and the browser goes on to the upstream logout.",
         "security": [
           {
             "interaction": [
@@ -927,7 +930,7 @@
           }
         ],
         "requestBody": {
-          "required": true,
+          "required": false,
           "content": {
             "application/json": {
               "schema": {
@@ -1013,7 +1016,7 @@
       ],
       "post": {
         "operationId": "rejectChallenge",
-        "summary": "Rejects a challenge: the app receives `access_denied`.",
+        "summary": "Rejects a challenge: the app receives `access_denied`. On a `logout` challenge, a reject keeps the person's grants.",
         "security": [
           {
             "interaction": [
@@ -1057,7 +1060,7 @@
     "/interaction/return": {
       "get": {
         "operationId": "returnFromInteraction",
-        "summary": "The browser back from the UI: FerroSMART checks the verifier and the request cookie, then begins the chosen provider's login after a `login`, or sends the browser to the app with a code or an error after a `consent`.",
+        "summary": "The browser back from the UI: FerroSMART checks the verifier and the request cookie, then begins the chosen provider's login after a `login`, or sends the browser to the app with a code or an error after a `consent`. After a `logout`, it checks the logout cookie and ends or keeps the logout.",
         "security": [],
         "parameters": [
           {
@@ -2991,6 +2994,48 @@
           "expires_at": {
             "type": "integer",
             "description": "When the challenge lapses with its request, in seconds since the epoch."
+          }
+        }
+      },
+      "InteractionLogoutChallenge": {
+        "type": "object",
+        "required": [
+          "kind",
+          "client_id",
+          "deployment",
+          "person_known",
+          "returns_to_app",
+          "expires_at"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "logout"
+            ]
+          },
+          "client_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The app that asked for the logout, when the request named one."
+          },
+          "deployment": {
+            "type": "string",
+            "description": "The deployment's name, `[ferrosmart] name`."
+          },
+          "person_known": {
+            "type": "boolean",
+            "description": "Whether an ID Token hint names the person, whose `online_access` grants an accept ends (OpenID Connect RP-Initiated Logout 1.0 §2)."
+          },
+          "returns_to_app": {
+            "type": "boolean",
+            "description": "Whether the browser goes back to the app's registered `post_logout_redirect_uri` afterwards (§3)."
+          },
+          "expires_at": {
+            "type": "integer",
+            "description": "When the challenge lapses with its logout, in seconds since the epoch."
           }
         }
       }

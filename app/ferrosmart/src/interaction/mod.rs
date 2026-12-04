@@ -19,7 +19,7 @@ use std::sync::Arc;
 use axum::Json;
 use axum::Router;
 use axum::extract::rejection::JsonRejection;
-use axum::extract::{DefaultBodyLimit, Path};
+use axum::extract::{DefaultBodyLimit, FromRequestParts as _, Path};
 use axum::response::{IntoResponse, Response};
 use ferrohealth_server::run::chain;
 use ferrohealth_smart::resource::Access;
@@ -29,6 +29,7 @@ use serde_json::{Value, json};
 
 pub mod context;
 pub mod login;
+pub mod logout;
 
 use crate::admin::openapi::Operation;
 use crate::audit::{self, Connected, Happening, RecordFailure};
@@ -237,6 +238,7 @@ async fn held(
                         && pending.upstream_provider.is_none()
                 }
                 Kind::Error => true,
+                Kind::Logout => false,
             }
         })
         .ok_or(InteractionError::NotFound)?;
@@ -312,37 +314,94 @@ impl axum::extract::FromRequestParts<Arc<AppState>> for OnChallenge {
         parts: &mut http::request::Parts,
         state: &Arc<AppState>,
     ) -> Result<Self, Self::Rejection> {
-        let Path(params) =
-            Path::<std::collections::BTreeMap<String, String>>::from_request_parts(parts, state)
-                .await
-                .map_err(IntoResponse::into_response)?;
-        let Connected(from) = Connected::from_request_parts(parts, state)
+        match Answering::from_request_parts(parts, state).await? {
+            Answering::Authorization(on) => Ok(*on),
+            Answering::Logout(_) => Err(InteractionError::NotFound.into_response()),
+        }
+    }
+}
+
+/// Returns the challenge the path of `parts` names, the address the request
+/// came from and the caller's access.
+async fn asking(
+    parts: &mut http::request::Parts,
+    state: &Arc<AppState>,
+) -> Result<(String, IpAddr, Access), Box<Response>> {
+    let Path(params) =
+        Path::<std::collections::BTreeMap<String, String>>::from_request_parts(parts, state)
             .await
-            .map_err(IntoResponse::into_response)?;
-        let access = Access::from_request_parts(parts, state)
-            .await
-            .map_err(IntoResponse::into_response)?;
-        let challenge = params.get("challenge").cloned().unwrap_or_default();
-        let held = held(state, &access, &challenge)
-            .await
-            .map_err(IntoResponse::into_response)?;
-        Ok(Self {
-            state: Arc::clone(state),
-            from,
-            challenge,
-            held,
-        })
+            .map_err(|refused| Box::new(refused.into_response()))?;
+    let Connected(from) = Connected::from_request_parts(parts, state)
+        .await
+        .map_err(|refused| Box::new(refused.into_response()))?;
+    let access = Access::from_request_parts(parts, state)
+        .await
+        .map_err(|refused| Box::new(refused.into_response()))?;
+    let challenge = params.get("challenge").cloned().unwrap_or_default();
+    Ok((challenge, from, access))
+}
+
+/// A request on a challenge that may stand for an authorization request or
+/// for a logout.
+#[derive(Debug)]
+pub enum Answering {
+    /// A challenge of an authorization request.
+    Authorization(Box<OnChallenge>),
+    /// A challenge of a logout.
+    Logout(Box<logout::OnLogout>),
+}
+
+impl axum::extract::FromRequestParts<Arc<AppState>> for Answering {
+    type Rejection = Response;
+
+    async fn from_request_parts(
+        parts: &mut http::request::Parts,
+        state: &Arc<AppState>,
+    ) -> Result<Self, Self::Rejection> {
+        let (challenge, from, access) = asking(parts, state).await.map_err(|refused| *refused)?;
+        match held(state, &access, &challenge).await {
+            Ok(held) => Ok(Self::Authorization(Box::new(OnChallenge {
+                state: Arc::clone(state),
+                from,
+                challenge,
+                held,
+            }))),
+            Err(InteractionError::NotFound) => {
+                let ui = interface(state, &access)
+                    .await
+                    .map_err(IntoResponse::into_response)?;
+                let logout = state
+                    .store()
+                    .logout_challenged(&sha256(&challenge))
+                    .await
+                    .map_err(|error| InteractionError::Store(error).into_response())?
+                    .ok_or_else(|| InteractionError::NotFound.into_response())?;
+                Ok(Self::Logout(Box::new(logout::OnLogout {
+                    state: Arc::clone(state),
+                    from,
+                    challenge,
+                    logout,
+                    ui: ui.client_id.clone(),
+                })))
+            }
+            Err(error) => Err(error.into_response()),
+        }
     }
 }
 
 /// `GET {issuer}/interaction/challenges/{challenge}`: what the UI shows.
-async fn challenge(on: OnChallenge) -> Result<Response, InteractionError> {
+async fn challenge(answering: Answering) -> Result<Response, InteractionError> {
+    let on = match answering {
+        Answering::Authorization(on) => *on,
+        Answering::Logout(on) => return Ok(logout::document(&on)),
+    };
     let OnChallenge {
         state, from, held, ..
     } = on;
     match held.kind {
         Kind::Login => return Ok(login::document(&state, &held)),
         Kind::Error => return Ok(error_document(&held)),
+        Kind::Logout => return Err(InteractionError::NotFound),
         Kind::Consent => {}
     }
     let offer = offered(&held.pending);
@@ -413,9 +472,13 @@ struct Acceptance {
 
 /// `POST {issuer}/interaction/challenges/{challenge}/accept`.
 async fn accept(
-    on: OnChallenge,
+    answering: Answering,
     body: Result<Json<Acceptance>, JsonRejection>,
 ) -> Result<Response, InteractionError> {
+    let on = match answering {
+        Answering::Authorization(on) => *on,
+        Answering::Logout(on) => return logout::decided(*on, Choice::Accept).await,
+    };
     let OnChallenge {
         state,
         from,
@@ -489,7 +552,7 @@ async fn accept(
         ),
         upstream: None,
     };
-    decide(&state, &challenge, &held, decision, from).await
+    decide(&state, &challenge, held.who(), decision, from).await
 }
 
 /// Returns the request of `held` as the consent rules read it, offering
@@ -505,7 +568,11 @@ fn asked<'a>(held: &'a Held, offer: &'a [&'a str]) -> Asked<'a> {
 }
 
 /// `POST {issuer}/interaction/challenges/{challenge}/reject`.
-async fn reject(on: OnChallenge) -> Result<Response, InteractionError> {
+async fn reject(answering: Answering) -> Result<Response, InteractionError> {
+    let on = match answering {
+        Answering::Authorization(on) => *on,
+        Answering::Logout(on) => return logout::decided(*on, Choice::Reject).await,
+    };
     let OnChallenge {
         state,
         from,
@@ -521,7 +588,7 @@ async fn reject(on: OnChallenge) -> Result<Response, InteractionError> {
         basis: None,
         upstream: None,
     };
-    decide(&state, &challenge, &held, decision, from).await
+    decide(&state, &challenge, held.who(), decision, from).await
 }
 
 /// Returns the RFC 7591 §2 display metadata of `client` the UI shows for a
@@ -576,23 +643,50 @@ fn offered(pending: &Pending) -> Vec<&str> {
         .collect()
 }
 
-/// Returns the record of `event` for the challenge `held`, sent from `from`
-/// to `endpoint`, with `details` after the request's client.
+/// Who a decision's record names: the UI's client, the app the request is
+/// for, and the person, when known.
+#[derive(Debug, Clone, Copy)]
+struct Who<'a> {
+    /// The UI's client.
+    ui: &'a str,
+    /// The app.
+    app: Option<&'a str>,
+    /// The person, by their pairwise subject.
+    subject: Option<&'a str>,
+}
+
+impl Held {
+    /// Returns who a record of this challenge names.
+    fn who(&self) -> Who<'_> {
+        Who {
+            ui: &self.ui,
+            app: Some(&self.client.client_id),
+            subject: self.pending.subject.as_deref(),
+        }
+    }
+}
+
+/// Returns the record of `event` naming `who`, sent from `from` to
+/// `endpoint`, with `details` after the app.
 fn happening<'a>(
     state: &'a AppState,
-    held: &'a Held,
+    who: Who<'a>,
     event: audit::Event,
     from: IpAddr,
     endpoint: &'a url::Url,
     details: Vec<(&'static str, String)>,
 ) -> Happening<'a> {
-    let mut all = vec![("client", held.client.client_id.clone())];
+    let mut all: Vec<(&'static str, String)> = who
+        .app
+        .map(|app| ("client", app.to_owned()))
+        .into_iter()
+        .collect();
     all.extend(details);
     Happening {
         event,
         issuer: &state.settings().issuer,
-        client_id: Some(&held.ui),
-        subject: held.pending.subject.as_deref(),
+        client_id: Some(who.ui),
+        subject: who.subject,
         from,
         endpoint,
         details: all,
@@ -609,7 +703,7 @@ async fn refuse(
     let endpoint = state.settings().endpoint_url(ACCEPT_ROUTE);
     let refused = happening(
         state,
-        held,
+        held.who(),
         audit::Event::InteractionRefused,
         from,
         &endpoint,
@@ -631,7 +725,7 @@ async fn refuse(
 async fn decide(
     state: &AppState,
     challenge: &str,
-    held: &Held,
+    who: Who<'_>,
     decision: Decision,
     from: IpAddr,
 ) -> Result<Response, InteractionError> {
@@ -666,7 +760,7 @@ async fn decide(
         ),
     };
     let endpoint = state.settings().endpoint_url(route);
-    let record = happening(state, held, event, from, &endpoint, details);
+    let record = happening(state, who, event, from, &endpoint, details);
     state.audit().commit_happening(tx, &record).await?;
     let mut redirect_to = state.settings().endpoint_url(RETURN_ROUTE);
     redirect_to
