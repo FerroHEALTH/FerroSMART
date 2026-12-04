@@ -67,7 +67,8 @@ CREATE TABLE interaction_challenge (
     pending_id text NOT NULL
         REFERENCES pending_authorization (id) ON DELETE CASCADE,
     kind text NOT NULL CONSTRAINT interaction_challenge_kind_check
-        CHECK (kind IN ('login', 'consent')),
+        CHECK (kind IN ('login', 'consent', 'error')),
+    detail jsonb,
     used_at timestamptz,
     interaction_client text,
     decision text CONSTRAINT interaction_challenge_decision_check

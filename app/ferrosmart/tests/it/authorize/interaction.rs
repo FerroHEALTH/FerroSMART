@@ -61,7 +61,7 @@ pub(super) struct Over<'a> {
 
 impl Case {
     /// Starts the case over the default resource server.
-    async fn start() -> Self {
+    pub(super) async fn start() -> Self {
         Self::start_over(&Over {
             ceiling: "[\"openid\", \"fhirUser\", \"user/Observation.rs\", \"user/Patient.rs\"]",
             role: "[\"user/Observation.rs\"]",
@@ -611,14 +611,20 @@ async fn prompt_none_never_reaches_the_ui_and_prompt_consent_always_does() {
     let (_, _, shown) = case.api(&route(&challenge, ""), Some(&ui), None).await;
     assert_eq!(json!(["consent"]), shown["prompt"]);
     assert_eq!(json!(true), shown["remembered"]);
-    let (status, _, _) = case
+    let (status, headers, _) = case
         .smart
         .post("/consent", &[("decision", "approve")], Some(&cookie))
         .await;
-    assert_eq!(
-        StatusCode::BAD_REQUEST,
-        status,
-        "the built-in page takes no decision while the UI answers"
+    // NOTE: #828, the built-in page's refusal of the decision is an error
+    // challenge for the UI, never a code.
+    assert_eq!(StatusCode::SEE_OTHER, status);
+    let refused = location(&headers);
+    assert!(
+        refused.as_str().starts_with(UI) && param(&refused, "code").is_none(),
+        "the built-in page takes no decision while the UI answers: {refused}"
     );
+    let error = param(&refused, "challenge").expect("an error challenge");
+    let (_, _, shown) = case.api(&route(&error, ""), Some(&ui), None).await;
+    assert_eq!(json!("bad_request"), shown["error"]);
     case.smart.stop().await;
 }

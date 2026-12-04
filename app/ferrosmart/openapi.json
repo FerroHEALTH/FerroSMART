@@ -863,7 +863,7 @@
       ],
       "get": {
         "operationId": "readChallenge",
-        "summary": "What the UI shows for a challenge: for a `login`, the providers the client may use; for a `consent`, the app, the person, the offered scopes in the request's languages, what context is still needed and whether the consent may be remembered.",
+        "summary": "What the UI shows for a challenge: for a `login`, the providers the client may use; for a `consent`, the app, the person, the offered scopes in the request's languages, what context is still needed and whether the consent may be remembered; for an `error`, the fault that ends the request.",
         "security": [
           {
             "interaction": [
@@ -883,6 +883,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/InteractionLoginChallenge"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InteractionErrorChallenge"
                     }
                   ]
                 }
@@ -2877,6 +2880,117 @@
           "upstream": {
             "type": "string",
             "description": "The name of the provider the person chose."
+          }
+        }
+      },
+      "InteractionErrorChallenge": {
+        "type": "object",
+        "required": [
+          "kind",
+          "error",
+          "client",
+          "roles",
+          "redirect_to",
+          "expires_at"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "error"
+            ]
+          },
+          "error": {
+            "type": "string",
+            "enum": [
+              "unknown_client",
+              "unknown_redirect",
+              "lapsed",
+              "other_browser",
+              "bad_request",
+              "no_own_record",
+              "assurance",
+              "refused",
+              "server_error",
+              "no_scope"
+            ],
+            "description": "The fault that ends the request, in place of FerroSMART's own fault page."
+          },
+          "client": {
+            "type": "object",
+            "required": [
+              "client_id",
+              "client_name",
+              "client_uri",
+              "logo_uri",
+              "policy_uri",
+              "tos_uri",
+              "registered_by"
+            ],
+            "properties": {
+              "client_id": {
+                "type": "string"
+              },
+              "client_name": {
+                "type": "string"
+              },
+              "client_uri": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uri"
+              },
+              "logo_uri": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uri"
+              },
+              "policy_uri": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uri"
+              },
+              "tos_uri": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uri"
+              },
+              "registered_by": {
+                "type": "string",
+                "enum": [
+                  "admin",
+                  "self"
+                ],
+                "description": "`self` for an app that registered itself (RFC 7591), whose URLs are shown only when they share the redirect URI's scheme and host (RFC 7591 §5)."
+              }
+            },
+            "description": "The app's RFC 7591 §2 display metadata."
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "On `no_scope`, the roles that would grant a scope the app asked for."
+          },
+          "redirect_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri",
+            "description": "On `no_scope`, the way back to the app, which carries `access_denied` (RFC 6749 §4.1.2.1)."
+          },
+          "expires_at": {
+            "type": "integer",
+            "description": "When the challenge lapses with its request, in seconds since the epoch."
           }
         }
       }

@@ -17,8 +17,9 @@ server how it asks the person; the API is FerroSMART's own design.
 The patient, encounter and purpose choices of a standalone launch go
 through the same challenge ([below](#the-patient-encounter-and-purpose)),
 and the choice of the identity provider a person logs in at has its own
-`login` challenge ([below](#the-login-provider)). The error pages, logout
-and the management page keep FerroSMART's own pages for now.
+`login` challenge ([below](#the-login-provider)), as an error that ends a
+request has its `error` challenge ([below](#errors-that-end-a-request)).
+Logout and the management page keep FerroSMART's own pages for now.
 
 ## Register the UI's client
 
@@ -204,6 +205,28 @@ login with the app's `prompt`, `max_age`, `login_hint` and `ui_locales`.
 `login_hint` reaches an OpenID Connect provider only; a SAML 2.0 provider
 and the EUDI Wallet have no such hint and do not receive it. It is a hint:
 FerroSMART never takes it as who the person is.
+
+## Errors that end a request
+
+When a request fails in the browser, such as a form that does not hold or
+a person no role grants a scope to, FerroSMART sends the browser to your
+UI with a challenge of kind `error` in place of its own error page:
+
+```json
+{
+  "kind": "error",
+  "error": "no_scope",
+  "client": { "client_id": "app", "client_name": "Example App", "registered_by": "admin" },
+  "roles": ["clinician"],
+  "redirect_to": "https://app.example.org/callback?error=access_denied&state=…&iss=…",
+  "expires_at": 1764763200
+}
+```
+
+`error` names the fault. On `no_scope`, `roles` names the roles that would
+grant a scope the app asked for, and `redirect_to` sends the browser back
+to the app with `access_denied`. A failure with no request in the browser
+still shows FerroSMART's own page.
 
 ## Errors
 

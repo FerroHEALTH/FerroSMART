@@ -3412,7 +3412,7 @@ stored as their SHA-256, client secrets as Argon2id hashes.
 |---|---|---|
 | `client` | `client_id` | the RFC 7591 §2 metadata (`client_name`, `token_endpoint_auth_method`, `scope`, `grant_types`, `jwks` or `jwks_uri`, `redirect_uris`, `post_logout_redirect_uris`, `default_acr_values`, `require_pushed_authorization_requests`, the app's URLs), the secret's Argon2id hash, the upstream providers it may use, the resource servers its tokens may name (13.6 item 13), launch URI, `first_party`, `registered_by` (`admin` (13.27) or `self` (13.6 item 14)), disabled time |
 | `signing_key` | `kid` | state (`next`, `active`, `retiring`, `retired`) and the time it reached each one; the key itself stays in the files of `[ferrosmart.keys]` (13.11) |
-| `interaction_challenge` | challenge hash | the screen of a pending authorization an external UI answers (13.34): the request, the kind, the UI's decision with its client, scope, remember flag and the basis of its code, and the verifier's hash, expiry and use time; at most one per request, deleted with it |
+| `interaction_challenge` | challenge hash | the screen of a pending authorization an external UI answers (13.34): the request, the kind (`login`, `consent`, `error`), an error's detail, the UI's decision with its client, scope, remember flag and the basis of its code, and the verifier's hash, expiry and use time; at most one per request, deleted with it |
 | `pending_authorization` | random id | the validated request (client, redirect URI, scope, `state`, `nonce`, PKCE challenge, `aud`, launch, and the OpenID Connect `prompt`, `max_age`, `ui_locales` and `login_hint` of 13.25, the `dpop_jkt` of 13.31), the upstream provider chosen, its `state`, `nonce` and PKCE verifier, expiry |
 | `authorization_code` | code hash | the grant it opens, the PKCE challenge, the `DPoP` key it is bound to (13.31), the redirect URI, expiry, redemption time, the basis of its consent (13.6 item 6) |
 | `authorization_grant` | grant id | client, subject, `fhirUser`, `aud`, scope, launch context, `auth_time`, upstream session, access (`offline`, `online`, none), the basis of its consent, the `DPoP` key a public client's refresh token is bound to (13.31), the standard claims its scope passes on, which the UserInfo Endpoint answers (`oidc core §5.3`; none without `openid`), creation and revocation times (`grant` is an SQL keyword, so the table takes RFC 6749 §1.3's full name) |
@@ -5716,8 +5716,20 @@ sequenceDiagram
   the UI; `prompt=consent` always does, since it always reaches `GET
   /consent`. A remembered consent, the administrator's registration and a
   first-party app still answer without the UI, by the rules of 13.6 item 6.
-  The error pages, logout and the management page (with its chooser) keep
-  their built-in pages until #828 moves them.
+  Logout and the management page (with its chooser) keep their built-in
+  pages until #828 moves them.
+- **The error pages** (#828). Every fault page carries a typed marker, and
+  one response layer on the browser routes turns a marked page into an
+  `error` challenge when the browser's request cookie names a live
+  authorization request: the fault's code and the client's display
+  metadata, and on the no-scope page (13.6 item 5) the roles that would
+  grant a scope and a `redirect_to` that sends `access_denied` to the app
+  (`rfc6749 §4.1.2.1`). A fault with no live request, or whose challenge
+  cannot be stored, is the built-in page; so is a fault at the return,
+  which answers the verifier. The no-scope request is kept, its upstream
+  `state` replaced so no login answer finds it again, for the challenge
+  that ends it; it lapses with its 600 s. An `error` challenge takes no
+  accept, reject, search or login.
 - **The chooser** (#826). Where FerroSMART would draw `/login` for an
   authorization request (the client may use more than one upstream
   provider), it hands the UI a `login` challenge before the person logs

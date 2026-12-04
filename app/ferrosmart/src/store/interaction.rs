@@ -18,6 +18,9 @@ use crate::store::{Pending, Store, StoreError, Transaction};
 pub enum Kind {
     /// The upstream provider the person logs in at.
     Login,
+    /// A fault that ends the request, which the UI shows in place of the
+    /// built-in fault page.
+    Error,
     /// The consent decision.
     Consent,
 }
@@ -28,6 +31,7 @@ impl Kind {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Login => "login",
+            Self::Error => "error",
             Self::Consent => "consent",
         }
     }
@@ -74,6 +78,17 @@ pub struct Decision {
     pub upstream: Option<String>,
 }
 
+/// A challenge the UI holds: its request, its kind and its detail.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Challenged {
+    /// The pending request.
+    pub pending: Pending,
+    /// The screen it stands for.
+    pub kind: Kind,
+    /// What an `error` challenge shows.
+    pub detail: Option<serde_json::Value>,
+}
+
 /// A live verifier: the request it returns to and the decision it carries.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Verified {
@@ -93,7 +108,7 @@ impl Store {
         &self,
         pending_id: &str,
         challenge_hash: &str,
-        kind: Kind,
+        (kind, detail): (Kind, Option<&serde_json::Value>),
     ) -> Result<(), StoreError> {
         let mut tx = self.pool.begin().await?;
         sqlx::query("DELETE FROM interaction_challenge WHERE pending_id = $1")
@@ -101,11 +116,13 @@ impl Store {
             .execute(&mut *tx)
             .await?;
         sqlx::query(
-            "INSERT INTO interaction_challenge (challenge_hash, pending_id, kind) VALUES ($1, $2, $3)",
+            "INSERT INTO interaction_challenge (challenge_hash, pending_id, kind, detail) \
+             VALUES ($1, $2, $3, $4)",
         )
         .bind(challenge_hash)
         .bind(pending_id)
         .bind(kind.as_str())
+        .bind(detail.map(sqlx::types::Json))
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
@@ -113,17 +130,14 @@ impl Store {
     }
 
     /// Returns the live request whose unused challenge has the SHA-256
-    /// `challenge_hash`, with the challenge's kind.
+    /// `challenge_hash`, with the challenge's kind and detail.
     ///
     /// # Errors
     /// Returns [`StoreError::Database`] when the query fails, and
     /// [`StoreError::Corrupt`] for a kind the server never writes.
-    pub async fn challenged(
-        &self,
-        challenge_hash: &str,
-    ) -> Result<Option<(Pending, Kind)>, StoreError> {
+    pub async fn challenged(&self, challenge_hash: &str) -> Result<Option<Challenged>, StoreError> {
         let row = sqlx::query(
-            "SELECT pending_id, kind FROM interaction_challenge \
+            "SELECT pending_id, kind, detail FROM interaction_challenge \
              WHERE challenge_hash = $1 AND used_at IS NULL",
         )
         .bind(challenge_hash)
@@ -135,6 +149,7 @@ impl Store {
         let pending_id: String = row.try_get("pending_id")?;
         let kind = match row.try_get::<String, _>("kind")?.as_str() {
             "login" => Kind::Login,
+            "error" => Kind::Error,
             "consent" => Kind::Consent,
             _ => {
                 return Err(StoreError::Corrupt {
@@ -142,10 +157,14 @@ impl Store {
                 });
             }
         };
-        Ok(self
-            .pending(&pending_id)
-            .await?
-            .map(|pending| (pending, kind)))
+        let detail = row
+            .try_get::<Option<sqlx::types::Json<serde_json::Value>>, _>("detail")?
+            .map(|detail| detail.0);
+        Ok(self.pending(&pending_id).await?.map(|pending| Challenged {
+            pending,
+            kind,
+            detail,
+        }))
     }
 
     /// Returns the unused, unexpired verifier whose SHA-256 is
@@ -212,6 +231,22 @@ impl Store {
         .execute(&self.pool)
         .await?;
         Ok(used.rows_affected() == 1)
+    }
+}
+
+impl Store {
+    /// Keeps the request `id` only for the error challenge that ends it: its
+    /// upstream `state` replaced by `state`, so no login answer finds it.
+    ///
+    /// # Errors
+    /// Returns [`StoreError::Database`] when the statement fails.
+    pub async fn seal(&self, id: &str, state: &str) -> Result<(), StoreError> {
+        sqlx::query("UPDATE pending_authorization SET upstream_state = $2 WHERE id = $1")
+            .bind(id)
+            .bind(state)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
     }
 }
 

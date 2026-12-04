@@ -420,7 +420,9 @@ async fn proceed(
         crate::picker::reach(state, &pending.audience),
     );
     if offered.is_empty() {
-        forget(state, pending).await;
+        if let Err(error) = end_refused(state, pending).await {
+            return pages::server_error(state, error.as_ref());
+        }
         return no_scope(state, &client, &pending.scope, back);
     }
     login.offered_scope = offered.join(" ");
@@ -642,6 +644,23 @@ pub(crate) async fn standing(
             .all(|wanted| scope.split(' ').any(|given| given == *wanted))
     });
     Ok(covered.then_some(super::consent::Basis::Remembered))
+}
+
+/// Ends `pending`, refused for want of a scope: forgotten, or with an
+/// external UI kept for the error challenge that ends it, sealed against
+/// any later login answer by a fresh random upstream `state`.
+async fn end_refused(
+    state: &AppState,
+    pending: &Pending,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    // NOTE: our own design (docs/architecture.md §13.34), the request outlives the
+    // refusal only for its error challenge, and lapses with its 600 s.
+    if state.settings().interaction.is_some() {
+        state.store().seal(&pending.id, &random()?).await?;
+    } else {
+        forget(state, pending).await;
+    }
+    Ok(())
 }
 
 /// Returns the roles of `held` that a `[[ferrosmart.role]]` of `roles`
