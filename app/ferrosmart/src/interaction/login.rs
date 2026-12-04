@@ -20,7 +20,8 @@ use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Held, InteractionError, OnChallenge, client_document, decide, refuse};
+use super::{Held, InteractionError, OnChallenge, client_document, decide, note, refuse};
+use crate::audit;
 use crate::server::AppState;
 use crate::store::interaction::{Choice, Decision, Kind};
 use crate::upstream::LoginProvider;
@@ -53,7 +54,7 @@ fn protocol(provider: &LoginProvider) -> &'static str {
 /// Returns the `login` challenge of `held`: the client's display metadata,
 /// the providers it may use, and the request's `login_hint` and
 /// `ui_locales`.
-pub(super) fn document(state: &AppState, held: &Held) -> Response {
+pub(super) async fn document(state: &AppState, held: &Held) -> Result<Response, InteractionError> {
     let upstreams: Vec<Value> = allowed(state, held)
         .into_iter()
         .map(|provider| {
@@ -65,6 +66,14 @@ pub(super) fn document(state: &AppState, held: &Held) -> Response {
         })
         .collect();
     let pending = &held.pending;
+    let presentation = pending
+        .upstream_provider
+        .as_deref()
+        .map(|chosen| presentation(state, held, chosen));
+    let presentation = match presentation {
+        Some(found) => Some(found.await?),
+        None => None,
+    };
     let document = json!({
         "kind": Kind::Login.as_str(),
         "client": held
@@ -74,9 +83,43 @@ pub(super) fn document(state: &AppState, held: &Held) -> Response {
         "upstreams": upstreams,
         "login_hint": pending.asking.login_hint,
         "ui_locales": pending.asking.ui_locales,
+        "presentation": presentation,
         "expires_at": pending.expires_at,
     });
-    crate::admin::no_store(Json(document).into_response())
+    Ok(crate::admin::no_store(Json(document).into_response()))
+}
+
+/// Returns the wallet links of `start` as the UI shows them.
+fn wallet(start: &crate::authorize::choose::WalletStart) -> Value {
+    json!({
+        "link": start.link.as_str(),
+        "page": start.page.as_ref().map(url::Url::as_str),
+    })
+}
+
+/// Returns the state of the wallet presentation the request of `held`
+/// waits for at the provider `chosen`: `presented` once the response URI
+/// admitted one, `waiting` before, with the links that invoke the wallet.
+async fn presentation(
+    state: &AppState,
+    held: &Held,
+    chosen: &str,
+) -> Result<Value, InteractionError> {
+    let pending = &held.pending;
+    let answered = state
+        .store()
+        .wallet_answered(&pending.upstream_nonce)
+        .await?;
+    let link = state
+        .providers()
+        .named(chosen)
+        .and_then(LoginProvider::wallet)
+        .and_then(|login| login.invocation(&pending.upstream_state).ok());
+    Ok(json!({
+        "upstream": chosen,
+        "state": if answered { "presented" } else { "waiting" },
+        "link": link.as_ref().map(url::Url::as_str),
+    }))
 }
 
 /// The body of `POST .../login`.
@@ -106,6 +149,9 @@ pub async fn login(
     if held.kind != Kind::Login {
         return Err(InteractionError::OtherKind);
     }
+    if held.pending.upstream_provider.is_some() {
+        return Err(InteractionError::AlreadyChosen);
+    }
     let Json(chosen) = body.map_err(InteractionError::Unreadable)?;
     let Some(provider) = allowed(&state, &held)
         .into_iter()
@@ -120,6 +166,21 @@ pub async fn login(
         .await?;
         return Err(InteractionError::UnknownUpstream);
     };
+    // NOTE: HAIP 1.0 §5.1 and OpenID4VP 1.0 §14.2, the wallet is invoked on the same
+    // device; its redirect back with the response code is checked against the
+    // request cookie at /wallet/complete. No cross-device flow is offered.
+    if provider.wallet().is_some() {
+        let Some(start) =
+            crate::authorize::choose::begin_wallet(&state, &held.pending, provider).await?
+        else {
+            return Err(InteractionError::AlreadyChosen);
+        };
+        let details = vec![("upstream", provider.name().to_owned())];
+        let accepted = (audit::Event::InteractionAccepted, LOGIN_ROUTE);
+        note(&state, held.who(), from, accepted, details).await?;
+        let answer = json!({ "wallet": wallet(&start) });
+        return Ok(crate::admin::no_store(Json(answer).into_response()));
+    }
     let decision = Decision {
         choice: Choice::Login,
         scope: String::new(),

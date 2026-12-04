@@ -60,6 +60,20 @@ impl Store {
         Ok(inserted.rows_affected() == 1)
     }
 
+    /// Returns whether a wallet's presentation for the request `nonce` was
+    /// admitted, taken or not.
+    ///
+    /// # Errors
+    /// Returns [`StoreError::Database`] when the query fails.
+    pub async fn wallet_answered(&self, nonce: &str) -> Result<bool, StoreError> {
+        Ok(sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM wallet_answer WHERE nonce = $1 AND expires_at > now())",
+        )
+        .bind(nonce)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
     /// Takes the answer the response code whose SHA-256 is `code_hash`
     /// names, once, while it lives.
     ///
