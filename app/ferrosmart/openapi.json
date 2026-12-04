@@ -1340,17 +1340,24 @@
         },
         "responses": {
           "200": {
-            "description": "The decision is kept and the challenge used up; the browser follows `redirect_to` within 60 seconds.",
+            "description": "For an OpenID Connect or SAML provider, the `redirect_to` the browser follows; for an EUDI Wallet provider, the link that invokes the wallet on the same device, and the challenge then reports the presentation's state.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/InteractionRedirect"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/InteractionRedirect"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InteractionWalletStart"
+                    }
+                  ]
                 }
               }
             }
           },
           "400": {
-            "description": "The body is no choice, the challenge is no login, or the client may not use the provider (`invalid_request`, recorded); the challenge stays live.",
+            "description": "The body is no choice, the challenge is no login, or the client may not use the provider (`invalid_request`, recorded), or the request chose a provider already (`invalid_request`); the challenge stays live.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2922,7 +2929,8 @@
           "upstreams",
           "login_hint",
           "ui_locales",
-          "expires_at"
+          "expires_at",
+          "presentation"
         ],
         "properties": {
           "kind": {
@@ -3043,6 +3051,44 @@
           "expires_at": {
             "type": "integer",
             "description": "When the challenge lapses with its request, in seconds since the epoch."
+          },
+          "presentation": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "upstream",
+                  "state",
+                  "link"
+                ],
+                "properties": {
+                  "upstream": {
+                    "type": "string",
+                    "description": "The wallet provider chosen."
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "waiting",
+                      "presented"
+                    ],
+                    "description": "`presented` once the response URI admitted the wallet's presentation; the UI then waits for the wallet to send the browser back."
+                  },
+                  "link": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uri",
+                    "description": "The link that invokes the wallet on the same device."
+                  }
+                }
+              }
+            ],
+            "description": "Once the UI chose an EUDI Wallet provider, the state of its presentation (OpenID4VP 1.0 §8.2); null before."
           }
         }
       },
@@ -3315,6 +3361,37 @@
             "description": "The app to disconnect from the person."
           }
         }
+      },
+      "InteractionWalletStart": {
+        "type": "object",
+        "required": [
+          "wallet"
+        ],
+        "properties": {
+          "wallet": {
+            "type": "object",
+            "required": [
+              "link",
+              "page"
+            ],
+            "properties": {
+              "link": {
+                "type": "string",
+                "format": "uri",
+                "description": "The link that invokes the wallet on the same device (OpenID4VP 1.0 §5.10). The wallet's way back with its response code returns the browser to FerroSMART, which checks the request cookie (§14.2; HAIP 1.0 §5.1)."
+              },
+              "page": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uri",
+                "description": "FerroSMART's page that also offers the wallet through the W3C Digital Credentials API, when the entry does (HAIP 1.0 §5.2)."
+              }
+            }
+          }
+        },
+        "description": "Where an EUDI Wallet login starts on the person's device. No cross-device (QR code) flow is offered for a remote login: HAIP 1.0 §5.1 recommends the same-device flow where the Verifier relies on session binding, and the Response Code protection of OpenID4VP 1.0 §14.2 does not hold across devices."
       }
     }
   }

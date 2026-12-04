@@ -132,6 +132,12 @@ pub enum InteractionError {
     /// The operation does not take a challenge of this kind.
     #[error("the challenge is not of the kind this operation takes")]
     OtherKind,
+    /// The wallet login the UI chose could not begin.
+    #[error(transparent)]
+    Wallet(#[from] crate::authorize::choose::WalletStartError),
+    /// The login names a provider for a request that chose one already.
+    #[error("a provider is chosen already")]
+    AlreadyChosen,
     /// The management call names an app that holds nothing of the person's.
     #[error("the app holds no consent or access of the person")]
     NotTheirs,
@@ -171,6 +177,7 @@ impl InteractionError {
             | Self::ConsentNotAsked
             | Self::OtherKind
             | Self::UnknownUpstream
+            | Self::AlreadyChosen
             | Self::Choice(ChoiceError::Invalid(_)) => (StatusCode::BAD_REQUEST, "invalid_request"),
             // NOTE: RFC 6749 §4.1.2.1, access_denied: the server denies the choice.
             Self::Choice(ChoiceError::Denied(_)) | Self::NotTheirs => {
@@ -185,6 +192,7 @@ impl InteractionError {
             Self::Random(_)
             | Self::Store(_)
             | Self::Record(_)
+            | Self::Wallet(_)
             | Self::Choice(ChoiceError::Store(_)) => {
                 (StatusCode::INTERNAL_SERVER_ERROR, "server_error")
             }
@@ -244,7 +252,12 @@ async fn held(
                 Kind::Login => {
                     matches!(pending.purpose, Purpose::Authorize | Purpose::Manage)
                         && pending.subject.is_none()
-                        && pending.upstream_provider.is_none()
+                        && pending.upstream_provider.as_deref().is_none_or(|chosen| {
+                            state
+                                .providers()
+                                .named(chosen)
+                                .is_some_and(|provider| provider.wallet().is_some())
+                        })
                 }
                 Kind::Error => true,
                 Kind::Logout | Kind::Manage => false,
@@ -427,7 +440,7 @@ async fn challenge(answering: Answering) -> Result<Response, InteractionError> {
         state, from, held, ..
     } = on;
     match held.kind {
-        Kind::Login => return Ok(login::document(&state, &held)),
+        Kind::Login => return login::document(&state, &held).await,
         Kind::Error => return Ok(error_document(&held)),
         Kind::Logout | Kind::Manage => return Err(InteractionError::NotFound),
         Kind::Consent => {}
@@ -744,21 +757,34 @@ async fn refuse_as(
     from: IpAddr,
     reason: &str,
 ) -> Result<(), InteractionError> {
-    let endpoint = state.settings().endpoint_url(ACCEPT_ROUTE);
-    let refused = happening(
+    let detail = vec![("reason", reason.to_owned())];
+    note(
         state,
         who,
-        audit::Event::InteractionRefused,
         from,
-        &endpoint,
-        vec![("reason", reason.to_owned())],
-    );
+        (audit::Event::InteractionRefused, ACCEPT_ROUTE),
+        detail,
+    )
+    .await
+}
+
+/// Records `event` of the UI's call to `route` naming `who`, with
+/// `details`, alone in its own commit.
+async fn note(
+    state: &AppState,
+    who: Who<'_>,
+    from: IpAddr,
+    (event, route): (audit::Event, &str),
+    details: Vec<(&'static str, String)>,
+) -> Result<(), InteractionError> {
+    let endpoint = state.settings().endpoint_url(route);
+    let noted = happening(state, who, event, from, &endpoint, details);
     let lane = state.audit();
     let row = lane.row(
-        &audit::happened(&refused),
-        audit::Event::InteractionRefused.code(),
-        refused.subject,
-        refused.client_id,
+        &audit::happened(&noted),
+        event.code(),
+        noted.subject,
+        noted.client_id,
     )?;
     lane.record(state.store(), &row).await?;
     Ok(())

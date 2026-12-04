@@ -7,6 +7,7 @@
 //! number finds, and the `110122` Login record of each outcome.
 
 mod api;
+mod interaction;
 pub(crate) mod kit;
 mod list;
 mod mdoc;

@@ -206,6 +206,23 @@ Content-Type: application/json
 and send the browser to the `redirect_to` it answers. FerroSMART checks
 that it is the browser that began the request, then starts that provider's
 login with the app's `prompt`, `max_age`, `login_hint` and `ui_locales`.
+When the person chooses the EUDI Wallet, the answer is no `redirect_to`
+but the wallet's link, and FerroSMART's own `/wallet` page where the entry
+also offers the browser's Digital Credentials API:
+
+```json
+{ "wallet": { "link": "eu-eaap://?client_id=…&request_uri=…", "page": "https://smart.example.org/wallet" } }
+```
+
+Show the link as a button on the same device. The challenge's
+`presentation.state` turns from `waiting` to `presented` once the wallet
+answered; the wallet then sends the browser back to FerroSMART itself, which
+checks that it is the browser that began the request. FerroSMART offers no
+QR code for a wallet on another device: on a remote login the response code
+that ties the wallet's answer to the browser does not hold across devices
+(OpenID4VP 1.0 §14.2), and HAIP 1.0 §5.1 recommends the same-device flow
+alone.
+
 `login_hint` reaches an OpenID Connect provider only; a SAML 2.0 provider
 and the EUDI Wallet have no such hint and do not receive it. It is a hint:
 FerroSMART never takes it as who the person is.

@@ -214,6 +214,70 @@ pub(super) fn sign_in_at(
     ))
 }
 
+/// Where an EUDI Wallet login the external UI chose begins on the person's
+/// device (`docs/architecture.md` §13.34).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct WalletStart {
+    /// The link that invokes the wallet (OpenID4VP 1.0 §5.10).
+    pub(crate) link: Url,
+    /// The page that offers the wallet through the Digital Credentials API
+    /// too, when the entry does.
+    pub(crate) page: Option<Url>,
+}
+
+/// Why a wallet login could not begin.
+#[derive(Debug, thiserror::Error)]
+pub enum WalletStartError {
+    /// The provider is no wallet.
+    #[error("the provider is no wallet")]
+    NoWallet,
+    /// The request could not be drawn or signed.
+    #[error("the wallet request could not begin")]
+    Begin(#[source] Box<dyn std::error::Error + Send + Sync>),
+    /// The store failed.
+    #[error("the wallet request could not be kept")]
+    Store(#[source] crate::store::StoreError),
+}
+
+/// Records the wallet `provider` as the one `pending` logs in at and begins
+/// its request, returning where it starts on the person's device; `None`
+/// when the request chose a provider already.
+///
+/// # Errors
+/// Returns [`WalletStartError`] when the request cannot begin or be kept.
+pub(crate) async fn begin_wallet(
+    state: &AppState,
+    pending: &Pending,
+    provider: &LoginProvider,
+) -> Result<Option<WalletStart>, WalletStartError> {
+    let login = provider.wallet().ok_or(WalletStartError::NoWallet)?;
+    let (departure, [upstream_state, nonce, key]) = match sign_in_at(provider, &pending.asking) {
+        Ok(begun) => begun,
+        Err(Stop::Fail(error)) => return Err(WalletStartError::Begin(error)),
+        Err(Stop::Deny(_)) => return Err(WalletStartError::NoWallet),
+    };
+    let link = login
+        .invocation(&upstream_state)
+        .map_err(|error| WalletStartError::Begin(Box::new(error)))?;
+    let chosen = state
+        .store()
+        .choose_upstream(
+            &pending.id,
+            provider.name(),
+            [&upstream_state, &nonce, &key],
+        )
+        .await
+        .map_err(WalletStartError::Store)?;
+    if !chosen {
+        return Ok(None);
+    }
+    let page = match departure {
+        Departure::Redirect { to, .. } if to != link => Some(to),
+        _ => None,
+    };
+    Ok(Some(WalletStart { link, page }))
+}
+
 /// Returns the providers the person of `pending` may choose from: those its
 /// client allows, or every provider for the management page.
 pub(crate) async fn allowed<'a>(

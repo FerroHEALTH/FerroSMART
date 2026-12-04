@@ -5745,6 +5745,22 @@ sequenceDiagram
   recorded as `interaction-accepted` or `interaction-rejected`, and the
   return checks the logout cookie before the verifier is used. A `logout`
   challenge takes no search, login or choice of context.
+- **The EUDI Wallet** (#833). The `login` challenge lists a wallet entry
+  with protocol `openid4vp`. Choosing it begins the wallet's request at
+  once and answers, in place of `redirect_to`, the link that invokes the
+  wallet on the same device (`openid4vp §5.10`) and, where the entry
+  offers the Digital Credentials API, FerroSMART's `/wallet` page (`haip
+  §5.2`). The challenge stays live and reports the presentation's state,
+  `waiting` until the response URI admitted it, then `presented`. The
+  wallet's `redirect_uri` with its response code returns the browser to
+  `/wallet/complete`, which checks the request cookie (`openid4vp §8.2`,
+  `§13.3`, `§14.2`; `haip §5.1`); the presentation checks of 13.32 are
+  unchanged. No cross-device flow (a QR code) is offered for a remote
+  login, a security decision (owner on #833): `haip §5.1` recommends the
+  same-device flow alone where the Verifier relies on session binding, and
+  the response-code protection of `openid4vp §14.2` "is not applicable to
+  cross-device scenarios", so a relayed QR code would let a victim's PID log
+  in an attacker's browser, which holds the request cookie.
 - **The error pages** (#828). Every fault page carries a typed marker, and
   one response layer on the browser routes turns a marked page into an
   `error` challenge when the browser's request cookie names a live
