@@ -26,6 +26,8 @@ pub enum Kind {
     /// The confirmation of a logout (OpenID Connect RP-Initiated Logout 1.0
     /// §2).
     Logout,
+    /// The management page of the apps a person allowed.
+    Manage,
 }
 
 impl Kind {
@@ -37,6 +39,7 @@ impl Kind {
             Self::Error => "error",
             Self::Consent => "consent",
             Self::Logout => "logout",
+            Self::Manage => "manage",
         }
     }
 }
@@ -162,6 +165,7 @@ impl Store {
         let pending_id: String = row.try_get("pending_id")?;
         let kind = match row.try_get::<String, _>("kind")?.as_str() {
             "logout" => Kind::Logout,
+            "manage" => Kind::Manage,
             "login" => Kind::Login,
             "error" => Kind::Error,
             "consent" => Kind::Consent,

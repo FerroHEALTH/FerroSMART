@@ -30,6 +30,7 @@ use serde_json::{Value, json};
 pub mod context;
 pub mod login;
 pub mod logout;
+pub mod manage;
 
 use crate::admin::openapi::Operation;
 use crate::audit::{self, Connected, Happening, RecordFailure};
@@ -91,6 +92,9 @@ pub fn table() -> Vec<Operation> {
         Operation::get(context::PATIENTS_ROUTE, context::patients),
         Operation::get(context::ENCOUNTERS_ROUTE, context::encounters),
         Operation::post(login::LOGIN_ROUTE, login::login),
+        Operation::post(manage::DISCONNECT_ROUTE, manage::disconnect),
+        Operation::post(manage::FORGET_ROUTE, manage::forget),
+        Operation::post(manage::DONE_ROUTE, manage::done),
     ]
 }
 
@@ -128,6 +132,9 @@ pub enum InteractionError {
     /// The operation does not take a challenge of this kind.
     #[error("the challenge is not of the kind this operation takes")]
     OtherKind,
+    /// The management call names an app that holds nothing of the person's.
+    #[error("the app holds no consent or access of the person")]
+    NotTheirs,
     /// The login names an upstream provider the client may not use.
     #[error("the client may not use the upstream provider")]
     UnknownUpstream,
@@ -166,7 +173,9 @@ impl InteractionError {
             | Self::UnknownUpstream
             | Self::Choice(ChoiceError::Invalid(_)) => (StatusCode::BAD_REQUEST, "invalid_request"),
             // NOTE: RFC 6749 §4.1.2.1, access_denied: the server denies the choice.
-            Self::Choice(ChoiceError::Denied(_)) => (StatusCode::FORBIDDEN, "access_denied"),
+            Self::Choice(ChoiceError::Denied(_)) | Self::NotTheirs => {
+                (StatusCode::FORBIDDEN, "access_denied")
+            }
             // NOTE: RFC 9110 §15.6.3, the resource server's failure is a bad gateway,
             // never an empty answer.
             Self::Choice(ChoiceError::Picker(_)) => (StatusCode::BAD_GATEWAY, "server_error"),
@@ -238,7 +247,7 @@ async fn held(
                         && pending.upstream_provider.is_none()
                 }
                 Kind::Error => true,
-                Kind::Logout => false,
+                Kind::Logout | Kind::Manage => false,
             }
         })
         .ok_or(InteractionError::NotFound)?;
@@ -316,7 +325,9 @@ impl axum::extract::FromRequestParts<Arc<AppState>> for OnChallenge {
     ) -> Result<Self, Self::Rejection> {
         match Answering::from_request_parts(parts, state).await? {
             Answering::Authorization(on) => Ok(*on),
-            Answering::Logout(_) => Err(InteractionError::NotFound.into_response()),
+            Answering::Logout(_) | Answering::Manage(_) => {
+                Err(InteractionError::NotFound.into_response())
+            }
         }
     }
 }
@@ -349,6 +360,8 @@ pub enum Answering {
     Authorization(Box<OnChallenge>),
     /// A challenge of a logout.
     Logout(Box<logout::OnLogout>),
+    /// A challenge of the management page.
+    Manage(Box<manage::OnManage>),
 }
 
 impl axum::extract::FromRequestParts<Arc<AppState>> for Answering {
@@ -370,6 +383,12 @@ impl axum::extract::FromRequestParts<Arc<AppState>> for Answering {
                 let ui = interface(state, &access)
                     .await
                     .map_err(IntoResponse::into_response)?;
+                let managed = manage::held(state, from, &challenge, &ui.client_id)
+                    .await
+                    .map_err(IntoResponse::into_response)?;
+                if let Some(on) = managed {
+                    return Ok(Self::Manage(Box::new(on)));
+                }
                 let logout = state
                     .store()
                     .logout_challenged(&sha256(&challenge))
@@ -394,6 +413,7 @@ async fn challenge(answering: Answering) -> Result<Response, InteractionError> {
     let on = match answering {
         Answering::Authorization(on) => *on,
         Answering::Logout(on) => return Ok(logout::document(&on)),
+        Answering::Manage(on) => return manage::document(&on).await,
     };
     let OnChallenge {
         state, from, held, ..
@@ -401,7 +421,7 @@ async fn challenge(answering: Answering) -> Result<Response, InteractionError> {
     match held.kind {
         Kind::Login => return Ok(login::document(&state, &held)),
         Kind::Error => return Ok(error_document(&held)),
-        Kind::Logout => return Err(InteractionError::NotFound),
+        Kind::Logout | Kind::Manage => return Err(InteractionError::NotFound),
         Kind::Consent => {}
     }
     let offer = offered(&held.pending);
@@ -478,6 +498,7 @@ async fn accept(
     let on = match answering {
         Answering::Authorization(on) => *on,
         Answering::Logout(on) => return logout::decided(*on, Choice::Accept).await,
+        Answering::Manage(_) => return Err(InteractionError::OtherKind),
     };
     let OnChallenge {
         state,
@@ -572,6 +593,7 @@ async fn reject(answering: Answering) -> Result<Response, InteractionError> {
     let on = match answering {
         Answering::Authorization(on) => *on,
         Answering::Logout(on) => return logout::decided(*on, Choice::Reject).await,
+        Answering::Manage(_) => return Err(InteractionError::OtherKind),
     };
     let OnChallenge {
         state,
@@ -700,10 +722,20 @@ async fn refuse(
     from: IpAddr,
     reason: &str,
 ) -> Result<(), InteractionError> {
+    refuse_as(state, held.who(), from, reason).await
+}
+
+/// Records that the UI's call naming `who` was refused for `reason`.
+async fn refuse_as(
+    state: &AppState,
+    who: Who<'_>,
+    from: IpAddr,
+    reason: &str,
+) -> Result<(), InteractionError> {
     let endpoint = state.settings().endpoint_url(ACCEPT_ROUTE);
     let refused = happening(
         state,
-        held.who(),
+        who,
         audit::Event::InteractionRefused,
         from,
         &endpoint,
