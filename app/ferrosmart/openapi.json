@@ -863,7 +863,7 @@
       ],
       "get": {
         "operationId": "readChallenge",
-        "summary": "What the UI shows for a challenge: for a `login`, the providers the client may use; for a `consent`, the app, the person, the offered scopes in the request's languages, what context is still needed and whether the consent may be remembered; for an `error`, the fault that ends the request; for a `logout`, the logout to confirm.",
+        "summary": "What the UI shows for a challenge: for a `login`, the providers the client may use; for a `consent`, the app, the person, the offered scopes in the request's languages, what context is still needed and whether the consent may be remembered; for an `error`, the fault that ends the request; for a `logout`, the logout to confirm; for a `manage`, the apps the person allowed.",
         "security": [
           {
             "interaction": [
@@ -889,6 +889,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/InteractionLogoutChallenge"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InteractionManageChallenge"
                     }
                   ]
                 }
@@ -951,7 +954,7 @@
             }
           },
           "400": {
-            "description": "The body is no decision, lacks a patient the request needs, names a choice the request does not ask for or a purpose the server does not list, carries a consent decision where none is asked (`invalid_request`), or keeps a scope outside the offer (`invalid_scope`), or remembers a consent to an app that registered itself (`invalid_request`). A refused decision is recorded and leaves the challenge live. A challenge that is no consent is refused the same way.",
+            "description": "The body is no decision, lacks a patient the request needs, names a choice the request does not ask for or a purpose the server does not list, carries a consent decision where none is asked (`invalid_request`), or keeps a scope outside the offer (`invalid_scope`), or remembers a consent to an app that registered itself (`invalid_request`). A refused decision is recorded and leaves the challenge live. A challenge that is no consent or logout is refused the same way.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1355,6 +1358,168 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/InteractionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoChallenge"
+          }
+        }
+      }
+    },
+    "/interaction/challenges/{challenge}/disconnect": {
+      "parameters": [
+        {
+          "name": "challenge",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The challenge FerroSMART sent the browser to the UI with."
+        }
+      ],
+      "post": {
+        "operationId": "disconnectApp",
+        "summary": "Disconnects an app from the person of a `manage` challenge: their remembered consent is forgotten and the app's grants and tokens about them revoked, recorded as `consent-withdrawn`.",
+        "security": [
+          {
+            "interaction": [
+              "system/interaction"
+            ]
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InteractionDisconnection"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The `manage` challenge as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InteractionManageChallenge"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is no disconnection (`invalid_request`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "The token lacks the scope or is not the UI client's (`insufficient_scope`), or the app holds nothing of the person's (`access_denied`, recorded).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NoChallenge"
+          }
+        }
+      }
+    },
+    "/interaction/challenges/{challenge}/forget": {
+      "parameters": [
+        {
+          "name": "challenge",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The challenge FerroSMART sent the browser to the UI with."
+        }
+      ],
+      "post": {
+        "operationId": "forgetRecentPatients",
+        "summary": "Forgets the recent patients of the person of a `manage` challenge, recorded as `recent-patients-forgotten`.",
+        "security": [
+          {
+            "interaction": [
+              "system/interaction"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The `manage` challenge as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InteractionManageChallenge"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/InteractionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoChallenge"
+          }
+        }
+      }
+    },
+    "/interaction/challenges/{challenge}/done": {
+      "parameters": [
+        {
+          "name": "challenge",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The challenge FerroSMART sent the browser to the UI with."
+        }
+      ],
+      "post": {
+        "operationId": "endManagement",
+        "summary": "Ends a `manage` challenge and its visit before they lapse.",
+        "security": [
+          {
+            "interaction": [
+              "system/interaction"
+            ]
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The challenge is ended."
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -3036,6 +3201,110 @@
           "expires_at": {
             "type": "integer",
             "description": "When the challenge lapses with its logout, in seconds since the epoch."
+          }
+        }
+      },
+      "InteractionManageChallenge": {
+        "type": "object",
+        "required": [
+          "kind",
+          "person",
+          "apps",
+          "recent_patients",
+          "expires_at"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "manage"
+            ]
+          },
+          "person": {
+            "type": "object",
+            "required": [
+              "name",
+              "sub"
+            ],
+            "properties": {
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sub": {
+                "type": "string",
+                "description": "The person's own FerroSMART subject, as the built-in page shows it."
+              }
+            }
+          },
+          "apps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "client_id",
+                "client_name",
+                "scope",
+                "access",
+                "organisation",
+                "first_party"
+              ],
+              "properties": {
+                "client_id": {
+                  "type": "string"
+                },
+                "client_name": {
+                  "type": "string"
+                },
+                "scope": {
+                  "type": "string",
+                  "description": "The scopes given."
+                },
+                "access": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "offline",
+                    "online",
+                    null
+                  ],
+                  "description": "The refresh access the app holds now (SMART App Launch 2.2.0, Best Practices)."
+                },
+                "organisation": {
+                  "type": "boolean",
+                  "description": "Whether the app holds its access on its registration, which disconnecting leaves in place."
+                },
+                "first_party": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "description": "The apps the person allowed, remembered or holding live access."
+          },
+          "recent_patients": {
+            "type": "integer",
+            "description": "How many recent patients the person keeps."
+          },
+          "expires_at": {
+            "type": "integer",
+            "description": "When the challenge lapses with its visit, in seconds since the epoch."
+          }
+        }
+      },
+      "InteractionDisconnection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "client_id"
+        ],
+        "properties": {
+          "client_id": {
+            "type": "string",
+            "description": "The app to disconnect from the person."
           }
         }
       }

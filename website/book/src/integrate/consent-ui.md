@@ -20,8 +20,9 @@ and the choice of the identity provider a person logs in at has its own
 `login` challenge ([below](#the-login-provider)), as an error that ends a
 request has its `error` challenge ([below](#errors-that-end-a-request)).
 A logout's confirmation has its `logout` challenge
-([below](#logout)). The management page keeps FerroSMART's own page for
-now.
+([below](#logout)), and the management page its `manage` challenge
+([below](#the-management-page)). The management visit's choice of an
+identity provider stays FerroSMART's own page.
 
 ## Register the UI's client
 
@@ -252,6 +253,32 @@ JSON object to log the person out: their `online_access` grants end and
 the browser goes on to the identity provider's logout, then back to the
 app when `returns_to_app` is `true`. Reject to keep them. Either answers
 `redirect_to`, which the browser follows within 60 seconds.
+
+## The management page
+
+`{issuer}/manage` stays the address apps link to for managing access. With
+your UI configured, FerroSMART logs the person in and sends the browser to
+your UI with a challenge of kind `manage`:
+
+```json
+{
+  "kind": "manage",
+  "person": { "name": "Example Clinician", "sub": "…" },
+  "apps": [
+    { "client_id": "app", "client_name": "Example App", "scope": "openid user/Observation.rs",
+      "access": "offline", "organisation": false, "first_party": false }
+  ],
+  "recent_patients": 3,
+  "expires_at": 1764763200
+}
+```
+
+The challenge stays usable for the visit's 10 minutes. Disconnect an app
+with `POST {issuer}/interaction/challenges/<c>/disconnect` and
+`{ "client_id": "app" }`, forget the recent patients with `POST .../forget`,
+and end the visit with `POST .../done`. Each change answers the challenge as
+it then stands and is recorded as the built-in page records it. An app the
+person never allowed is refused with `403` and `access_denied`.
 
 ## Errors
 

@@ -69,7 +69,7 @@ CREATE TABLE interaction_challenge (
     pending_logout_id text
         REFERENCES pending_logout (id) ON DELETE CASCADE,
     kind text NOT NULL CONSTRAINT interaction_challenge_kind_check
-        CHECK (kind IN ('login', 'consent', 'error', 'logout')),
+        CHECK (kind IN ('login', 'consent', 'error', 'logout', 'manage')),
     detail jsonb,
     used_at timestamptz,
     interaction_client text,

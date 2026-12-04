@@ -33,6 +33,12 @@ pub async fn manage_get(State(state): State<Arc<AppState>>, headers: HeaderMap) 
             Ok(Some(pending))
                 if pending.purpose == Purpose::Manage && pending.subject.is_some() =>
             {
+                // NOTE: SMART App Launch 2.2.0, Conformance, Metadata, the
+                // management_endpoint stays FerroSMART's; a deployment's own UI draws it.
+                if let Some(ui) = &state.settings().interaction {
+                    let kind = crate::store::interaction::Kind::Manage;
+                    return super::interaction::hand_over(&state, &pending, ui, kind).await;
+                }
                 return manage_page(&state, &headers, &pending).await;
             }
             Ok(_) => {}
@@ -100,6 +106,11 @@ pub async fn manage_post(
     let Ok(form) = Params::parse(&body, &[]) else {
         return pages::fault(&state, Fault::BadRequest);
     };
+    // NOTE: our own design, with an external UI the page is never drawn, so no form
+    // is posted to it.
+    if state.settings().interaction.is_some() {
+        return pages::fault(&state, Fault::BadRequest);
+    }
     let pending = match cookie(&headers, COOKIE) {
         Some(id) => match state.store().pending(&id).await {
             Ok(Some(pending)) if pending.purpose == Purpose::Manage => pending,
@@ -132,7 +143,7 @@ pub const FORGET_RECENT: &str = "recent";
 
 /// Forgets the recent patients of `subject` with its record in one
 /// transaction (`docs/architecture.md` §13.6 item 4).
-async fn forget_recent(
+pub(crate) async fn forget_recent(
     state: &AppState,
     subject: &str,
     from: IpAddr,
@@ -149,7 +160,7 @@ async fn forget_recent(
 
 /// Disconnects `client_id` from `subject` with its record in one
 /// transaction, leaving the client's registration in place.
-async fn disconnect(
+pub(crate) async fn disconnect(
     state: &AppState,
     subject: &str,
     client_id: &str,
@@ -209,16 +220,25 @@ async fn manage_page(state: &AppState, headers: &HeaderMap, pending: &Pending) -
     let Some(subject) = &pending.subject else {
         return pages::fault(state, Fault::Lapsed);
     };
-    let consents = match state.store().consents(subject).await {
-        Ok(consents) => consents,
-        Err(error) => return pages::server_error(state, &error),
-    };
+    match listed(state, subject).await {
+        Ok((named, recent)) => pages::manage(state, headers, pending, &named, recent),
+        Err(error) => pages::server_error(state, &error),
+    }
+}
+
+/// Returns the apps `subject` allowed, remembered or holding live access,
+/// with how many recent patients they keep.
+///
+/// # Errors
+/// Returns the [`crate::store::StoreError`] of a read that failed.
+pub(crate) async fn listed(
+    state: &AppState,
+    subject: &str,
+) -> Result<(Vec<pages::Remembered>, i32), crate::store::StoreError> {
+    let consents = state.store().consents(subject).await?;
     // NOTE: SMART App Launch 2.2.0, Best Practices, remind users which apps have
     // offline access: every app with live access is listed, remembered or not.
-    let connected = match state.store().connected_apps(subject).await {
-        Ok(connected) => connected,
-        Err(error) => return pages::server_error(state, &error),
-    };
+    let connected = state.store().connected_apps(subject).await?;
     let mut apps: std::collections::BTreeMap<String, (String, Option<Access>, bool, bool)> =
         consents
             .into_iter()
@@ -235,11 +255,11 @@ async fn manage_page(state: &AppState, headers: &HeaderMap, pending: &Pending) -
     }
     let mut named = Vec::with_capacity(apps.len());
     for (client_id, (scope, access, organisation, first_party)) in apps {
-        let name = match state.store().client(&client_id).await {
-            Ok(Some(client)) => client.name,
-            Ok(None) => client_id.clone(),
-            Err(error) => return pages::server_error(state, &error),
-        };
+        let name = state
+            .store()
+            .client(&client_id)
+            .await?
+            .map_or_else(|| client_id.clone(), |client| client.name);
         named.push(pages::Remembered {
             client_id,
             name,
@@ -249,9 +269,6 @@ async fn manage_page(state: &AppState, headers: &HeaderMap, pending: &Pending) -
             first_party,
         });
     }
-    let recent = match state.store().recent_count(subject).await {
-        Ok(recent) => recent,
-        Err(error) => return pages::server_error(state, &error),
-    };
-    pages::manage(state, headers, pending, &named, recent)
+    let recent = state.store().recent_count(subject).await?;
+    Ok((named, recent))
 }
