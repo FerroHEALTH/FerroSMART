@@ -72,7 +72,7 @@ rustix = { version = "1.1.6", default-features = false, features = ["std", "proc
 # to, over the SMART App Launch 2.2.0 package set (#602), and the FHIR
 # document model it reads, on the line the validator requires (0.7).
 ferrobridge-validator = "0.31.0"
-fhir-types = { version = "0.7.0", default-features = false, features = ["r4"] }
+fhir-types = { version = "0.8.0", default-features = false, features = ["r4"] }
 # ferrohealth-session: the session cookie, and the session-watch wire
 # FerroUI's script reads. Verified against
 # crates.io on 2026-11-23.
