@@ -4,7 +4,7 @@
 //! The identity one valid credential carries, and what it reaches: the
 //! behaviour of [`Caller`], [`Compartment`] and [`Access`].
 
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use crate::assurance::Assessment;
 use crate::federation::person::Attributes;
@@ -21,6 +21,11 @@ use crate::scope::Evaluator;
 use crate::scope::Permission;
 use crate::scope::Reach;
 use crate::scope::Scopes;
+
+/// The claims every caller built without any shares, so building one
+/// allocates no map of its own.
+static NO_CLAIMS: LazyLock<Arc<serde_json::Map<String, serde_json::Value>>> =
+    LazyLock::new(Arc::default);
 
 impl Caller {
     /// Returns the caller of a token whose claims say so, a caller of
@@ -50,7 +55,7 @@ impl Caller {
             patient,
             via: Via::Bearer,
             issuer: None,
-            claims: Arc::default(),
+            claims: Arc::clone(&NO_CLAIMS),
             roles: Vec::new(),
             cached: false,
             extensions: http::Extensions::new(),
@@ -639,6 +644,20 @@ mod tests {
     use crate::kind::{Actor, CallerKind};
     use crate::resource::{Access, Caller, Compartment, PatientClaim, PatientClaimError, Via};
     use crate::scope::Permission;
+
+    #[test]
+    fn callers_built_without_claims_share_one_map() {
+        let basic = Caller::basic(String::from("etl"), "");
+        let token = Caller::new(String::from("svc"), None, "", None, CallerKind::System);
+        assert!(basic.claims().is_empty());
+        assert!(std::sync::Arc::ptr_eq(&basic.claims, &token.claims));
+        let claimed = token.with_claims(serde_json::Map::from_iter([(
+            String::from("sub"),
+            serde_json::Value::from("svc"),
+        )]));
+        assert!(!std::sync::Arc::ptr_eq(&basic.claims, &claimed.claims));
+        assert!(basic.claims().is_empty());
+    }
 
     #[test]
     fn a_token_with_no_clinical_scope_reaches_nothing() {
