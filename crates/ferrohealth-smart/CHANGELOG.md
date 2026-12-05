@@ -11,6 +11,17 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.41.1] - 2026-12-05
+
+A patch of 0.41.0: a caller built without claims allocates nothing again.
+A product moves from `=0.41.0` to `=0.41.1`; no call changes.
+
+### Fixed
+
+- `Caller::new` and `Caller::basic` no longer allocate an empty claims
+  map on every call, which 0.40.0 added to every Basic request: callers
+  built without claims share one map (#1104).
+
 ## [0.41.0] - 2026-12-03
 
 The `server-tls` feature moves to ferrohealth-server 0.16, so the products
@@ -2823,7 +2834,8 @@ it issues no token and holds no key that signs one.
   `TODO(#N)` guards, the issue and pull request templates, the labels, the
   rulesets and the `crates-io` environment.
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.41.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.41.1...HEAD
+[0.41.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.41.0...ferrohealth-smart-v0.41.1
 [0.41.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.40.0...ferrohealth-smart-v0.41.0
 [0.40.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.39.1...ferrohealth-smart-v0.40.0
 [0.39.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.39.0...ferrohealth-smart-v0.39.1
