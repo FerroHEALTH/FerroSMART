@@ -12,12 +12,41 @@ use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use rcgen::{
     BasicConstraints, CertificateParams, DnType, IsCa, Issuer, KeyIdMethod, KeyPair,
-    PKCS_ECDSA_P256_SHA256,
+    PKCS_ECDSA_P256_SHA256, PKCS_ML_DSA_65, SignatureAlgorithm,
 };
 use serde_json::{Value, json};
 
 /// The PID's credential type.
 pub(crate) const PID: &str = "urn:eudi:pid:1";
+
+/// Returns the compact JWS of `claims` under `header`, its `alg` set to
+/// ML-DSA-65, signed by the ML-DSA-65 `key` (RFC 9964 §5: the pure
+/// signature with the empty context).
+fn ml_dsa_jws(header: Value, claims: &Value, key: &KeyPair) -> String {
+    let mut header = header;
+    if let Some(members) = header.as_object_mut() {
+        members.insert(String::from("alg"), json!("ML-DSA-65"));
+    }
+    let input = format!(
+        "{}.{}",
+        URL_SAFE_NO_PAD.encode(header.to_string()),
+        URL_SAFE_NO_PAD.encode(claims.to_string())
+    );
+    let pair = aws_lc_rs::signature::PqdsaKeyPair::from_pkcs8(
+        &aws_lc_rs::signature::ML_DSA_65_SIGNING,
+        &key.serialize_der(),
+    )
+    .expect("an ML-DSA-65 key");
+    let mut signature = vec![0_u8; aws_lc_rs::signature::ML_DSA_65_SIGNING.signature_len()];
+    let length = pair.sign(input.as_bytes(), &mut signature).expect("signs");
+    signature.truncate(length);
+    format!("{input}.{}", URL_SAFE_NO_PAD.encode(signature))
+}
+
+/// Whether `key` is an ML-DSA-65 key.
+fn is_ml_dsa(key: &KeyPair) -> bool {
+    key.algorithm() == &PKCS_ML_DSA_65
+}
 
 /// A certificate with its key.
 pub(crate) struct Authority {
@@ -35,7 +64,23 @@ impl Authority {
     /// Makes a certificate named `name`, a certificate authority when `ca`,
     /// signed by `signer` or by itself.
     pub(crate) fn new(name: &str, ca: bool, signer: Option<&Self>) -> Self {
-        let key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).expect("a key");
+        Self::of(&PKCS_ECDSA_P256_SHA256, name, ca, signer)
+    }
+
+    /// Makes the certificate of [`Authority::new`] with an ML-DSA-65 key
+    /// (RFC 9881).
+    pub(crate) fn ml_dsa(name: &str, ca: bool, signer: Option<&Self>) -> Self {
+        Self::of(&PKCS_ML_DSA_65, name, ca, signer)
+    }
+
+    /// Makes the certificate of [`Authority::new`] with a key of `algorithm`.
+    fn of(
+        algorithm: &'static SignatureAlgorithm,
+        name: &str,
+        ca: bool,
+        signer: Option<&Self>,
+    ) -> Self {
+        let key = KeyPair::generate_for(algorithm).expect("a key");
         let mut params = CertificateParams::new(Vec::<String>::new()).expect("params");
         params.distinguished_name.push(DnType::CommonName, name);
         params.key_identifier_method = KeyIdMethod::Sha256;
@@ -57,8 +102,13 @@ impl Authority {
         }
     }
 
-    /// Signs `claims` under `header` with this certificate's key.
+    /// Signs `claims` under `header` with this certificate's key, ML-DSA-65
+    /// in place of the header's `alg` for an ML-DSA key.
     pub(crate) fn sign(&self, header: &Header, claims: &Value) -> String {
+        if is_ml_dsa(&self.key) {
+            let header = serde_json::to_value(header).expect("serializes");
+            return ml_dsa_jws(header, claims, &self.key);
+        }
         jsonwebtoken::encode(
             header,
             claims,
@@ -92,6 +142,24 @@ pub(crate) struct Pki {
 }
 
 impl Pki {
+    /// Makes the certificates of [`Pki::new`] whose PID providers' anchor,
+    /// PID provider, other root and stranger hold ML-DSA-65 keys.
+    pub(crate) fn ml_dsa() -> Self {
+        let rp_root = Authority::new("rp-root", true, None);
+        let access = Authority::new("ferrosmart-access", false, Some(&rp_root));
+        let pid_root = Authority::ml_dsa("pid-root", true, None);
+        let issuer = Authority::ml_dsa("pid-provider", false, Some(&pid_root));
+        let other_root = Authority::ml_dsa("other-root", true, None);
+        let stranger = Authority::ml_dsa("other-provider", false, Some(&other_root));
+        Self {
+            access,
+            pid_root,
+            issuer,
+            other_root,
+            stranger,
+        }
+    }
+
     /// Makes the certificates.
     pub(crate) fn new() -> Self {
         let rp_root = Authority::new("rp-root", true, None);
@@ -124,6 +192,14 @@ impl Holder {
         }
     }
 
+    /// Makes an ML-DSA-65 key, which the PID binds as an `AKP` JWK (RFC
+    /// 9964 §3).
+    pub(crate) fn ml_dsa() -> Self {
+        Self {
+            key: KeyPair::generate_for(&PKCS_ML_DSA_65).expect("a key"),
+        }
+    }
+
     /// Returns the uncompressed public point.
     pub(crate) fn point(&self) -> Vec<u8> {
         self.key.public_key_raw().to_vec()
@@ -131,6 +207,13 @@ impl Holder {
 
     /// Returns the public JWK.
     pub(crate) fn jwk(&self) -> Value {
+        if is_ml_dsa(&self.key) {
+            return json!({
+                "kty": "AKP",
+                "alg": "ML-DSA-65",
+                "pub": URL_SAFE_NO_PAD.encode(self.key.public_key_raw()),
+            });
+        }
         let point = self.key.public_key_raw();
         json!({
             "kty": "EC",
@@ -150,6 +233,9 @@ impl Holder {
             hashed.as_bytes(),
         ));
         let claims = json!({"iat": iat, "aud": aud, "nonce": nonce, "sd_hash": sd_hash});
+        if is_ml_dsa(&self.key) {
+            return ml_dsa_jws(json!({"typ": "kb+jwt"}), &claims, &self.key);
+        }
         jsonwebtoken::encode(
             &header,
             &claims,
@@ -286,7 +372,23 @@ impl Authority {
     /// Makes the certificate that signs the list of PID providers, its
     /// subject naming `country` and `organization`.
     pub(crate) fn list_signer(country: &str, organization: &str) -> Self {
-        let key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).expect("a key");
+        Self::list_signer_of(&PKCS_ECDSA_P256_SHA256, country, organization)
+    }
+
+    /// Makes the list signer of [`Authority::list_signer`] with an
+    /// ML-DSA-65 key.
+    pub(crate) fn ml_dsa_list_signer(country: &str, organization: &str) -> Self {
+        Self::list_signer_of(&PKCS_ML_DSA_65, country, organization)
+    }
+
+    /// Makes the list signer of [`Authority::list_signer`] with a key of
+    /// `algorithm`.
+    fn list_signer_of(
+        algorithm: &'static SignatureAlgorithm,
+        country: &str,
+        organization: &str,
+    ) -> Self {
+        let key = KeyPair::generate_for(algorithm).expect("a key");
         let mut params = CertificateParams::new(Vec::<String>::new()).expect("params");
         params.distinguished_name.push(DnType::CountryName, country);
         params

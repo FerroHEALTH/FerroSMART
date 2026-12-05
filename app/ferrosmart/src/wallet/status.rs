@@ -16,7 +16,7 @@ use ciborium::value::Value;
 
 use super::cose::{self, Sign1, field, label, map};
 use super::sdjwt::StatusReference;
-use super::{Jws, Refusal};
+use super::{Jws, Refusal, VerifyingKey};
 
 /// The largest status list FerroSMART decompresses, in bytes (no
 /// specification sets one: our own design, room for 16 million credentials
@@ -74,7 +74,8 @@ impl<'a> StatusToken<'a> {
             .collect()
     }
 
-    /// Checks the token against its signer's P-256 key `signer` and returns
+    /// Checks the token against its signer's P-256 or ML-DSA key `signer`
+    /// and returns
     /// the status of `reference` in it at `now` (§8.3 steps 3 to 7): none
     /// once valid, [`Refusal::Revoked`] for any other value.
     ///
@@ -84,7 +85,7 @@ impl<'a> StatusToken<'a> {
     /// [`Refusal::Revoked`] for a status other than valid.
     pub fn check(
         &self,
-        signer: &[u8],
+        signer: &VerifyingKey,
         reference: &StatusReference,
         now: i64,
     ) -> Result<(), Refusal> {

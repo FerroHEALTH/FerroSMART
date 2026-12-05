@@ -15,7 +15,7 @@ use url::Url;
 use x509_parser::prelude::{FromDer, X509Certificate};
 
 use super::jwe::{ENC_VALUES, EphemeralKey};
-use super::{ES256, Format, encode, sha256};
+use super::{Format, JWS_ALGORITHMS, encode, sha256};
 
 /// The `aud` of a request object sent to a wallet the verifier cannot name
 /// in advance (OpenID4VP 1.0 §5.8).
@@ -265,14 +265,18 @@ pub enum Lane<'a> {
     },
 }
 
-/// Returns the `vp_formats_supported` of `formats`: ES256 for an SD-JWT
-/// VC and its Key Binding JWT, ES256 and ESP256 for an mdoc's issuer and
-/// device signatures (OpenID4VP 1.0 Appendix B.2.2, B.3.4; HAIP 1.0 §7).
+/// Returns the `vp_formats_supported` of `formats`: ES256 and the ML-DSA
+/// parameter sets for an SD-JWT VC and its Key Binding JWT (RFC 9964 §5),
+/// ES256 and ESP256 for an mdoc's issuer and device signatures (OpenID4VP
+/// 1.0 Appendix B.2.2, B.3.4; HAIP 1.0 §7).
 fn formats_supported(formats: &[Format]) -> Value {
     let mut supported = serde_json::Map::new();
     for format in formats {
         let algorithms = match format {
-            Format::SdJwtVc => json!({"sd-jwt_alg_values": [ES256], "kb-jwt_alg_values": [ES256]}),
+            Format::SdJwtVc => json!({
+                "sd-jwt_alg_values": JWS_ALGORITHMS,
+                "kb-jwt_alg_values": JWS_ALGORITHMS,
+            }),
             Format::Mdoc => json!({
                 "issuerauth_alg_values": MDOC_ALGORITHMS,
                 "deviceauth_alg_values": MDOC_ALGORITHMS,

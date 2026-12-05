@@ -8,9 +8,21 @@
 //! configured trust anchors (HAIP 1.0 §6.1.1, draft-ietf-oauth-sd-jwt-vc-13
 //! §3.5).
 
+use ferrohealth_smart::jws::algorithm::Algorithm;
 use x509_parser::extensions::ParsedExtension;
 use x509_parser::oid_registry::OID_EC_P256;
 use x509_parser::prelude::{ASN1Time, FromDer, X509Certificate};
+use x509_parser::x509::AlgorithmIdentifier;
+
+use super::VerifyingKey;
+
+/// The object identifiers of the ML-DSA parameter sets, as the signature
+/// algorithm and the key algorithm of a certificate (RFC 9881 §2).
+const ML_DSA_OIDS: [(&str, Algorithm); 3] = [
+    ("2.16.840.1.101.3.4.3.17", Algorithm::MlDsa44),
+    ("2.16.840.1.101.3.4.3.18", Algorithm::MlDsa65),
+    ("2.16.840.1.101.3.4.3.19", Algorithm::MlDsa87),
+];
 
 /// Why the configured anchors cannot be used.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -133,14 +145,14 @@ impl Anchors {
             .collect()
     }
 
-    /// Returns the P-256 point of the leaf of `chain` (DER certificates,
-    /// leaf first, the anchor left out) once every certificate is valid at
+    /// Returns the P-256 or ML-DSA key of the leaf of `chain` (DER
+    /// certificates, leaf first, the anchor left out) once every certificate is valid at
     /// `now` (seconds since the epoch), each is signed by the next, the
     /// last by an anchor, and every signer is a certificate authority.
     ///
     /// # Errors
     /// Returns [`PathError`] naming the first check that fails.
-    pub fn verify(&self, chain: &[Vec<u8>], now: i64) -> Result<Vec<u8>, PathError> {
+    pub fn verify(&self, chain: &[Vec<u8>], now: i64) -> Result<VerifyingKey, PathError> {
         let at = ASN1Time::from_timestamp(now).map_err(|_out_of_range| PathError::Time)?;
         let parsed = chain
             .iter()
@@ -173,7 +185,7 @@ impl Anchors {
             }
         }
         if direct.is_some() {
-            return p256(leaf).ok_or(PathError::Key);
+            return leaf_key(leaf).ok_or(PathError::Key);
         }
         let last = path.last().ok_or(PathError::Empty)?;
         let anchored = self.anchors.iter().any(|anchor| {
@@ -184,7 +196,7 @@ impl Anchors {
         if !anchored {
             return Err(PathError::Unanchored);
         }
-        p256(leaf).ok_or(PathError::Key)
+        leaf_key(leaf).ok_or(PathError::Key)
     }
 }
 
@@ -200,16 +212,52 @@ fn signed_by(
     if !signer.is_ca() {
         return Err(PathError::NotAuthority);
     }
+    // NOTE: RFC 9881 §3, x509-parser verifies no ML-DSA signature, so aws-lc-rs checks
+    // it with the signer's key, whose algorithm is the signature's parameter set.
+    if let Some(algorithm) = ml_dsa(&certificate.signature_algorithm) {
+        let spki = signer.public_key();
+        let verified = ml_dsa(&spki.algorithm) == Some(algorithm)
+            && super::ml_dsa_verifies(
+                algorithm,
+                &spki.subject_public_key.data,
+                certificate.tbs_certificate.as_ref(),
+                &certificate.signature_value.data,
+            );
+        return if verified {
+            Ok(())
+        } else {
+            Err(PathError::Signature)
+        };
+    }
     certificate
         .verify_signature(Some(signer.public_key()))
         .map_err(|_unverified| PathError::Signature)
 }
 
-/// Returns the uncompressed point of the P-256 key `certificate` carries.
-fn p256(certificate: &X509Certificate<'_>) -> Option<Vec<u8>> {
+/// Returns the ML-DSA parameter set `identifier` names, with the absent
+/// parameters RFC 9881 §2 requires; none for any other algorithm.
+pub(crate) fn ml_dsa(identifier: &AlgorithmIdentifier<'_>) -> Option<Algorithm> {
+    if identifier.parameters.is_some() {
+        return None;
+    }
+    let oid = identifier.algorithm.to_id_string();
+    ML_DSA_OIDS
+        .iter()
+        .find_map(|(dotted, algorithm)| (*dotted == oid).then_some(*algorithm))
+}
+
+/// Returns the P-256 key `certificate` carries, its uncompressed point, or
+/// its ML-DSA key (RFC 9881 §4); none for a key of any other kind.
+fn leaf_key(certificate: &X509Certificate<'_>) -> Option<VerifyingKey> {
     let spki = certificate.public_key();
+    if let Some(algorithm) = ml_dsa(&spki.algorithm) {
+        return Some(VerifyingKey::MlDsa {
+            algorithm,
+            public: spki.subject_public_key.data.to_vec(),
+        });
+    }
     let curve = spki.algorithm.parameters.as_ref()?.as_oid().ok()?;
-    (curve == OID_EC_P256).then(|| spki.subject_public_key.data.to_vec())
+    (curve == OID_EC_P256).then(|| VerifyingKey::P256(spki.subject_public_key.data.to_vec()))
 }
 
 /// Why a certificate path is refused.
@@ -240,8 +288,8 @@ pub enum PathError {
     /// No configured anchor signs the last certificate.
     #[error("no trust anchor signs the path")]
     Unanchored,
-    /// The leaf's key is not on P-256.
-    #[error("the leaf's key is not on P-256")]
+    /// The leaf's key is neither on P-256 nor an ML-DSA key.
+    #[error("the leaf's key is neither on P-256 nor an ML-DSA key")]
     Key,
     /// The time is outside what a certificate can state.
     #[error("the time cannot be compared with a certificate's validity")]
@@ -253,7 +301,7 @@ mod tests {
     use super::*;
     use rcgen::{
         BasicConstraints, CertificateParams, DnType, IsCa, Issuer, KeyIdMethod, KeyPair,
-        PKCS_ECDSA_P256_SHA256,
+        PKCS_ECDSA_P256_SHA256, PKCS_ML_DSA_65,
     };
 
     struct Authority {
@@ -316,10 +364,10 @@ mod tests {
         let root = authority("root", None);
         let middle = authority("middle", Some(&root));
         let chain = vec![leaf("issuer", &middle), middle.der.clone()];
-        let point = anchors(&root)
+        let key = anchors(&root)
             .verify(&chain, now())
             .expect("the path should verify");
-        assert_eq!(point.len(), 65);
+        assert!(matches!(key, VerifyingKey::P256(point) if point.len() == 65));
     }
 
     #[test]
@@ -362,6 +410,77 @@ mod tests {
         assert_eq!(
             anchors(&root).verify(&chain, past_2100),
             Err(PathError::Expired)
+        );
+    }
+
+    fn ml_dsa_key() -> KeyPair {
+        KeyPair::generate_for(&PKCS_ML_DSA_65).expect("a key should generate")
+    }
+
+    fn ml_dsa_authority(name: &str, signer: Option<&Authority>) -> Authority {
+        signed(params(name, true), ml_dsa_key(), signer)
+    }
+
+    // NOTE: RFC 9881, every key and every signature of the path is ML-DSA-65, so a
+    // verified path checked each certificate signature by ML-DSA.
+    #[test]
+    fn an_ml_dsa_path_through_an_intermediate_to_an_anchor_verifies() {
+        let root = ml_dsa_authority("root", None);
+        let middle = ml_dsa_authority("middle", Some(&root));
+        let issuer = signed(params("issuer", false), ml_dsa_key(), Some(&middle));
+        let chain = vec![issuer.der.clone(), middle.der.clone()];
+        let key = anchors(&root)
+            .verify(&chain, now())
+            .expect("the path should verify");
+        assert_eq!(
+            key,
+            VerifyingKey::MlDsa {
+                algorithm: Algorithm::MlDsa65,
+                public: issuer.key.public_key_raw().to_vec(),
+            }
+        );
+    }
+
+    #[test]
+    fn an_ml_dsa_intermediate_without_the_ca_flag_is_not_an_authority() {
+        let root = ml_dsa_authority("root", None);
+        let not_ca = signed(params("not-ca", false), ml_dsa_key(), Some(&root));
+        let issuer = signed(params("issuer", false), ml_dsa_key(), Some(&not_ca));
+        let chain = vec![issuer.der.clone(), not_ca.der.clone()];
+        assert_eq!(
+            anchors(&root).verify(&chain, now()),
+            Err(PathError::NotAuthority)
+        );
+    }
+
+    #[test]
+    fn an_ml_dsa_path_past_its_validity_is_expired() {
+        let root = ml_dsa_authority("root", None);
+        let middle = ml_dsa_authority("middle", Some(&root));
+        let issuer = signed(params("issuer", false), ml_dsa_key(), Some(&middle));
+        let chain = vec![issuer.der.clone(), middle.der.clone()];
+        let past_2100 = 4_102_444_800 + 1;
+        assert_eq!(
+            anchors(&root).verify(&chain, past_2100),
+            Err(PathError::Expired)
+        );
+    }
+
+    #[test]
+    fn an_ml_dsa_path_to_another_root_is_unanchored_and_a_forged_signature_refused() {
+        let root = ml_dsa_authority("root", None);
+        let other = ml_dsa_authority("root", None);
+        let issuer = signed(params("issuer", false), ml_dsa_key(), Some(&other));
+        assert_eq!(
+            anchors(&root).verify(std::slice::from_ref(&issuer.der), now()),
+            Err(PathError::Unanchored)
+        );
+        let middle = ml_dsa_authority("middle", Some(&root));
+        let impostor = ml_dsa_authority("middle", Some(&root));
+        let issuer = signed(params("issuer", false), ml_dsa_key(), Some(&impostor));
+        assert_eq!(
+            anchors(&root).verify(&[issuer.der.clone(), middle.der.clone()], now()),
+            Err(PathError::Signature)
         );
     }
 

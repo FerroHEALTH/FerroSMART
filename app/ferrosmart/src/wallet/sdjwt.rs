@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};
 
-use super::{Jws, Refusal, sha256};
+use super::{Jws, Refusal, VerifyingKey, sha256};
 
 /// How far in the future a Key Binding JWT's `iat`, or a credential's
 /// `nbf`, may lie, in seconds, for the clocks of wallet and verifier (no
@@ -156,14 +156,18 @@ impl<'a> Presentation<'a> {
         })
     }
 
-    /// Checks the presentation against the issuer's P-256 key `issuer`, a
-    /// key a trusted certificate path carries, and `expected`: the issuer's
+    /// Checks the presentation against the issuer's P-256 or ML-DSA key
+    /// `issuer`, a key a trusted certificate path carries, and `expected`: the issuer's
     /// signature, the type, the validity, the Disclosures and the Key
     /// Binding JWT, in that order.
     ///
     /// # Errors
     /// Returns the [`Refusal`] of the first check that fails.
-    pub fn verify(&self, issuer: &[u8], expected: &Expected<'_>) -> Result<Verified, Refusal> {
+    pub fn verify(
+        &self,
+        issuer: &VerifyingKey,
+        expected: &Expected<'_>,
+    ) -> Result<Verified, Refusal> {
         if !self.issuer_jwt.verifies_with(issuer) {
             return Err(Refusal::InvalidCredential);
         }
@@ -179,7 +183,7 @@ impl<'a> Presentation<'a> {
         let holder = claims
             .get("cnf")
             .and_then(|cnf| cnf.get("jwk"))
-            .and_then(super::p256_point)
+            .and_then(VerifyingKey::from_jwk)
             .ok_or(Refusal::BadHolderBinding)?;
         let presented_at = self.bound(&holder, expected)?;
         let status = match claims.remove("status") {
@@ -196,7 +200,7 @@ impl<'a> Presentation<'a> {
 
     /// Checks the Key Binding JWT against the holder's key `holder` and
     /// returns its `iat` (RFC 9901 §7.3; OpenID4VP 1.0 Appendix B.3.6).
-    fn bound(&self, holder: &[u8], expected: &Expected<'_>) -> Result<i64, Refusal> {
+    fn bound(&self, holder: &VerifyingKey, expected: &Expected<'_>) -> Result<i64, Refusal> {
         let binding = self
             .binding
             .and_then(Jws::parse)

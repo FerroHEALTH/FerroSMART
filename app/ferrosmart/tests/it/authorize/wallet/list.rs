@@ -6,7 +6,7 @@
 //! expired refuses every wallet login, and a read that fails keeps the last
 //! list that verified until its next update.
 
-use super::kit::{Authority, Credential, OPERATOR, now, providers_list};
+use super::kit::{Authority, Credential, Holder, OPERATOR, now, providers_list};
 use super::*;
 
 /// A list a case writes for the certificates of its server.
@@ -50,6 +50,34 @@ async fn a_pid_from_a_listed_provider_is_trusted_and_another_is_not() {
     assert_eq!(StatusCode::BAD_REQUEST, status, "{body}");
     assert_eq!(json!("untrusted_issuer"), body["error_description"]);
     wallet.stop().await;
+}
+
+// NOTE: ETSI TS 119 312 V2.1.1 Table A.3 and RFC 9964, the list is signed ML-DSA-65
+// and lists an ML-DSA-65 provider, so no classical key decides the login.
+#[tokio::test]
+async fn a_list_signed_with_ml_dsa_65_is_read_and_another_signer_refused() {
+    let signer = Authority::ml_dsa_list_signer("EU", OPERATOR);
+    let forger = Authority::ml_dsa_list_signer("EU", OPERATOR);
+    for (listed_by, accepted) in [(&signer, true), (&forger, false)] {
+        let wallet = Wallet::start_keyed(
+            Pki::ml_dsa(),
+            Holder::ml_dsa(),
+            |pki, dir| {
+                let list = providers_list(listed_by, &[&pki.issuer], now() + 3600);
+                list_table(dir, &signer, &list, "1h")
+            },
+            "",
+        )
+        .await;
+        let (status, body) = present(&wallet, &wallet.pki.issuer).await;
+        if accepted {
+            assert_eq!(StatusCode::OK, status, "{body}");
+        } else {
+            assert_eq!(StatusCode::BAD_REQUEST, status, "{body}");
+            assert_eq!(json!("trusted_list_unavailable"), body["error_description"]);
+        }
+        wallet.stop().await;
+    }
 }
 
 #[tokio::test]
