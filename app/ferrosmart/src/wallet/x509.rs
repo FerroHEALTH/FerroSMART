@@ -148,7 +148,8 @@ impl Anchors {
     /// Returns the P-256 or ML-DSA key of the leaf of `chain` (DER
     /// certificates, leaf first, the anchor left out) once every certificate is valid at
     /// `now` (seconds since the epoch), each is signed by the next, the
-    /// last by an anchor, and every signer is a certificate authority.
+    /// last by an anchor, and every signer is a certificate authority whose
+    /// key usage and path length admit the path.
     ///
     /// # Errors
     /// Returns [`PathError`] naming the first check that fails.
@@ -182,20 +183,23 @@ impl Anchors {
             }
             if let Some(signer) = path.get(index + 1) {
                 signed_by(certificate, signer)?;
+                within_path_length(signer, path.get(1..=index).unwrap_or_default())?;
             }
         }
         if direct.is_some() {
             return leaf_key(leaf).ok_or(PathError::Key);
         }
         let last = path.last().ok_or(PathError::Empty)?;
-        let anchored = self.anchors.iter().any(|anchor| {
-            X509Certificate::from_der(&anchor.der).is_ok_and(|(_, root)| {
-                root.validity().is_valid_at(at) && signed_by(last, &root).is_ok()
-            })
+        let anchored = self.anchors.iter().find_map(|anchor| {
+            X509Certificate::from_der(&anchor.der)
+                .ok()
+                .filter(|(_, root)| {
+                    root.validity().is_valid_at(at) && signed_by(last, root).is_ok()
+                })
+                .map(|(_, root)| root)
         });
-        if !anchored {
-            return Err(PathError::Unanchored);
-        }
+        let root = anchored.ok_or(PathError::Unanchored)?;
+        within_path_length(&root, path.get(1..).unwrap_or_default())?;
         leaf_key(leaf).ok_or(PathError::Key)
     }
 }
@@ -211,6 +215,14 @@ fn signed_by(
     }
     if !signer.is_ca() {
         return Err(PathError::NotAuthority);
+    }
+    // NOTE: RFC 5280 §4.2.1.3, a present keyUsage of a key that verifies certificate
+    // signatures asserts keyCertSign.
+    match signer.key_usage() {
+        Ok(None) => {}
+        Ok(Some(usage)) if usage.value.key_cert_sign() => {}
+        Ok(Some(_)) => return Err(PathError::KeyUsage),
+        Err(_malformed) => return Err(PathError::Malformed),
     }
     // NOTE: RFC 9881 §3, x509-parser verifies no ML-DSA signature, so aws-lc-rs checks
     // it with the signer's key, whose algorithm is the signature's parameter set.
@@ -232,6 +244,32 @@ fn signed_by(
     certificate
         .verify_signature(Some(signer.public_key()))
         .map_err(|_unverified| PathError::Signature)
+}
+
+/// Checks that the `pathLenConstraint` of `signer`, if any, admits the
+/// non-self-issued certificates of `below`, the intermediates between it and
+/// the leaf (RFC 5280 §4.2.1.9, §6.1.4 (l) and (m)).
+fn within_path_length(
+    signer: &X509Certificate<'_>,
+    below: &[X509Certificate<'_>],
+) -> Result<(), PathError> {
+    let limit = match signer.basic_constraints() {
+        Ok(constraints) => {
+            constraints.and_then(|constraints| constraints.value.path_len_constraint)
+        }
+        Err(_malformed) => return Err(PathError::Malformed),
+    };
+    let Some(limit) = limit else {
+        return Ok(());
+    };
+    let intermediates = below
+        .iter()
+        .filter(|certificate| certificate.subject().as_raw() != certificate.issuer().as_raw())
+        .count();
+    if u64::try_from(intermediates).map_or(true, |count| count > u64::from(limit)) {
+        return Err(PathError::PathLength);
+    }
+    Ok(())
 }
 
 /// Returns the ML-DSA parameter set `identifier` names, with the absent
@@ -285,6 +323,14 @@ pub enum PathError {
     /// A signature does not verify.
     #[error("a certificate's signature does not verify")]
     Signature,
+    /// A signer's keyUsage is present without keyCertSign (RFC 5280
+    /// §4.2.1.3).
+    #[error("a signer of the path may not sign certificates")]
+    KeyUsage,
+    /// The path is longer than a signer's pathLenConstraint admits (RFC
+    /// 5280 §4.2.1.9).
+    #[error("the path is longer than a signer's path length constraint")]
+    PathLength,
     /// No configured anchor signs the last certificate.
     #[error("no trust anchor signs the path")]
     Unanchored,
@@ -482,6 +528,96 @@ mod tests {
             anchors(&root).verify(&[issuer.der.clone(), middle.der.clone()], now()),
             Err(PathError::Signature)
         );
+    }
+
+    /// Makes a certificate authority named `name` with a key of `make`,
+    /// signed by `signer` or by itself, whose `adjust` sets its constraints.
+    fn constrained(
+        name: &str,
+        make: Maker,
+        signer: Option<&Authority>,
+        adjust: impl FnOnce(&mut CertificateParams),
+    ) -> Authority {
+        let mut params = params(name, true);
+        adjust(&mut params);
+        signed(params, make(), signer)
+    }
+
+    /// A function that makes a key of one algorithm.
+    type Maker = fn() -> KeyPair;
+
+    /// The key makers of both algorithms the path verifies.
+    const MAKERS: [(&str, Maker); 2] = [("P-256", key), ("ML-DSA-65", ml_dsa_key)];
+
+    // NOTE: RFC 5280 §4.2.1.3, a signer whose keyUsage leaves out keyCertSign signs no
+    // certificate of the path.
+    #[test]
+    fn a_signer_whose_key_usage_lacks_key_cert_sign_is_refused() {
+        for (algorithm, make) in MAKERS {
+            let root = constrained("root", make, None, |_| {});
+            let signing_only = constrained("middle", make, Some(&root), |params| {
+                params.key_usages = vec![rcgen::KeyUsagePurpose::DigitalSignature];
+            });
+            let issuer = signed(params("issuer", false), make(), Some(&signing_only));
+            assert_eq!(
+                anchors(&root).verify(&[issuer.der.clone(), signing_only.der.clone()], now()),
+                Err(PathError::KeyUsage),
+                "{algorithm}"
+            );
+            let certifying = constrained("middle", make, Some(&root), |params| {
+                params.key_usages = vec![
+                    rcgen::KeyUsagePurpose::KeyCertSign,
+                    rcgen::KeyUsagePurpose::DigitalSignature,
+                ];
+            });
+            let issuer = signed(params("issuer", false), make(), Some(&certifying));
+            assert!(
+                anchors(&root)
+                    .verify(&[issuer.der.clone(), certifying.der.clone()], now())
+                    .is_ok(),
+                "{algorithm}: keyCertSign admits the path"
+            );
+        }
+    }
+
+    // NOTE: RFC 5280 §4.2.1.9 and §6.1.4 (l), (m), a pathLenConstraint bounds the
+    // non-self-issued intermediates below the certificate, the anchor's too.
+    #[test]
+    fn a_path_longer_than_a_path_length_constraint_is_refused() {
+        let at_most = |length: u8| {
+            move |params: &mut CertificateParams| {
+                params.is_ca = IsCa::Ca(BasicConstraints::Constrained(length));
+            }
+        };
+        for (algorithm, make) in MAKERS {
+            let root = constrained("root", make, None, at_most(0));
+            let middle = constrained("middle", make, Some(&root), |_| {});
+            let issuer = signed(params("issuer", false), make(), Some(&middle));
+            assert_eq!(
+                anchors(&root).verify(&[issuer.der.clone(), middle.der.clone()], now()),
+                Err(PathError::PathLength),
+                "{algorithm}: the anchor admits no intermediate"
+            );
+            let root = constrained("root", make, None, |_| {});
+            let upper = constrained("upper", make, Some(&root), at_most(0));
+            let lower = constrained("lower", make, Some(&upper), |_| {});
+            let issuer = signed(params("issuer", false), make(), Some(&lower));
+            let chain = [issuer.der.clone(), lower.der.clone(), upper.der.clone()];
+            assert_eq!(
+                anchors(&root).verify(&chain, now()),
+                Err(PathError::PathLength),
+                "{algorithm}: an intermediate admits no intermediate below it"
+            );
+            let root = constrained("root", make, None, at_most(1));
+            let middle = constrained("middle", make, Some(&root), at_most(0));
+            let issuer = signed(params("issuer", false), make(), Some(&middle));
+            assert!(
+                anchors(&root)
+                    .verify(&[issuer.der.clone(), middle.der.clone()], now())
+                    .is_ok(),
+                "{algorithm}: a path inside its constraints verifies"
+            );
+        }
     }
 
     #[test]
