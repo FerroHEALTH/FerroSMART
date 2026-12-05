@@ -119,12 +119,7 @@ impl AttributesSection {
         if self.authorization_details_purposes {
             purposes.extend(detail_purposes(claims)?);
         }
-        purposes.sort_by(|left, right| {
-            (left.system.as_deref(), left.code.as_str())
-                .cmp(&(right.system.as_deref(), right.code.as_str()))
-        });
-        purposes.dedup();
-        Ok(Attributes { fields, purposes })
+        Ok(Attributes::new(fields, purposes))
     }
 }
 
@@ -208,6 +203,22 @@ impl fmt::Debug for Attributes {
 }
 
 impl Attributes {
+    /// Returns the attributes a token states as `fields`, with `purposes` as
+    /// its purposes of use, sorted and without duplicates.
+    ///
+    /// The resource server builds these from the issuer's
+    /// `[auth.issuer.<name>.attributes]` table; a product builds them to
+    /// stand for a caller in its own tests.
+    #[must_use]
+    pub fn new(fields: BTreeMap<Field, Attribute>, mut purposes: Vec<Code>) -> Self {
+        purposes.sort_by(|left, right| {
+            (left.system.as_deref(), left.code.as_str())
+                .cmp(&(right.system.as_deref(), right.code.as_str()))
+        });
+        purposes.dedup();
+        Self { fields, purposes }
+    }
+
     /// Returns the value of `field`, when the token states it.
     #[must_use]
     pub fn field(&self, field: Field) -> Option<&Attribute> {

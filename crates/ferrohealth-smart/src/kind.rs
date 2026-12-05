@@ -374,7 +374,11 @@ pub(crate) fn fhir_user_type(fhir_user: &str) -> Option<&str> {
 /// Returns the resource type and the id of the `fhirUser` reference
 /// `fhir_user`: a relative `<type>/<id>`, or the last two path segments of
 /// an absolute URL.
-pub(crate) fn fhir_user_parts(fhir_user: &str) -> Option<(&str, &str)> {
+///
+/// It returns `None` for a reference of neither form, such as a bare type,
+/// an empty id, or a relative path of more than two segments.
+#[must_use]
+pub fn fhir_user_parts(fhir_user: &str) -> Option<(&str, &str)> {
     // NOTE: SMART App Launch 2.2.0, Scopes for requesting identity data: the
     // `fhirUser` URL MAY be absolute or relative to the FHIR base.
     let mut segments = fhir_user.rsplit('/');
