@@ -27,7 +27,7 @@ use crate::wallet::request::{Asks, Lane, Request, Verifier, VerifierError};
 use crate::wallet::sdjwt::{Expected, IssuerKey, Presentation};
 use crate::wallet::status::{CwtKind, CwtList, StatusToken};
 use crate::wallet::x509::{AnchorError, Anchors};
-use crate::wallet::{Format, Refusal};
+use crate::wallet::{Format, Refusal, VerifyingKey};
 
 /// The login page that offers the wallet by redirect and through the
 /// Digital Credentials API.
@@ -795,9 +795,13 @@ impl WalletLogin {
         let read = mdoc::Presentation::parse(presentation)?;
         let chain = read.issuer_chain()?;
         let (anchors, status_anchors) = self.anchors(now).await?;
+        // NOTE: OpenID4VP 1.0 Appendix B.2.2 and HAIP 1.0 §7, an mdoc's COSE signatures are
+        // ES256 here, so a leaf of any other key is refused as before.
         let issuer = anchors
             .verify(&chain, now)
-            .map_err(|_untrusted| Refusal::UntrustedIssuer)?;
+            .ok()
+            .and_then(VerifyingKey::into_p256)
+            .ok_or(Refusal::UntrustedIssuer)?;
         let transcript = mdoc::session_transcript(handover);
         let verified = read.verify(
             &issuer,
@@ -822,7 +826,9 @@ impl WalletLogin {
             let list = CwtList::parse(&bytes, kind)?;
             let signer = status_anchors
                 .verify(&list.chain()?, now)
-                .map_err(|_untrusted| Refusal::StatusUnavailable)?;
+                .ok()
+                .and_then(VerifyingKey::into_p256)
+                .ok_or(Refusal::StatusUnavailable)?;
             match status {
                 MsoStatus::StatusList(reference) => list.status(&signer, reference, now)?,
                 MsoStatus::IdentifierList { id, uri } => list.identifier(&signer, uri, id, now)?,

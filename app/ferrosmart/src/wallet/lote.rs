@@ -198,13 +198,27 @@ fn verifies(jws: &Jws<'_>, signer: &[u8]) -> bool {
     let Ok((_, certificate)) = X509Certificate::from_der(signer) else {
         return false;
     };
+    let spki = certificate.public_key();
+    // NOTE: ETSI TS 119 312 V2.1.1 Table A.3 has users of signer certificates support
+    // ML-DSA, whose JOSE identifiers RFC 9964 §5 registers for the JAdES `alg`.
+    if let Some(parameter_set) = super::x509::ml_dsa(&spki.algorithm) {
+        let Ok(signature) = super::decode(jws.signature) else {
+            return false;
+        };
+        return jws.header_text("alg") == Some(parameter_set.name())
+            && super::ml_dsa_verifies(
+                parameter_set,
+                &spki.subject_public_key.data,
+                jws.signing_input.as_bytes(),
+                &signature,
+            );
+    }
     let Some(algorithm) = jws
         .header_text("alg")
         .and_then(|alg| jsonwebtoken::Algorithm::from_str(alg).ok())
     else {
         return false;
     };
-    let spki = certificate.public_key();
     let key = match (spki.parsed(), algorithm) {
         (Ok(PublicKey::EC(_)), jsonwebtoken::Algorithm::ES256 | jsonwebtoken::Algorithm::ES384) => {
             jsonwebtoken::DecodingKey::from_ec_der(&spki.subject_public_key.data)

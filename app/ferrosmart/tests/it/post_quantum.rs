@@ -287,3 +287,206 @@ async fn the_listener_agrees_on_x25519mlkem768_and_still_on_x25519() {
         drop(closed);
     }
 }
+
+// NOTE: rustls-platform-verifier 0.7.1 src/verification/others.rs verifies by webpki over
+// the provider on the Linux release targets, with roots from SSL_CERT_FILE (rustls-native-certs 0.8.4).
+#[cfg(target_os = "linux")]
+mod platform_root {
+    use super::*;
+
+    /// The variable that makes [`a_child_reaches_the_stand_in`] a child: the
+    /// stand-in's port.
+    const PORT: &str = "FERROSMART_PLATFORM_ROOT_PORT";
+
+    /// The child's test, as libtest names it.
+    const CHILD: &str = "post_quantum::platform_root::a_child_reaches_the_stand_in";
+
+    /// A root and a server certificate under it, every key ML-DSA-65.
+    struct Pki {
+        /// The root, PEM.
+        root: String,
+        /// The server's certificate, DER.
+        leaf: Vec<u8>,
+        /// The server's key, PKCS #8.
+        key: Vec<u8>,
+    }
+
+    /// Makes the certificates of [`Pki`] (RFC 9881).
+    fn pki() -> Pki {
+        let root_key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ML_DSA_65).expect("a key");
+        let mut root = rcgen::CertificateParams::new(Vec::<String>::new()).expect("parameters");
+        root.distinguished_name
+            .push(rcgen::DnType::CommonName, "platform root");
+        root.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
+        let root_certificate = root.self_signed(&root_key).expect("the root signs");
+        let leaf_key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ML_DSA_65).expect("a key");
+        let leaf = rcgen::CertificateParams::new(vec![String::from("localhost")])
+            .expect("parameters")
+            .signed_by(&leaf_key, &rcgen::Issuer::from_params(&root, &root_key))
+            .expect("the leaf signs");
+        Pki {
+            root: root_certificate.pem(),
+            leaf: leaf.der().to_vec(),
+            key: leaf_key.serialize_der(),
+        }
+    }
+
+    /// A TLS 1.3 server on a loopback port presenting the [`Pki`] leaf, which
+    /// records whether each handshake completed.
+    struct StandIn {
+        /// Its port.
+        port: u16,
+        /// Whether each connection's handshake completed, in order.
+        handshakes: Arc<Mutex<Vec<bool>>>,
+    }
+
+    impl StandIn {
+        /// Starts the stand-in for `pki`.
+        fn start(pki: &Pki) -> Self {
+            let config = Arc::new(
+                ServerConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
+                    .with_protocol_versions(&[&rustls::version::TLS13])
+                    .expect("TLS 1.3")
+                    .with_no_client_auth()
+                    .with_single_cert(
+                        vec![CertificateDer::from(pki.leaf.clone())],
+                        PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(pki.key.clone())),
+                    )
+                    .expect("the ML-DSA-65 certificate serves"),
+            );
+            let listener = TcpListener::bind("127.0.0.1:0").expect("a loopback port");
+            let port = listener.local_addr().expect("an address").port();
+            let handshakes = Arc::new(Mutex::new(Vec::new()));
+            let record = Arc::clone(&handshakes);
+            std::thread::spawn(move || {
+                for stream in listener.incoming() {
+                    let Ok(stream) = stream else { continue };
+                    let completed = served(&config, stream);
+                    record
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .push(completed);
+                }
+            });
+            Self { port, handshakes }
+        }
+
+        /// Returns whether each handshake so far completed.
+        fn handshakes(&self) -> Vec<bool> {
+            self.handshakes
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone()
+        }
+    }
+
+    /// Drives one connection, answering a request with `204`, and returns
+    /// whether its handshake completed.
+    fn served(config: &Arc<ServerConfig>, mut stream: TcpStream) -> bool {
+        let Ok(mut connection) = ServerConnection::new(Arc::clone(config)) else {
+            return false;
+        };
+        let timeouts = stream
+            .set_read_timeout(Some(RECORD_WAIT))
+            .and_then(|()| stream.set_write_timeout(Some(RECORD_WAIT)));
+        if timeouts.is_err() {
+            return false;
+        }
+        while connection.is_handshaking() {
+            if connection.complete_io(&mut stream).is_err() {
+                return false;
+            }
+        }
+        let mut tls = rustls::Stream::new(&mut connection, &mut stream);
+        let mut request = [0_u8; 4096];
+        if tls.read(&mut request).is_ok() {
+            let answered = tls.write_all(b"HTTP/1.1 204 No Content\r\nconnection: close\r\n\r\n");
+            drop(answered);
+        }
+        true
+    }
+
+    /// Runs [`CHILD`] with `SSL_CERT_FILE` naming `roots` and the stand-in's
+    /// `port`, and returns whether it passed and its output.
+    async fn child(roots: std::path::PathBuf, port: u16) -> (bool, String) {
+        let output = tokio::task::spawn_blocking(move || {
+            std::process::Command::new(std::env::current_exe().expect("the test binary"))
+                .args([CHILD, "--exact", "--nocapture", "--test-threads=1"])
+                .env("SSL_CERT_FILE", roots)
+                .env_remove("SSL_CERT_DIR")
+                .env(PORT, port.to_string())
+                .output()
+                .expect("the child runs")
+        })
+        .await
+        .expect("the child is awaited");
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        (
+            output.status.success() && String::from_utf8_lossy(&output.stdout).contains("1 passed"),
+            text,
+        )
+    }
+
+    // NOTE: RFC 9881 and draft-ietf-tls-mldsa (IANA TLS SignatureScheme 0x0905): every key
+    // is ML-DSA-65, so a completed handshake verified the chain and the server by ML-DSA.
+    #[tokio::test]
+    async fn the_server_verifies_an_ml_dsa_chain_to_an_ssl_cert_file_root() {
+        let dir = tempfile::tempdir().expect("a directory");
+        let (pki, other_pki) = (pki(), pki());
+        let roots = dir.path().join("roots.pem");
+        std::fs::write(&roots, &pki.root).expect("written");
+        let stand_in = StandIn::start(&pki);
+        let (passed, output) = child(roots, stand_in.port).await;
+        assert!(passed, "{output}");
+        let handshakes = stand_in.handshakes();
+        assert!(
+            handshakes.len() >= 2 && handshakes.iter().all(|completed| *completed),
+            "both clients completed their handshakes: {handshakes:?}"
+        );
+        let other = dir.path().join("other.pem");
+        std::fs::write(&other, &other_pki.root).expect("written");
+        let refused = StandIn::start(&pki);
+        let (passed, output) = child(other, refused.port).await;
+        assert!(!passed, "another root must not verify the chain: {output}");
+        assert!(
+            refused.handshakes().first() == Some(&false),
+            "the stand-in saw a refused handshake: {:?}",
+            refused.handshakes()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_child_reaches_the_stand_in() {
+        use ferrohealth_smart::config::TlsBuilder as _;
+        let Some(port) = std::env::var(PORT).ok() else {
+            return;
+        };
+        let presented = ferrohealth_smart::config::ServerTls
+            .build(
+                "ferrosmart.saml.tls",
+                &ferrohealth_config::tls::TlsClientSection::default(),
+                &[],
+            )
+            .expect("the TLS of the SAML client");
+        let connector = tokio_rustls::TlsConnector::from(Arc::clone(presented.config()));
+        let stream = tokio::net::TcpStream::connect(format!("127.0.0.1:{port}"))
+            .await
+            .expect("the stand-in answers");
+        let name = ServerName::try_from("localhost").expect("a name");
+        connector
+            .connect(name, stream)
+            .await
+            .expect("the platform verifier verifies the ML-DSA-65 chain");
+        let url = format!("https://localhost:{port}/");
+        let answer = reqwest::Client::new()
+            .get(&url)
+            .send()
+            .await
+            .expect("the default client verifies the ML-DSA-65 chain");
+        assert_eq!(http::StatusCode::NO_CONTENT, answer.status());
+    }
+}

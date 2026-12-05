@@ -133,7 +133,17 @@ impl Wallet {
         table: impl FnOnce(&Pki, &std::path::Path) -> String,
         resource_extra: &str,
     ) -> Self {
-        let pki = Pki::new();
+        Self::start_keyed(Pki::new(), Holder::new(), table, resource_extra).await
+    }
+
+    /// Starts FerroSMART as [`Wallet::start_at`] does, over the certificates
+    /// `pki` and the holder's key `holder`.
+    async fn start_keyed(
+        pki: Pki,
+        holder: Holder,
+        table: impl FnOnce(&Pki, &std::path::Path) -> String,
+        resource_extra: &str,
+    ) -> Self {
         let provider = Provider::start().await;
         let status = MockServer::start().await;
         let fhir = MockServer::start().await;
@@ -197,7 +207,7 @@ impl Wallet {
                 clients,
             },
             pki,
-            holder: Holder::new(),
+            holder,
             status,
             fhir,
             pix: None,
@@ -461,6 +471,51 @@ async fn a_credential_with_a_valid_status_is_accepted() {
         .answer(&begun, &wallet.presentation(&credential, &begun))
         .await;
     assert_eq!(StatusCode::OK, status, "{body}");
+    wallet.stop().await;
+}
+
+// NOTE: RFC 9964 and RFC 9881, the anchor, the PID provider's certificate and
+// signatures, the status list's and the holder's key are all ML-DSA-65.
+#[tokio::test]
+async fn a_pid_whose_every_key_is_ml_dsa_65_logs_the_person_in() {
+    let wallet = Wallet::start_keyed(
+        Pki::ml_dsa(),
+        Holder::ml_dsa(),
+        |pki, dir| {
+            format!(
+                "issuer_anchor_files = [{}]\n",
+                written(dir, "pid-root.pem", &pki.pid_root.pem)
+            )
+        },
+        "",
+    )
+    .await;
+    let uri = format!("{}/status/1", wallet.status.uri());
+    Mock::given(matchers::method("GET"))
+        .and(matchers::path("/status/1"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-type", "application/statuslist+jwt")
+                .set_body_string(kit::status_list(&wallet.pki.issuer, &uri, 64, &[3])),
+        )
+        .expect(1)
+        .mount(&wallet.status)
+        .await;
+    let begun = wallet.begin().await;
+    assert_eq!(
+        json!(["ES256", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87"]),
+        begun.object["client_metadata"]["vp_formats_supported"]["dc+sd-jwt"]["kb-jwt_alg_values"],
+        "RFC 9964 §5: the verifier lists the ML-DSA parameter sets it accepts"
+    );
+    let mut credential = Credential::pid();
+    credential.status = Some(json!({"status_list": {"idx": 7, "uri": uri}}));
+    let presentation = wallet.presentation(&credential, &begun);
+    let (header, _) = read_jws(presentation.split('~').next().expect("the issuer JWT"));
+    assert_eq!(json!("ML-DSA-65"), header["alg"]);
+    let (status, body) = wallet.answer(&begun, &presentation).await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+    let (status, _, page) = wallet.come_back(&body, Some(&begun.cookie)).await;
+    assert_eq!(StatusCode::SEE_OTHER, status, "{page}");
     wallet.stop().await;
 }
 

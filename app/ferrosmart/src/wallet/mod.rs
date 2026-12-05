@@ -24,7 +24,10 @@ pub mod sdjwt;
 pub mod status;
 pub mod x509;
 
+use std::str::FromStr as _;
+
 use base64::Engine as _;
+use ferrohealth_smart::jws::algorithm::{Algorithm, ML_DSA};
 
 /// The credential format of an SD-JWT VC (HAIP 1.0 §5.3.2).
 pub const SD_JWT_VC: &str = "dc+sd-jwt";
@@ -57,9 +60,71 @@ impl Format {
     }
 }
 
-/// The one signature algorithm the verifier accepts and signs with (HAIP 1.0
-/// §7).
+/// The signature algorithm the verifier signs with and every party
+/// supports (HAIP 1.0 §7).
 pub const ES256: &str = "ES256";
+
+/// The JOSE algorithms of an SD-JWT VC, its Key Binding JWT and a status list.
+///
+/// ES256, which HAIP 1.0 §7 has every party support at a minimum, and the
+/// ML-DSA parameter sets (RFC 9964 §5).
+pub const JWS_ALGORITHMS: [&str; 4] = [ES256, "ML-DSA-44", "ML-DSA-65", "ML-DSA-87"];
+
+/// A public key a credential, a Key Binding JWT or a status list is
+/// verified with.
+#[derive(Clone, PartialEq, Eq)]
+pub enum VerifyingKey {
+    /// A P-256 key, its uncompressed point (ES256, HAIP 1.0 §7).
+    P256(Vec<u8>),
+    /// An ML-DSA key of the parameter set `algorithm`, its encoded public
+    /// key (FIPS 204; RFC 9881 §4 in a certificate, RFC 9964 §3 in a JWK).
+    MlDsa {
+        /// The parameter set.
+        algorithm: Algorithm,
+        /// The public key.
+        public: Vec<u8>,
+    },
+}
+
+impl std::fmt::Debug for VerifyingKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::P256(_) => f.write_str("VerifyingKey::P256(..)"),
+            Self::MlDsa { algorithm, .. } => write!(f, "VerifyingKey::MlDsa({algorithm:?}, ..)"),
+        }
+    }
+}
+
+impl VerifyingKey {
+    /// Returns the P-256 point, none for an ML-DSA key: the form an mdoc's
+    /// COSE signatures are verified with (OpenID4VP 1.0 Appendix B.2.2).
+    #[must_use]
+    pub fn into_p256(self) -> Option<Vec<u8>> {
+        match self {
+            Self::P256(point) => Some(point),
+            Self::MlDsa { .. } => None,
+        }
+    }
+
+    /// Returns the key of the public JWK `jwk`: a P-256 `EC` key or an `AKP`
+    /// key of an ML-DSA parameter set (RFC 7518 §6.2.1, RFC 9964 §3); none
+    /// for any other key or one carrying its private part.
+    pub(crate) fn from_jwk(jwk: &serde_json::Value) -> Option<Self> {
+        if let Some(point) = p256_point(jwk) {
+            return Some(Self::P256(point));
+        }
+        let text = |name: &str| jwk.get(name).and_then(serde_json::Value::as_str);
+        if text("kty") != Some("AKP") || jwk.get("priv").is_some() {
+            return None;
+        }
+        let algorithm = Algorithm::from_str(text("alg")?).ok()?;
+        if !ML_DSA.contains(&algorithm) {
+            return None;
+        }
+        let public = decode(text("pub")?).ok()?;
+        Some(Self::MlDsa { algorithm, public })
+    }
+}
 
 /// Why a presentation is refused, each a stable reason the record names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -201,21 +266,62 @@ impl<'a> Jws<'a> {
         self.claims.get(name).and_then(serde_json::Value::as_i64)
     }
 
-    /// Whether the JWS is signed with ES256 by the P-256 point `point`, the
-    /// one algorithm the verifier accepts (HAIP 1.0 §7).
-    pub(crate) fn verifies_with(&self, point: &[u8]) -> bool {
-        if self.header_text("alg") != Some(ES256) {
-            return false;
+    /// Whether the JWS is signed by `key` with the algorithm its header
+    /// names: ES256 for a P-256 key (HAIP 1.0 §7), the key's own parameter
+    /// set for an ML-DSA key (RFC 9964 §5).
+    pub(crate) fn verifies_with(&self, key: &VerifyingKey) -> bool {
+        let alg = self.header_text("alg");
+        match key {
+            VerifyingKey::P256(point) => {
+                if alg != Some(ES256) {
+                    return false;
+                }
+                let key = jsonwebtoken::DecodingKey::from_ec_der(point);
+                jsonwebtoken::crypto::verify(
+                    self.signature,
+                    self.signing_input.as_bytes(),
+                    &key,
+                    jsonwebtoken::Algorithm::ES256,
+                )
+                .unwrap_or(false)
+            }
+            VerifyingKey::MlDsa { algorithm, public } => {
+                if alg != Some(algorithm.name()) {
+                    return false;
+                }
+                let Ok(signature) = decode(self.signature) else {
+                    return false;
+                };
+                ml_dsa_verifies(
+                    *algorithm,
+                    public,
+                    self.signing_input.as_bytes(),
+                    &signature,
+                )
+            }
         }
-        let key = jsonwebtoken::DecodingKey::from_ec_der(point);
-        jsonwebtoken::crypto::verify(
-            self.signature,
-            self.signing_input.as_bytes(),
-            &key,
-            jsonwebtoken::Algorithm::ES256,
-        )
-        .unwrap_or(false)
     }
+}
+
+/// Whether `signature` is the pure ML-DSA signature of `message`, with the
+/// empty context, by the public key `public` of `algorithm` (FIPS 204 §5;
+/// RFC 9964 §5, RFC 9881 §3).
+pub(crate) fn ml_dsa_verifies(
+    algorithm: Algorithm,
+    public: &[u8],
+    message: &[u8],
+    signature: &[u8],
+) -> bool {
+    use aws_lc_rs::signature::{ML_DSA_44, ML_DSA_65, ML_DSA_87, UnparsedPublicKey};
+    let parameters = match algorithm {
+        Algorithm::MlDsa44 => &ML_DSA_44,
+        Algorithm::MlDsa65 => &ML_DSA_65,
+        Algorithm::MlDsa87 => &ML_DSA_87,
+        _ => return false,
+    };
+    UnparsedPublicKey::new(parameters, public)
+        .verify(message, signature)
+        .is_ok()
 }
 
 /// Returns the uncompressed P-256 point of the public JWK `jwk`, none for any
