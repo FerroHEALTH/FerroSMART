@@ -64,6 +64,7 @@ proofs signed with ML-DSA by an `AKP` key, signs its own Backend Services
 assertions with ML-DSA-65 by default (`ferrosmart key generate` writes the
 key), and
 signs an upstream client assertion with ML-DSA when the provider lists it
+and verifies an upstream ID Token the provider signs with ML-DSA
 (RFC 9964). RS256 stays beside
 it, since RFC 9068 §2.1 has an authorization server support it, and RS384
 and ES384 stay for client assertions, which SMART App Launch 2.2.0
@@ -85,9 +86,10 @@ party fixes it, and the row's `pq_standard` names whose choice it is:
   Client Authentication: Asymmetric, has every client support RS384 and
   ES384 and the server validate at least one of them. FerroSMART keeps
   both and serves a client with an `AKP` key by ML-DSA (RFC 9964).
-- **Upstream ID tokens.** The provider signs with the algorithm the
-  registration names, RS256 by default (OpenID Connect Core 1.0 §3.1.3.7
-  items 6 and 7). FerroSMART verifies ML-DSA once a provider signs it.
+- **Upstream ID tokens by an RSA, EC or OKP key.** The provider signs
+  with the algorithm the registration names, RS256 by default (OpenID
+  Connect Core 1.0 §3.1.3.7 items 6 and 7). FerroSMART verifies an ID
+  Token a provider signs with ML-DSA by its `AKP` key (RFC 9964).
 - **crates.io publishing.** GitHub issues the Trusted Publishing token,
   signed RS256 (GitHub Actions documentation, OpenID Connect,
   Understanding the OIDC token).
@@ -126,7 +128,8 @@ algorithm stays the operator's choice.
 | Backend Services assertions FerroSMART signs with an RSA or EC key | ES384 or RS384 | no | the deployment's: [ferrosmart.backend] algorithm set to ES384 or RS384 in place of the default ML-DSA-65 | `app/ferrosmart/src/config/settings.rs` |
 | Upstream OpenID Provider client assertions by an ML-DSA key the provider lists | ML-DSA-44, ML-DSA-65 or ML-DSA-87 | yes | RFC 9964 | `app/ferrosmart/src/upstream/mod.rs, app/ferrosmart/src/config/settings.rs` |
 | Upstream OpenID Provider client assertions by an RSA or EC key | RS256 by default, as the provider's registration names | no | the provider's: the algorithm its registration names, held to its token_endpoint_auth_signing_alg_values_supported (RFC 8414 §2) | `app/ferrosmart/src/upstream/mod.rs` |
-| Upstream ID token verification | RS256 to PS512, ES256, ES384, EdDSA | no | the upstream provider's: OpenID Connect Core 1.0 §3.1.3.7 items 6 and 7, the alg it signs with, RS256 by default; RFC 9964 once it signs ML-DSA | `crates/ferrohealth-smart/src/oidc.rs` |
+| Upstream ID token verification by an AKP key | ML-DSA-44, ML-DSA-65, ML-DSA-87 | yes | RFC 9964 | `app/ferrosmart/src/upstream/mod.rs, crates/ferrohealth-smart/src/oidc.rs, app/ferrosmart/tests/it/upstream_vendors.rs` |
+| Upstream ID token verification by an RSA, EC or OKP key | RS256 to PS512, ES256, ES384, EdDSA | no | the upstream provider's: OpenID Connect Core 1.0 §3.1.3.7 items 6 and 7, the alg its registration names, RS256 by default | `crates/ferrohealth-smart/src/oidc.rs` |
 | SAML assertion and metadata signatures (XML Signature) | RSA, ECDSA P-256, ECDSA P-384 | no | no standard yet | `app/ferrosmart/src/saml/keys.rs, app/ferrosmart/src/saml/dsig.rs, crates/ferrohealth-smart/src/federation/assertion/dsig.rs` |
 | SAML encrypted assertion key transport (XML Encryption) | RSA-OAEP | no | no standard yet | `app/ferrosmart/src/saml/xenc.rs` |
 | SAML encrypted assertion content | AES-128-GCM, AES-256-GCM, AES-CBC under a verified signature | yes | NIST IR 8547 4.1.3 | `app/ferrosmart/src/saml/xenc.rs` |

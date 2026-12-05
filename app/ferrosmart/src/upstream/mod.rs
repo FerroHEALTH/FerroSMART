@@ -28,6 +28,7 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use ferrohealth_smart::client::assertion::AssertionKey;
+use ferrohealth_smart::jws::algorithm::ML_DSA;
 use ferrohealth_smart::metadata::Http;
 use ferrohealth_smart::oidc::{OidcError, Provider, RelyingParty};
 use secrecy::SecretString;
@@ -363,7 +364,9 @@ pub struct OidcUpstream {
 
 impl OidcUpstream {
     /// Discovers the provider and returns the relying party whose
-    /// redirection endpoint is `callback`.
+    /// redirection endpoint is `callback`, accepting an ID Token signed with
+    /// an algorithm of [`RelyingParty::new`]'s list or with ML-DSA-44,
+    /// ML-DSA-65 or ML-DSA-87.
     ///
     /// # Errors
     /// Returns [`UpstreamError::Oidc`] when the provider's metadata cannot
@@ -395,7 +398,12 @@ impl OidcUpstream {
             }
         }
         let provider = Provider::from_metadata(&metadata)?;
-        let party = RelyingParty::new(http, provider, self.client_id.clone(), callback)
+        let party = RelyingParty::new(http, provider, self.client_id.clone(), callback);
+        // NOTE: OpenID Connect Core 1.0 §3.1.3.7 item 7, the provider signs with the
+        // algorithm its registration names, ML-DSA (RFC 9964) among those accepted.
+        let algorithms: Vec<_> = party.algorithms().iter().copied().chain(ML_DSA).collect();
+        let party = party
+            .with_algorithms(algorithms)
             .with_scopes(self.scopes.iter().map(String::as_str))
             .with_trusted_audiences(self.trusted_audiences.iter().cloned());
         Ok(match &self.authentication {

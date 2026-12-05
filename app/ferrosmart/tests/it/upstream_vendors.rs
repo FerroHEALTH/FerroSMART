@@ -182,6 +182,15 @@ fn okta() -> Contract {
     }
 }
 
+/// The key a stub provider signs its ID Tokens with.
+enum Signing {
+    /// RS256 by an RSA key, as both vendors sign.
+    Rs256(EncodingKey),
+    /// ML-DSA-65 (RFC 9964) by an `AKP` key, as a provider whose
+    /// registration names it signs.
+    MlDsa65(AssertionKey),
+}
+
 /// The stub provider: the server, its issuer and its signing key.
 struct Provider {
     /// The server.
@@ -189,34 +198,54 @@ struct Provider {
     /// The issuer, the server's origin with the example's issuer path.
     issuer: String,
     /// The key its ID Tokens are signed with.
-    encoding: EncodingKey,
+    signing: Signing,
 }
 
 impl Provider {
-    /// Starts the provider `contract` describes, at the path of `example_issuer`.
-    async fn start(contract: &Contract, example_issuer: &str, keys: &Keys) -> Self {
+    /// Starts the provider `contract` describes, at the path of
+    /// `example_issuer`, signing RS256 or, when `ml_dsa`, ML-DSA-65 with the
+    /// one key of its JWK Set.
+    async fn start(contract: &Contract, example_issuer: &str, keys: &Keys, ml_dsa: bool) -> Self {
         let server = MockServer::start().await;
         let path = Url::parse(example_issuer).expect("a URL").path().to_owned();
         let issuer = format!("{}{path}", server.uri());
-        let pem = std::fs::read(rsa_key(keys.dir.path(), "upstream.pem")).expect("the key");
-        let encoding = EncodingKey::from_rsa_pem(&pem).expect("an RSA key");
-        // NOTE: both providers sign their ID Tokens with RS256 alone
-        // (id-token-claims-reference.md, Header claims; Okta, ID token claims).
-        let mut jwk = serde_json::to_value(
-            Jwk::from_encoding_key(&encoding, Algorithm::RS256).expect("a JWK"),
-        )
-        .expect("serializes");
-        if let Some(members) = jwk.as_object_mut() {
-            members.insert(String::from("kid"), json!(KID));
-            members.insert(String::from("use"), json!("sig"));
-            members.remove("alg");
+        let (signing, jwk) = if ml_dsa {
+            let pem = std::fs::read(crate::support::ml_dsa_key(keys.dir.path(), "upstream.pem"))
+                .expect("the key");
+            let key = AssertionKey::from_pem(&pem, None, Some(String::from(KID)))
+                .expect("an ML-DSA-65 key");
+            let jwk = key.public_jwk();
+            (Signing::MlDsa65(key), jwk)
+        } else {
+            let pem = std::fs::read(rsa_key(keys.dir.path(), "upstream.pem")).expect("the key");
+            let encoding = EncodingKey::from_rsa_pem(&pem).expect("an RSA key");
+            // NOTE: both providers sign their ID Tokens with RS256 alone
+            // (id-token-claims-reference.md, Header claims; Okta, ID token claims).
+            let mut jwk = serde_json::to_value(
+                Jwk::from_encoding_key(&encoding, Algorithm::RS256).expect("a JWK"),
+            )
+            .expect("serializes");
+            if let Some(members) = jwk.as_object_mut() {
+                members.insert(String::from("kid"), json!(KID));
+                members.insert(String::from("use"), json!("sig"));
+                members.remove("alg");
+            }
+            (Signing::Rs256(encoding), jwk)
+        };
+        let mut metadata = (contract.metadata)(&issuer);
+        // NOTE: OpenID Connect Discovery 1.0 §3, id_token_signing_alg_values_supported
+        // lists every algorithm the provider signs ID Tokens with.
+        if ml_dsa
+            && let Some(listed) = metadata
+                .get_mut("id_token_signing_alg_values_supported")
+                .and_then(Value::as_array_mut)
+        {
+            listed.insert(0, json!("ML-DSA-65"));
         }
         for location in (contract.discovery)(&path) {
             Mock::given(matchers::method("GET"))
                 .and(matchers::path(location))
-                .respond_with(
-                    ResponseTemplate::new(200).set_body_json((contract.metadata)(&issuer)),
-                )
+                .respond_with(ResponseTemplate::new(200).set_body_json(metadata.clone()))
                 .mount(&server)
                 .await;
         }
@@ -228,7 +257,7 @@ impl Provider {
         Self {
             server,
             issuer,
-            encoding,
+            signing,
         }
     }
 
@@ -244,10 +273,15 @@ impl Provider {
         if let (Some(base), Some(over)) = (claims.as_object_mut(), contract.claims.as_object()) {
             base.extend(over.clone());
         }
-        let mut header = Header::new(Algorithm::RS256);
-        header.kid = Some(String::from(KID));
-        header.typ = Some(String::from("JWT"));
-        let id_token = jsonwebtoken::encode(&header, &claims, &self.encoding).expect("signs");
+        let id_token = match &self.signing {
+            Signing::Rs256(encoding) => {
+                let mut header = Header::new(Algorithm::RS256);
+                header.kid = Some(String::from(KID));
+                header.typ = Some(String::from("JWT"));
+                jsonwebtoken::encode(&header, &claims, encoding).expect("signs")
+            }
+            Signing::MlDsa65(key) => key.sign("JWT", &claims).expect("signs"),
+        };
         let path = Url::parse(&self.issuer).expect("a URL").path().to_owned();
         Mock::given(matchers::method("POST"))
             .and(matchers::path((contract.token)(&path)))
@@ -355,8 +389,9 @@ fn example_config(example: &str, keys: &Keys, database: Option<&Database>) -> Co
 }
 
 impl Smart {
-    /// Starts FerroSMART with the example of `contract` against its stub.
-    async fn start(contract: &Contract) -> Self {
+    /// Starts FerroSMART with the example of `contract` against its stub,
+    /// which signs ML-DSA-65 when `ml_dsa`.
+    async fn start(contract: &Contract, ml_dsa: bool) -> Self {
         let keys = Keys::new();
         let database = Database::create().await;
         let mut config = example_config(contract.example, &keys, Some(&database));
@@ -366,7 +401,7 @@ impl Smart {
             .first_mut()
             .and_then(|upstream| upstream.oidc.as_mut())
             .expect("a provider");
-        let provider = Provider::start(contract, &upstream.issuer, &keys).await;
+        let provider = Provider::start(contract, &upstream.issuer, &keys, ml_dsa).await;
         upstream.issuer.clone_from(&provider.issuer);
         let client_id = upstream.client_id.clone();
         let settings = config.resolve().expect("the example resolves");
@@ -603,7 +638,13 @@ async fn to_token(smart: &Smart, cookie: &str, form_token: &str) -> (Value, Valu
 /// Runs a standalone launch of the examples' app through `contract`'s
 /// provider and returns the token response and the claims of its ID Token.
 async fn launch(contract: &Contract) -> (Smart, Value, Value) {
-    let smart = Smart::start(contract).await;
+    launch_signed(contract, false).await
+}
+
+/// Runs the launch of [`launch`] through a provider that signs its ID Token
+/// ML-DSA-65 when `ml_dsa`.
+async fn launch_signed(contract: &Contract, ml_dsa: bool) -> (Smart, Value, Value) {
+    let smart = Smart::start(contract, ml_dsa).await;
     let (upstream, cookie) = to_provider(&smart, contract).await;
     let form_token = to_consent(&smart, contract, &upstream, &cookie).await;
     let (token, claims) = to_token(&smart, &cookie, &form_token).await;
@@ -705,6 +746,38 @@ async fn an_okta_login_maps_its_groups_and_custom_claim() {
         published["keys"].get(0).map(|key| key["kid"].clone()),
         "the assertion names the JWK the integration holds"
     );
+    smart.stop().await;
+}
+
+// NOTE: OpenID Connect Core 1.0 §3.1.3.7 item 7 and RFC 9964: the provider's
+// one key is ML-DSA-65, so the login verified the ID Token by ML-DSA.
+#[tokio::test]
+async fn a_login_through_a_provider_signing_ml_dsa_65_id_tokens_completes() {
+    let contract = okta();
+    let (smart, token, claims) = launch_signed(&contract, true).await;
+    assert_eq!(json!("openid fhirUser user/Observation.rs"), token["scope"]);
+    assert_eq!(json!(FHIR_USER), claims["fhirUser"]);
+    assert_eq!(json!(APP), claims["aud"]);
+    let path = Url::parse(&smart.provider.issuer)
+        .expect("a URL")
+        .path()
+        .to_owned();
+    let jwks = (contract.jwks)(&path);
+    let requests = smart
+        .provider
+        .server
+        .received_requests()
+        .await
+        .expect("requests are recorded");
+    assert!(
+        requests.iter().any(|request| request.url.path() == jwks),
+        "the provider's JWK Set was read"
+    );
+    let Signing::MlDsa65(key) = &smart.provider.signing else {
+        panic!("the provider signs ML-DSA-65");
+    };
+    assert_eq!(json!("AKP"), key.public_jwk()["kty"]);
+    assert_eq!(json!("ML-DSA-65"), key.public_jwk()["alg"]);
     smart.stop().await;
 }
 
