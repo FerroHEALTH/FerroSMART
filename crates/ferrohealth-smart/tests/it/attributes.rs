@@ -17,6 +17,7 @@ use ferrohealth_smart::federation::FederationError;
 use ferrohealth_smart::federation::Field;
 use ferrohealth_smart::federation::Mapping;
 use ferrohealth_smart::federation::Source;
+use ferrohealth_smart::federation::person::Attributes;
 use ferrohealth_smart::federation::person::AttributesSection;
 use ferrohealth_smart::jws::algorithm::Algorithm;
 use ferrohealth_smart::jws::compact::Header;
@@ -24,6 +25,7 @@ use ferrohealth_smart::kind::Actor;
 use ferrohealth_smart::kind::CallerKind;
 use ferrohealth_smart::kind::IssuerKind;
 use ferrohealth_smart::kind::Unclassified;
+use ferrohealth_smart::kind::fhir_user_parts;
 use ferrohealth_smart::resource::Caller;
 use ferrohealth_smart::resource::Rejection;
 use ferrohealth_smart::resource::ResourceError;
@@ -512,4 +514,57 @@ mapping = "iua"
         "one attributes table per issuer"
     );
     Ok(())
+}
+
+#[test]
+fn a_product_builds_attributes_with_sorted_unique_purposes() {
+    let treatment = Code {
+        system: Some(String::from(
+            "http://terminology.hl7.org/CodeSystem/v3-ActReason",
+        )),
+        code: String::from("TREAT"),
+    };
+    let emergency = Code {
+        system: Some(String::from(
+            "http://terminology.hl7.org/CodeSystem/v3-ActReason",
+        )),
+        code: String::from("ETREAT"),
+    };
+    let attributes = Attributes::new(
+        BTreeMap::from([(
+            Field::ProfessionalHpIdentifier,
+            Attribute::Text(String::from("hp-1")),
+        )]),
+        vec![treatment.clone(), emergency.clone(), treatment.clone()],
+    );
+    assert_eq!(
+        Some("hp-1"),
+        attributes
+            .field(Field::ProfessionalHpIdentifier)
+            .and_then(Attribute::text)
+    );
+    assert_eq!(&[emergency, treatment], attributes.purposes());
+    let caller = Caller::new(
+        String::from("synthetic-sub"),
+        None,
+        "user/Condition.c",
+        None,
+        CallerKind::User,
+    )
+    .with_attributes(attributes.clone());
+    assert_eq!(Some(&attributes), caller.attributes());
+}
+
+#[test]
+fn a_fhir_user_reference_splits_into_its_type_and_id() {
+    assert_eq!(
+        Some(("Practitioner", "pr-1")),
+        fhir_user_parts("Practitioner/pr-1")
+    );
+    assert_eq!(
+        Some(("Practitioner", "pr-1")),
+        fhir_user_parts("https://fhir.example.org/r4/Practitioner/pr-1")
+    );
+    assert_eq!(None, fhir_user_parts("Practitioner"));
+    assert_eq!(None, fhir_user_parts("Group/Practitioner/pr-1"));
 }
