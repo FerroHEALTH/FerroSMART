@@ -1,1 +1,0 @@
-- `kind::fhir_user_parts` is public: it splits a `fhirUser` reference, relative or absolute (SMART App Launch 2.2.0), into its resource type and id. `Attributes::new` builds the IHE IUA attributes a token states, with its purposes of use sorted and without duplicates, so a resource server can name the professional a token identifies and stand for such a caller in its own tests.

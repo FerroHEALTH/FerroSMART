@@ -11,6 +11,21 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.41.2] - 2026-12-05
+
+A patch of 0.41.1 that only adds API: a resource server can read the
+professional a token identifies. A product moves from `=0.41.1` to
+`=0.41.2`; no call changes.
+
+### Added
+
+- `kind::fhir_user_parts` is public: it splits a `fhirUser` reference, relative or absolute (SMART App Launch 2.2.0), into its resource type and id. `Attributes::new` builds the IHE IUA attributes a token states, with its purposes of use sorted and without duplicates, so a resource server can name the professional a token identifies and stand for such a caller in its own tests (#1117).
+
+### Changed
+
+- The `server-tls` feature requires ferrohealth-server 0.16.1, where it
+  required 0.16.0; no call changes (#1107).
+
 ## [0.41.1] - 2026-12-05
 
 A patch of 0.41.0: a caller built without claims allocates nothing again.
@@ -2834,7 +2849,8 @@ it issues no token and holds no key that signs one.
   `TODO(#N)` guards, the issue and pull request templates, the labels, the
   rulesets and the `crates-io` environment.
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.41.1...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.41.2...HEAD
+[0.41.2]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.41.1...ferrohealth-smart-v0.41.2
 [0.41.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.41.0...ferrohealth-smart-v0.41.1
 [0.41.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.40.0...ferrohealth-smart-v0.41.0
 [0.40.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.39.1...ferrohealth-smart-v0.40.0
