@@ -3,6 +3,7 @@
 
 //! What the configuration refuses, each refusal its own case.
 
+use ferrohealth_config::libpq::{SslMode, Transport, TransportError};
 use ferrosmart::config::error::Error;
 
 use crate::support::{ASSURANCE, Keys, config, ec_key};
@@ -342,15 +343,28 @@ fn a_database_url_to_a_network_host_verifies_the_server_unless_the_escape_accept
         &keys,
     )
     .resolve();
+    let Err(Error::Transport(TransportError::Unverified { key, mode })) = refused else {
+        panic!("{refused:?}");
+    };
+    assert_eq!(
+        ("ferrosmart.database.url", Some(SslMode::Require)),
+        (key.as_str(), mode)
+    );
+    let text = Error::Transport(TransportError::Unverified { key, mode }).to_string();
+    assert!(
+        text.contains("sslmode=require") && !text.contains("pw@"),
+        "{text}"
+    );
+    let unnamed = config(&section("postgresql://smart@10.0.0.7/smart", ""), &keys).resolve();
     assert!(
         matches!(
-            refused,
-            Err(Error::UnverifiedDatabase {
-                key: "ferrosmart.database.url",
-                mode: "require"
-            })
+            unnamed,
+            Err(Error::Transport(TransportError::Unverified {
+                mode: None,
+                ..
+            }))
         ),
-        "{refused:?}"
+        "no sslmode is libpq's prefer: {unnamed:?}"
     );
     let verified = config(
         &section(
@@ -361,7 +375,7 @@ fn a_database_url_to_a_network_host_verifies_the_server_unless_the_escape_accept
     )
     .resolve()
     .expect("verify-full resolves");
-    assert_eq!(None, verified.unverified_transport);
+    assert_eq!(Transport::Verified, verified.database_transport);
     let accepted = config(
         &section(
             "postgresql://smart:pw@db.example.org/smart?sslmode=disable",
@@ -371,11 +385,23 @@ fn a_database_url_to_a_network_host_verifies_the_server_unless_the_escape_accept
     )
     .resolve()
     .expect("the escape accepts it");
-    assert_eq!(Some("disable"), accepted.unverified_transport);
-    let loopback = config(&section(crate::support::UNREACHED_DATABASE, ""), &keys)
-        .resolve()
-        .expect("a loopback host resolves");
-    assert_eq!(None, loopback.unverified_transport);
+    assert_eq!(
+        Transport::Accepted {
+            key: String::from("ferrosmart.database.url"),
+            mode: Some(SslMode::Disable)
+        },
+        accepted.database_transport
+    );
+    for local in [
+        crate::support::UNREACHED_DATABASE,
+        "postgresql://smart@localhost/smart?sslmode=disable",
+        "postgresql://smart@[::1]:5432/smart?sslmode=require",
+    ] {
+        let resolved = config(&section(local, ""), &keys)
+            .resolve()
+            .expect("a loopback host resolves");
+        assert_eq!(Transport::Local, resolved.database_transport, "{local}");
+    }
 }
 
 // NOTE: openEHR ITS-REST 1.1.0, ehr_get_by_subject, the namespace an EHR is looked

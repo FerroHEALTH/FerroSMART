@@ -8,7 +8,9 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use ferrohealth_config::libpq::{Profile, Transport, judge_transport};
 use ferrohealth_secret::file::require_secret;
+use ferrohealth_secret::secret_url::SecretUrl;
 use ferrohealth_server::section::ServerSection;
 use ferrohealth_smart::client::assertion::AssertionKey;
 use ferrohealth_smart::client::keys::KeyRing;
@@ -51,10 +53,10 @@ pub struct Settings {
     pub keys: Arc<SigningKeys>,
     /// The connection URL of the database.
     pub database_url: SecretString,
-    /// The `sslmode` short of `verify-full` that
-    /// `ferrosmart.database.unverified_transport` accepted for a host on the
-    /// network, which the start warns about.
-    pub unverified_transport: Option<&'static str>,
+    /// What the transport rule found the database URL to be, which the
+    /// start warns about when `ferrosmart.database.unverified_transport`
+    /// accepted it.
+    pub database_transport: Transport,
     /// The most connections one replica holds.
     pub max_connections: u32,
     /// The base URLs of the resource servers, each as configured.
@@ -247,9 +249,12 @@ impl Config {
                 .map(ferrohealth_secret::secret::Secret::to_secret_string),
             section.database.url_file.as_deref(),
         )?;
-        let unverified_transport = crate::config::transport::transport(
+        // NOTE: no specification governs this: our own design; FerroSMART has no development
+        // profile, so the family's transport rule always holds.
+        let database_transport = judge_transport(
             "ferrosmart.database.url",
-            database_url.expose_secret(),
+            &SecretUrl::new(database_url.expose_secret()),
+            Profile::Production,
             section.database.unverified_transport,
         )?;
         let keys = Arc::new(signing_keys(
@@ -265,7 +270,7 @@ impl Config {
             online_idle: section.online_idle.get(),
             keys: Arc::clone(&keys),
             database_url,
-            unverified_transport,
+            database_transport,
             max_connections: section.database.max_connections,
             resources: resources(&section.resource)?,
             openehr_resources: section

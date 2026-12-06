@@ -42,7 +42,6 @@
 
 pub mod error;
 pub mod settings;
-pub mod transport;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
