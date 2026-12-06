@@ -4136,7 +4136,10 @@ access token carry the person's `fhirUser`, with a `user/` scope a ZITADEL
 role grants. The `quickstart` job also brings up the example itself as far
 as ZITADEL, over the compose network, and fails unless every session ZITADEL
 holds in its own database is TLS 1.3, reached under the DSN's
-`sslmode=verify-full` (`scripts/idp/compose-zitadel-tls.sh`, #1129).
+`sslmode=verify-full` (`scripts/idp/compose-zitadel-tls.sh`, #1129). With a
+CA that did not sign the database's certificate in place of the development
+CA, ZITADEL must refuse the connection and name the unknown authority, and
+`compose-launch.sh` requires the same refusal of FerroSMART (#1131).
 Citations are to `docs/specs/zitadel/`, ZITADEL's
 `apps/docs/content/` unless named otherwise.
 
