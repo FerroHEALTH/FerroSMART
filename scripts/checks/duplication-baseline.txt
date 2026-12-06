@@ -3,7 +3,6 @@
 # The key of every block scripts/checks/duplication.sh counts, written
 # by --update: both places of the block, each as its path and the
 # sha256 of the text of its lines, the two sorted.
-app/ferrosmart/src/authorize/wallet.rs@e8e3ea242588646146e1ad2a2015dea4d3069b17f81e0a6365084f7c06217a48 app/ferrosmart/src/picker/mod.rs@4b3f04b8b39491d71bf64a92a9fcc78c964d62e364a390797ac8a719ab5ca788
 app/ferrosmart/src/config/settings.rs@21b898fe870eea181bd627d72e59ae7466de8268b5f26c8ec4a8f0bcd51cc115 app/ferrosmart/src/config/settings.rs@37c6dbc8ccd0325e40027dabe6436db16065dc03c2dd5db7813e84b2e545f5a3
 app/ferrosmart/src/userinfo.rs@7a04f462346d4edb2632846cc38aab0e2a407ee919accb986ef179b66f7f519f app/ferrosmart/src/userinfo.rs@fb9ace09de078953e9b35288196d94cdcf68ce1e3fbbe1cf22eb2429f9b54a76
 app/ferrosmart/src/wallet/mdoc.rs@e28c85e461f10f8e0363211d4dca4140b468b3d84e3418c3e1059ffe75d73488 app/ferrosmart/src/wallet/sdjwt.rs@e5751fa4e21229961a085a689375fc66f85409de1ae050ff8df492dd5d02a0b1
