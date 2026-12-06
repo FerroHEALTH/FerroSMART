@@ -41,7 +41,8 @@ pinned_image() {
 
 # The rows of a table under app/ferrosmart/inferno, without its comments.
 rows() {
-  grep -vE '^(#|$)' "$lane/$1"
+  local table="$1"
+  grep -vE '^(#|$)' "$lane/$table"
 }
 
 # Whether every issue of a comma-separated list is closed; `gh` unreadable

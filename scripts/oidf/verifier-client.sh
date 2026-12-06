@@ -46,14 +46,20 @@ get() {
   local -a auth=()
   local arg
   for arg in "$@"; do
-    case "$arg" in "$OIDF_SUITE"/*) [[ -z "${CONFORMANCE_TOKEN:-}" ]] || auth=(-H "Authorization: Bearer $CONFORMANCE_TOKEN") ;; esac
+    case "$arg" in
+      "$OIDF_SUITE"/*) [[ -z "${CONFORMANCE_TOKEN:-}" ]] || auth=(-H "Authorization: Bearer $CONFORMANCE_TOKEN") ;;
+      *) ;;
+    esac
   done
   curl -sS --cacert "$LANE_DIR/trust.pem" "${auth[@]}" "$@"
 }
 
 # The location a request of the person's browser answers with; empty when
 # the answer is no redirect.
-redirect() { get -c "$jar" -b "$jar" -o /dev/null -w '%{redirect_url}' "$1"; }
+redirect() {
+  local url="$1"
+  get -c "$jar" -b "$jar" -o /dev/null -w '%{redirect_url}' "$url"
+}
 
 # FerroSMART's part of the presentation: what it made of this module's.
 present() {
@@ -97,7 +103,10 @@ present() {
 webdriver=http://127.0.0.1:9515
 
 # Calls the WebDriver command PATH of the session with the JSON BODY.
-wd() { curl -sS -X POST -H 'Content-Type: application/json' --data-binary "$2" "$webdriver/session/$session/$1"; }
+wd() {
+  local command="$1" body="$2"
+  curl -sS -X POST -H 'Content-Type: application/json' --data-binary "$body" "$webdriver/session/$session/$command"
+}
 
 # Opens URL in headless Chrome with the cookies FerroSMART set in the jar,
 # and sets `landed` to the location the browser ends at.

@@ -84,8 +84,8 @@ self_test() {
   }
   # $1: the command; prints the guard's exit status for it.
   run() {
-    local status=0
-    perl -MJSON::PP -e 'print JSON::PP->new->encode({cwd => $ARGV[1], tool_input => {command => $ARGV[0]}})' "$1" "$work" |
+    local command="$1" status=0
+    perl -MJSON::PP -e 'print JSON::PP->new->encode({cwd => $ARGV[1], tool_input => {command => $ARGV[0]}})' "$command" "$work" |
       guard 2>/dev/null || status=$?
     printf '%s' "$status"
   }

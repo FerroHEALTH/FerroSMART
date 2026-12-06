@@ -57,7 +57,8 @@ package_version() {
 
 # The version of the package $1 in a Cargo.lock read on stdin.
 locked_version() {
-  awk -v name="$1" '$0 == "name = \"" name "\"" {p=1; next}
+  local package="$1"
+  awk -v name="$package" '$0 == "name = \"" name "\"" {p=1; next}
        p && /^version = /{gsub(/version = "|"/, ""); print; exit}'
 }
 

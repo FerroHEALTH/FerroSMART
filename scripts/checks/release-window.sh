@@ -28,9 +28,10 @@ set -euo pipefail
 readonly PACKAGES=(ferrosmart ferrohealth-smart ferrohealth-authz ferrohealth-session)
 
 changelog_of() {
-  case "$1" in
+  local package="$1"
+  case "$package" in
   ferrosmart) echo "app/ferrosmart/CHANGELOG.md" ;;
-  *) echo "crates/$1/CHANGELOG.md" ;;
+  *) echo "crates/$package/CHANGELOG.md" ;;
   esac
 }
 
@@ -125,12 +126,14 @@ self_test() {
       "$2" >"$file"
   }
   fragment() {
-    mkdir -p "$work/clone/changelog.d/$1"
-    echo '- A change.' >"$work/clone/changelog.d/$1/$2"
+    local package="$1" name="$2"
+    mkdir -p "$work/clone/changelog.d/$package"
+    echo '- A change.' >"$work/clone/changelog.d/$package/$name"
   }
   commit() {
+    local subject="$1"
     stub_git add -A
-    stub_git commit -q -m "$1"
+    stub_git commit -q -m "$subject"
   }
   expect() {
     local name="$1" want="$2"

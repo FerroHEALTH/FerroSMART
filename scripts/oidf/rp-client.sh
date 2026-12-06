@@ -48,7 +48,10 @@ get() { curl -sS --cacert "$LANE_DIR/ca.crt" "$@"; }
 
 # The location a request of the person's browser answers with; empty when
 # the answer is no redirect.
-redirect() { get -c "$jar" -b "$jar" -o /dev/null -w '%{redirect_url}' "$1"; }
+redirect() {
+  local url="$1"
+  get -c "$jar" -b "$jar" -o /dev/null -w '%{redirect_url}' "$url"
+}
 
 # The client authentication at the provider's token endpoint the module
 # fixes (OpenID Connect Core 1.0 §9): `client_secret_basic` for the plan

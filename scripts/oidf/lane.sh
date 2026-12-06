@@ -104,13 +104,13 @@ fail() {
 
 # The image the row ITEM of docs/VERSIONS.md pins by tag and digest.
 pinned_image() {
-  local cell image
-  cell=$(awk -F'|' -v item="$1" '$2 ~ "^ "item" $" { print $3 }' "$root/docs/VERSIONS.md")
+  local item="$1" cell image
+  cell=$(awk -F'|' -v item="$item" '$2 ~ "^ "item" $" { print $3 }' "$root/docs/VERSIONS.md")
   # shellcheck disable=SC2016 # the backticks are Markdown code spans of docs/VERSIONS.md, matched literally
   image=$(grep -oE '`[^`]+@sha256:[0-9a-f]{64}`' <<< "$cell" | head -1 | tr -d '`' || true)
   # shellcheck disable=SC2016 # as above
   [[ -n "$image" ]] || image=$(sed -nE 's/^ *`([^`]+)`, index digest `(sha256:[0-9a-f]{64})`.*/\1@\2/p' <<< "$cell")
-  [[ -n "$image" ]] || fail "no image pin for '$1' in docs/VERSIONS.md"
+  [[ -n "$image" ]] || fail "no image pin for '$item' in docs/VERSIONS.md"
   printf '%s\n' "$image"
 }
 
@@ -124,6 +124,7 @@ plan_key() {
   case "$spec" in
     *credential_format=iso_mdl*) key="$key.iso_mdl" ;;
     *client_auth_type=mtls*) key="$key.mtls" ;;
+    *) ;;
   esac
   printf '%s\n' "$key"
 }

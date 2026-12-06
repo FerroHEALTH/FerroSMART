@@ -57,8 +57,9 @@ pinned_table=""
 # The prefix that names corpus $1 in a message: empty when the script is named
 # for the corpus, since `say` and `die` already print the script name.
 pinned_at() {
+  local corpus="$1"
   # shellcheck disable=SC2154 # corpus_script is set by corpus.sh, sourced first
-  [ "$1" = "$corpus_script" ] || printf '%s: ' "$1"
+  [ "$corpus" = "$corpus_script" ] || printf '%s: ' "$corpus"
 }
 
 # The scratch directory every download of this run lands in, removed when the
@@ -100,7 +101,8 @@ pin() {
 # The pin-set digest of the table $1: sha256 over its sorted
 # `mode  file  url  sha256` lines.
 pinned_digest() {
-  awk -F'\t' 'NF >= 5 { print $1 "  " $2 "  " $4 "  " $5 }' <<< "$1" |
+  local table="$1"
+  awk -F'\t' 'NF >= 5 { print $1 "  " $2 "  " $4 "  " $5 }' <<< "$table" |
     LC_ALL=C sort | shasum -a 256 | cut -d' ' -f1
 }
 

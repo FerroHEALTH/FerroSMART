@@ -67,12 +67,13 @@ pinned_rows() {
 
 # The value after `- <Label>:` in the PROVENANCE.md $1, backticks removed.
 provenance_line() {
-  awk -v label="- $2:" '
+  local file="$1" label="$2"
+  awk -v label="- $label:" '
     index($0, label) == 1 {
       v = substr($0, length(label) + 1)
       gsub(/`/, "", v); gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
       print v; exit
-    }' "$1"
+    }' "$file"
 }
 
 # The `dependencies` of the package.json on standard input, one
@@ -83,14 +84,15 @@ dependencies_of() {
 
 # The package.json of the fetched tarball of $1.
 manifest_of() {
-  tar -xzOf "$dest/$1/package.tgz" package/package.json
+  local ref="$1"
+  tar -xzOf "$dest/$ref/package.tgz" package/package.json
 }
 
 # Fetches the pin $1 (`<package>#<version> <sha1> <sha256>`) unless its
 # tarball is already there at its sha256.
 fetch() {
-  local ref sha1 sha256 name version meta url file got
-  read -r ref sha1 sha256 <<< "$1"
+  local pin="$1" ref sha1 sha256 name version meta url file got
+  read -r ref sha1 sha256 <<< "$pin"
   name="${ref%%#*}"
   version="${ref#*#}"
   file="$dest/$ref/package.tgz"
@@ -116,8 +118,8 @@ fetch() {
 
 # Writes the PROVENANCE.md of the pin $1 from its fetched tarball.
 provenance() {
-  local ref sha1 sha256 manifest
-  read -r ref sha1 sha256 <<< "$1"
+  local pin="$1" ref sha1 sha256 manifest
+  read -r ref sha1 sha256 <<< "$pin"
   manifest="$(manifest_of "$ref")"
   cat > "$dest/$ref/PROVENANCE.md" << PROV
 <!-- This file describes vendored third-party material; the bytes it pins
@@ -144,7 +146,8 @@ PROV
 
 # The dependencies the PROVENANCE.md of $1 records, one per line.
 recorded_dependencies() {
-  provenance_line "$dest/$1/PROVENANCE.md" "Declared dependencies" |
+  local ref="$1"
+  provenance_line "$dest/$ref/PROVENANCE.md" "Declared dependencies" |
     tr ',' '\n' | tr -d ' ' | grep -v '^none$' | grep -v '^$' || true
 }
 

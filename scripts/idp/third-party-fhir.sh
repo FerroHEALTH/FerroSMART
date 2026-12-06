@@ -49,11 +49,11 @@ fail() {
 
 # The image the row ITEM of docs/VERSIONS.md pins by tag and digest.
 pinned_image() {
-  local image
+  local item="$1" image
   # shellcheck disable=SC2016 # the backticks are Markdown code spans of docs/VERSIONS.md, matched literally
-  image=$(awk -F'|' -v item="$1" '$2 ~ "^ "item" $" { print $3 }' "$root/docs/VERSIONS.md" |
+  image=$(awk -F'|' -v item="$item" '$2 ~ "^ "item" $" { print $3 }' "$root/docs/VERSIONS.md" |
     grep -oE '`[^`]+@sha256:[0-9a-f]{64}`' | head -1 | tr -d '`' || true)
-  [[ -n "$image" ]] || fail "no image pin for '$1' in docs/VERSIONS.md"
+  [[ -n "$image" ]] || fail "no image pin for '$item' in docs/VERSIONS.md"
   printf '%s\n' "$image"
 }
 
@@ -144,9 +144,10 @@ assertion() { "$root/scripts/inferno/assertion.sh" "$LANE_DIR/client.pem" "$issu
 # `resource`, by the client credentials grant (SMART App Launch 2.2.0,
 # Backend Services).
 backend_token() {
+  local scope="$1" resource="$2"
   curl -fsS "$issuer/token" \
-    --data-urlencode grant_type=client_credentials --data-urlencode "scope=$1" \
-    --data-urlencode "resource=$2" \
+    --data-urlencode grant_type=client_credentials --data-urlencode "scope=$scope" \
+    --data-urlencode "resource=$resource" \
     --data-urlencode client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer \
     --data-urlencode "client_assertion=$(assertion)" | jq -r .access_token
 }
@@ -160,17 +161,19 @@ read_status() {
 # The status the validator at the base `$1` answers a read of the patient
 # with, bearing the token `$2` when it is given.
 read_through() {
+  local target="$1" token="${2:-}"
   if [[ "$#" -eq 1 ]]; then
-    curl -s -o "$LANE_DIR/answer.json" -w '%{http_code}' "$1/Patient/example"
+    curl -s -o "$LANE_DIR/answer.json" -w '%{http_code}' "$target/Patient/example"
   else
-    curl -s -o "$LANE_DIR/answer.json" -w '%{http_code}' -H "Authorization: Bearer $2" "$1/Patient/example"
+    curl -s -o "$LANE_DIR/answer.json" -w '%{http_code}' -H "Authorization: Bearer $token" "$target/Patient/example"
   fi
 }
 
 # Fails unless the last answer is the synthetic patient.
 is_patient() {
+  local reader="$1"
   [[ "$(jq -r '.resourceType + "/" + .id' "$LANE_DIR/answer.json")" = Patient/example ]] ||
-    fail "$1 did not read the patient: $(head -c 200 "$LANE_DIR/answer.json")"
+    fail "$reader did not read the patient: $(head -c 200 "$LANE_DIR/answer.json")"
 }
 
 # 1. No token: refused (RFC 6750 §3.1).
@@ -208,7 +211,8 @@ status=$(read_status "$token")
 #    introspects learns it. The caller presents a token of its own with the
 #    scope `system/introspect` for FerroSMART as its audience.
 introspect() {
-  curl -fsS "$issuer/introspect" -H "Authorization: Bearer $2" --data-urlencode "token=$1" | jq -r .active
+  local token="$1" caller_token="$2"
+  curl -fsS "$issuer/introspect" -H "Authorization: Bearer $caller_token" --data-urlencode "token=$token" | jq -r .active
 }
 caller=$(backend_token system/introspect "$issuer")
 token=$(backend_token system/Patient.rs "$base")

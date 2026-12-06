@@ -24,6 +24,7 @@ guard_known_flags "$GRAMMAR" "--self-test" "$@"
 # The arms of `CallerKind::as_str` in the kind.rs at $1, one
 # "Variant<TAB>name" line each.
 code_kinds() {
+  local file="$1"
   awk '
     /^impl CallerKind \{/ { in_impl = 1; next }
     in_impl && /^\}/ { exit }
@@ -34,13 +35,14 @@ code_kinds() {
       n = $0; sub(/.*=> "/, "", n); sub(/".*/, "", n)
       print v "\t" n
     }
-  ' "$1"
+  ' "$file"
 }
 
 # The backticked words of $1, one per line, sorted, without `-`.
 # shellcheck disable=SC2016 # the backticks are Markdown code spans, matched literally
 ticked() {
-  grep -oE '`[A-Za-z_]+`' <<< "$1" | tr -d '`' | LC_ALL=C sort -u || true
+  local text="$1"
+  grep -oE '`[A-Za-z_]+`' <<< "$text" | tr -d '`' | LC_ALL=C sort -u || true
 }
 
 # The names the `kind` row of the architecture at $1 lists.

@@ -72,16 +72,18 @@ usage() {
 
 # changelog_of PACKAGE: the changelog the package's fragments are cut into.
 changelog_of() {
-  case "$1" in
+  local package="$1"
+  case "$package" in
   ferrosmart) echo "app/ferrosmart/CHANGELOG.md" ;;
-  ferrohealth-smart | ferrohealth-authz | ferrohealth-session) echo "crates/$1/CHANGELOG.md" ;;
+  ferrohealth-smart | ferrohealth-authz | ferrohealth-session) echo "crates/$package/CHANGELOG.md" ;;
   *) return 1 ;;
   esac
 }
 
 known_package() {
-  changelog_of "$1" > /dev/null || {
-    echo "changelog: '$1' is no package; the packages are ${PACKAGES[*]}." >&2
+  local package="$1"
+  changelog_of "$package" > /dev/null || {
+    echo "changelog: '$package' is no package; the packages are ${PACKAGES[*]}." >&2
     exit 2
   }
 }

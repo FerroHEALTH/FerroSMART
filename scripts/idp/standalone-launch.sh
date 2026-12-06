@@ -29,7 +29,10 @@ fail() {
 }
 
 # A form-urlencoded value (RFC 3986 §2.1), with jq's @uri.
-enc() { jq -rn --arg value "$1" '$value | @uri'; }
+enc() {
+  local value="$1"
+  jq -rn --arg value "$value" '$value | @uri'
+}
 
 # The query parameter `name` of the URL `url`, decoded.
 param() {

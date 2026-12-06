@@ -50,8 +50,9 @@ redirect() {
 # The value of the attribute `$3` in the first tag of `$1` that `$2` matches,
 # with the HTML entities of a URL decoded.
 attribute() {
-  grep -oE "$2" <<< "$1" | head -1 | grep -oE "$3=\"[^\"]*\"" | head -1 |
-    sed -E "s/^$3=\"//; s/\"$//; s/&amp;/\\&/g; s/&#x2F;/\\//g; s/&#47;/\\//g; s/&#61;/=/g"
+  local page="$1" tag="$2" name="$3"
+  grep -oE "$tag" <<< "$page" | head -1 | grep -oE "$name=\"[^\"]*\"" | head -1 |
+    sed -E "s/^$name=\"//; s/\"$//; s/&amp;/\\&/g; s/&#x2F;/\\//g; s/&#47;/\\//g; s/&#61;/=/g"
 }
 
 # 1. FerroSMART sends the browser to the provider, whose login form the
@@ -72,8 +73,9 @@ case "$login" in
     request=$(sed -nE 's/.*[?&]authRequest=([^&]+).*/\1/p' <<< "$location")
     [[ -n "$request" ]] || fail "ZITADEL named no auth request: $location"
     zitadel() {
+      local method="$1" request="$2"
       curl -fsS -X POST -H "Authorization: Bearer $(cat "$ZITADEL_LOGIN_PAT_FILE")" \
-        -H 'Content-Type: application/json' "$ZITADEL_API/$1" -d "$2"
+        -H 'Content-Type: application/json' "$ZITADEL_API/$method" -d "$request"
     }
     session=$(zitadel zitadel.session.v2.SessionService/CreateSession \
       "{\"checks\":{\"user\":{\"loginName\":\"$LAUNCH_USER\"},\"password\":{\"password\":\"$LAUNCH_PASSWORD\"}}}")

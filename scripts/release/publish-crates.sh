@@ -67,19 +67,20 @@ tag_prefix() {
 
 # Refuses a name that is not a published member.
 known_crate() {
-  local crate
+  local name="$1" crate
   for crate in "${CRATES[@]}"; do
-    [[ "$crate" != "$1" ]] || return 0
+    [[ "$crate" != "$name" ]] || return 0
   done
-  echo "::error::publish-crates: '$1' is not a published member (${CRATES[*]})" >&2
+  echo "::error::publish-crates: '$name' is not a published member (${CRATES[*]})" >&2
   return 1
 }
 
 # The version cargo resolves for one member: its own, or the workspace's when
 # it inherits it.
 manifest_version() {
+  local name="$1"
   cargo metadata --format-version 1 --no-deps --locked |
-    jq -r --arg name "$1" '.packages[] | select(.name == $name) | .version'
+    jq -r --arg name "$name" '.packages[] | select(.name == $name) | .version'
 }
 
 # cargo colours the status word, so "Uploaded" is followed by a reset sequence
