@@ -62,7 +62,8 @@
 #   4i. database TLS     no committed config, compose, script or book file
 #                        outside the tests names a PostgreSQL URL to a host
 #                        on the network without sslmode=verify-full, or
-#                        sets unverified_transport = true.
+#                        sets unverified_transport = true; compose.yaml
+#                        inlines docker/quickstart/postgres-tls.sh as is.
 #   5. the licence       no first-party file claims a licence other than
 #                        BUSL-1.1 in its SPDX header; the vendored trees are
 #                        third-party material and are left out.
@@ -528,6 +529,17 @@ if [ -n "$found" ]; then
     fail "$finding (every connection on the network is verified TLS)"
   done <<< "$found"
 fi
+# The quickstart's TLS script is inlined in compose.yaml, so the file stays
+# one download; the inlined copy, unescaped, is the committed source.
+inlined="$(awk '
+  /^  postgres-tls-sh:$/ { block = 1; next }
+  block && /^    content: \|$/ { body = 1; next }
+  body && /^      / { sub(/^      /, ""); gsub(/\$\$/, "$"); print; next }
+  body && /^$/ { print ""; next }
+  body { exit }
+' compose.yaml)"
+[ "$inlined" = "$(cat docker/quickstart/postgres-tls.sh)" ] ||
+  fail "compose.yaml's postgres-tls-sh config is not docker/quickstart/postgres-tls.sh"
 [ "$failures" -ne "$before" ] || ok "every committed PostgreSQL URL on the network names sslmode=verify-full"
 
 # ---- 5. the licence ---------------------------------------------------------
