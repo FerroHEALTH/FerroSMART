@@ -12,6 +12,139 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-06
+
+Every screen of an authorization, a logout and the management page can now
+run in an integrator's own UI: the consent, the choice of identity provider
+(the EUDI Wallet login included), the launch context, the fault pages, the
+logout confirmation and the management visit, each through a challenge the
+UI's back end reads and answers. An upstream OpenID Provider, the EUDI
+Wallet's SD-JWT VC and the list of PID providers may sign with ML-DSA
+(RFC 9964), and the wallet verifier holds a certificate path to RFC 5280's
+keyUsage and path length rules. FerroSMART moves to ferrohealth-server
+0.16.3 and `fhir-types` 0.8.2.
+
+### Added
+
+- An upstream OpenID Provider may sign its ID Tokens with ML-DSA-44,
+  ML-DSA-65 or ML-DSA-87 (RFC 9964): FerroSMART verifies them by the
+  provider's `AKP` key beside RS256 to PS512, ES256, ES384 and EdDSA, and
+  the post-quantum inventory counts the ML-DSA upstream ID Token as safe (#1109).
+- The EUDI Wallet verifier accepts an SD-JWT VC, its Key Binding JWT and
+  its Token Status List signed with ML-DSA-44, ML-DSA-65 or ML-DSA-87
+  (RFC 9964). It verifies the issuer's ML-DSA certificate path to the
+  anchor with the same checks as an ECDSA path (RFC 9881), and it lists
+  the ML-DSA parameter sets beside ES256 in `vp_formats_supported`. An mdoc
+  stays ES256 or ESP256 (#1111).
+- A list of PID providers signed by an ML-DSA certificate verifies when its
+  JAdES `alg` names the certificate's parameter set (RFC 9964, ETSI TS 119
+  312 V2.1.1 Table A.3) (#1112).
+- The consent step can run in an integrator's own UI. With
+  `[ferrosmart.interaction]` (`url`, `client_id`) FerroSMART sends the
+  browser to the UI with a challenge instead of drawing its consent page.
+  The UI's back end, an administrator's `private_key_jwt` client holding
+  `system/interaction`, reads `GET {issuer}/interaction/challenges/{c}` (the
+  app, the person's name, the `aud`, the offered scopes in the request's
+  `ui_locales`, `remembered`, `remember_allowed`, `prompt` and
+  `consent_text`), then posts `.../accept` with the kept `scope` and
+  `remember`, or `.../reject`, and sends the browser to the `redirect_to`
+  it gets back. `GET {issuer}/interaction/return` checks the one-use
+  verifier and the request cookie before the code is issued. A scope
+  outside the offer is `invalid_scope`, a `remember` for an app that
+  registered itself is `invalid_request`, and an unknown, expired or used
+  challenge is one `404`. The audit records `interaction-accepted`,
+  `interaction-rejected` and `interaction-refused` name the person and the
+  UI's client, and the code's `authorization-code` record names it as
+  `interaction_client`. The OpenAPI document and the book's new page "Run
+  your own consent UI" describe the API (#825).
+- An external UI now also chooses the identity provider a person logs in
+  at. Where FerroSMART would draw its chooser, it sends the browser to the
+  UI with a `login` challenge listing the providers the app may use, the
+  request's `login_hint` and `ui_locales`; `POST
+  {issuer}/interaction/challenges/{c}/login` with `upstream` answers
+  `redirect_to`, and the return checks the request cookie before that
+  provider's login begins. A provider the app may not use is
+  `400 invalid_request`, recorded as `interaction-refused` (#826).
+- FerroSMART reads an authorization request's `login_hint` and passes it to
+  an OpenID Connect upstream login (OpenID Connect Core 1.0 §3.1.2.1). A
+  SAML 2.0 or EUDI Wallet login does not receive it, and it never names the
+  person or skips a login (#826).
+- An external consent UI now also chooses the patient, the encounter and
+  the purpose of use of a standalone launch. The `consent` challenge lists
+  in `needs` what the request still lacks, with the base's purposes and the
+  person's recent and assigned patients, and says in `consent` whether the
+  UI asks the consent at all. `GET .../challenges/{c}/patients` searches as
+  the person (by subject id alone at an openEHR base without a pairing, a
+  purpose of use first where the base lists several, then kept), and
+  `GET .../patients/{id}/encounters` lists a patient's encounters.
+  `accept` carries `patient`, `encounter` and `purpose`, each read again as
+  the person before it enters the launch context; an accept without an
+  encounter takes `launch/encounter` out of the offer. A patient the person
+  cannot read or an encounter of another patient is `403 access_denied`,
+  and an accept without a needed patient `400 invalid_request`, each
+  recorded as `interaction-refused` (#827).
+- With an external UI, a fault that ends an authorization request in the
+  browser goes to the UI as an `error` challenge in place of FerroSMART's
+  fault page: the fault's code and the app, and when no role grants a
+  scope, the roles that would and a `redirect_to` that returns
+  `access_denied` to the app. A fault with no live request in the browser
+  keeps the built-in page (#828).
+- With an external UI, the confirmation of a logout at `{issuer}/logout`
+  goes to the UI as a `logout` challenge after FerroSMART's checks: accept
+  ends the person's `online_access` grants and goes on to the upstream
+  logout, reject keeps them. Each decision is recorded, and the return
+  checks the logout cookie before the verifier is used (#828).
+- With an external UI, `{issuer}/manage` logs the person in and hands the
+  UI a `manage` challenge bound to them: their apps and recent patients,
+  `POST .../disconnect` and `POST .../forget` with the records of the
+  built-in page, and `POST .../done` to end the visit. An app that holds
+  nothing of the person's is `403 access_denied`. With this, every screen
+  of an authorization, logout and the management page can run in the
+  integrator's own UI (#828).
+- With an external UI, the management visit's choice of an identity
+  provider is a `login` challenge too: its `client` is `null`, and it
+  offers every provider `/manage` offers. The return checks the request
+  cookie before the chosen provider's login begins (#1100).
+- An external UI can offer the EUDI Wallet login. Choosing the wallet in
+  the `login` challenge answers the link that invokes the wallet on the
+  same device (and FerroSMART's Digital Credentials API page where the
+  entry offers it) in place of `redirect_to`; the challenge reports the
+  presentation as `waiting` or `presented`, and the wallet's way back is
+  checked against the request cookie. The presentation checks are
+  unchanged. No QR code or cross-device flow is offered for a remote login
+  (HAIP 1.0 §5.1; OpenID4VP 1.0 §14.2) (#833).
+
+### Changed
+
+- FerroSMART's tests build on `fhir-types` 0.7 and `ferrobridge-validator`
+  0.30; nothing FerroSMART answers changes (#1076).
+- FerroSMART moves to ferrohealth-server 0.16: a request the server stack
+  refuses (a body over `body_limit` or one that did not arrive in time, a
+  handler past `request_timeout`, a caller over `caller_rate`) is answered
+  with RFC 9457 problem details (`application/problem+json`, an
+  `about:blank` problem with the refusal's reason as its `detail` and the
+  request id as a `urn:uuid:` `instance`), where the body was the reason as
+  plain text. The audit feed builds on ihe-atna and ehds-logging 0.40.0, on
+  `fhir-types` 0.8, and the tests on `ferrobridge-validator` 0.31, which
+  pins `fhir-types` 0.7; nothing the feed sends changes (#1082).
+- FerroSMART moves to ferrohealth-server 0.16.1, and its tests to
+  `fhir-types` 0.8.2 and `ferrobridge-validator` 0.33, so the build holds
+  one `fhir-types`; nothing FerroSMART answers changes (#1107).
+- FerroSMART moves to ferrohealth-server 0.16.2: the revocation check asks
+  CRL and OCSP sources over TLS 1.3 alone unless `min_version` is lowered,
+  with X25519MLKEM768 first, and `healthcheck` speaks the versions its
+  listener speaks. The post-quantum inventory lists the revocation sources (#1120).
+- FerroSMART moves to ferrohealth-server 0.16.3, which drops the extra
+  allocation per request that 0.16.2 added and keeps its TLS 1.3 revocation
+  and healthcheck fixes (#1122).
+
+### Fixed
+
+- The EUDI Wallet verifier refuses an issuer's or a status list signer's
+  certificate path in which a certificate authority's keyUsage leaves out
+  `keyCertSign`, or which is longer than a `pathLenConstraint` admits
+  (RFC 5280 §4.2.1.3, §4.2.1.9). ECDSA and ML-DSA paths are held alike (#1115).
+
 ## [0.11.0] - 2026-12-02
 
 Mutual-TLS client authentication compares the certificate's subject DN and
@@ -1197,7 +1330,8 @@ Shipped with functional changes because: the `url` fix is a lockfile move on `ma
   read its token response (SMART App Launch 2.2.0, Considerations for CORS
   support). Every other origin gets no CORS header (#560).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.11.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.11.1...HEAD
+[0.11.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.11.0...ferrosmart-v0.11.1
 [0.11.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.10.0...ferrosmart-v0.11.0
 [0.10.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.9.0...ferrosmart-v0.10.0
 [0.9.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.8.0...ferrosmart-v0.9.0
