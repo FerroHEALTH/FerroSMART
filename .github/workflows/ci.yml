@@ -147,6 +147,9 @@ jobs:
       - name: The crate-version guard refuses a dated section that has no tag
         if: ${{ !cancelled() }}
         run: bash scripts/checks/crate-version-guard.sh --self-test
+      - name: The SemVer judge holds the step to the level cargo-semver-checks finds
+        if: ${{ !cancelled() }}
+        run: bash scripts/checks/semver.sh --self-test
       - name: The attribution hook reads only the commit and pull request text
         if: ${{ !cancelled() }}
         run: bash .claude/hooks/no_attribution_guard.sh --self-test
