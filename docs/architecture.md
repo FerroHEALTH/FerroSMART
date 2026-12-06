@@ -4133,7 +4133,11 @@ is `compose.zitadel.yaml`, an override of the quickstart, and
 `scripts/idp/zitadel-launch.sh` runs the same pieces in CI: a SMART
 standalone launch through ZITADEL to a token response whose ID Token and
 access token carry the person's `fhirUser`, with a `user/` scope a ZITADEL
-role grants. Citations are to `docs/specs/zitadel/`, ZITADEL's
+role grants. The `quickstart` job also brings up the example itself as far
+as ZITADEL, over the compose network, and fails unless every session ZITADEL
+holds in its own database is TLS 1.3, reached under the DSN's
+`sslmode=verify-full` (`scripts/idp/compose-zitadel-tls.sh`, #1129).
+Citations are to `docs/specs/zitadel/`, ZITADEL's
 `apps/docs/content/` unless named otherwise.
 
 `app/ferrosmart/examples/zitadel/bootstrap.sh` makes everything through

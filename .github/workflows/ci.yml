@@ -16,7 +16,9 @@
 #   4. `cargo-semver-checks` runs on a pull request only.
 #   5. `quickstart` builds the FerroSMART image from a static binary and runs
 #      a standalone launch through `compose.yaml` with `compose.keycloak.yaml`,
-#      where a change reaches the image or the quickstart.
+#      then brings up ZITADEL through `compose.zitadel.yaml` and checks its
+#      database sessions are TLS 1.3, where a change reaches the image or the
+#      quickstart.
 #   6. `perf` runs the performance gate (perf.yml) where a change reaches the
 #      server or the gate.
 #
@@ -685,8 +687,8 @@ jobs:
           while IFS= read -r path; do
             case "$path" in
               app/ferrosmart/* | crates/ferrohealth-smart/src/* | docker/ferrosmart/* | .dockerignore | \
-                compose.yaml | compose.keycloak.yaml | scripts/idp/* | .github/workflows/ci.yml | \
-                docs/VERSIONS.md)
+                compose.yaml | compose.keycloak.yaml | compose.zitadel.yaml | docker/quickstart/* | \
+                scripts/idp/* | .github/workflows/ci.yml | docs/VERSIONS.md)
                 echo "reaches the quickstart: $path"
                 run=true
                 ;;
@@ -727,6 +729,22 @@ jobs:
         with:
           name: compose-launch
           path: ${{ runner.temp }}/compose-launch/*.log
+          if-no-files-found: ignore
+      # ZITADEL's own database connection (#1129): compose.yaml with
+      # compose.zitadel.yaml up to ZITADEL, and every session ZITADEL holds in
+      # its database over the compose network on TLS 1.3, reached under the
+      # DSN's sslmode=verify-full (scripts/idp/compose-zitadel-tls.sh).
+      - if: steps.reach.outputs.run == 'true'
+        name: ZITADEL reaches its database over verified TLS 1.3
+        env:
+          LANE_DIR: ${{ runner.temp }}/compose-zitadel-tls
+        run: scripts/idp/compose-zitadel-tls.sh
+      - if: failure() && steps.reach.outputs.run == 'true'
+        name: Keep the ZITADEL example's logs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: compose-zitadel-tls
+          path: ${{ runner.temp }}/compose-zitadel-tls/*.log
           if-no-files-found: ignore
 
   # Whether the change reaches what FerroSMART's performance gate measures
