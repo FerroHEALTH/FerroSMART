@@ -81,7 +81,7 @@ secrecy.workspace = true
 thiserror.workspace = true
 # The upstream presets, data files compiled in (presets/).
 toml.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "signal", "time"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "signal", "time", "fs"] }
 tracing.workspace = true
 # The LDAP StringPrep of RFC 4518 a tls_client_auth subject DN is compared by
 # (RFC 5280 §7.1): the RFC 3454 tables and Unicode Normalization Form KC.

@@ -90,7 +90,7 @@ async fn main() -> ExitCode {
 
 /// Answers one `preuserinfo` call.
 async fn answer(State(target): State<Arc<Target>>, headers: HeaderMap, body: Bytes) -> Response {
-    let Ok(key) = std::fs::read(&target.signing_key_file) else {
+    let Ok(key) = tokio::fs::read(&target.signing_key_file).await else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
     let signature = headers

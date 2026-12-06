@@ -252,17 +252,16 @@ async fn offline_access_is_never_asked_for() {
 async fn the_jwt_bearer_grant_refuses_a_system_subject_before_sending() {
     // NOTE: RFC 7523 §3: the assertion's `sub` names the principal the token
     // is requested for, a user; a system authenticates for itself.
-    for flavor in [Flavor::GenericJwtBearer] {
-        let harness = Harness::start(flavor).await;
-        let claims = flavor.subject_claims(harness.now());
-        let subject = harness.subject(&claims, CallerKind::System);
-        let error = harness.token(&subject, None).await.expect_err("refused");
-        assert!(
-            matches!(error, OnwardError::UserPrincipalRequired),
-            "{flavor:?}: {error:?}"
-        );
-        assert_eq!(0, harness.calls().await, "{flavor:?}: nothing is sent");
-    }
+    let flavor = Flavor::GenericJwtBearer;
+    let harness = Harness::start(flavor).await;
+    let claims = flavor.subject_claims(harness.now());
+    let subject = harness.subject(&claims, CallerKind::System);
+    let error = harness.token(&subject, None).await.expect_err("refused");
+    assert!(
+        matches!(error, OnwardError::UserPrincipalRequired),
+        "{flavor:?}: {error:?}"
+    );
+    assert_eq!(0, harness.calls().await, "{flavor:?}: nothing is sent");
 }
 
 #[tokio::test]

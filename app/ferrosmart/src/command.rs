@@ -92,7 +92,8 @@ async fn apply_clients(
     let state = registry(args).await?;
     for file in files {
         let named = |context: &str| format!("{context} {}", file.display());
-        let bytes = std::fs::read(file)
+        let bytes = tokio::fs::read(file)
+            .await
             .map_err(|error| Failure::from(error).with_context(named("cannot read")))?;
         let document: crate::admin::document::ClientDocument = serde_json::from_slice(&bytes)
             .map_err(|error| Failure::from(error).with_context(named("no client document in")))?;
