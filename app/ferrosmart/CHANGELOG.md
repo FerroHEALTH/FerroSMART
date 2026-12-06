@@ -12,6 +12,27 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.11.2] - 2026-12-06
+
+FerroSMART now connects to PostgreSQL on another host only over verified TLS,
+and refuses at start a database URL that does not ask for it. The quickstart
+and the ZITADEL example run their databases on TLS 1.3 and connect with
+`sslmode=verify-full`. Before you upgrade, check your database URL: a host
+on the network needs `sslmode=verify-full` with `sslrootcert`.
+
+### Changed
+
+- FerroSMART refuses at start a database URL to a host on the network whose
+  `sslmode` is short of `verify-full`, `require` included, naming the key
+  and the mode (PostgreSQL 19 documentation, section 32.19.1); a loopback
+  host and a Unix socket take any mode. The new
+  `[ferrosmart.database] unverified_transport` accepts a weaker mode and
+  logs a warning at every start. The quickstart and the ZITADEL example
+  run PostgreSQL with TLS 1.3 alone under a development CA a one-shot
+  service makes, and connect with `sslmode=verify-full`; an existing
+  quickstart writes its `secrets/database_url` again with the URL the
+  file's comments now give (#1127).
+
 ## [0.11.1] - 2026-12-06
 
 Every screen of an authorization, a logout and the management page can now
@@ -1330,7 +1351,8 @@ Shipped with functional changes because: the `url` fix is a lockfile move on `ma
   read its token response (SMART App Launch 2.2.0, Considerations for CORS
   support). Every other origin gets no CORS header (#560).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.11.1...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.11.2...HEAD
+[0.11.2]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.11.1...ferrosmart-v0.11.2
 [0.11.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.11.0...ferrosmart-v0.11.1
 [0.11.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.10.0...ferrosmart-v0.11.0
 [0.10.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.9.0...ferrosmart-v0.10.0
