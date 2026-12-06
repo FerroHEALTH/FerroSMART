@@ -118,6 +118,7 @@ case "$location" in
     location=$(redirect "${approve[@]}" "$issuer/consent")
     ;;
   "$issuer"*) fail "FerroSMART answered neither the consent page nor the app: $location" ;;
+  *) ;;
 esac
 printf '%s\n' "$location"
 

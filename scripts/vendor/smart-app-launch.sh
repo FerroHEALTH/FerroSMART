@@ -38,6 +38,7 @@ version="$(awk '{ print $1; exit }' <<< "$package_pin")"
 want_sha1="$(corpus_pin_field sha1 "$package_pin")"
 case "$version" in
   *[!A-Za-z0-9.-]*) die "the package pin is not a plain version: '$version'" ;;
+  *) ;;
 esac
 grep -qE '^[0-9a-f]{40}$' <<< "$want_sha1" || die "the package pin names no sha1"
 

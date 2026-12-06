@@ -113,12 +113,24 @@ provenance_digest() {
   ' "$file"
 }
 
+# The first word of TEXT.
+first_word() {
+  local text="$1"
+  awk '{ print $1; exit }' <<< "$text"
+}
+
+# The first image digest the pin cell of ITEM names.
+pin_digest() {
+  local item="$1"
+  grep -oE 'sha256:[0-9a-f]{64}' <<< "$(corpus_pin_cell "$item")" | head -n1
+}
+
 # ---- 1. SMART App Launch ----------------------------------------------------
 smart="docs/specs/smart-app-launch"
 if [[ -f "$smart/PROVENANCE.md" ]]; then
   before="$failures"
   pin="$(corpus_pin_cell "SMART App Launch package")"
-  version="$(awk '{ print $1; exit }' <<< "$pin")"
+  version="$(first_word "$pin")"
   commit="$(corpus_pin_commit "$(corpus_pin_cell "SMART App Launch source")")"
   got_version="$(provenance_line "$smart/PROVENANCE.md" Version)"
   [[ "$got_version" = "$version" ]] ||
@@ -145,7 +157,7 @@ soe="docs/specs/smart-on-openehr"
 if [[ -f "$soe/PROVENANCE.md" ]]; then
   before="$failures"
   commit="$(corpus_pin_commit "$(corpus_pin_cell "SMART on openEHR source")")"
-  status="$(awk '{ print $1; exit }' <<< "$(corpus_pin_cell "SMART on openEHR")")"
+  status="$(first_word "$(corpus_pin_cell "SMART on openEHR")")"
   got_commit="$(provenance_line "$soe/PROVENANCE.md" Pin)"
   [[ "${got_commit%% (*}" = "commit $commit" ]] ||
     fail "$soe/PROVENANCE.md names '$got_commit', docs/VERSIONS.md pins commit $commit"
@@ -192,7 +204,7 @@ for spec in discovery:"OpenID Connect Discovery 1.0" core:"OpenID Connect Core 1
   oidc="docs/specs/openid-connect-${spec%%:*}"
   name="${spec#*:}"
   pin="$(corpus_pin_cell "$name document")"
-  file="$(awk '{ print $1; exit }' <<< "$pin")"
+  file="$(first_word "$pin")"
   want="$(corpus_pin_field sha256 "$pin")"
   if [[ -f "$oidc/$file" ]]; then
     before="$failures"
@@ -209,7 +221,7 @@ done
 # ---- 3a. the FAPI 2.0 Security Profile -------------------------------------
 fapi="docs/specs/fapi-security-profile"
 pin="$(corpus_pin_cell "FAPI 2.0 Security Profile document")"
-file="$(awk '{ print $1; exit }' <<< "$pin")"
+file="$(first_word "$pin")"
 want="$(corpus_pin_field sha256 "$pin")"
 if [[ -f "$fapi/$file" ]]; then
   before="$failures"
@@ -225,7 +237,7 @@ fi
 # ---- 3b. NIST SP 800-162 ----------------------------------------------------
 nist="docs/specs/nist-sp-800-162"
 pin="$(corpus_pin_cell "NIST SP 800-162 document")"
-file="$(awk '{ print $1; exit }' <<< "$pin")"
+file="$(first_word "$pin")"
 want="$(corpus_pin_field sha256 "$pin")"
 if [[ -f "$nist/$file" ]]; then
   before="$failures"
@@ -344,7 +356,7 @@ fi
 architecture="docs/architecture.md"
 if [[ -f "$architecture" ]]; then
   before="$failures"
-  matrix="$(awk '{ print $1; exit }' <<< "$(corpus_pin_cell "SMART App Launch")")"
+  matrix="$(first_word "$(corpus_pin_cell "SMART App Launch")")"
   design="$(awk -F'|' '
     NF >= 3 {
       k = $2; v = $3
@@ -363,7 +375,7 @@ fi
 # ---- 4b. the Keycloak test image -------------------------------------------
 keycloak_compose="compose.keycloak.yaml"
 before="$failures"
-want="$(grep -oE 'sha256:[0-9a-f]{64}' <<< "$(corpus_pin_cell "Keycloak test image")" | head -n1)"
+want="$(pin_digest "Keycloak test image")"
 [[ -n "$want" ]] || fail "docs/VERSIONS.md pins no Keycloak test image digest"
 grep -qF "@$want" "$keycloak_compose" ||
   fail "$keycloak_compose does not run the Keycloak image $want"
@@ -372,7 +384,7 @@ grep -qF "@$want" "$keycloak_compose" ||
 # ---- 4c. the PostgreSQL test image -----------------------------------------
 ci="./.github/workflows/ci.yml"
 before="$failures"
-want="$(grep -oE 'sha256:[0-9a-f]{64}' <<< "$(corpus_pin_cell "PostgreSQL test image")" | head -n1)"
+want="$(pin_digest "PostgreSQL test image")"
 [[ -n "$want" ]] || fail "docs/VERSIONS.md pins no PostgreSQL test image digest"
 grep -qF "@$want" "$ci" ||
   fail "$ci does not run the PostgreSQL image $want"
@@ -380,23 +392,23 @@ grep -qF "@$want" "$ci" ||
 
 # ---- 4d. the FerroSMART release lane ----------------------------------------
 before="$failures"
-want="$(grep -oE 'sha256:[0-9a-f]{64}' <<< "$(corpus_pin_cell "PostgreSQL test image")" | head -n1)"
+want="$(pin_digest "PostgreSQL test image")"
 grep -qF "@$want" compose.yaml ||
   fail "compose.yaml does not run the PostgreSQL image $want"
-want="$(grep -oE 'sha256:[0-9a-f]{64}' <<< "$(corpus_pin_cell "Keycloak test image")" | head -n1)"
+want="$(pin_digest "Keycloak test image")"
 grep -qF "@$want" compose.keycloak.yaml ||
   fail "compose.keycloak.yaml does not run the Keycloak image $want"
 for item in "ZITADEL image" "ZITADEL Login image" "curl image" "Rust build image" "PostgreSQL test image"; do
-  want="$(grep -oE 'sha256:[0-9a-f]{64}' <<< "$(corpus_pin_cell "$item")" | head -n1)"
+  want="$(pin_digest "$item")"
   [[ -n "$want" ]] || fail "docs/VERSIONS.md pins no digest for the $item"
   grep -qF "@$want" compose.zitadel.yaml ||
     fail "compose.zitadel.yaml does not run the $item $want"
 done
-want="$(grep -oE 'sha256:[0-9a-f]{64}' <<< "$(corpus_pin_cell "FerroSMART image base")" | head -n1)"
+want="$(pin_digest "FerroSMART image base")"
 [[ -n "$want" ]] || fail "docs/VERSIONS.md pins no FerroSMART image base digest"
 grep -qF "@$want" docker/ferrosmart/Dockerfile ||
   fail "docker/ferrosmart/Dockerfile is not built on the base $want"
-want="$(awk '{ print $1; exit }' <<< "$(corpus_pin_cell "Trivy")")"
+want="$(first_word "$(corpus_pin_cell "Trivy")")"
 for workflow in .github/workflows/release-ferrosmart.yml .github/workflows/release-ferrosmart-scan.yml .github/workflows/image-scan.yml; do
   grep -qF "TRIVY_VERSION: \"$want\"" "$workflow" ||
     fail "$workflow does not run Trivy $want"
@@ -543,7 +555,7 @@ inlined="$(awk '
 [ "$failures" -ne "$before" ] || ok "every committed PostgreSQL URL on the network names sslmode=verify-full"
 
 # ---- 5. the licence ---------------------------------------------------------
-licence="$(awk '{ print $1; exit }' <<< "$(corpus_pin_cell "Project licence")")"
+licence="$(first_word "$(corpus_pin_cell "Project licence")")"
 before="$failures"
 while IFS= read -r path; do
   claimed="$(grep -m1 -oE 'SPDX-License-Identifier: [A-Za-z0-9.+-]+' "$path" | cut -d' ' -f2 || true)"

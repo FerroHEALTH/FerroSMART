@@ -248,7 +248,10 @@ get() {
   local -a auth=()
   local arg
   for arg in "$@"; do
-    case "$arg" in "$suite"/*) [[ -z "${CONFORMANCE_TOKEN:-}" ]] || auth=(-H "Authorization: Bearer $CONFORMANCE_TOKEN") ;; esac
+    case "$arg" in
+      "$suite"/*) [[ -z "${CONFORMANCE_TOKEN:-}" ]] || auth=(-H "Authorization: Bearer $CONFORMANCE_TOKEN") ;;
+      *) ;;
+    esac
   done
   curl -sS --cacert "$LANE_DIR/trust.pem" "${auth[@]}" "$@"
 }
