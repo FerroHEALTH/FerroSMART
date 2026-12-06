@@ -43,7 +43,10 @@ Terminate TLS in one of two places:
 
 FerroSMART needs PostgreSQL 19 or newer and refuses an older server at
 start. Give it its own database and a role that owns it, and pass the
-connection URL as a file (`[ferrosmart.database] url_file`).
+connection URL as a file (`[ferrosmart.database] url_file`). The URL to a
+database on the network names `sslmode=verify-full` and, for a private CA,
+`sslrootcert`; FerroSMART refuses a weaker mode at start
+([configuration](../configure/configuration.md#ferrosmartdatabase)).
 `max_connections` (16 by default) is per replica, so size PostgreSQL's
 `max_connections` for every replica together.
 

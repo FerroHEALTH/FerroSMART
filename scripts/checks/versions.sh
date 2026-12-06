@@ -59,6 +59,11 @@
 #                        row.
 #   4h. OIDF lane        the conformance suite, its TLS front and MongoDB
 #                        are pinned by digest, and the lane reads the rows.
+#   4i. database TLS     no committed config, compose, script or book file
+#                        outside the tests names a PostgreSQL URL to a host
+#                        on the network without sslmode=verify-full, or
+#                        sets unverified_transport = true; compose.yaml
+#                        inlines docker/quickstart/postgres-tls.sh as is.
 #   5. the licence       no first-party file claims a licence other than
 #                        BUSL-1.1 in its SPDX header; the vendored trees are
 #                        third-party material and are left out.
@@ -453,6 +458,89 @@ for item in "OpenID Foundation conformance suite image" \
     fail "$oidf_lane does not run the $item of docs/VERSIONS.md"
 done
 [ "$failures" -ne "$before" ] || ok "the OpenID Foundation lane runs the suite at its pins"
+
+# ---- 4i. every database connection on the network is verified TLS ----------
+# No specification governs this: our own design. PostgreSQL 19 documentation,
+# section 32.19.1: only verify-full checks the server's chain and host name.
+# A URL whose host is loopback, a socket, or a shell or printf placeholder
+# (`$LANE_PG`, `%s`) is left to the server's own check at start.
+
+# Prints `file:line: reason` for each URL or escape the files on stdin set.
+database_transport() {
+  local file line url rest authority host query
+  while IFS= read -r file; do
+    while IFS= read -r hit; do
+      line="${hit%%:*}"
+      url="${hit#*:}"
+      rest="${url#*://}"
+      authority="${rest%%[/?]*}"
+      host="${authority##*@}"
+      case "$host" in
+        \[*) host="${host%%]*}]" ;;
+        *) host="${host%%:*}" ;;
+      esac
+      query=""
+      [[ "$rest" == *\?* ]] && query="${rest#*\?}"
+      case "$host" in
+        '' | localhost | 127.* | '[::1]' | '$'* | '%'*) continue ;;
+      esac
+      [[ "&$query&" == *'&sslmode=verify-full&'* ]] ||
+        printf '%s:%s: a PostgreSQL URL to %s without sslmode=verify-full\n' "$file" "$line" "$host"
+    done < <(grep -noE "postgres(ql)?://[^[:space:]'\"\`<>)]*" "$file" || true)
+    grep -niE 'unverified_transport[[:space:]]*[=:][[:space:]]*"?true' "$file" |
+      awk -F: -v f="$file" '{ print f ":" $1 ": sets unverified_transport = true" }' || true
+  done
+}
+
+# The committed files the rule reads: configuration, compose, scripts and
+# the book, outside the tests, the vendored corpora and this guard.
+transport_files() {
+  git ls-files -- '*.toml' '*.yaml' '*.yml' '*.sh' '*.md' '*.json' '*.conf' '*.env' |
+    grep -vE '^docs/specs/|(^|/)tests/|(^|/)CHANGELOG\.md$|^changelog\.d/|^scripts/checks/versions\.sh$'
+}
+
+before="$failures"
+selftest="$(cat << 'CASES'
+url = "postgresql://u:p@db.example.org/x?sslmode=verify-full&sslrootcert=/ca.pem"
+url = "postgresql://u:p@db.example.org/x?sslmode=require"
+printf 'postgresql://u:%s@postgres:5432/x?sslmode=disable'
+url = "postgres://u@127.0.0.1:5432/x?sslmode=disable"
+LANE_PG: postgres://u:p@localhost:5432
+printf "%s/x?sslmode=disable" "$LANE_PG"
+printf "postgres://u:%s@%s/x" "$a" "$b"
+dsn: postgresql://u@[::1]:5432/x
+dsn: postgresql://u@[2001:db8::1]:5432/x?sslmode=verify-ca
+unverified_transport = true
+CASES
+)"
+probe="$(mktemp)"
+printf '%s\n' "$selftest" > "$probe"
+got="$(database_transport <<< "$probe" | sed "s|^$probe:||")"
+rm -f "$probe"
+want="$(printf '%s\n' \
+  '2: a PostgreSQL URL to db.example.org without sslmode=verify-full' \
+  '3: a PostgreSQL URL to postgres without sslmode=verify-full' \
+  '9: a PostgreSQL URL to [2001:db8::1] without sslmode=verify-full' \
+  '10: sets unverified_transport = true')"
+[ "$got" = "$want" ] || fail "the database TLS rule reads its own cases wrong: $got"
+found="$(transport_files | database_transport)"
+if [ -n "$found" ]; then
+  while IFS= read -r finding; do
+    fail "$finding (every connection on the network is verified TLS)"
+  done <<< "$found"
+fi
+# The quickstart's TLS script is inlined in compose.yaml, so the file stays
+# one download; the inlined copy, unescaped, is the committed source.
+inlined="$(awk '
+  /^  postgres-tls-sh:$/ { block = 1; next }
+  block && /^    content: \|$/ { body = 1; next }
+  body && /^      / { sub(/^      /, ""); gsub(/\$\$/, "$"); print; next }
+  body && /^$/ { print ""; next }
+  body { exit }
+' compose.yaml)"
+[ "$inlined" = "$(cat docker/quickstart/postgres-tls.sh)" ] ||
+  fail "compose.yaml's postgres-tls-sh config is not docker/quickstart/postgres-tls.sh"
+[ "$failures" -ne "$before" ] || ok "every committed PostgreSQL URL on the network names sslmode=verify-full"
 
 # ---- 5. the licence ---------------------------------------------------------
 licence="$(awk '{ print $1; exit }' <<< "$(corpus_pin_cell "Project licence")")"

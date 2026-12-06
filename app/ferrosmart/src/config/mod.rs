@@ -565,6 +565,10 @@ pub struct DatabaseSection {
     pub url_file: Option<PathBuf>,
     /// The most connections one replica holds.
     pub max_connections: u32,
+    /// Whether a URL to a host on the network whose `sslmode` does not
+    /// verify the server's certificate and host name is accepted; the start
+    /// then warns, naming the mode.
+    pub unverified_transport: bool,
 }
 
 impl Default for DatabaseSection {
@@ -573,6 +577,7 @@ impl Default for DatabaseSection {
             url: None,
             url_file: None,
             max_connections: 16,
+            unverified_transport: false,
         }
     }
 }

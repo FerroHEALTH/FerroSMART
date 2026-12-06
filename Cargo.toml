@@ -46,9 +46,9 @@ jiff = { version = "1.0.0", default-features = false, features = ["std"] }
 # against crates.io on 2026-10-26.
 ferrohealth-secret = "0.2.0"
 # The family configuration types: Duration, ByteSize, the retired-key
-# refusal and the outbound TLS section. Verified against crates.io on
-# 2026-11-09.
-ferrohealth-config = "0.5.0"
+# refusal, the outbound TLS section and the PostgreSQL transport rule.
+# Verified against crates.io on 2026-12-06.
+ferrohealth-config = "0.5.1"
 # The TLS reader of every FerroHEALTH product, behind `server-tls`.
 ferrohealth-server = { version = "0.16.3", default-features = false, features = ["platform-verifier"] }
 # The JSON Schema of the configuration sections, behind `schema`.

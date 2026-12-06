@@ -107,6 +107,11 @@ pub enum Error {
         /// The rule broken.
         rule: &'static str,
     },
+    /// The database URL is unreadable, or reaches a host on the network
+    /// with an `sslmode` short of `verify-full` that
+    /// `ferrosmart.database.unverified_transport` does not accept.
+    #[error(transparent)]
+    Transport(#[from] ferrohealth_config::libpq::TransportError),
     /// A lifetime that must be positive is zero.
     #[error("`{key}` must be greater than zero")]
     Zero {

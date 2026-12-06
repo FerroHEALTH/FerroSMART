@@ -19,7 +19,7 @@ files it reads must be readable by that user:
 ```sh
 mkdir -p secrets
 openssl rand -hex 24 > secrets/postgres_password
-printf 'postgresql://ferrosmart:%s@postgres:5432/ferrosmart?sslmode=disable' \
+printf 'postgresql://ferrosmart:%s@postgres:5432/ferrosmart?sslmode=verify-full&sslrootcert=/etc/postgres-ca/ca.pem' \
   "$(cat secrets/postgres_password)" > secrets/database_url
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out secrets/signing_key.pem
 chmod 0644 secrets/database_url secrets/signing_key.pem
@@ -102,6 +102,14 @@ checkout of the repository for its realm file or bootstrap script.
 - **No capabilities.** FerroSMART drops every Linux capability and cannot
   gain new privileges. PostgreSQL keeps the five its entrypoint needs to
   hand its data directory to the `postgres` user, and publishes no port.
+- **The database connection is verified TLS.** PostgreSQL runs with TLS
+  1.3 alone and admits a connection over the network only over TLS, and
+  FerroSMART's URL asks for `sslmode=verify-full`, so it checks the
+  server's certificate and host name. The `postgres-tls` service makes a
+  development CA for this on the first `up`, writes a certificate for the
+  name `postgres` and discards the CA's key. It is not for anything real:
+  a deployment names its own PostgreSQL and its CA's certificate in
+  `sslrootcert`.
 - **Secrets as files.** The database password, the database URL and the
   signing key are Compose secrets, never environment values.
 

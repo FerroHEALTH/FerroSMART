@@ -258,6 +258,7 @@ async fn migrated(settings: &Settings, connections: u32) -> Result<Store, Failur
 
 /// Serves the state `settings` describe until `SIGTERM` or `SIGINT`.
 async fn listen_and_serve(settings: Settings) -> Result<ExitCode, Failure> {
+    settings.database_transport.warn();
     let listen = settings.server.listen;
     let section = settings.server.clone();
     let store = migrated(&settings, settings.max_connections).await?;

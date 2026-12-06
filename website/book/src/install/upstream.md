@@ -148,7 +148,9 @@ private_key_file = "/run/secrets/upstream_assertion_key"
 ## ZITADEL
 
 ZITADEL runs upstream in a compose overlay too, with its Login v2 UI and
-its own PostgreSQL. From a checkout, with the three extra secret files the
+its own PostgreSQL, which ZITADEL reaches over TLS 1.3 with
+`sslmode=verify-full` under a development CA the overlay makes, as the
+quickstart's database does. From a checkout, with the extra secret files the
 overlay's header lists:
 
 ```sh

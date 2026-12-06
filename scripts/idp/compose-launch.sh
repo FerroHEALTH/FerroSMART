@@ -58,7 +58,7 @@ docker build --quiet -f "$root/docker/ferrosmart/Dockerfile" \
 # compose.keycloak.yaml make them.
 mkdir -p "$root/secrets"
 openssl rand -hex 24 > "$root/secrets/postgres_password"
-printf 'postgresql://ferrosmart:%s@postgres:5432/ferrosmart?sslmode=disable' \
+printf 'postgresql://ferrosmart:%s@postgres:5432/ferrosmart?sslmode=verify-full&sslrootcert=/etc/postgres-ca/ca.pem' \
   "$(cat "$root/secrets/postgres_password")" > "$root/secrets/database_url"
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 \
   -out "$root/secrets/signing_key.pem" 2> /dev/null
@@ -84,6 +84,15 @@ for _ in $(seq 1 90); do
   sleep 2
 done
 [ "$ready" = true ] || fail "FerroSMART did not serve its SMART configuration ($LANE_DIR/compose.log)"
+# NOTE: compose.yaml, DATABASE TLS; PostgreSQL 19 documentation, the pg_stat_ssl view: each
+# session's TLS version, read here inside the database over its socket.
+sessions=$("${compose[@]}" exec -T postgres psql -U ferrosmart -d ferrosmart -Atc \
+  "SELECT s.ssl, s.version FROM pg_stat_ssl s JOIN pg_stat_activity a USING (pid)
+   WHERE a.usename = 'ferrosmart' AND a.client_addr IS NOT NULL")
+echo "compose-launch: FerroSMART's database sessions (ssl|version): $(tr '\n' ' ' <<< "$sessions")"
+[ -n "$sessions" ] || fail "FerroSMART holds no database session over the network"
+! grep -vxF 't|TLSv1.3' <<< "$sessions" > /dev/null ||
+  fail "a database session of FerroSMART is not TLS 1.3: $sessions"
 # NOTE: compose.keycloak.yaml, CLIENTS, the example app is applied once the database is up.
 "${compose[@]}" run --rm ferrosmart client apply /etc/ferrosmart-example/example-app.json \
   > "$LANE_DIR/apply.log" 2>&1 || fail "the example app was not applied ($LANE_DIR/apply.log)"

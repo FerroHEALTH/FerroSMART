@@ -73,6 +73,15 @@ None of the three lifetimes may be zero.
 | `url_file` | | A file holding the PostgreSQL connection URL |
 | `url` | | The URL itself; set one of the two |
 | `max_connections` | 16 | The most connections one replica holds |
+| `unverified_transport` | `false` | Whether a URL to a host on the network whose `sslmode` is short of `verify-full` is accepted; FerroSMART then warns at start, naming the mode |
+
+A URL to a host on the network names `sslmode=verify-full`, with
+`sslrootcert` naming the CA's certificate when the server's chain does not
+end in a system root. FerroSMART refuses any other mode at start, `require`
+included, since it encrypts and verifies nothing (PostgreSQL 19
+documentation, section 32.19.1). A loopback host and a Unix socket cross no
+network and take any mode. Setting `unverified_transport` to `true` accepts
+a weaker mode and logs a warning at every start; no example sets it.
 
 FerroSMART needs PostgreSQL 19 or newer and refuses an older server at
 start. Every piece of state is in the database, so any number of replicas
