@@ -7,7 +7,9 @@
 # operator to, with the secrets made the way those comments make them, and a
 # SMART standalone launch through both (scripts/idp/standalone-launch.sh)
 # to a token response whose ID Token and access token carry the person's
-# mapped `fhirUser`. Every secret is made for the run and removed after it.
+# mapped `fhirUser`, and a database URL with a CA that did not sign the
+# database's certificate refused (#1131). Every secret is made for the run
+# and removed after it.
 # No specification governs the check itself: our own design.
 #
 #   scripts/idp/compose-launch.sh
@@ -96,6 +98,27 @@ echo "compose-launch: FerroSMART's database sessions (ssl|version): $(tr '\n' ' 
 # NOTE: compose.keycloak.yaml, CLIENTS, the example app is applied once the database is up.
 "${compose[@]}" run --rm ferrosmart client apply /etc/ferrosmart-example/example-app.json \
   > "$LANE_DIR/apply.log" 2>&1 || fail "the example app was not applied ($LANE_DIR/apply.log)"
+# The same job with a CA that did not sign the database's certificate in its
+# URL's sslrootcert (#1131): FerroSMART must refuse the store and name the
+# unknown issuer.
+foreign="$LANE_DIR/foreign-ca"
+mkdir -p "$foreign"
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1 \
+  -subj "/CN=ferrosmart-foreign-ca" -keyout "$foreign/ca-key.pem" -out "$foreign/ca.pem" 2> /dev/null
+rm -f "$foreign/ca-key.pem"
+printf 'postgresql://ferrosmart:%s@postgres:5432/ferrosmart?sslmode=verify-full&sslrootcert=/etc/foreign-ca/ca.pem' \
+  "$(cat "$root/secrets/postgres_password")" > "$foreign/database_url"
+chmod 0644 "$foreign/ca.pem" "$foreign/database_url"
+if "${compose[@]}" run --rm -v "$foreign:/etc/foreign-ca:ro" \
+  -e FERROSMART__FERROSMART__DATABASE__URL_FILE=/etc/foreign-ca/database_url \
+  ferrosmart client apply /etc/ferrosmart-example/example-app.json \
+  > "$LANE_DIR/foreign-ca.log" 2>&1; then
+  fail "FerroSMART reached its database with a foreign CA ($LANE_DIR/foreign-ca.log)"
+fi
+# NOTE: rustls 0.23 CertificateError::UnknownIssuer, a chain to no root of sslrootcert.
+grep -qF 'invalid peer certificate: UnknownIssuer' "$LANE_DIR/foreign-ca.log" ||
+  fail "FerroSMART named no unknown issuer with a foreign CA ($LANE_DIR/foreign-ca.log)"
+echo "compose-launch: FerroSMART refuses its database under a foreign CA"
 
 fhir_user="http://localhost:8090/fhir/Practitioner/example"
 answer=$(LAUNCH_USER=clinician LAUNCH_PASSWORD=$(cat "$root/secrets/keycloak_user_password") \

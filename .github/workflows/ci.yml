@@ -733,7 +733,8 @@ jobs:
       # ZITADEL's own database connection (#1129): compose.yaml with
       # compose.zitadel.yaml up to ZITADEL, and every session ZITADEL holds in
       # its database over the compose network on TLS 1.3, reached under the
-      # DSN's sslmode=verify-full (scripts/idp/compose-zitadel-tls.sh).
+      # DSN's sslmode=verify-full, then refused under a foreign CA (#1131)
+      # (scripts/idp/compose-zitadel-tls.sh).
       - if: steps.reach.outputs.run == 'true'
         name: ZITADEL reaches its database over verified TLS 1.3
         env:
