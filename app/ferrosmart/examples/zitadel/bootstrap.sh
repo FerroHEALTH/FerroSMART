@@ -49,16 +49,18 @@ fail() {
 
 # The string member `$2` of the JSON object `$1`, which holds no escape.
 member() {
-  printf '%s' "$1" | sed -n "s/.*\"$2\" *: *\"\\([^\"]*\\)\".*/\\1/p"
+  object=$1 name=$2
+  printf '%s' "$object" | sed -n "s/.*\"$name\" *: *\"\\([^\"]*\\)\".*/\\1/p"
 }
 
 # Calls the v2 API method `$1` with the JSON body `$2` (Connect, unary JSON).
 call() {
+  method=$1 request=$2
   answer=$(curl -sS -X POST -H "Authorization: Bearer $(cat "$ADMIN_PAT_FILE")" \
-    -H 'Content-Type: application/json' -w '\n%{http_code}' "$ZITADEL_API/$1" -d "$2")
+    -H 'Content-Type: application/json' -w '\n%{http_code}' "$ZITADEL_API/$method" -d "$request")
   status=$(printf '%s' "$answer" | tail -n 1)
   body=$(printf '%s' "$answer" | sed '$d')
-  [ "$status" = 200 ] || fail "$1 answered $status: $body"
+  [ "$status" = 200 ] || fail "$method answered $status: $body"
   printf '%s' "$body"
 }
 

@@ -36,7 +36,7 @@ jar="$(mktemp)"
 smart=""
 
 stop() {
-  if [ -n "$smart" ]; then
+  if [[ -n "$smart" ]]; then
     kill "$smart" 2> /dev/null || true
     wait "$smart" 2> /dev/null || true
   fi
@@ -48,7 +48,10 @@ get() { curl -sS --cacert "$LANE_DIR/ca.crt" "$@"; }
 
 # The location a request of the person's browser answers with; empty when
 # the answer is no redirect.
-redirect() { get -c "$jar" -b "$jar" -o /dev/null -w '%{redirect_url}' "$1"; }
+redirect() {
+  local url="$1"
+  get -c "$jar" -b "$jar" -o /dev/null -w '%{redirect_url}' "$url"
+}
 
 # The client authentication at the provider's token endpoint the module
 # fixes (OpenID Connect Core 1.0 §9): `client_secret_basic` for the plan
@@ -133,13 +136,13 @@ running() { get "$OIDF_SUITE/api/runner/running" | jq -r '.[0] // empty'; }
 status() { get "$OIDF_SUITE/api/info/$module" | jq -r '.status // empty'; }
 
 module=$(running)
-[ -n "$module" ] || {
+[[ -n "$module" ]] || {
   echo "rp-client: the suite runs no module" >&2
   exit 1
 }
 if ! start; then
   outcome=no-start
-elif sleep 1 && [ "$(status)" = FINISHED ]; then
+elif sleep 1 && [[ "$(status)" = FINISHED ]]; then
   # A module about the provider's metadata is over once they are read.
   outcome=started
 else
@@ -147,7 +150,7 @@ else
   # The key rotation module rotates the provider's key once the first ID
   # Token is issued and waits for a second login, which reads the rotated
   # key set (OpenID Connect Core 1.0 §10.1.1).
-  if [ "$MODULE_NAME" = oidcc-client-test-signing-key-rotation ] && [ "$outcome" = accepted ]; then
+  if [[ "$MODULE_NAME" = oidcc-client-test-signing-key-rotation ]] && [[ "$outcome" = accepted ]]; then
     : > "$jar"
     outcome=$(login)
   fi

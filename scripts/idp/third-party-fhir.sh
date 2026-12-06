@@ -49,11 +49,11 @@ fail() {
 
 # The image the row ITEM of docs/VERSIONS.md pins by tag and digest.
 pinned_image() {
-  local image
+  local item="$1" image
   # shellcheck disable=SC2016 # the backticks are Markdown code spans of docs/VERSIONS.md, matched literally
-  image=$(awk -F'|' -v item="$1" '$2 ~ "^ "item" $" { print $3 }' "$root/docs/VERSIONS.md" |
+  image=$(awk -F'|' -v item="$item" '$2 ~ "^ "item" $" { print $3 }' "$root/docs/VERSIONS.md" |
     grep -oE '`[^`]+@sha256:[0-9a-f]{64}`' | head -1 | tr -d '`' || true)
-  [ -n "$image" ] || fail "no image pin for '$1' in docs/VERSIONS.md"
+  [[ -n "$image" ]] || fail "no image pin for '$item' in docs/VERSIONS.md"
   printf '%s\n' "$image"
 }
 
@@ -109,7 +109,7 @@ cp "$lane/clients/third-party-gateway.json" "$LANE_DIR/clients/"
 "${ferrosmart[@]}" client apply "$LANE_DIR"/clients/*.json > "$LANE_DIR/apply.log"
 # APISIX's route takes the secret FerroSMART issued the gateway (RFC 7591 §3.2.1).
 gateway_secret=$(awk '$3 == "\"third-party-gateway\"" && $4 == "client_secret" { print $5 }' "$LANE_DIR/apply.log")
-[ -n "$gateway_secret" ] || fail "FerroSMART issued the gateway no secret"
+[[ -n "$gateway_secret" ]] || fail "FerroSMART issued the gateway no secret"
 sed "s/GATEWAY_SECRET/$gateway_secret/" "$lane/apisix.yaml" > "$LANE_DIR/apisix.yaml"
 "${ferrosmart[@]}" serve > "$LANE_DIR/ferrosmart-third-party.log" 2>&1 &
 smart=$!
@@ -123,7 +123,7 @@ docker run -d --name ferrosmart-third-party-envoy --network host \
   -v "$lane/envoy.yaml:/etc/envoy/envoy.yaml:ro" \
   "$(pinned_image 'Envoy token validator image')" -c /etc/envoy/envoy.yaml > /dev/null
 for _ in $(seq 1 30); do
-  [ "$(curl -s -o /dev/null -w '%{http_code}' "$base/metadata")" = 401 ] && break
+  [[ "$(curl -s -o /dev/null -w '%{http_code}' "$base/metadata")" = 401 ]] && break
   sleep 1
 done
 
@@ -133,7 +133,7 @@ docker run -d --name ferrosmart-third-party-apisix --network host \
   -v "$LANE_DIR/apisix.yaml:/usr/local/apisix/conf/apisix.yaml:ro" \
   "$(pinned_image 'APISIX introspecting gateway image')" > /dev/null
 for _ in $(seq 1 60); do
-  [ "$(curl -s -o /dev/null -w '%{http_code}' "$gateway/metadata")" = 401 ] && break
+  [[ "$(curl -s -o /dev/null -w '%{http_code}' "$gateway/metadata")" = 401 ]] && break
   sleep 1
 done
 
@@ -144,9 +144,10 @@ assertion() { "$root/scripts/inferno/assertion.sh" "$LANE_DIR/client.pem" "$issu
 # `resource`, by the client credentials grant (SMART App Launch 2.2.0,
 # Backend Services).
 backend_token() {
+  local scope="$1" resource="$2"
   curl -fsS "$issuer/token" \
-    --data-urlencode grant_type=client_credentials --data-urlencode "scope=$1" \
-    --data-urlencode "resource=$2" \
+    --data-urlencode grant_type=client_credentials --data-urlencode "scope=$scope" \
+    --data-urlencode "resource=$resource" \
     --data-urlencode client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer \
     --data-urlencode "client_assertion=$(assertion)" | jq -r .access_token
 }
@@ -160,27 +161,29 @@ read_status() {
 # The status the validator at the base `$1` answers a read of the patient
 # with, bearing the token `$2` when it is given.
 read_through() {
-  if [ "$#" -eq 1 ]; then
-    curl -s -o "$LANE_DIR/answer.json" -w '%{http_code}' "$1/Patient/example"
+  local target="$1" token="${2:-}"
+  if [[ "$#" -eq 1 ]]; then
+    curl -s -o "$LANE_DIR/answer.json" -w '%{http_code}' "$target/Patient/example"
   else
-    curl -s -o "$LANE_DIR/answer.json" -w '%{http_code}' -H "Authorization: Bearer $2" "$1/Patient/example"
+    curl -s -o "$LANE_DIR/answer.json" -w '%{http_code}' -H "Authorization: Bearer $token" "$target/Patient/example"
   fi
 }
 
 # Fails unless the last answer is the synthetic patient.
 is_patient() {
-  [ "$(jq -r '.resourceType + "/" + .id' "$LANE_DIR/answer.json")" = Patient/example ] ||
-    fail "$1 did not read the patient: $(head -c 200 "$LANE_DIR/answer.json")"
+  local reader="$1"
+  [[ "$(jq -r '.resourceType + "/" + .id' "$LANE_DIR/answer.json")" = Patient/example ]] ||
+    fail "$reader did not read the patient: $(head -c 200 "$LANE_DIR/answer.json")"
 }
 
 # 1. No token: refused (RFC 6750 §3.1).
 status=$(read_status)
-[ "$status" = 401 ] || fail "a request without a token answered $status, not 401"
+[[ "$status" = 401 ]] || fail "a request without a token answered $status, not 401"
 
 # 2. A Backend Services token reads the resource.
 token=$(backend_token system/Patient.rs "$base")
 status=$(read_status "$token")
-[ "$status" = 200 ] || fail "a Backend Services token answered $status, not 200"
+[[ "$status" = 200 ]] || fail "a Backend Services token answered $status, not 200"
 is_patient "a Backend Services token"
 
 # 3. A person's token from a standalone launch reads the resource.
@@ -188,7 +191,7 @@ answer=$(LAUNCH_USER=clinician LAUNCH_PASSWORD=$password \
   "$root/scripts/idp/standalone-launch.sh" keycloak "$issuer" example-app \
   http://localhost:9000/callback "$base" "openid fhirUser user/Patient.rs")
 status=$(read_status "$(jq -r .access_token <<< "$answer")")
-[ "$status" = 200 ] || fail "a person's token answered $status, not 200"
+[[ "$status" = 200 ]] || fail "a person's token answered $status, not 200"
 is_patient "a person's token"
 
 # 4. A token for another audience is refused (RFC 9068 §4, `aud`).
@@ -198,46 +201,47 @@ case "$status" in 401 | 403) ;; *) fail "a token for another audience answered $
 # 5. A token past its `exp` is refused (RFC 9068 §4, RFC 7519 §4.1.4). The
 #    lane's tokens live ten seconds and the validator allows one of skew.
 token=$(backend_token system/Patient.rs "$base")
-[ "$(read_status "$token")" = 200 ] || fail "the token to expire did not read the patient first"
+[[ "$(read_status "$token")" = 200 ]] || fail "the token to expire did not read the patient first"
 sleep 13
 status=$(read_status "$token")
-[ "$status" = 401 ] || fail "an expired token answered $status, not 401"
+[[ "$status" = 401 ]] || fail "an expired token answered $status, not 401"
 
 # 6. A revoked token is no longer active at the introspection endpoint
 #    (RFC 7009 §2.1, RFC 7662 §2.2), which is where a resource server that
 #    introspects learns it. The caller presents a token of its own with the
 #    scope `system/introspect` for FerroSMART as its audience.
 introspect() {
-  curl -fsS "$issuer/introspect" -H "Authorization: Bearer $2" --data-urlencode "token=$1" | jq -r .active
+  local token="$1" caller_token="$2"
+  curl -fsS "$issuer/introspect" -H "Authorization: Bearer $caller_token" --data-urlencode "token=$token" | jq -r .active
 }
 caller=$(backend_token system/introspect "$issuer")
 token=$(backend_token system/Patient.rs "$base")
-[ "$(introspect "$token" "$caller")" = true ] || fail "a fresh token is not active at the introspection endpoint"
+[[ "$(introspect "$token" "$caller")" = true ]] || fail "a fresh token is not active at the introspection endpoint"
 curl -fsS -o /dev/null "$issuer/revoke" --data-urlencode "token=$token" \
   --data-urlencode client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer \
   --data-urlencode "client_assertion=$(assertion)" || fail "the token could not be revoked"
-[ "$(introspect "$token" "$caller")" = false ] || fail "a revoked token is still active at the introspection endpoint"
+[[ "$(introspect "$token" "$caller")" = false ]] || fail "a revoked token is still active at the introspection endpoint"
 
 # 7. The introspecting gateway refuses a request without a token (RFC 6750
 #    §3.1) and reads the patient with an active token, which it learns by
 #    introspecting with the gateway client's secret (RFC 7662 §2.1,
 #    docs/architecture.md §13.6 item 8).
 status=$(read_through "$gateway")
-[ "$status" = 401 ] || fail "the gateway answered a request without a token with $status, not 401"
+[[ "$status" = 401 ]] || fail "the gateway answered a request without a token with $status, not 401"
 token=$(backend_token system/Patient.rs "$gateway")
 status=$(read_through "$gateway" "$token")
-[ "$status" = 200 ] || fail "the gateway answered an active token with $status, not 200"
+[[ "$status" = 200 ]] || fail "the gateway answered an active token with $status, not 200"
 is_patient "a token through the introspecting gateway"
 
 # 8. A revoked token is refused through the gateway (RFC 7009 §2.1, RFC 7662
 #    §2.2). The token is revoked before the gateway first sees it, since the
 #    plugin holds an active answer until the token's `exp`.
 token=$(backend_token system/Patient.rs "$gateway")
-[ "$(introspect "$token" "$caller")" = true ] || fail "the token to revoke is not active"
+[[ "$(introspect "$token" "$caller")" = true ]] || fail "the token to revoke is not active"
 curl -fsS -o /dev/null "$issuer/revoke" --data-urlencode "token=$token" \
   --data-urlencode client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer \
   --data-urlencode "client_assertion=$(assertion)" || fail "the token could not be revoked"
 status=$(read_through "$gateway" "$token")
-[ "$status" = 401 ] || fail "the gateway answered a revoked token with $status, not 401"
+[[ "$status" = 401 ]] || fail "the gateway answered a revoked token with $status, not 401"
 
 echo "third-party-fhir: HAPI FHIR behind Envoy took a Backend Services token and a person's token, and refused no token, another audience and an expired token; behind APISIX, which introspects by HTTP Basic, it took an active token and refused a revoked one"

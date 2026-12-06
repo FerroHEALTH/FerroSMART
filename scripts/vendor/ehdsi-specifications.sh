@@ -36,13 +36,13 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 case "${1:-}" in
   --check) export PINNED_CHECK=1 ;;
   '')
-    if [ "${PINNED_DIGESTS_ONLY:-}" != "1" ]; then
+    if [[ "${PINNED_DIGESTS_ONLY:-}" != "1" ]]; then
       echo "usage: $0 DIR | --check" >&2
       exit 2
     fi
     ;;
   *)
-    [ -d "$1" ] || {
+    [[ -d "$1" ]] || {
       echo "$0: '$1' is not a directory" >&2
       exit 2
     }

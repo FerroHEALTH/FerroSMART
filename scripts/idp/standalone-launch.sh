@@ -16,7 +16,7 @@
 # and fails on any step that does not answer as the specification says.
 set -euo pipefail
 
-[ "$#" -eq 6 ] || {
+[[ "$#" -eq 6 ]] || {
   echo "usage: scripts/idp/standalone-launch.sh LOGIN <issuer> <client_id> <redirect_uri> <aud> <scope>" >&2
   exit 2
 }
@@ -29,7 +29,10 @@ fail() {
 }
 
 # A form-urlencoded value (RFC 3986 §2.1), with jq's @uri.
-enc() { jq -rn --arg value "$1" '$value | @uri'; }
+enc() {
+  local value="$1"
+  jq -rn --arg value "$value" '$value | @uri'
+}
 
 # The query parameter `name` of the URL `url`, decoded.
 param() {
@@ -56,10 +59,10 @@ location=$("$(dirname "$0")/authorize.sh" "$login" "$at")
 # 3. FerroSMART redirects to the app with the code, the state as sent and
 #    its issuer (RFC 6749 §4.1.2; RFC 9207 §2).
 case "$location" in "$redirect_uri"\?*) ;; *) fail "the consent did not return to the app: $location" ;; esac
-[ "$(param state "$location")" = "$state" ] || fail "the state came back changed"
-[ "$(param iss "$location")" = "$issuer" ] || fail "the response names another issuer"
+[[ "$(param state "$location")" = "$state" ]] || fail "the state came back changed"
+[[ "$(param iss "$location")" = "$issuer" ]] || fail "the response names another issuer"
 code=$(param code "$location")
-[ -n "$code" ] || fail "the response carries no code: $(param error "$location")"
+[[ -n "$code" ]] || fail "the response carries no code: $(param error "$location")"
 
 # 4. The app redeems the code (RFC 6749 §4.1.3; RFC 7636 §4.5).
 curl -fsS "$token_endpoint" \

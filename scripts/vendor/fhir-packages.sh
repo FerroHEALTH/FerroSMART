@@ -67,12 +67,13 @@ pinned_rows() {
 
 # The value after `- <Label>:` in the PROVENANCE.md $1, backticks removed.
 provenance_line() {
-  awk -v label="- $2:" '
+  local file="$1" label="$2"
+  awk -v label="- $label:" '
     index($0, label) == 1 {
       v = substr($0, length(label) + 1)
       gsub(/`/, "", v); gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
       print v; exit
-    }' "$1"
+    }' "$file"
 }
 
 # The `dependencies` of the package.json on standard input, one
@@ -83,41 +84,42 @@ dependencies_of() {
 
 # The package.json of the fetched tarball of $1.
 manifest_of() {
-  tar -xzOf "$dest/$1/package.tgz" package/package.json
+  local ref="$1"
+  tar -xzOf "$dest/$ref/package.tgz" package/package.json
 }
 
 # Fetches the pin $1 (`<package>#<version> <sha1> <sha256>`) unless its
 # tarball is already there at its sha256.
 fetch() {
-  local ref sha1 sha256 name version meta url file got
-  read -r ref sha1 sha256 <<< "$1"
+  local pin="$1" ref sha1 sha256 name version meta url file got
+  read -r ref sha1 sha256 <<< "$pin"
   name="${ref%%#*}"
   version="${ref#*#}"
   file="$dest/$ref/package.tgz"
-  if [ -f "$file" ] && [ "$(corpus_sha256 "$file")" = "$sha256" ] && [ "${stamp:-0}" = 0 ]; then
+  if [[ -f "$file" ]] && [[ "$(corpus_sha256 "$file")" = "$sha256" ]] && [[ "${stamp:-0}" = 0 ]]; then
     return 0
   fi
   meta="$(corpus_get "$registry/$name")" || die "cannot read the registry metadata of $name"
-  [ "$(jq -r --arg v "$version" '.versions[$v].dist.shasum // empty' <<< "$meta")" = "$sha1" ] ||
+  [[ "$(jq -r --arg v "$version" '.versions[$v].dist.shasum // empty' <<< "$meta")" = "$sha1" ]] ||
     die "the registry's sha1 of $ref is not the pin $sha1"
   url="$(jq -r --arg v "$version" '.versions[$v].dist.tarball // empty' <<< "$meta")"
-  [ -n "$url" ] || die "the registry lists no tarball of $ref"
+  [[ -n "$url" ]] || die "the registry lists no tarball of $ref"
   mkdir -p "$dest/$ref"
   corpus_download "$url" "$file.part" || die "download of $ref failed"
   got="$(corpus_sha1 "$file.part")"
-  [ "$got" = "$sha1" ] || die "$ref downloaded with sha1 $got, the pin $sha1"
+  [[ "$got" = "$sha1" ]] || die "$ref downloaded with sha1 $got, the pin $sha1"
   got="$(corpus_sha256 "$file.part")"
-  [ "$got" = "$sha256" ] || die "$ref downloaded with sha256 $got, the pin $sha256"
+  [[ "$got" = "$sha256" ]] || die "$ref downloaded with sha256 $got, the pin $sha256"
   mv "$file.part" "$file"
-  [ "$(manifest_of "$ref" | jq -r '"\(.name)#\(.version)"')" = "$ref" ] ||
+  [[ "$(manifest_of "$ref" | jq -r '"\(.name)#\(.version)"')" = "$ref" ]] ||
     die "the package.json of $ref names another package"
   say "fetched $ref"
 }
 
 # Writes the PROVENANCE.md of the pin $1 from its fetched tarball.
 provenance() {
-  local ref sha1 sha256 manifest
-  read -r ref sha1 sha256 <<< "$1"
+  local pin="$1" ref sha1 sha256 manifest
+  read -r ref sha1 sha256 <<< "$pin"
   manifest="$(manifest_of "$ref")"
   cat > "$dest/$ref/PROVENANCE.md" << PROV
 <!-- This file describes vendored third-party material; the bytes it pins
@@ -144,7 +146,8 @@ PROV
 
 # The dependencies the PROVENANCE.md of $1 records, one per line.
 recorded_dependencies() {
-  provenance_line "$dest/$1/PROVENANCE.md" "Declared dependencies" |
+  local ref="$1"
+  provenance_line "$dest/$ref/PROVENANCE.md" "Declared dependencies" |
     tr ',' '\n' | tr -d ' ' | grep -v '^none$' | grep -v '^$' || true
 }
 
@@ -161,13 +164,13 @@ closure() {
   local pins="$1" queue reached ref
   queue="$(dependencies_of < "$smart_manifest")"
   reached=""
-  while [ -n "$queue" ]; do
+  while [[ -n "$queue" ]]; do
     ref="$(head -n1 <<< "$queue")"
     queue="$(tail -n +2 <<< "$queue")"
     grep -qxF "$ref" <<< "$reached" && continue
     reached="$(printf '%s\n%s' "$reached" "$ref")"
     grep -qxF "$ref" <<< "$pins" || die "the closure reaches $ref, which docs/VERSIONS.md does not pin"
-    [ -f "$dest/$ref/PROVENANCE.md" ] || die "$dest/$ref/PROVENANCE.md is missing"
+    [[ -f "$dest/$ref/PROVENANCE.md" ]] || die "$dest/$ref/PROVENANCE.md is missing"
     if recorded_r4 "$ref"; then
       queue="$(printf '%s\n%s' "$queue" "$(recorded_dependencies "$ref")")"
     else
@@ -187,16 +190,16 @@ check() {
   local rows="$1" ref sha1 sha256 file dir
   while read -r ref sha1 sha256; do
     file="$dest/$ref/PROVENANCE.md"
-    [ -f "$file" ] || die "$file is missing"
-    [ "$(provenance_line "$file" "Registry sha1")" = "$sha1" ] || die "$file records another sha1 than the pin"
-    [ "$(provenance_line "$file" "Tarball sha256")" = "$sha256" ] || die "$file records another sha256 than the pin"
-    if [ -f "$dest/$ref/package.tgz" ]; then
-      [ "$(corpus_sha256 "$dest/$ref/package.tgz")" = "$sha256" ] ||
+    [[ -f "$file" ]] || die "$file is missing"
+    [[ "$(provenance_line "$file" "Registry sha1")" = "$sha1" ]] || die "$file records another sha1 than the pin"
+    [[ "$(provenance_line "$file" "Tarball sha256")" = "$sha256" ]] || die "$file records another sha256 than the pin"
+    if [[ -f "$dest/$ref/package.tgz" ]]; then
+      [[ "$(corpus_sha256 "$dest/$ref/package.tgz")" = "$sha256" ]] ||
         die "$dest/$ref/package.tgz is not at its pin; run the script again"
     fi
   done <<< "$rows"
   for dir in "$dest"/*/; do
-    [ -d "$dir" ] || continue
+    [[ -d "$dir" ]] || continue
     ref="$(basename "$dir")"
     awk '{ print $1 }' <<< "$rows" | grep -qxF "$ref" || die "$dest/$ref is no pinned package"
   done
@@ -204,7 +207,7 @@ check() {
 
 corpus_require jq tar shasum
 rows="$(pinned_rows)"
-[ -n "$rows" ] || die "docs/VERSIONS.md has no FHIR packages row"
+[[ -n "$rows" ]] || die "docs/VERSIONS.md has no FHIR packages row"
 pins="$(awk '{ print $1 }' <<< "$rows")"
 
 case "${1:-}" in
@@ -218,10 +221,10 @@ case "${1:-}" in
   --stamp | "")
     corpus_require curl
     stamp=0
-    [ "${1:-}" = "--stamp" ] && stamp=1
+    [[ "${1:-}" = "--stamp" ]] && stamp=1
     while read -r row; do
       fetch "$row"
-      if [ "$stamp" = 1 ]; then
+      if [[ "$stamp" = 1 ]]; then
         provenance "$row"
       fi
     done <<< "$rows"

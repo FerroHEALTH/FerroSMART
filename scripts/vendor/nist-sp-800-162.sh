@@ -40,9 +40,9 @@ trap 'rm -rf "$tmp"' EXIT
 say "$url"
 corpus_download "$url" "$tmp/$file" || die "download of $file failed"
 got="$(corpus_sha256 "$tmp/$file")"
-[ "$got" = "$want" ] || die "$file hashes to $got, the pin records $want"
+[[ "$got" = "$want" ]] || die "$file hashes to $got, the pin records $want"
 updates="$(pdftotext -l 2 "$tmp/$file" - | grep -oE 'UPDATES AS OF [0-9-]+' | head -n1)"
-[ -n "$updates" ] || die "$file names no update date on its title page"
+[[ -n "$updates" ]] || die "$file names no update date on its title page"
 
 rm -rf "$dest"
 mkdir -p "$dest"

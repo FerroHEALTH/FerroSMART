@@ -23,7 +23,7 @@
 # CURL_CA_BUNDLE names a private root.
 set -euo pipefail
 
-[ "$#" -ge 2 ] || {
+[[ "$#" -ge 2 ]] || {
   echo "usage: scripts/idp/authorize.sh LOGIN <authorization_url> [--follow]" >&2
   exit 2
 }
@@ -43,15 +43,16 @@ fail() {
 redirect() {
   local location
   location=$(curl -sS -c "$jar" -b "$jar" -o /dev/null -w '%{redirect_url}' "$@")
-  [ -n "$location" ] || fail "expected a redirect from $*"
+  [[ -n "$location" ]] || fail "expected a redirect from $*"
   printf '%s\n' "$location"
 }
 
 # The value of the attribute `$3` in the first tag of `$1` that `$2` matches,
 # with the HTML entities of a URL decoded.
 attribute() {
-  grep -oE "$2" <<< "$1" | head -1 | grep -oE "$3=\"[^\"]*\"" | head -1 |
-    sed -E "s/^$3=\"//; s/\"$//; s/&amp;/\\&/g; s/&#x2F;/\\//g; s/&#47;/\\//g; s/&#61;/=/g"
+  local page="$1" tag="$2" name="$3"
+  grep -oE "$tag" <<< "$page" | head -1 | grep -oE "$name=\"[^\"]*\"" | head -1 |
+    sed -E "s/^$name=\"//; s/\"$//; s/&amp;/\\&/g; s/&#x2F;/\\//g; s/&#47;/\\//g; s/&#61;/=/g"
 }
 
 # 1. FerroSMART sends the browser to the provider, whose login form the
@@ -61,7 +62,7 @@ case "$login" in
   keycloak)
     page=$(curl -sS -c "$jar" -b "$jar" "$location")
     action=$(attribute "$page" '<form[^>]*id="kc-form-login"[^>]*>' action)
-    [ -n "$action" ] || fail "the provider's page has no login form"
+    [[ -n "$action" ]] || fail "the provider's page has no login form"
     location=$(redirect --data-urlencode "username=$LAUNCH_USER" --data-urlencode "password=$LAUNCH_PASSWORD" "$action")
     ;;
   zitadel)
@@ -70,10 +71,11 @@ case "$login" in
     : "${ZITADEL_API:?the API base of ZITADEL}" "${ZITADEL_LOGIN_PAT_FILE:?the token of the login client}"
     location=$(redirect "$location")
     request=$(sed -nE 's/.*[?&]authRequest=([^&]+).*/\1/p' <<< "$location")
-    [ -n "$request" ] || fail "ZITADEL named no auth request: $location"
+    [[ -n "$request" ]] || fail "ZITADEL named no auth request: $location"
     zitadel() {
+      local method="$1" request="$2"
       curl -fsS -X POST -H "Authorization: Bearer $(cat "$ZITADEL_LOGIN_PAT_FILE")" \
-        -H 'Content-Type: application/json' "$ZITADEL_API/$1" -d "$2"
+        -H 'Content-Type: application/json' "$ZITADEL_API/$method" -d "$request"
     }
     session=$(zitadel zitadel.session.v2.SessionService/CreateSession \
       "{\"checks\":{\"user\":{\"loginName\":\"$LAUNCH_USER\"},\"password\":{\"password\":\"$LAUNCH_PASSWORD\"}}}")
@@ -96,7 +98,7 @@ if [[ "$location" == "$issuer"/picker* ]]; then
   page=$(curl -sS -c "$jar" -b "$jar" -G "$issuer/picker" --data-urlencode "name=$LAUNCH_PATIENT_NAME")
   form_token=$(attribute "$page" '<input[^>]*name="form_token"[^>]*>' value)
   patient=$(attribute "$page" '<input[^>]*name="patient"[^>]*>' value)
-  [ -n "$form_token" ] && [ -n "$patient" ] || fail "the picker found no patient named $LAUNCH_PATIENT_NAME"
+  [[ -n "$form_token" ]] && [[ -n "$patient" ]] || fail "the picker found no patient named $LAUNCH_PATIENT_NAME"
   location=$(redirect --data-urlencode "form_token=$form_token" --data-urlencode "patient=$patient" "$issuer/picker")
 fi
 
@@ -108,7 +110,7 @@ case "$location" in
   "$issuer"/consent*)
     page=$(curl -sS -c "$jar" -b "$jar" "$location")
     form_token=$(attribute "$page" '<input[^>]*name="form_token"[^>]*>' value)
-    [ -n "$form_token" ] || fail "the consent page has no form token"
+    [[ -n "$form_token" ]] || fail "the consent page has no form token"
     approve=(--data-urlencode "form_token=$form_token" --data-urlencode "decision=approve")
     while IFS= read -r offered; do
       approve+=(--data-urlencode "scope=$offered")
@@ -116,10 +118,11 @@ case "$location" in
     location=$(redirect "${approve[@]}" "$issuer/consent")
     ;;
   "$issuer"*) fail "FerroSMART answered neither the consent page nor the app: $location" ;;
+  *) ;;
 esac
 printf '%s\n' "$location"
 
 # 4. The browser follows the redirect to the app.
-if [ "$follow" = --follow ]; then
+if [[ "$follow" = --follow ]]; then
   curl -fsS -o /dev/null "$location" || fail "the app did not take its redirect: $location"
 fi

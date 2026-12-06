@@ -38,8 +38,8 @@ corpus_require() {
 # The Pin cell of the docs/VERSIONS.md row whose Item cell is $1, backticks
 # removed. This is the single source of truth for every pin.
 corpus_pin_cell() {
-  local cell
-  cell="$(awk -F'|' -v item="$1" '
+  local item="$1" cell
+  cell="$(awk -F'|' -v item="$item" '
     NF >= 3 {
       k = $2; v = $3
       gsub(/`/, "", k); gsub(/`/, "", v)
@@ -48,14 +48,15 @@ corpus_pin_cell() {
       if (k == item) { print v; exit }
     }
   ' "$corpus_matrix")"
-  [ -n "$cell" ] || die "$corpus_matrix has no '$1' row"
+  [ -n "$cell" ] || die "$corpus_matrix has no '$item' row"
   printf '%s\n' "$cell"
 }
 
 # Every Item cell of docs/VERSIONS.md that opens with the prefix $1, one per
 # line, backticks removed.
 corpus_pin_items() {
-  awk -F'|' -v prefix="$1" '
+  local prefix="$1"
+  awk -F'|' -v prefix="$prefix" '
     NF >= 3 {
       k = $2
       gsub(/`/, "", k)
@@ -67,53 +68,57 @@ corpus_pin_items() {
 
 # The owner/repo a pin cell names: its first token.
 corpus_pin_repo() {
-  local repo
-  repo="$(awk '{ print $1; exit }' <<< "$1")"
+  local pin="$1" repo
+  repo="$(awk '{ print $1; exit }' <<< "$pin")"
   case "$repo" in
     */*) printf '%s\n' "$repo" ;;
-    *) die "the pin '$1' does not open with an owner/repo" ;;
+    *) die "the pin '$pin' does not open with an owner/repo" ;;
   esac
 }
 
 # The commit a pin cell names: its first 40-hex token.
 corpus_pin_commit() {
-  local commit
-  commit="$(grep -oE '[0-9a-f]{40}' <<< "$1" | head -n1)"
-  [ -n "$commit" ] || die "the pin '$1' names no commit"
+  local pin="$1" commit
+  commit="$(grep -oE '[0-9a-f]{40}' <<< "$pin" | head -n1)"
+  [ -n "$commit" ] || die "the pin '$pin' names no commit"
   printf '%s\n' "$commit"
 }
 
 # The tag a pin cell names: the token after the word `tag`.
 corpus_pin_tag() {
-  local tag
-  tag="$(corpus_pin_field tag "$1")"
-  [ -n "$tag" ] || die "the pin '$1' names no tag"
+  local pin="$1" tag
+  tag="$(corpus_pin_field tag "$pin")"
+  [ -n "$tag" ] || die "the pin '$pin' names no tag"
   printf '%s\n' "$tag"
 }
 
 # The token after the word $1 in the pin cell $2, without trailing
 # punctuation.
 corpus_pin_field() {
-  awk -v key="$1" '{
+  local key="$1" pin="$2"
+  awk -v key="$key" '{
     for (i = 1; i < NF; i++) {
       if ($i == key) { t = $(i + 1); gsub(/[,.;:]+$/, "", t); print t; exit }
     }
-  }' <<< "$2"
+  }' <<< "$pin"
 }
 
 # Prints the body URL $1 answers.
 corpus_get() {
-  curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -A "$corpus_ua" "$1"
+  local url="$1"
+  curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -A "$corpus_ua" "$url"
 }
 
 # Downloads the one file at URL $1 to $2.
 corpus_download() {
-  curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -A "$corpus_ua" -o "$2" "$1"
+  local url="$1" file="$2"
+  curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -A "$corpus_ua" -o "$file" "$url"
 }
 
 corpus_api() {
+  local url="$1"
   curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -A "$corpus_ua" \
-    -H 'Accept: application/vnd.github+json' "$1"
+    -H 'Accept: application/vnd.github+json' "$url"
 }
 
 # The commit a tag of $1 resolves to. A tag is mutable, so the provenance
@@ -134,7 +139,8 @@ corpus_resolve_tag() {
 
 # The committer date of commit $2 of $1, as GitHub records it.
 corpus_commit_date() {
-  corpus_api "https://api.github.com/repos/$1/commits/$2" |
+  local repo="$1" commit="$2"
+  corpus_api "https://api.github.com/repos/$repo/commits/$commit" |
     jq -r '.commit.committer.date // empty'
 }
 
@@ -215,30 +221,40 @@ corpus_take_raw_one() {
 
 # The git blob id of the file $1: sha1 over `blob <size>\0` and the bytes.
 corpus_blob_id() {
-  local size
-  size="$(wc -c < "$1" | tr -d '[:space:]')"
+  local file="$1" size
+  size="$(wc -c < "$file" | tr -d '[:space:]')"
   {
     printf 'blob %s\0' "$size"
-    cat "$1"
+    cat "$file"
   } | shasum -a 1 | cut -d' ' -f1
 }
 
-corpus_sha256() { shasum -a 256 "$1" | cut -d' ' -f1; }
+corpus_sha256() {
+  local file="$1"
+  shasum -a 256 "$file" | cut -d' ' -f1
+}
 
-corpus_sha1() { shasum -a 1 "$1" | cut -d' ' -f1; }
+corpus_sha1() {
+  local file="$1"
+  shasum -a 1 "$file" | cut -d' ' -f1
+}
 
 # One digest over a whole vendored tree: sha256 of the sorted per-file
 # `sha256  path` listing, with the provenance stamp itself left out so the
 # digest covers only upstream bytes.
 corpus_tree_digest() {
+  local tree="$1"
   (
-    cd "$1" || exit 1
+    cd "$tree" || exit 1
     find . -type f ! -name PROVENANCE.md -print0 | LC_ALL=C sort -z |
       xargs -0 shasum -a 256 |
       shasum -a 256 | cut -d' ' -f1
   )
 }
 
-corpus_file_count() { find "$1" -type f ! -name PROVENANCE.md | wc -l | tr -d '[:space:]'; }
+corpus_file_count() {
+  local tree="$1"
+  find "$tree" -type f ! -name PROVENANCE.md | wc -l | tr -d '[:space:]'
+}
 
 corpus_fetched() { date -u +%Y-%m-%d; }

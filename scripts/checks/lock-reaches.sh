@@ -36,7 +36,8 @@ records() {
 # Prints the name of each package whose record differs between the locks
 # in the files $1 and $2.
 reaching() {
-  comm -3 <(records < "$1") <(records < "$2") |
+  local before="$1" after="$2"
+  comm -3 <(records < "$before") <(records < "$after") |
     awk -F'|' '{ sub(/^[[:space:]]+/, "", $1); sub(/^name = /, "", $1); gsub(/"/, "", $1); print $1 }' | sort -u
 }
 

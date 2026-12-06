@@ -83,14 +83,14 @@ repo="$(corpus_pin_repo "$pin")"
 tag="$(corpus_pin_tag "$pin")"
 commit="$(corpus_resolve_tag "$repo" "$tag")"
 want="$(corpus_pin_commit "$pin")"
-[ "$commit" = "$want" ] || die "tag $tag of $repo resolves to $commit, the pin records $want"
+[[ "$commit" = "$want" ]] || die "tag $tag of $repo resolves to $commit, the pin records $want"
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 say "$repo tag $tag resolves to $commit"
 committed="$(corpus_commit_date "$repo" "$commit")"
-[ -n "$committed" ] || die "cannot read the date of $commit"
+[[ -n "$committed" ]] || die "cannot read the date of $commit"
 corpus_take_raw "$repo" "$commit" "$tmp/tree" "${paths[@]}"
 
 grep -q 'Apache License' "$tmp/tree/LICENSE.txt" || die "LICENSE.txt is not the Apache License"

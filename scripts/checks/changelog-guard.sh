@@ -110,8 +110,9 @@ self_test() {
   code() { echo 'more code' >> "$work/app/ferrosmart/src/code.txt"; }
   # changelog FILE TEXT: FILE with TEXT as the body of [Unreleased].
   changelog() {
+    local file="$1" text="$2"
     printf '# Changelog\n\n## [Unreleased]\n%s\n## [1.0.0] - 2026-10-01\n\n### Added\n\n- The first release.\n\n[Unreleased]: https://example.org/r/compare/x-v1.0.0...HEAD\n' \
-      "$2" > "$1"
+      "$text" > "$file"
   }
   # expect NAME WANT BRANCH [FLAG]: the guard over BRANCH against main exits
   # WANT.

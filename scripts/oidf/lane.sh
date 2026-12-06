@@ -104,13 +104,13 @@ fail() {
 
 # The image the row ITEM of docs/VERSIONS.md pins by tag and digest.
 pinned_image() {
-  local cell image
-  cell=$(awk -F'|' -v item="$1" '$2 ~ "^ "item" $" { print $3 }' "$root/docs/VERSIONS.md")
+  local item="$1" cell image
+  cell=$(awk -F'|' -v item="$item" '$2 ~ "^ "item" $" { print $3 }' "$root/docs/VERSIONS.md")
   # shellcheck disable=SC2016 # the backticks are Markdown code spans of docs/VERSIONS.md, matched literally
   image=$(grep -oE '`[^`]+@sha256:[0-9a-f]{64}`' <<< "$cell" | head -1 | tr -d '`' || true)
   # shellcheck disable=SC2016 # as above
-  [ -n "$image" ] || image=$(sed -nE 's/^ *`([^`]+)`, index digest `(sha256:[0-9a-f]{64})`.*/\1@\2/p' <<< "$cell")
-  [ -n "$image" ] || fail "no image pin for '$1' in docs/VERSIONS.md"
+  [[ -n "$image" ]] || image=$(sed -nE 's/^ *`([^`]+)`, index digest `(sha256:[0-9a-f]{64})`.*/\1@\2/p' <<< "$cell")
+  [[ -n "$image" ]] || fail "no image pin for '$item' in docs/VERSIONS.md"
   printf '%s\n' "$image"
 }
 
@@ -124,6 +124,7 @@ plan_key() {
   case "$spec" in
     *credential_format=iso_mdl*) key="$key.iso_mdl" ;;
     *client_auth_type=mtls*) key="$key.mtls" ;;
+    *) ;;
   esac
   printf '%s\n' "$key"
 }
@@ -170,7 +171,7 @@ check_outcome() {
     # The driver stops a module once FerroSMART's part is over; any other
     # interruption is a failure.
     INTERRUPTED)
-      $named || [ "$login" = accepted ] || {
+      $named || [[ "$login" = accepted ]] || {
         echo "oidf-lane: $plan $module is expected $result after a login that was not accepted and names no issue" >&2
         failures=$((failures + 1))
       }
@@ -183,7 +184,7 @@ check_outcome() {
   case "$login" in
     accepted | refused | no-start | started)
       wanted=$(wanted_login "$module")
-      if [ "$wanted" != any ] && [ "$login" != "$wanted" ] && ! $named; then
+      if [[ "$wanted" != any ]] && [[ "$login" != "$wanted" ]] && ! $named; then
         echo "oidf-lane: $plan $module expects FerroSMART's login $wanted, is expected $login and names no issue" >&2
         failures=$((failures + 1))
       fi
@@ -194,7 +195,7 @@ check_outcome() {
       failures=$((failures + 1))
       ;;
   esac
-  if [ "$result" != PASSED ] && [ -z "$reason" ]; then
+  if [[ "$result" != PASSED ]] && [[ -z "$reason" ]]; then
     echo "oidf-lane: $plan $module is expected $result and gives no reason" >&2
     failures=$((failures + 1))
   fi
@@ -213,12 +214,12 @@ check() {
     # in, `|` between them, the logins paired with the results by position.
     IFS='|' read -ra results <<< "$result"
     IFS='|' read -ra logins <<< "$login"
-    if [ "${#results[@]}" -ne "${#logins[@]}" ]; then
+    if [[ "${#results[@]}" -ne "${#logins[@]}" ]]; then
       echo "oidf-lane: $plan $module lists ${#results[@]} results and ${#logins[@]} logins" >&2
       failures=$((failures + 1))
       continue
     fi
-    if [ "${#results[@]}" -gt 1 ] && { ! $named || [ -z "$reason" ]; }; then
+    if [[ "${#results[@]}" -gt 1 ]] && { ! $named || [[ -z "$reason" ]]; }; then
       echo "oidf-lane: $plan $module lists more than one outcome and names no issue and reason" >&2
       failures=$((failures + 1))
     fi
@@ -226,7 +227,7 @@ check() {
       failures=$((failures + $(check_outcome "$plan" "$module" "${results[$i]}" "${logins[$i]}" "$named" "$reason")))
     done
   done < <(rows)
-  if [ -n "$(rows | cut -f1,2 | sort | uniq -d)" ]; then
+  if [[ -n "$(rows | cut -f1,2 | sort | uniq -d)" ]]; then
     echo "oidf-lane: expected.tsv lists a module of a plan twice" >&2
     failures=$((failures + 1))
   fi
@@ -237,7 +238,7 @@ check() {
       failures=$((failures + 1))
     }
   done
-  [ "$failures" -eq 0 ] || exit 1
+  [[ "$failures" -eq 0 ]] || exit 1
   echo "oidf-lane: expected.tsv names an issue for every failure and every login the module does not ask for"
 }
 
@@ -247,7 +248,10 @@ get() {
   local -a auth=()
   local arg
   for arg in "$@"; do
-    case "$arg" in "$suite"/*) [ -z "${CONFORMANCE_TOKEN:-}" ] || auth=(-H "Authorization: Bearer $CONFORMANCE_TOKEN") ;; esac
+    case "$arg" in
+      "$suite"/*) [[ -z "${CONFORMANCE_TOKEN:-}" ]] || auth=(-H "Authorization: Bearer $CONFORMANCE_TOKEN") ;;
+      *) ;;
+    esac
   done
   curl -sS --cacert "$LANE_DIR/trust.pem" "${auth[@]}" "$@"
 }
@@ -380,7 +384,7 @@ start_provider() {
   one=$(awk '$3 == "\"oidf-suite\"" && $4 == "client_secret" { print $5 }' "$LANE_DIR/apply.log")
   two=$(awk '$3 == "\"oidf-suite-2\"" && $4 == "client_secret" { print $5 }' "$LANE_DIR/apply.log")
   post=$(awk '$3 == "\"oidf-suite-post\"" && $4 == "client_secret" { print $5 }' "$LANE_DIR/apply.log")
-  [ -n "$one" ] && [ -n "$two" ] && [ -n "$post" ] || fail "FerroSMART issued the suite's clients no secret"
+  [[ -n "$one" ]] && [[ -n "$two" ]] && [[ -n "$post" ]] || fail "FerroSMART issued the suite's clients no secret"
   jq --arg one "$one" --arg two "$two" --arg post "$post" --arg password "$password" \
     '.client.client_secret = $one | .client2.client_secret = $two | .client_secret_post.client_secret = $post
       | ((.. | objects | select(has("commands")) | .commands[]) | select(.[2] == "password")) |= (.[3] = $password)' \
@@ -403,19 +407,19 @@ run_plan() {
   (cd "$LANE_DIR" && "$OIDF_PYTHON" "$LANE_DIR/runner/run-test-plan.py" --no-parallel "$spec" "$config.json") \
     > "$LANE_DIR/run-$plan.log" 2>&1 || true
   id=$(sed -n 's/.*Created test plan, new id: //p' "$LANE_DIR/run-$plan.log" | head -1)
-  [ -n "$id" ] || {
+  [[ -n "$id" ]] || {
     tail -20 "$LANE_DIR/run-$plan.log" >&2
     fail "the suite created no plan $plan"
   }
   get "$suite/api/plan/$id" > "$LANE_DIR/plan-$plan.json"
   while IFS=$'\t' read -r module instance; do
     result=NOT-RUN
-    if [ -n "$instance" ]; then
+    if [[ -n "$instance" ]]; then
       info=$(get "$suite/api/info/$instance")
       # A module that was stopped has no result, or the suite's UNKNOWN.
       result=$(jq -r 'if (.result // "UNKNOWN") == "UNKNOWN" then .status else .result end' <<< "$info")
       # The suite's own log of a module that did not pass, kept with the lane's artifact.
-      if [ "$result" != PASSED ]; then
+      if [[ "$result" != PASSED ]]; then
         get "$suite/api/log/$instance" > "$LANE_DIR/log-$plan-$module.json" || true
         # Each failed or warned condition with the two entries before it, in the job's log.
         jq -r --arg module "$module" 'to_entries | map(select(.value.result == "FAILURE" or .value.result == "WARNING") | .key) as $failed
@@ -425,7 +429,7 @@ run_plan() {
       fi
     fi
     login=-
-    if [ "$config" != op ] && [ "${config%%-*}" != fapi ]; then
+    if [[ "$config" != op ]] && [[ "${config%%-*}" != fapi ]]; then
       login=$(awk -F'\t' -v module="$module" '$1 == module { print $2 }' "$LANE_DIR/logins-$plan.tsv" 2> /dev/null | tail -1)
     fi
     printf '%s\t%s\t%s\t%s\n' "$plan" "$module" "$result" "${login:-none}" >> "$LANE_DIR/actual.tsv"
@@ -441,7 +445,7 @@ run_plan() {
 screenshots() {
   local plan=$1 module instance images log failures=0
   while IFS=$'\t' read -r module instance; do
-    [ "$(awk -F'\t' -v plan="$plan" -v module="$module" '$1 == plan && $2 == module { print $3 }' "$LANE_DIR/actual.tsv")" = REVIEW ] ||
+    [[ "$(awk -F'\t' -v plan="$plan" -v module="$module" '$1 == plan && $2 == module { print $3 }' "$LANE_DIR/actual.tsv")" = REVIEW ]] ||
       continue
     images=$(get "$suite/api/log/$instance/images")
     log=$(get "$suite/api/log/$instance")
@@ -455,7 +459,7 @@ screenshots() {
       failures=$((failures + 1))
     fi
   done < <(jq -r '.modules[] | [.testModule, (.instances[-1] // "")] | @tsv' "$LANE_DIR/plan-$plan.json")
-  [ "$failures" -eq 0 ] || return 1
+  [[ "$failures" -eq 0 ]] || return 1
   echo "oidf-lane: every $plan module in REVIEW carries FerroSMART's page"
 }
 
@@ -474,7 +478,7 @@ compare() {
       # shellcheck disable=SC2016 # the backticks are Markdown code spans, written literally
       printf '| `%s` | `%s` | %s | %s | %s | %s | %s |\n' "$plan" "$module" "$result" "$login" \
         "$(case "$login" in none | -) echo - ;; *) wanted_login "$module" ;; esac)" \
-        "$([ -z "$issue" ] || [ "$issue" = - ] || printf '#%s' "${issue//,/, #}")" "$reason"
+        "$([[ -z "$issue" ]] || [[ "$issue" = - ]] || printf '#%s' "${issue//,/, #}")" "$reason"
     done < "$LANE_DIR/actual.tsv"
   } >> "$summary"
   # A row listing more than one outcome takes the one this run ended in, when
@@ -617,7 +621,7 @@ fapi_config() {
     fi
     printf '%s\n' "$jwk" > "$LANE_DIR/fapi-$n.jwk"
     jq --argjson key "$jwk" '.jwks.keys = [$key | del(.d, .p, .q, .dp, .dq, .qi)]' \
-      "$lane/fapi-clients/fapi-suite$([ "$n" = 1 ] || echo -2).json" > "$LANE_DIR/fapi-client-$n.json"
+      "$lane/fapi-clients/fapi-suite$([[ "$n" = 1 ]] || echo -2).json" > "$LANE_DIR/fapi-client-$n.json"
   done
   jq --slurpfile one "$LANE_DIR/fapi-1.jwk" --slurpfile two "$LANE_DIR/fapi-2.jwk" --arg password "$password" \
     '.client.jwks.keys = $one | .client2.jwks.keys = $two
@@ -630,7 +634,7 @@ fapi_config() {
         | .client_name += ", mutual TLS" | .token_endpoint_auth_method = "tls_client_auth"
         | del(.jwks) | .tls_client_auth_san_dns = "fapi-mtls-\($n).example.org"
         | .redirect_uris |= map(sub("/ferrosmart-fapi/"; "/ferrosmart-fapi-mtls/"))' \
-      "$lane/fapi-clients/fapi-suite$([ "$n" = 1 ] || echo -2).json" > "$LANE_DIR/fapi-client-mtls-$n.json"
+      "$lane/fapi-clients/fapi-suite$([[ "$n" = 1 ]] || echo -2).json" > "$LANE_DIR/fapi-client-mtls-$n.json"
   done
   jq --rawfile cert1 "$LANE_DIR/fapi-mtls-1.crt" --rawfile key1 "$LANE_DIR/fapi-mtls-1.key" \
     --rawfile cert2 "$LANE_DIR/fapi-mtls-2.crt" --rawfile key2 "$LANE_DIR/fapi-mtls-2.key" \

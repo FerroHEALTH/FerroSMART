@@ -30,7 +30,7 @@ fail() {
 }
 
 for made in secrets dist config; do
-  [ -e "$root/$made" ] && fail "a $made/ directory exists in the checkout; this run makes its own"
+  [[ -e "$root/$made" ]] && fail "a $made/ directory exists in the checkout; this run makes its own"
 done
 case "$(uname -m)" in
   x86_64) arch=amd64 ;;
@@ -85,14 +85,14 @@ for _ in $(seq 1 90); do
   fi
   sleep 2
 done
-[ "$ready" = true ] || fail "FerroSMART did not serve its SMART configuration ($LANE_DIR/compose.log)"
+[[ "$ready" = true ]] || fail "FerroSMART did not serve its SMART configuration ($LANE_DIR/compose.log)"
 # NOTE: compose.yaml, DATABASE TLS; PostgreSQL 19 documentation, the pg_stat_ssl view: each
 # session's TLS version, read here inside the database over its socket.
 sessions=$("${compose[@]}" exec -T postgres psql -U ferrosmart -d ferrosmart -Atc \
   "SELECT s.ssl, s.version FROM pg_stat_ssl s JOIN pg_stat_activity a USING (pid)
    WHERE a.usename = 'ferrosmart' AND a.client_addr IS NOT NULL")
 echo "compose-launch: FerroSMART's database sessions (ssl|version): $(tr '\n' ' ' <<< "$sessions")"
-[ -n "$sessions" ] || fail "FerroSMART holds no database session over the network"
+[[ -n "$sessions" ]] || fail "FerroSMART holds no database session over the network"
 ! grep -vxF 't|TLSv1.3' <<< "$sessions" > /dev/null ||
   fail "a database session of FerroSMART is not TLS 1.3: $sessions"
 # NOTE: compose.keycloak.yaml, CLIENTS, the example app is applied once the database is up.
@@ -129,7 +129,7 @@ answer=$(LAUNCH_USER=clinician LAUNCH_PASSWORD=$(cat "$root/secrets/keycloak_use
 payload() {
   local part
   part=$(cut -d. -f2 <<< "$1" | tr '_-' '/+')
-  while [ $((${#part} % 4)) -ne 0 ]; do part="$part="; done
+  while [[ $((${#part} % 4)) -ne 0 ]]; do part="$part="; done
   base64 -d <<< "$part"
 }
 
@@ -138,12 +138,12 @@ for wanted in openid fhirUser user/Patient.rs; do
   grep -qw -- "$wanted" <<< "$scope" || fail "the token response does not grant $wanted: $scope"
 done
 id_token=$(jq -r '.id_token // empty' <<< "$answer")
-[ -n "$id_token" ] || fail "the token response carries no id_token"
+[[ -n "$id_token" ]] || fail "the token response carries no id_token"
 got=$(payload "$id_token" | jq -r '.fhirUser // empty')
-[ "$got" = "$fhir_user" ] || fail "the ID Token's fhirUser is '$got', the realm maps '$fhir_user'"
+[[ "$got" = "$fhir_user" ]] || fail "the ID Token's fhirUser is '$got', the realm maps '$fhir_user'"
 access=$(jq -r .access_token <<< "$answer")
-[ "$(payload "$access" | jq -r '.fhirUser // empty')" = "$fhir_user" ] ||
+[[ "$(payload "$access" | jq -r '.fhirUser // empty')" = "$fhir_user" ]] ||
   fail "the access token carries another fhirUser"
-[ "$(payload "$access" | jq -r .aud)" = "http://localhost:8090/fhir" ] ||
+[[ "$(payload "$access" | jq -r .aud)" = "http://localhost:8090/fhir" ]] ||
   fail "the access token names another audience"
 echo "compose-launch: the quickstart image granted '$scope' with fhirUser $fhir_user"

@@ -113,51 +113,63 @@ provenance_digest() {
   ' "$file"
 }
 
+# The first word of TEXT.
+first_word() {
+  local text="$1"
+  awk '{ print $1; exit }' <<< "$text"
+}
+
+# The first image digest the pin cell of ITEM names.
+pin_digest() {
+  local item="$1"
+  grep -oE 'sha256:[0-9a-f]{64}' <<< "$(corpus_pin_cell "$item")" | head -n1
+}
+
 # ---- 1. SMART App Launch ----------------------------------------------------
 smart="docs/specs/smart-app-launch"
-if [ -f "$smart/PROVENANCE.md" ]; then
+if [[ -f "$smart/PROVENANCE.md" ]]; then
   before="$failures"
   pin="$(corpus_pin_cell "SMART App Launch package")"
-  version="$(awk '{ print $1; exit }' <<< "$pin")"
+  version="$(first_word "$pin")"
   commit="$(corpus_pin_commit "$(corpus_pin_cell "SMART App Launch source")")"
   got_version="$(provenance_line "$smart/PROVENANCE.md" Version)"
-  [ "$got_version" = "$version" ] ||
+  [[ "$got_version" = "$version" ]] ||
     fail "$smart/PROVENANCE.md names version '$got_version', docs/VERSIONS.md pins $version"
   got_commit="$(provenance_line "$smart/PROVENANCE.md" Pin)"
-  [ "$got_commit" = "commit $commit" ] ||
+  [[ "$got_commit" = "commit $commit" ]] ||
     fail "$smart/PROVENANCE.md names '$got_commit', docs/VERSIONS.md pins commit $commit"
   declared="$(sed -n 's/^  "version" : "\(.*\)",$/\1/p' "$smart/package/package.json")"
-  [ "$declared" = "$version" ] ||
+  [[ "$declared" = "$version" ]] ||
     fail "$smart/package/package.json declares version '$declared', docs/VERSIONS.md pins $version"
   for tree in "package:Package tree digest" "repository:Repository tree digest"; do
     want="$(provenance_digest "$smart/PROVENANCE.md" "${tree#*:}")"
     got="$(corpus_tree_digest "$smart/${tree%%:*}")"
-    [ "$got" = "$want" ] ||
+    [[ "$got" = "$want" ]] ||
       fail "$smart/${tree%%:*} hashes to $got, its PROVENANCE.md records ${want:-nothing}"
   done
-  [ "$failures" -ne "$before" ] || ok "SMART App Launch $version at $commit, both trees at their digests"
+  [[ "$failures" -ne "$before" ]] || ok "SMART App Launch $version at $commit, both trees at their digests"
 else
   fail "$smart/PROVENANCE.md is missing"
 fi
 
 # ---- 1b. SMART on openEHR ---------------------------------------------------
 soe="docs/specs/smart-on-openehr"
-if [ -f "$soe/PROVENANCE.md" ]; then
+if [[ -f "$soe/PROVENANCE.md" ]]; then
   before="$failures"
   commit="$(corpus_pin_commit "$(corpus_pin_cell "SMART on openEHR source")")"
-  status="$(awk '{ print $1; exit }' <<< "$(corpus_pin_cell "SMART on openEHR")")"
+  status="$(first_word "$(corpus_pin_cell "SMART on openEHR")")"
   got_commit="$(provenance_line "$soe/PROVENANCE.md" Pin)"
-  [ "${got_commit%% (*}" = "commit $commit" ] ||
+  [[ "${got_commit%% (*}" = "commit $commit" ]] ||
     fail "$soe/PROVENANCE.md names '$got_commit', docs/VERSIONS.md pins commit $commit"
   declared="$(sed -n 's/^:spec_status: *//p' "$soe/docs/smart_app_launch/manifest_vars.adoc" | head -n1 | tr -d '[:space:]')"
-  [ "$declared" = "$status" ] ||
+  [[ "$declared" = "$status" ]] ||
     fail "$soe declares spec_status '$declared', docs/VERSIONS.md records $status; the design assumes a development draft"
   grep -qF "**Status: $status.**" "$soe/PROVENANCE.md" ||
     fail "$soe/PROVENANCE.md does not state the $status status"
   want="$(provenance_digest "$soe/PROVENANCE.md" "Tree digest")"
   got="$(corpus_tree_digest "$soe")"
-  [ "$got" = "$want" ] || fail "$soe hashes to $got, its PROVENANCE.md records ${want:-nothing}"
-  [ "$failures" -ne "$before" ] || ok "SMART on openEHR at $commit, status $status, tree at its digest"
+  [[ "$got" = "$want" ]] || fail "$soe hashes to $got, its PROVENANCE.md records ${want:-nothing}"
+  [[ "$failures" -ne "$before" ]] || ok "SMART on openEHR at $commit, status $status, tree at its digest"
 else
   fail "$soe/PROVENANCE.md is missing"
 fi
@@ -169,20 +181,20 @@ before="$failures"
 while IFS= read -r item; do
   number="${item#RFC }"
   want="$(corpus_pin_field sha256 "$(corpus_pin_cell "$item")")"
-  if [ ! -f "$rfc/rfc$number.txt" ]; then
+  if [[ ! -f "$rfc/rfc$number.txt" ]]; then
     fail "$rfc/rfc$number.txt is missing"
     continue
   fi
   got="$(corpus_sha256 "$rfc/rfc$number.txt")"
-  [ "$got" = "$want" ] || fail "$rfc/rfc$number.txt hashes to $got, docs/VERSIONS.md pins $want"
+  [[ "$got" = "$want" ]] || fail "$rfc/rfc$number.txt hashes to $got, docs/VERSIONS.md pins $want"
   if ! grep -F "| RFC $number |" "$rfc/PROVENANCE.md" | grep -qF "\`$want\`"; then
     fail "$rfc/PROVENANCE.md does not record RFC $number at $want"
   fi
   count=$((count + 1))
 done < <(corpus_pin_items "RFC ")
 vendored="$(find "$rfc" -maxdepth 1 -name 'rfc*.txt' | wc -l | tr -d '[:space:]')"
-[ "$vendored" = "$count" ] || fail "$rfc holds $vendored RFC texts, docs/VERSIONS.md pins $count"
-[ "$failures" -ne "$before" ] || ok "$count RFCs at their checksums"
+[[ "$vendored" = "$count" ]] || fail "$rfc holds $vendored RFC texts, docs/VERSIONS.md pins $count"
+[[ "$failures" -ne "$before" ]] || ok "$count RFCs at their checksums"
 
 # ---- 3. the OpenID Connect specifications ----------------------------------
 for spec in discovery:"OpenID Connect Discovery 1.0" core:"OpenID Connect Core 1.0" \
@@ -192,15 +204,15 @@ for spec in discovery:"OpenID Connect Discovery 1.0" core:"OpenID Connect Core 1
   oidc="docs/specs/openid-connect-${spec%%:*}"
   name="${spec#*:}"
   pin="$(corpus_pin_cell "$name document")"
-  file="$(awk '{ print $1; exit }' <<< "$pin")"
+  file="$(first_word "$pin")"
   want="$(corpus_pin_field sha256 "$pin")"
-  if [ -f "$oidc/$file" ]; then
+  if [[ -f "$oidc/$file" ]]; then
     before="$failures"
     got="$(corpus_sha256 "$oidc/$file")"
-    [ "$got" = "$want" ] || fail "$oidc/$file hashes to $got, docs/VERSIONS.md pins $want"
+    [[ "$got" = "$want" ]] || fail "$oidc/$file hashes to $got, docs/VERSIONS.md pins $want"
     recorded="$(provenance_line "$oidc/PROVENANCE.md" sha256)"
-    [ "$recorded" = "$want" ] || fail "$oidc/PROVENANCE.md records sha256 '$recorded', docs/VERSIONS.md pins $want"
-    [ "$failures" -ne "$before" ] || ok "$name ($file) at its checksum"
+    [[ "$recorded" = "$want" ]] || fail "$oidc/PROVENANCE.md records sha256 '$recorded', docs/VERSIONS.md pins $want"
+    [[ "$failures" -ne "$before" ]] || ok "$name ($file) at its checksum"
   else
     fail "$oidc/$file is missing"
   fi
@@ -209,15 +221,15 @@ done
 # ---- 3a. the FAPI 2.0 Security Profile -------------------------------------
 fapi="docs/specs/fapi-security-profile"
 pin="$(corpus_pin_cell "FAPI 2.0 Security Profile document")"
-file="$(awk '{ print $1; exit }' <<< "$pin")"
+file="$(first_word "$pin")"
 want="$(corpus_pin_field sha256 "$pin")"
-if [ -f "$fapi/$file" ]; then
+if [[ -f "$fapi/$file" ]]; then
   before="$failures"
   got="$(corpus_sha256 "$fapi/$file")"
-  [ "$got" = "$want" ] || fail "$fapi/$file hashes to $got, docs/VERSIONS.md pins $want"
+  [[ "$got" = "$want" ]] || fail "$fapi/$file hashes to $got, docs/VERSIONS.md pins $want"
   recorded="$(provenance_line "$fapi/PROVENANCE.md" sha256)"
-  [ "$recorded" = "$want" ] || fail "$fapi/PROVENANCE.md records sha256 '$recorded', docs/VERSIONS.md pins $want"
-  [ "$failures" -ne "$before" ] || ok "FAPI 2.0 Security Profile ($file) at its checksum"
+  [[ "$recorded" = "$want" ]] || fail "$fapi/PROVENANCE.md records sha256 '$recorded', docs/VERSIONS.md pins $want"
+  [[ "$failures" -ne "$before" ]] || ok "FAPI 2.0 Security Profile ($file) at its checksum"
 else
   fail "$fapi/$file is missing"
 fi
@@ -225,22 +237,22 @@ fi
 # ---- 3b. NIST SP 800-162 ----------------------------------------------------
 nist="docs/specs/nist-sp-800-162"
 pin="$(corpus_pin_cell "NIST SP 800-162 document")"
-file="$(awk '{ print $1; exit }' <<< "$pin")"
+file="$(first_word "$pin")"
 want="$(corpus_pin_field sha256 "$pin")"
-if [ -f "$nist/$file" ]; then
+if [[ -f "$nist/$file" ]]; then
   before="$failures"
   got="$(corpus_sha256 "$nist/$file")"
-  [ "$got" = "$want" ] || fail "$nist/$file hashes to $got, docs/VERSIONS.md pins $want"
+  [[ "$got" = "$want" ]] || fail "$nist/$file hashes to $got, docs/VERSIONS.md pins $want"
   recorded="$(provenance_line "$nist/PROVENANCE.md" sha256)"
-  [ "$recorded" = "$want" ] || fail "$nist/PROVENANCE.md records sha256 '$recorded', docs/VERSIONS.md pins $want"
-  [ "$failures" -ne "$before" ] || ok "NIST SP 800-162 ($file) at its checksum"
+  [[ "$recorded" = "$want" ]] || fail "$nist/PROVENANCE.md records sha256 '$recorded', docs/VERSIONS.md pins $want"
+  [[ "$failures" -ne "$before" ]] || ok "NIST SP 800-162 ($file) at its checksum"
 else
   fail "$nist/$file is missing"
 fi
 
 # ---- 3c. the Cedar language documentation -----------------------------------
 cedar="docs/specs/cedar-docs"
-if [ -f "$cedar/PROVENANCE.md" ]; then
+if [[ -f "$cedar/PROVENANCE.md" ]]; then
   before="$failures"
   commit="$(corpus_pin_commit "$(corpus_pin_cell "Cedar language documentation")")"
   got_commit="$(provenance_line "$cedar/PROVENANCE.md" Pin)"
@@ -250,8 +262,8 @@ if [ -f "$cedar/PROVENANCE.md" ]; then
   esac
   want="$(provenance_digest "$cedar/PROVENANCE.md" "Tree digest")"
   got="$(corpus_tree_digest "$cedar")"
-  [ "$got" = "$want" ] || fail "$cedar hashes to $got, its PROVENANCE.md records ${want:-nothing}"
-  [ "$failures" -ne "$before" ] || ok "the Cedar language documentation at $commit"
+  [[ "$got" = "$want" ]] || fail "$cedar hashes to $got, its PROVENANCE.md records ${want:-nothing}"
+  [[ "$failures" -ne "$before" ]] || ok "the Cedar language documentation at $commit"
 else
   fail "$cedar/PROVENANCE.md is missing"
 fi
@@ -268,7 +280,7 @@ for tree in "ihe-iua:IHE IUA supplement" "nuts-rfc:Nuts RFC021" \
   "federation-spec:Federation Tier with AQL specification"; do
   dir="docs/specs/${tree%%:*}"
   item="${tree#*:}"
-  if [ -f "$dir/PROVENANCE.md" ]; then
+  if [[ -f "$dir/PROVENANCE.md" ]]; then
     before="$failures"
     commit="$(corpus_pin_commit "$(corpus_pin_cell "$item")")"
     got_commit="$(provenance_line "$dir/PROVENANCE.md" Pin)"
@@ -278,8 +290,8 @@ for tree in "ihe-iua:IHE IUA supplement" "nuts-rfc:Nuts RFC021" \
     esac
     want="$(provenance_digest "$dir/PROVENANCE.md" "Tree digest")"
     got="$(corpus_tree_digest "$dir")"
-    [ "$got" = "$want" ] || fail "$dir hashes to $got, its PROVENANCE.md records ${want:-nothing}"
-    [ "$failures" -ne "$before" ] || ok "$item at $commit"
+    [[ "$got" = "$want" ]] || fail "$dir hashes to $got, its PROVENANCE.md records ${want:-nothing}"
+    [[ "$failures" -ne "$before" ]] || ok "$item at $commit"
   else
     fail "$dir/PROVENANCE.md is missing"
   fi
@@ -293,20 +305,20 @@ for tree in "okta:Okta OpenID Connect and OAuth 2.0 API" \
   "mdoc-references:mdoc reference sources"; do
   dir="docs/specs/${tree%%:*}"
   item="${tree#*:}"
-  if [ -f "$dir/PROVENANCE.md" ]; then
+  if [[ -f "$dir/PROVENANCE.md" ]]; then
     before="$failures"
     want="$(grep -oE '[0-9a-f]{64}' <<< "$(corpus_pin_cell "$item")" | head -n1)"
     got="$(provenance_digest "$dir/PROVENANCE.md" "Pin-set digest")"
-    [ "$got" = "$want" ] || fail "$dir/PROVENANCE.md records pin-set digest ${got:-nothing}, docs/VERSIONS.md $want"
+    [[ "$got" = "$want" ]] || fail "$dir/PROVENANCE.md records pin-set digest ${got:-nothing}, docs/VERSIONS.md $want"
     extra="$(corpus_file_count "$dir")"
-    [ "$extra" = "0" ] || fail "$dir holds $extra file(s) besides PROVENANCE.md; its source is cache only"
-    [ "$failures" -ne "$before" ] || ok "$item pinned at $want, cache only"
+    [[ "$extra" = "0" ]] || fail "$dir holds $extra file(s) besides PROVENANCE.md; its source is cache only"
+    [[ "$failures" -ne "$before" ]] || ok "$item pinned at $want, cache only"
   else
     fail "$dir/PROVENANCE.md is missing"
   fi
 done
 tracked="$(git ls-files .vendor-cache | head -n1)"
-[ -z "$tracked" ] || fail ".vendor-cache/ is never committed, and $tracked is tracked"
+[[ -z "$tracked" ]] || fail ".vendor-cache/ is never committed, and $tracked is tracked"
 
 # ---- 3f. the corpora pinned file by file by sha256 --------------------------
 for tree in "ehdsi-specifications:eHDSI specifications" "eu-law:EU legal acts" \
@@ -317,17 +329,17 @@ for tree in "ehdsi-specifications:eHDSI specifications" "eu-law:EU legal acts" \
   "oauth-v2-1:OAuth 2.1 Authorization Framework draft"; do
   dir="docs/specs/${tree%%:*}"
   item="${tree#*:}"
-  if [ -f "$dir/PROVENANCE.md" ]; then
+  if [[ -f "$dir/PROVENANCE.md" ]]; then
     before="$failures"
     want="$(grep -oE '[0-9a-f]{64}' <<< "$(corpus_pin_cell "$item")" | head -n1)"
     got="$(provenance_digest "$dir/PROVENANCE.md" "Pin-set digest")"
-    [ "$got" = "$want" ] || fail "$dir/PROVENANCE.md records pin-set digest ${got:-nothing}, docs/VERSIONS.md $want"
+    [[ "$got" = "$want" ]] || fail "$dir/PROVENANCE.md records pin-set digest ${got:-nothing}, docs/VERSIONS.md $want"
     want="$(provenance_digest "$dir/PROVENANCE.md" "Tree digest")"
     got="$(corpus_tree_digest "$dir")"
-    [ "$got" = "$want" ] || fail "$dir hashes to $got, its PROVENANCE.md records ${want:-nothing}"
+    [[ "$got" = "$want" ]] || fail "$dir hashes to $got, its PROVENANCE.md records ${want:-nothing}"
     bash "scripts/vendor/${tree%%:*}.sh" --check > /dev/null ||
       fail "$dir does not match the pins of scripts/vendor/${tree%%:*}.sh"
-    [ "$failures" -ne "$before" ] || ok "$item, every file at its pinned sha256"
+    [[ "$failures" -ne "$before" ]] || ok "$item, every file at its pinned sha256"
   else
     fail "$dir/PROVENANCE.md is missing"
   fi
@@ -342,9 +354,9 @@ fi
 
 # ---- 4. the design ----------------------------------------------------------
 architecture="docs/architecture.md"
-if [ -f "$architecture" ]; then
+if [[ -f "$architecture" ]]; then
   before="$failures"
-  matrix="$(awk '{ print $1; exit }' <<< "$(corpus_pin_cell "SMART App Launch")")"
+  matrix="$(first_word "$(corpus_pin_cell "SMART App Launch")")"
   design="$(awk -F'|' '
     NF >= 3 {
       k = $2; v = $3
@@ -353,9 +365,9 @@ if [ -f "$architecture" ]; then
       gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
       if (k == "SMART App Launch") { split(v, t, " "); print t[1]; exit }
     }' "$architecture")"
-  [ "$design" = "$matrix" ] ||
+  [[ "$design" = "$matrix" ]] ||
     fail "$architecture pins SMART App Launch '$design', docs/VERSIONS.md $matrix"
-  [ "$failures" -ne "$before" ] || ok "$architecture agrees on SMART App Launch $matrix"
+  [[ "$failures" -ne "$before" ]] || ok "$architecture agrees on SMART App Launch $matrix"
 else
   fail "$architecture is missing"
 fi
@@ -363,47 +375,47 @@ fi
 # ---- 4b. the Keycloak test image -------------------------------------------
 keycloak_compose="compose.keycloak.yaml"
 before="$failures"
-want="$(grep -oE 'sha256:[0-9a-f]{64}' <<< "$(corpus_pin_cell "Keycloak test image")" | head -n1)"
-[ -n "$want" ] || fail "docs/VERSIONS.md pins no Keycloak test image digest"
+want="$(pin_digest "Keycloak test image")"
+[[ -n "$want" ]] || fail "docs/VERSIONS.md pins no Keycloak test image digest"
 grep -qF "@$want" "$keycloak_compose" ||
   fail "$keycloak_compose does not run the Keycloak image $want"
-[ "$failures" -ne "$before" ] || ok "the Keycloak example runs the image $want"
+[[ "$failures" -ne "$before" ]] || ok "the Keycloak example runs the image $want"
 
 # ---- 4c. the PostgreSQL test image -----------------------------------------
 ci="./.github/workflows/ci.yml"
 before="$failures"
-want="$(grep -oE 'sha256:[0-9a-f]{64}' <<< "$(corpus_pin_cell "PostgreSQL test image")" | head -n1)"
-[ -n "$want" ] || fail "docs/VERSIONS.md pins no PostgreSQL test image digest"
+want="$(pin_digest "PostgreSQL test image")"
+[[ -n "$want" ]] || fail "docs/VERSIONS.md pins no PostgreSQL test image digest"
 grep -qF "@$want" "$ci" ||
   fail "$ci does not run the PostgreSQL image $want"
-[ "$failures" -ne "$before" ] || ok "the store cases run the PostgreSQL image $want"
+[[ "$failures" -ne "$before" ]] || ok "the store cases run the PostgreSQL image $want"
 
 # ---- 4d. the FerroSMART release lane ----------------------------------------
 before="$failures"
-want="$(grep -oE 'sha256:[0-9a-f]{64}' <<< "$(corpus_pin_cell "PostgreSQL test image")" | head -n1)"
+want="$(pin_digest "PostgreSQL test image")"
 grep -qF "@$want" compose.yaml ||
   fail "compose.yaml does not run the PostgreSQL image $want"
-want="$(grep -oE 'sha256:[0-9a-f]{64}' <<< "$(corpus_pin_cell "Keycloak test image")" | head -n1)"
+want="$(pin_digest "Keycloak test image")"
 grep -qF "@$want" compose.keycloak.yaml ||
   fail "compose.keycloak.yaml does not run the Keycloak image $want"
 for item in "ZITADEL image" "ZITADEL Login image" "curl image" "Rust build image" "PostgreSQL test image"; do
-  want="$(grep -oE 'sha256:[0-9a-f]{64}' <<< "$(corpus_pin_cell "$item")" | head -n1)"
-  [ -n "$want" ] || fail "docs/VERSIONS.md pins no digest for the $item"
+  want="$(pin_digest "$item")"
+  [[ -n "$want" ]] || fail "docs/VERSIONS.md pins no digest for the $item"
   grep -qF "@$want" compose.zitadel.yaml ||
     fail "compose.zitadel.yaml does not run the $item $want"
 done
-want="$(grep -oE 'sha256:[0-9a-f]{64}' <<< "$(corpus_pin_cell "FerroSMART image base")" | head -n1)"
-[ -n "$want" ] || fail "docs/VERSIONS.md pins no FerroSMART image base digest"
+want="$(pin_digest "FerroSMART image base")"
+[[ -n "$want" ]] || fail "docs/VERSIONS.md pins no FerroSMART image base digest"
 grep -qF "@$want" docker/ferrosmart/Dockerfile ||
   fail "docker/ferrosmart/Dockerfile is not built on the base $want"
-want="$(awk '{ print $1; exit }' <<< "$(corpus_pin_cell "Trivy")")"
+want="$(first_word "$(corpus_pin_cell "Trivy")")"
 for workflow in .github/workflows/release-ferrosmart.yml .github/workflows/release-ferrosmart-scan.yml .github/workflows/image-scan.yml; do
   grep -qF "TRIVY_VERSION: \"$want\"" "$workflow" ||
     fail "$workflow does not run Trivy $want"
 done
 bash scripts/release/install-trivy.sh --sha256 "$want" > /dev/null ||
   fail "scripts/release/install-trivy.sh pins no sha256 for Trivy $want"
-[ "$failures" -ne "$before" ] || ok "the FerroSMART release lane runs the pinned base, database and Trivy"
+[[ "$failures" -ne "$before" ]] || ok "the FerroSMART release lane runs the pinned base, database and Trivy"
 
 # ---- 4e. the Inferno lane's FerroBRIDGE ------------------------------------
 before="$failures"
@@ -415,7 +427,7 @@ grep -qE '^ghcr\.io/ferrohealth/ferropix:[0-9.]+@sha256:[0-9a-f]{64},' <<< "$(co
   fail "docs/VERSIONS.md does not pin the FerroPIX identity source image by tag and digest"
 grep -qF "pinned_image 'FerroPIX identity source image'" scripts/inferno/lane.sh ||
   fail "scripts/inferno/lane.sh does not run the FerroPIX identity source image of docs/VERSIONS.md"
-[ "$failures" -ne "$before" ] || ok "the Inferno lane runs FerroBRIDGE ${tag#v}, the release of its party mappings, and FerroPIX at its pin"
+[[ "$failures" -ne "$before" ]] || ok "the Inferno lane runs FerroBRIDGE ${tag#v}, the release of its party mappings, and FerroPIX at its pin"
 
 # ---- 4f. the screenshot capture's browser ----------------------------------
 before="$failures"
@@ -434,7 +446,7 @@ ROWS
 pin="$(corpus_pin_cell "thirtyfour")"
 grep -qE "^thirtyfour = \{ version = \"${pin//./\\.}\"," Cargo.toml ||
   fail "Cargo.toml does not pin thirtyfour at $pin"
-[ "$failures" -ne "$before" ] || ok "the screenshot capture's browser and client are at their pins"
+[[ "$failures" -ne "$before" ]] || ok "the screenshot capture's browser and client are at their pins"
 
 # ---- 4g. the third-party lane's images --------------------------------------
 before="$failures"
@@ -445,7 +457,7 @@ for item in "HAPI FHIR server image" "Envoy token validator image" "APISIX intro
   grep -qF "pinned_image '$item'" "$third_party" ||
     fail "$third_party does not run the $item of docs/VERSIONS.md"
 done
-[ "$failures" -ne "$before" ] || ok "the third-party lane runs its FHIR server and validator at their pins"
+[[ "$failures" -ne "$before" ]] || ok "the third-party lane runs its FHIR server and validator at their pins"
 
 # ---- 4h. the OpenID Foundation lane's images -------------------------------
 before="$failures"
@@ -457,7 +469,7 @@ for item in "OpenID Foundation conformance suite image" \
   grep -qF "pinned_image '$item'" "$oidf_lane" ||
     fail "$oidf_lane does not run the $item of docs/VERSIONS.md"
 done
-[ "$failures" -ne "$before" ] || ok "the OpenID Foundation lane runs the suite at its pins"
+[[ "$failures" -ne "$before" ]] || ok "the OpenID Foundation lane runs the suite at its pins"
 
 # ---- 4i. every database connection on the network is verified TLS ----------
 # No specification governs this: our own design. PostgreSQL 19 documentation,
@@ -543,7 +555,7 @@ inlined="$(awk '
 [ "$failures" -ne "$before" ] || ok "every committed PostgreSQL URL on the network names sslmode=verify-full"
 
 # ---- 5. the licence ---------------------------------------------------------
-licence="$(awk '{ print $1; exit }' <<< "$(corpus_pin_cell "Project licence")")"
+licence="$(first_word "$(corpus_pin_cell "Project licence")")"
 before="$failures"
 while IFS= read -r path; do
   claimed="$(grep -m1 -oE 'SPDX-License-Identifier: [A-Za-z0-9.+-]+' "$path" | cut -d' ' -f2 || true)"

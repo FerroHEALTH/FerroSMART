@@ -67,22 +67,24 @@ readonly REFUSED='certified|compliant|conformant'
 
 # Prints the endpoint JSON of label $1 with the message $2/$3 $4 and logo $5.
 badge() {
-  local color logo
-  color="$(badge_count_color "$2" "$3")"
-  logo="$(badge_logo_fields "$5")"
-  jq -cn --arg label "$1" --arg message "$2/$3 $4" --arg color "$color" --argjson logo "$logo" \
+  local label="$1" passed="$2" total="$3" outcome="$4" pictogram="$5" color logo
+  color="$(badge_count_color "$passed" "$total")"
+  logo="$(badge_logo_fields "$pictogram")"
+  jq -cn --arg label "$label" --arg message "$passed/$total $outcome" --arg color "$color" --argjson logo "$logo" \
     '{schemaVersion: 1, label: $label, message: $message, color: $color} + $logo'
 }
 
 # The SMART App Launch version docs/VERSIONS.md pins.
 smart_version() {
+  local tree="$1"
   awk -F'|' '$2 ~ /^ SMART App Launch $/ && match($3, /[0-9]+\.[0-9]+\.[0-9]+/) { print substr($3, RSTART, RLENGTH); exit }' \
-    "$1/docs/VERSIONS.md"
+    "$tree/docs/VERSIONS.md"
 }
 
 # The EUDI PID Rulebook version docs/VERSIONS.md of the tree $1 pins.
 pid_version() {
-  awk 'match($0, /EUDI PID Rulebook [0-9]+\.[0-9]+/) { print substr($0, RSTART + 18, RLENGTH - 18); exit }' "$1/docs/VERSIONS.md"
+  local tree="$1"
+  awk 'match($0, /EUDI PID Rulebook [0-9]+\.[0-9]+/) { print substr($0, RSTART + 18, RLENGTH - 18); exit }' "$tree/docs/VERSIONS.md"
 }
 
 # Counts the rows of the PID table of the tree $1 that name a handling and a
@@ -99,8 +101,9 @@ handled() {
 
 # Prints the markdown table of the post-quantum inventory $1.
 pq_table() {
+  local inventory="$1"
   printf '| Use | Algorithm | Safe | Post-quantum standard | Location |\n|---|---|---|---|---|\n'
-  awk -F'\t' '/^(#|$)/ { next } header++ { printf "| %s | %s | %s | %s | `%s` |\n", $1, $2, $3, $4, $5 }' "$1"
+  awk -F'\t' '/^(#|$)/ { next } header++ { printf "| %s | %s | %s | %s | `%s` |\n", $1, $2, $3, $4, $5 }' "$inventory"
 }
 
 # Prints the docs/post-quantum.md of the tree $1 with its table rewritten
@@ -142,7 +145,8 @@ pq_locations() {
 # "<result> <count>" line per result in the suite's order, then "issues"
 # and the issues the rows that did not pass name, ascending.
 oidf_counts() {
-  awk -F'\t' -v plans="$2" '
+  local expected="$1" plans="$2"
+  awk -F'\t' -v plans="$plans" '
     /^(#|$)/ { next }
     $1 ~ plans {
       total++
@@ -173,21 +177,22 @@ oidf_counts() {
       for (i = 1; i <= n; i++) line = line " " ids[i]
       print line
     }
-  ' "$1"
+  ' "$expected"
 }
 
 # Prints the endpoint JSON of the OpenID Foundation badge labelled $1 from
 # the oidf_counts output $2: "<passed>/<total> passed", or with deviations
 # "<passed>/<total>, <n> deviations".
 oidf_badge() {
+  local label="$1" counts="$2"
   local -a count
-  read -r -a count <<< "$2"
+  read -r -a count <<< "$counts"
   if [[ "${count[2]}" -eq 0 ]]; then
-    badge "$1" "${count[0]}" "${count[1]}" passed openid
+    badge "$label" "${count[0]}" "${count[1]}" passed openid
   elif [[ "${count[2]}" -eq 1 ]]; then
-    message_badge "$1" "${count[0]}/${count[1]}, 1 deviation" openid
+    message_badge "$label" "${count[0]}/${count[1]}, 1 deviation" openid
   else
-    message_badge "$1" "${count[0]}/${count[1]}, ${count[2]} deviations" openid
+    message_badge "$label" "${count[0]}/${count[1]}, ${count[2]} deviations" openid
   fi
 }
 
@@ -195,10 +200,10 @@ oidf_badge() {
 # expected.tsv $1 whose plan matches the regular expression $2: each module
 # and the reason its row gives, with the specification text it follows.
 oidf_deviations() {
-  local table
-  table="$(awk -F'\t' -v plans="$2" '
+  local expected="$1" plans="$2" table
+  table="$(awk -F'\t' -v plans="$plans" '
     /^(#|$)/ { next }
-    $1 ~ plans && $5 == "deviation" && $3 !~ /^PASSED/ { printf "| `%s` | %s |\n", $2, $6 }' "$1")"
+    $1 ~ plans && $5 == "deviation" && $3 !~ /^PASSED/ { printf "| `%s` | %s |\n", $2, $6 }' "$expected")"
   [[ -n "$table" ]] || return 0
   printf '\nDeviations, each a module whose outcome a specification FerroSMART follows asks for:\n\n'
   printf '| Module | Why |\n|---|---|\n%s\n' "$table"
@@ -209,10 +214,10 @@ oidf_deviations() {
 # REVIEW: each waits on the certification team's review of the screenshot of
 # FerroSMART's page that the run's browser filled, and none counts as passed.
 oidf_review() {
-  local table
-  table="$(awk -F'\t' -v plans="$2" '
+  local expected="$1" plans="$2" table
+  table="$(awk -F'\t' -v plans="$plans" '
     /^(#|$)/ { next }
-    $1 ~ plans && $3 ~ /^REVIEW/ { printf "| `%s` | %s |\n", $2, $6 }' "$1")"
+    $1 ~ plans && $3 ~ /^REVIEW/ { printf "| `%s` | %s |\n", $2, $6 }' "$expected")"
   [[ -n "$table" ]] || return 0
   printf '\nAwaiting review, each holding the screenshot of FerroSMART'"'"'s page for the\ncertification team; none counts as passed:\n\n'
   printf '| Module | Screenshot |\n|---|---|\n%s\n' "$table"
@@ -220,7 +225,7 @@ oidf_review() {
 
 # Prints the markdown breakdown of the oidf_counts output $1.
 oidf_section() {
-  local result count issues="" id first=1 line=0
+  local counts="$1" result count issues="" id first=1 line=0
   printf '| Result | Modules |\n|---|---|\n'
   while read -r result count; do
     line=$((line + 1))
@@ -230,7 +235,7 @@ oidf_section() {
     else
       printf '| %s | %s |\n' "$result" "$count"
     fi
-  done <<< "$1"
+  done <<< "$counts"
   [[ -n "${issues// /}" ]] || return 0
   printf '\nOpen issues:'
   for id in $issues; do
@@ -244,13 +249,13 @@ oidf_section() {
 # Prints the endpoint JSON of label $1 with the message $2, coloured by the
 # count it opens with, and logo $3.
 message_badge() {
-  local color logo passed total
-  passed="${2%%/*}"
-  total="${2#*/}"
+  local label="$1" message="$2" pictogram="$3" color logo passed total
+  passed="${message%%/*}"
+  total="${message#*/}"
   total="${total%%[!0-9]*}"
   color="$(badge_count_color "$passed" "$total")"
-  logo="$(badge_logo_fields "$3")"
-  jq -cn --arg label "$1" --arg message "$2" --arg color "$color" --argjson logo "$logo" \
+  logo="$(badge_logo_fields "$pictogram")"
+  jq -cn --arg label "$label" --arg message "$message" --arg color "$color" --argjson logo "$logo" \
     '{schemaVersion: 1, label: $label, message: $message, color: $color} + $logo'
 }
 

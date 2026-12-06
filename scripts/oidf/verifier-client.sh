@@ -37,8 +37,8 @@ session=""
 trap 'finish' EXIT
 
 finish() {
-  [ -z "$session" ] || curl -sS -o /dev/null -X DELETE "$webdriver/session/$session" || true
-  [ -z "$driver" ] || kill "$driver" 2> /dev/null || true
+  [[ -z "$session" ]] || curl -sS -o /dev/null -X DELETE "$webdriver/session/$session" || true
+  [[ -z "$driver" ]] || kill "$driver" 2> /dev/null || true
   rm -f "$jar" "$jar.outcome"
 }
 
@@ -46,14 +46,20 @@ get() {
   local -a auth=()
   local arg
   for arg in "$@"; do
-    case "$arg" in "$OIDF_SUITE"/*) [ -z "${CONFORMANCE_TOKEN:-}" ] || auth=(-H "Authorization: Bearer $CONFORMANCE_TOKEN") ;; esac
+    case "$arg" in
+      "$OIDF_SUITE"/*) [[ -z "${CONFORMANCE_TOKEN:-}" ]] || auth=(-H "Authorization: Bearer $CONFORMANCE_TOKEN") ;;
+      *) ;;
+    esac
   done
   curl -sS --cacert "$LANE_DIR/trust.pem" "${auth[@]}" "$@"
 }
 
 # The location a request of the person's browser answers with; empty when
 # the answer is no redirect.
-redirect() { get -c "$jar" -b "$jar" -o /dev/null -w '%{redirect_url}' "$1"; }
+redirect() {
+  local url="$1"
+  get -c "$jar" -b "$jar" -o /dev/null -w '%{redirect_url}' "$url"
+}
 
 # FerroSMART's part of the presentation: what it made of this module's.
 present() {
@@ -75,7 +81,7 @@ present() {
   location=""
   for _ in $(seq 1 10); do
     location=$(get "$OIDF_SUITE/api/log/$module" | jq -r '[.[] | .redirect_uri? // empty | strings][0] // empty')
-    [ -z "$location" ] || break
+    [[ -z "$location" ]] || break
     sleep 1
   done
   case "$location" in
@@ -97,7 +103,10 @@ present() {
 webdriver=http://127.0.0.1:9515
 
 # Calls the WebDriver command PATH of the session with the JSON BODY.
-wd() { curl -sS -X POST -H 'Content-Type: application/json' --data-binary "$2" "$webdriver/session/$session/$1"; }
+wd() {
+  local command="$1" body="$2"
+  curl -sS -X POST -H 'Content-Type: application/json' --data-binary "$body" "$webdriver/session/$session/$command"
+}
 
 # Opens URL in headless Chrome with the cookies FerroSMART set in the jar,
 # and sets `landed` to the location the browser ends at.
@@ -114,7 +123,7 @@ browse() {
   # Chrome's own trust store does not hold.
   session=$(curl -sS -X POST -H 'Content-Type: application/json' "$webdriver/session" --data-binary '{"capabilities":{"alwaysMatch":{"browserName":"chrome","acceptInsecureCerts":true,"goog:chromeOptions":{"args":["--headless=new","--no-sandbox","--disable-gpu","--window-size=1280,960"]}}}}' |
     jq -r '.value.sessionId // empty')
-  [ -n "$session" ] || return 1
+  [[ -n "$session" ]] || return 1
   wd url "$(jq -n --arg url "$issuer/.well-known/smart-configuration" '{url: $url}')" > /dev/null
   host=$(jq -rn --arg v "$issuer" '$v | sub("^https://"; "") | sub("[:/].*$"; "")')
   while IFS=$'\t' read -r name value path secure; do
@@ -133,10 +142,10 @@ evidence() {
   local placeholder="" shot="$LANE_DIR/evidence-$MODULE_NAME.png" body filled
   for _ in $(seq 1 10); do
     placeholder=$(get "$OIDF_SUITE/api/log/$module" | jq -r '[.[] | .upload? // empty | strings][0] // empty')
-    [ -z "$placeholder" ] || break
+    [[ -z "$placeholder" ]] || break
     sleep 1
   done
-  [ -n "$placeholder" ] || {
+  [[ -n "$placeholder" ]] || {
     echo "verifier-client: $MODULE_NAME has no image placeholder" >&2
     return 1
   }
@@ -146,7 +155,7 @@ evidence() {
   filled=$(get -X POST -H 'Content-Type: text/plain' --data-binary "@$body" \
     "$OIDF_SUITE/api/log/$module/images/$placeholder" | jq -r '._id? // empty')
   rm -f "$body"
-  [ -n "$filled" ] || {
+  [[ -n "$filled" ]] || {
     echo "verifier-client: the suite took no image for $MODULE_NAME" >&2
     return 1
   }
@@ -159,7 +168,7 @@ running() { get "$OIDF_SUITE/api/runner/running" | jq -r '.[0] // empty'; }
 status() { get "$OIDF_SUITE/api/info/$module" | jq -r '.status // empty'; }
 
 module=$(running)
-[ -n "$module" ] || {
+[[ -n "$module" ]] || {
   echo "verifier-client: the suite runs no module" >&2
   exit 1
 }
@@ -167,7 +176,7 @@ present > "$jar.outcome"
 outcome=$(cat "$jar.outcome")
 printf '%s\t%s\n' "$MODULE_NAME" "$outcome" >> "$LANE_DIR/logins-$OIDF_PLAN.tsv"
 echo "verifier-client: $OIDF_PLAN $MODULE_NAME: $outcome"
-if [ "$outcome" = accepted ]; then evidence || true; fi
+if [[ "$outcome" = accepted ]]; then evidence || true; fi
 for _ in $(seq 1 20); do
   case "$(status)" in FINISHED | INTERRUPTED) exit 0 ;; *) sleep 1 ;; esac
 done

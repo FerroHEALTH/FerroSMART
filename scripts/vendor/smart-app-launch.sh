@@ -38,6 +38,7 @@ version="$(awk '{ print $1; exit }' <<< "$package_pin")"
 want_sha1="$(corpus_pin_field sha1 "$package_pin")"
 case "$version" in
   *[!A-Za-z0-9.-]*) die "the package pin is not a plain version: '$version'" ;;
+  *) ;;
 esac
 grep -qE '^[0-9a-f]{40}$' <<< "$want_sha1" || die "the package pin names no sha1"
 
@@ -45,7 +46,7 @@ source_pin="$(corpus_pin_cell "SMART App Launch source")"
 repo="$(corpus_pin_repo "$source_pin")"
 tag="$(corpus_pin_field tag "$source_pin")"
 commit="$(corpus_pin_commit "$source_pin")"
-[ -n "$tag" ] || die "the source pin names no tag"
+[[ -n "$tag" ]] || die "the source pin names no tag"
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -55,20 +56,20 @@ meta="$(corpus_get "$registry/$package")" || die "cannot read the registry metad
 registry_sha1="$(jq -r --arg v "$version" '.versions[$v].dist.shasum // empty' <<< "$meta")"
 tarball="$(jq -r --arg v "$version" '.versions[$v].dist.tarball // empty' <<< "$meta")"
 latest="$(jq -r '."dist-tags".latest // empty' <<< "$meta")"
-[ -n "$registry_sha1" ] || die "the registry lists no version $version of $package"
+[[ -n "$registry_sha1" ]] || die "the registry lists no version $version of $package"
 say "the registry's latest is ${latest:-unstated}"
-[ "$registry_sha1" = "$want_sha1" ] ||
+[[ "$registry_sha1" = "$want_sha1" ]] ||
   die "the registry records sha1 $registry_sha1 for $package $version, the pin $want_sha1"
-[ -n "$tarball" ] || die "the registry lists no tarball for $package $version"
+[[ -n "$tarball" ]] || die "the registry lists no tarball for $package $version"
 corpus_download "$tarball" "$tmp/package.tgz" || die "download of $package $version failed"
 got_sha1="$(corpus_sha1 "$tmp/package.tgz")"
-[ "$got_sha1" = "$want_sha1" ] || die "$package $version downloaded with sha1 $got_sha1, the pin $want_sha1"
+[[ "$got_sha1" = "$want_sha1" ]] || die "$package $version downloaded with sha1 $got_sha1, the pin $want_sha1"
 package_sha256="$(corpus_sha256 "$tmp/package.tgz")"
 mkdir -p "$tmp/x"
 tar -xzf "$tmp/package.tgz" -C "$tmp/x"
-[ -f "$tmp/x/package/package.json" ] || die "$package $version has no package/package.json"
+[[ -f "$tmp/x/package/package.json" ]] || die "$package $version has no package/package.json"
 declared="$(jq -r '.version // empty' "$tmp/x/package/package.json")"
-[ "$declared" = "$version" ] || die "package.json declares version $declared, the pin $version"
+[[ "$declared" = "$version" ]] || die "package.json declares version $declared, the pin $version"
 licence="$(jq -r '.license // "unstated"' "$tmp/x/package/package.json")"
 fhir_versions="$(jq -r '(.fhirVersions // []) | join(", ")' "$tmp/x/package/package.json")"
 author="$(jq -r '.author // "unstated"' "$tmp/x/package/package.json")"
@@ -80,9 +81,9 @@ dependencies="$(jq -r '.dependencies // {} | to_entries | map("`\(.key)` \(.valu
 
 say "source $repo tag $tag at $commit"
 resolved="$(corpus_resolve_tag "$repo" "$tag")"
-[ "$resolved" = "$commit" ] || die "tag $tag of $repo now names $resolved, the pin $commit"
+[[ "$resolved" = "$commit" ]] || die "tag $tag of $repo now names $resolved, the pin $commit"
 committed="$(corpus_commit_date "$repo" "$commit")"
-[ -n "$committed" ] || die "cannot read the date of $commit"
+[[ -n "$committed" ]] || die "cannot read the date of $commit"
 # The pages are the publication's only when they predate the package build.
 committed_compact="$(tr -d ':TZ-' <<< "$committed")"
 [ "$committed_compact" \< "$built" ] ||

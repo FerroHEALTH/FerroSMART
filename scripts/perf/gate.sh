@@ -88,8 +88,8 @@ base_rev() {
 # codes N: N lines of JSON, each an authorization code and its PKCE
 # verifier (RFC 7636 §4.1: 43 to 128 unreserved characters).
 codes() {
-  local n
-  for ((n = 1; n <= $1; n++)); do
+  local count="$1" n
+  for ((n = 1; n <= count; n++)); do
     printf '{"code":"perf-code-%07d","verifier":"perf-verifier-%07d-0123456789abcdefghijklmnopqrstuv"}\n' "$n" "$n"
   done
 }
@@ -98,15 +98,16 @@ codes() {
 # CLIENT, each held by its SHA-256 and with the S256 challenge of its
 # verifier, both base64url as the server keeps them.
 seed_sql() {
+  local count="$1" client="$2"
   cat << SQL
 INSERT INTO authorization_code
   (code_hash, client_id, redirect_uri, code_challenge, audience, subject, scope, auth_time, expires_at)
 SELECT rtrim(translate(encode(sha256(convert_to(format('perf-code-%s', lpad(n::text, 7, '0')), 'UTF8')), 'base64'), '+/', '-_'), '='),
-  '$2', '$REDIRECT',
+  '$client', '$REDIRECT',
   rtrim(translate(encode(sha256(convert_to(format('perf-verifier-%s-0123456789abcdefghijklmnopqrstuv', lpad(n::text, 7, '0')), 'UTF8')), 'base64'), '+/', '-_'), '='),
   '$RESOURCE', 'perf-person', 'user/Observation.rs',
   extract(epoch FROM now())::bigint, now() + interval '3 hours'
-FROM generate_series(1, $1) AS n;
+FROM generate_series(1, $count) AS n;
 SQL
 }
 
@@ -119,26 +120,26 @@ b64url() {
 # (RFC 7518 §6.2.1): the last 96 bytes of its SubjectPublicKeyInfo are the
 # uncompressed point's x and y.
 jwk() {
-  local point x y
-  point="$(openssl pkey -in "$1" -pubout -outform DER 2> /dev/null | tail -c 96 | od -An -v -tx1 | tr -d ' \n')"
+  local pem="$1" kid="$2" point x y
+  point="$(openssl pkey -in "$pem" -pubout -outform DER 2> /dev/null | tail -c 96 | od -An -v -tx1 | tr -d ' \n')"
   [[ "${#point}" -eq 192 ]] || return 1
   x="$(printf '%s' "${point:0:96}" | xxd -r -p | b64url)"
   y="$(printf '%s' "${point:96:96}" | xxd -r -p | b64url)"
-  jq -cn --arg x "$x" --arg y "$y" --arg kid "$2" \
+  jq -cn --arg x "$x" --arg y "$y" --arg kid "$kid" \
     '{kty: "EC", crv: "P-384", x: $x, y: $y, kid: $kid, use: "sig", alg: "ES384"}'
 }
 
 # clients DIR KEY: perf/clients written to DIR, the Backend Services client
 # with the JWK Set of the P-384 key in KEY.
 clients() {
-  local file key
-  key="$(jwk "$2" perf-backend-1)" || return 1
-  mkdir -p "$1"
+  local dir="$1" pem="$2" file key
+  key="$(jwk "$pem" perf-backend-1)" || return 1
+  mkdir -p "$dir"
   for file in "$root/$CLIENTS"/*.json; do
     if [[ "${file##*/}" == perf-backend.json ]]; then
-      jq --argjson key "$key" '.jwks = {keys: [$key]}' "$file" > "$1/${file##*/}"
+      jq --argjson key "$key" '.jwks = {keys: [$key]}' "$file" > "$dir/${file##*/}"
     else
-      cp "$file" "$1/"
+      cp "$file" "$dir/"
     fi
   done
 }
@@ -146,7 +147,8 @@ clients() {
 # secret LOG CLIENT: the secret `ferrosmart client apply` printed for CLIENT
 # in LOG.
 secret() {
-  awk -v client="\"$2\"" '$3 == client && $4 == "client_secret" { print $5; exit }' "$1"
+  local log="$1" client="$2"
+  awk -v client="\"$client\"" '$3 == client && $4 == "client_secret" { print $5; exit }' "$log"
 }
 
 # build [BASE]: the base's release server into target/perf-base/ferrosmart,
@@ -186,10 +188,10 @@ wait_for() {
   die "$what did not come up"
 }
 
-# arm_env NAME DB PORT: the environment of the arm NAME, its database DB
-# and its port, one NAME=VALUE a line.
+# arm_env NAME PORT: the environment of the arm NAME and its port, one
+# NAME=VALUE a line; the arm reads its database URL from its db-url file.
 arm_env() {
-  local dir="$WORK/$1" db="$2" port="$3"
+  local dir="$WORK/$1" port="$2"
   printf '%s\n' \
     "FERROSMART__SERVER__LISTEN=127.0.0.1:$port" \
     "FERROSMART__FERROSMART__ISSUER=http://localhost:$port" \
@@ -217,7 +219,7 @@ serve() {
   mkdir -p "$dir"
   chmod 0700 "$dir"
   server_url "$db" > "$dir/db-url"
-  mapfile -t environment < <(arm_env "$name" "$db" "$port")
+  mapfile -t environment < <(arm_env "$name" "$port")
   env "${environment[@]}" "$binary" client apply "$root/$WORK/clients"/*.json > "$dir/apply.log" 2>&1 \
     || die "the $name server refused the clients: $(tail -n 3 "$dir/apply.log" | tr '\n' ' ')"
   env "${environment[@]}" "$binary" serve > "$dir/server.log" 2>&1 &
@@ -227,19 +229,20 @@ serve() {
 # server_up NAME PORT: waits for the arm NAME to answer its SMART
 # configuration, else exits 2 quoting the end of its log.
 server_up() {
+  local name="$1" port="$2"
   for _ in $(seq 1 60); do
-    curl --fail --silent "http://localhost:$2/.well-known/smart-configuration" > /dev/null 2>&1 && return 0
+    curl --fail --silent "http://localhost:$port/.well-known/smart-configuration" > /dev/null 2>&1 && return 0
     sleep 1
   done
-  die "the $1 server did not come up: $(tail -n 5 "$WORK/$1/server.log" 2> /dev/null | tr '\n' ' ')"
+  die "the $name server did not come up: $(tail -n 5 "$WORK/$name/server.log" 2> /dev/null | tr '\n' ' ')"
 }
 
 # access_token PORT: an access token of the server on PORT, from the code
 # past the seeded ones.
 access_token() {
-  local verifier
+  local port="$1" verifier
   verifier="$(printf 'perf-verifier-%07d-0123456789abcdefghijklmnopqrstuv' "$((CODES + 1))")"
-  curl --fail --silent --show-error -X POST "http://localhost:$1/token" \
+  curl --fail --silent --show-error -X POST "http://localhost:$port/token" \
     -d grant_type=authorization_code -d "code=$(printf 'perf-code-%07d' "$((CODES + 1))")" \
     --data-urlencode "redirect_uri=$REDIRECT" -d client_id=perf-app -d "code_verifier=$verifier" |
     jq -er .access_token
@@ -338,9 +341,10 @@ self_test() {
   # shellcheck disable=SC2064 # expand $work now
   trap "rm -r -- '$work'" EXIT
   check() {
+    local what="$1" expected="$2" actual="$3"
     n=$((n + 1))
-    if [[ "$2" != "$3" ]]; then
-      echo "  FAIL: $1: expected [$2], got [$3]" >&2
+    if [[ "$expected" != "$actual" ]]; then
+      echo "  FAIL: $what: expected [$expected], got [$actual]" >&2
       failed=1
     fi
   }
@@ -373,7 +377,10 @@ self_test() {
   check "a client with no secret reads empty" "" "$(secret "$work/apply.log" perf-app)"
   local repo="$work/repo" saved_root="$root"
   git init --quiet "$repo"
-  commit() { git -C "$repo" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit --quiet --allow-empty -m "$1"; }
+  commit() {
+    local subject="$1"
+    git -C "$repo" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit --quiet --allow-empty -m "$subject"
+  }
   commit one
   commit two
   git -C "$repo" -c tag.gpgsign=false tag ferrosmart-v0.0.1

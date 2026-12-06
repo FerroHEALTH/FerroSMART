@@ -62,7 +62,7 @@ answer=$(LAUNCH_USER=clinician LAUNCH_PASSWORD=$password \
 payload() {
   local part
   part=$(cut -d. -f2 <<< "$1" | tr '_-' '/+')
-  while [ $((${#part} % 4)) -ne 0 ]; do part="$part="; done
+  while [[ $((${#part} % 4)) -ne 0 ]]; do part="$part="; done
   base64 -d <<< "$part"
 }
 
@@ -71,9 +71,9 @@ for wanted in openid fhirUser user/Patient.rs; do
   grep -qw -- "$wanted" <<< "$scope" || fail "the token response does not grant $wanted: $scope"
 done
 id_token=$(jq -r '.id_token // empty' <<< "$answer")
-[ -n "$id_token" ] || fail "the token response carries no id_token"
+[[ -n "$id_token" ]] || fail "the token response carries no id_token"
 got=$(payload "$id_token" | jq -r '.fhirUser // empty')
-[ "$got" = "$fhir_user" ] || fail "the ID Token's fhirUser is '$got', the realm maps '$fhir_user'"
+[[ "$got" = "$fhir_user" ]] || fail "the ID Token's fhirUser is '$got', the realm maps '$fhir_user'"
 got=$(payload "$(jq -r .access_token <<< "$answer")" | jq -r '.fhirUser // empty')
-[ "$got" = "$fhir_user" ] || fail "the access token's fhirUser is '$got', the realm maps '$fhir_user'"
+[[ "$got" = "$fhir_user" ]] || fail "the access token's fhirUser is '$got', the realm maps '$fhir_user'"
 echo "keycloak-launch: a standalone launch through Keycloak granted '$scope' with fhirUser $fhir_user"

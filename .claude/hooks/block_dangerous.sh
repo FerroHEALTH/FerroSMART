@@ -20,7 +20,7 @@ if command -v jq >/dev/null 2>&1; then
 else
   cmd="$payload"
 fi
-[ -n "${cmd:-}" ] || exit 0
+[[ -n "${cmd:-}" ]] || exit 0
 
 # A delete carrying both -r and -f (combined or separate flags), unless it is
 # scoped under /tmp.
