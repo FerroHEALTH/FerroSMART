@@ -54,6 +54,7 @@ rotation_period = "90d"
 
 [ferrosmart.database]
 max_connections = 16
+unverified_transport = false
 
 [ferrosmart.branding]
 consent_text = ""
