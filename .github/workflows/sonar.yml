@@ -37,7 +37,8 @@ jobs:
         image: postgres:19.0@sha256:bb6e70add742cd868fb62cb3b2f67d1dd2bdd2b65a521e778420748753687c60
         env:
           POSTGRES_USER: ferrosmart
-          POSTGRES_PASSWORD: ferrosmart
+          # Trust: an ephemeral server on the runner, with no password to leak.
+          POSTGRES_HOST_AUTH_METHOD: trust
           POSTGRES_DB: postgres
         ports:
           - 5432:5432
@@ -47,7 +48,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      FERROSMART_TEST_PG_URL: postgres://ferrosmart:ferrosmart@localhost:5432/postgres
+      FERROSMART_TEST_PG_URL: postgres://ferrosmart@localhost:5432/postgres
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
