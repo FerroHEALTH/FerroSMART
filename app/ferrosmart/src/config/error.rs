@@ -107,6 +107,23 @@ pub enum Error {
         /// The rule broken.
         rule: &'static str,
     },
+    /// The database URL is no URL the PostgreSQL driver reads.
+    #[error("`{key}` is no URL the PostgreSQL driver reads")]
+    DatabaseUrl {
+        /// The key of the URL.
+        key: &'static str,
+    },
+    /// The database URL reaches a host on the network with an `sslmode`
+    /// that does not verify the server's certificate and host name.
+    #[error(
+        "`{key}` names sslmode={mode}, which does not verify the server's certificate and host name (PostgreSQL 19 documentation, section 32.19.1); set sslmode=verify-full with sslrootcert, reach a loopback host or a Unix socket, or set `ferrosmart.database.unverified_transport = true` to accept it"
+    )]
+    UnverifiedDatabase {
+        /// The key of the URL.
+        key: &'static str,
+        /// The `sslmode` the URL names, `prefer` when it names none.
+        mode: &'static str,
+    },
     /// A lifetime that must be positive is zero.
     #[error("`{key}` must be greater than zero")]
     Zero {

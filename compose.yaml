@@ -20,7 +20,7 @@
 #
 #   mkdir -p secrets
 #   openssl rand -hex 24 > secrets/postgres_password
-#   printf 'postgresql://ferrosmart:%s@postgres:5432/ferrosmart?sslmode=disable' \
+#   printf 'postgresql://ferrosmart:%s@postgres:5432/ferrosmart?sslmode=verify-full&sslrootcert=/etc/postgres-ca/ca.pem' \
 #     "$(cat secrets/postgres_password)" > secrets/database_url
 #   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out secrets/signing_key.pem
 #   chmod 0644 secrets/database_url secrets/signing_key.pem
@@ -76,6 +76,12 @@
 # To serve another machine, put a reverse proxy that terminates TLS in front
 # and set FERROSMART_ISSUER to its https URL.
 #
+# DATABASE TLS. FerroSMART reaches PostgreSQL over TLS 1.3 and verifies its
+# certificate and host name (sslmode=verify-full), under a development CA
+# the `postgres-tls` service makes on the first `up`: NOT for anything real.
+# PostgreSQL admits no connection over the network without TLS. For a
+# deployment, point the URL at your own PostgreSQL and its CA's certificate.
+#
 # HEALTH. The image's HEALTHCHECK runs `ferrosmart healthcheck`, which asks the
 # server for GET /health/readiness on loopback and exits 0 only on 200, so
 # `docker compose ps` shows FerroSMART healthy once it serves and its database
@@ -120,8 +126,32 @@ services:
         read_only: true
         bind:
           create_host_path: true
+      # The certificate of PostgreSQL's development CA, which the
+      # postgres-tls service writes and the database URL's sslrootcert names.
+      - postgres-ca:/etc/postgres-ca:ro
     cap_drop:
       - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  # Makes PostgreSQL's development CA, its server certificate for the name
+  # `postgres` and its pg_hba.conf (the postgres-tls-sh config), then exits.
+  # It runs the pinned PostgreSQL image below for its `openssl`, with no
+  # network, and keeps CHOWN alone, to hand the key to the postgres user.
+  postgres-tls:
+    image: postgres:19.0@sha256:bb6e70add742cd868fb62cb3b2f67d1dd2bdd2b65a521e778420748753687c60
+    entrypoint: ["sh", "/postgres-tls.sh", "postgres", "scram-sha-256"]
+    network_mode: none
+    configs:
+      - source: postgres-tls-sh
+        target: /postgres-tls.sh
+    volumes:
+      - postgres-tls:/tls
+      - postgres-ca:/ca
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
     security_opt:
       - no-new-privileges:true
 
@@ -132,6 +162,24 @@ services:
     image: postgres:19.0@sha256:bb6e70add742cd868fb62cb3b2f67d1dd2bdd2b65a521e778420748753687c60
     container_name: ferrosmart-postgres
     restart: unless-stopped
+    # TLS 1.3 alone, with the certificate the postgres-tls service made, and
+    # its pg_hba.conf, which admits a connection over the network only over
+    # TLS.
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_min_protocol_version=TLSv1.3
+      - -c
+      - ssl_cert_file=/etc/postgres-tls/server.pem
+      - -c
+      - ssl_key_file=/etc/postgres-tls/server-key.pem
+      - -c
+      - hba_file=/etc/postgres-tls/pg_hba.conf
+    depends_on:
+      postgres-tls:
+        condition: service_completed_successfully
     environment:
       POSTGRES_DB: ferrosmart
       POSTGRES_USER: ferrosmart
@@ -140,6 +188,7 @@ services:
       - postgres_password
     volumes:
       - postgres-data:/var/lib/postgresql
+      - postgres-tls:/etc/postgres-tls:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "ferrosmart", "-d", "ferrosmart"]
       interval: 5s
@@ -159,6 +208,52 @@ services:
       - no-new-privileges:true
     # No published port: only FerroSMART reaches the database.
 
+configs:
+  # PostgreSQL's development CA and certificate (the postgres-tls service
+  # above), for the service name and host authentication method it is given.
+  postgres-tls-sh:
+    # source: docker/quickstart/postgres-tls.sh
+    content: |
+      #!/bin/sh
+      # SPDX-FileCopyrightText: Cadasto B.V.
+      # SPDX-License-Identifier: BUSL-1.1
+      #
+      # A quickstart PostgreSQL's TLS (compose.yaml, the `postgres-tls` service),
+      # run by each `docker compose up`. It makes a development CA, NOT for
+      # anything real, and with it a certificate for the name $$1: the certificate,
+      # its key (0600, owned by postgres) and a pg_hba.conf that admits the
+      # network over TLS alone, by the method $$2, go onto the volume PostgreSQL
+      # mounts, the CA's certificate onto the volume its clients trust, and the
+      # CA's key is discarded. A set already on the volumes is kept. No
+      # specification governs this: our own design.
+      set -eu
+
+      name=$$1
+      method=$$2
+      if [ -f /tls/server.pem ] && [ -f /tls/server-key.pem ] && [ -f /tls/pg_hba.conf ] &&
+        [ -f /ca/ca.pem ]; then
+        exit 0
+      fi
+      work="$$(mktemp -d)"
+      openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 \
+        -subj "/CN=ferrosmart-quickstart-$$name-ca" -keyout "$$work/ca-key.pem" \
+        -out "$$work/ca.pem" 2> /dev/null
+      openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+        -subj "/CN=$$name" -keyout "$$work/server-key.pem" -out "$$work/server.csr" 2> /dev/null
+      printf '%s\n' "subjectAltName = DNS:$$name" 'basicConstraints = critical, CA:FALSE' \
+        'keyUsage = critical, digitalSignature' 'extendedKeyUsage = serverAuth' > "$$work/server.ext"
+      openssl x509 -req -in "$$work/server.csr" -CA "$$work/ca.pem" -CAkey "$$work/ca-key.pem" \
+        -set_serial 1 -days 3650 -extfile "$$work/server.ext" -out "$$work/server.pem" 2> /dev/null
+      rm -f "$$work/ca-key.pem" "$$work/server.csr" "$$work/server.ext"
+      printf 'local all all trust\nhostssl all all all %s\n' "$$method" > "$$work/pg_hba.conf"
+      chmod 0444 "$$work/server.pem" "$$work/pg_hba.conf" "$$work/ca.pem"
+      chmod 0600 "$$work/server-key.pem"
+      cp -f "$$work/server.pem" "$$work/server-key.pem" "$$work/pg_hba.conf" /tls/
+      chown postgres:postgres /tls/server-key.pem
+      cp -f "$$work/ca.pem" /ca/
+      rm -f "$$work/server.pem" "$$work/server-key.pem" "$$work/pg_hba.conf" "$$work/ca.pem"
+      rmdir "$$work"
+
 secrets:
   postgres_password:
     file: ./secrets/postgres_password
@@ -169,3 +264,5 @@ secrets:
 
 volumes:
   postgres-data:
+  postgres-tls:
+  postgres-ca:

@@ -58,7 +58,7 @@ docker build --quiet -f "$root/docker/ferrosmart/Dockerfile" \
 # compose.keycloak.yaml make them.
 mkdir -p "$root/secrets"
 openssl rand -hex 24 > "$root/secrets/postgres_password"
-printf 'postgresql://ferrosmart:%s@postgres:5432/ferrosmart?sslmode=disable' \
+printf 'postgresql://ferrosmart:%s@postgres:5432/ferrosmart?sslmode=verify-full&sslrootcert=/etc/postgres-ca/ca.pem' \
   "$(cat "$root/secrets/postgres_password")" > "$root/secrets/database_url"
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 \
   -out "$root/secrets/signing_key.pem" 2> /dev/null

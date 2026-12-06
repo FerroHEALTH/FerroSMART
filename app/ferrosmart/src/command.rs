@@ -258,6 +258,12 @@ async fn migrated(settings: &Settings, connections: u32) -> Result<Store, Failur
 
 /// Serves the state `settings` describe until `SIGTERM` or `SIGINT`.
 async fn listen_and_serve(settings: Settings) -> Result<ExitCode, Failure> {
+    if let Some(mode) = settings.unverified_transport {
+        tracing::warn!(
+            sslmode = mode,
+            "ferrosmart.database.unverified_transport accepts a database connection that does not verify the server's certificate and host name"
+        );
+    }
     let listen = settings.server.listen;
     let section = settings.server.clone();
     let store = migrated(&settings, settings.max_connections).await?;

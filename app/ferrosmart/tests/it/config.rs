@@ -324,6 +324,60 @@ fn a_missing_database_url_is_refused() {
     ));
 }
 
+// NOTE: PostgreSQL 19 documentation, section 32.19.1 and Table 32.4, only verify-full checks the
+// server's chain and host name, so a URL to a host on the network takes no less.
+#[test]
+fn a_database_url_to_a_network_host_verifies_the_server_unless_the_escape_accepts_it() {
+    let keys = Keys::new();
+    let section = |url: &str, extra: &str| {
+        format!(
+            "[ferrosmart]\nissuer = \"https://smart.example.org\"\n[ferrosmart.database]\nurl = {url:?}\n{extra}"
+        )
+    };
+    let refused = config(
+        &section(
+            "postgresql://smart:pw@db.example.org/smart?sslmode=require",
+            "",
+        ),
+        &keys,
+    )
+    .resolve();
+    assert!(
+        matches!(
+            refused,
+            Err(Error::UnverifiedDatabase {
+                key: "ferrosmart.database.url",
+                mode: "require"
+            })
+        ),
+        "{refused:?}"
+    );
+    let verified = config(
+        &section(
+            "postgresql://smart:pw@db.example.org/smart?sslmode=verify-full&sslrootcert=/ca.pem",
+            "",
+        ),
+        &keys,
+    )
+    .resolve()
+    .expect("verify-full resolves");
+    assert_eq!(None, verified.unverified_transport);
+    let accepted = config(
+        &section(
+            "postgresql://smart:pw@db.example.org/smart?sslmode=disable",
+            "unverified_transport = true\n",
+        ),
+        &keys,
+    )
+    .resolve()
+    .expect("the escape accepts it");
+    assert_eq!(Some("disable"), accepted.unverified_transport);
+    let loopback = config(&section(crate::support::UNREACHED_DATABASE, ""), &keys)
+        .resolve()
+        .expect("a loopback host resolves");
+    assert_eq!(None, loopback.unverified_transport);
+}
+
 // NOTE: openEHR ITS-REST 1.1.0, ehr_get_by_subject, the namespace an EHR is looked
 // up by is matched against `EHR_STATUS.subject`, which only an openEHR server holds.
 #[test]

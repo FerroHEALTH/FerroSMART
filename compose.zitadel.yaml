@@ -44,20 +44,60 @@
 # plain `http` issuer on a loopback host only, so this is a local example: a
 # deployment serves ZITADEL and FerroSMART over TLS on their own names.
 #
-# ZITADEL's database trusts every connection on the project's own network and
-# publishes no port; it holds ZITADEL's data alone.
+# ZITADEL's database trusts every connection on the project's own network
+# that arrives over TLS 1.3, and publishes no port; it holds ZITADEL's data
+# alone. ZITADEL verifies its certificate and host name (sslmode=verify-full
+# in the DSN, a libpq connection URL as `cmd/defaults.yaml`
+# Database.postgres.DSN names it), under the development CA the
+# `zitadel-postgres-tls` service makes: NOT for anything real.
 
 name: ferrosmart
 
 services:
+  # The development CA, certificate and pg_hba.conf of ZITADEL's database,
+  # made by compose.yaml's postgres-tls-sh config for the name
+  # `zitadel-postgres`, as compose.yaml's postgres-tls service makes them.
+  zitadel-postgres-tls:
+    image: postgres:19.0@sha256:bb6e70add742cd868fb62cb3b2f67d1dd2bdd2b65a521e778420748753687c60
+    entrypoint: ["sh", "/postgres-tls.sh", "zitadel-postgres", "trust"]
+    network_mode: none
+    configs:
+      - source: postgres-tls-sh
+        target: /postgres-tls.sh
+    volumes:
+      - zitadel-postgres-tls:/tls
+      - zitadel-postgres-ca:/ca
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+    security_opt:
+      - no-new-privileges:true
+
   zitadel-postgres:
     image: postgres:19.0@sha256:bb6e70add742cd868fb62cb3b2f67d1dd2bdd2b65a521e778420748753687c60
     container_name: ferrosmart-zitadel-postgres
     restart: unless-stopped
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_min_protocol_version=TLSv1.3
+      - -c
+      - ssl_cert_file=/etc/postgres-tls/server.pem
+      - -c
+      - ssl_key_file=/etc/postgres-tls/server-key.pem
+      - -c
+      - hba_file=/etc/postgres-tls/pg_hba.conf
+    depends_on:
+      zitadel-postgres-tls:
+        condition: service_completed_successfully
     environment:
       POSTGRES_HOST_AUTH_METHOD: trust
     volumes:
       - zitadel-data:/var/lib/postgresql
+      - zitadel-postgres-tls:/etc/postgres-tls:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "postgres"]
       interval: 5s
@@ -81,7 +121,7 @@ services:
       ZITADEL_EXTERNALPORT: "8280"
       ZITADEL_EXTERNALSECURE: "false"
       ZITADEL_TLS_ENABLED: "false"
-      ZITADEL_DATABASE_POSTGRES_DSN: postgresql://postgres@zitadel-postgres:5432/postgres?sslmode=disable
+      ZITADEL_DATABASE_POSTGRES_DSN: postgresql://postgres@zitadel-postgres:5432/postgres?sslmode=verify-full&sslrootcert=/etc/zitadel-postgres-ca/ca.pem
       # cmd/defaults.yaml HTTPClient.DenyList without localhost, 127.0.0.0/8 and
       # ::1/128, where the example's target listens.
       ZITADEL_HTTPCLIENT_DENYLIST: 0.0.0.0/8,10.0.0.0/8,100.64.0.0/10,169.254.0.0/16,172.16.0.0/12,192.168.0.0/16,198.18.0.0/15,::/128,fc00::/7,fe80::/10
@@ -102,6 +142,7 @@ services:
       - zitadel_masterkey
     volumes:
       - zitadel-bootstrap:/zitadel/bootstrap
+      - zitadel-postgres-ca:/etc/zitadel-postgres-ca:ro
     # FerroSMART's and the login's ports are published here, since they share
     # this namespace.
     ports:
@@ -213,5 +254,7 @@ secrets:
 
 volumes:
   zitadel-data:
+  zitadel-postgres-tls:
+  zitadel-postgres-ca:
   zitadel-bootstrap:
   zitadel-fhir-user-target:
