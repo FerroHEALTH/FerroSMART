@@ -65,6 +65,12 @@ Actions Security Cheat Sheet, SLSA v1.0, OpenSSF Scorecard, and Sigstore.
   advisory, on a push to `main`, weekly, and on a pull request that changes a
   Rust source, a Cargo file or `.github/`; never on a merge group, and a
   newer push cancels a running analysis (owner decision, 2026-11-25).
+- `.github/workflows/sonar.yml`: SonarQube Cloud, advisory and gating no
+  merge, on a push to `main` and weekly, never on a pull request or a merge
+  group, a newer push cancelling a running analysis (owner decision,
+  2026-11-25). It imports the lcov report of the instrumented workspace
+  tests; the scope is `sonar-project.properties`. A finding is fixed by hand
+  in a normal change or recorded on the tracker with its reason.
 - `.github/workflows/scorecard.yml`: OpenSSF Scorecard, published to the
   OpenSSF API and to code scanning.
 - `.github/workflows/release.yml`: dormant until a `v*` tag is pushed. It

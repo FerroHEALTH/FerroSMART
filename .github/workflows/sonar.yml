@@ -1,0 +1,95 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: BUSL-1.1
+
+# SonarQube Cloud analysis beside CodeQL. Advisory: it gates no merge, and a
+# finding is fixed by hand in a normal change or recorded on the tracker with
+# its reason. The scan scope lives in sonar-project.properties.
+# SONAR_HOST_URL is not needed for SonarQube Cloud (SonarSource/
+# sonarqube-scan-action README, v8.2.1).
+name: SonarQube Cloud
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 4 * * 1" # Mondays 04:17 UTC
+
+# It runs on a push to main and weekly, never on a pull request or a merge
+# group: it gates no merge, and the org shares 20 concurrent jobs that the
+# gates need (owner decision, 2026-11-25). A newer push to main replaces a
+# running analysis.
+concurrency:
+  group: sonar-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  scan:
+    name: analyze
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    permissions:
+      contents: read
+    # The PostgreSQL of FerroSMART's store cases, as in ci.yml's test job.
+    services:
+      postgres:
+        image: postgres:19.0@sha256:bb6e70add742cd868fb62cb3b2f67d1dd2bdd2b65a521e778420748753687c60
+        env:
+          POSTGRES_USER: ferrosmart
+          POSTGRES_PASSWORD: ferrosmart
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ferrosmart"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      FERROSMART_TEST_PG_URL: postgres://ferrosmart:ferrosmart@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history: Sonar assigns issues and new-code status by blame.
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The lcov file sonar.rust.lcov.reportPaths names, from the workspace
+      # tests ci.yml's test job runs, with every feature on.
+      - uses: ./.github/actions/setup-rust
+        with:
+          # llvm-tools-preview carries the profdata reader cargo-llvm-cov needs.
+          components: llvm-tools-preview
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e # v2.90.10
+        with:
+          tool: cargo-llvm-cov,cargo-nextest
+      # The Brands Bundle case reads the FHIR packages the SMART package
+      # depends on, fetched at build time and never committed (#602).
+      - name: Read the pinned FHIR packages
+        id: fhir-packages
+        run: echo "key=$(bash scripts/vendor/fhir-packages.sh --cache-key)" >> "$GITHUB_OUTPUT"
+      - name: Restore the FHIR packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: docs/specs/fhir-packages/*/package.tgz
+          key: ${{ steps.fhir-packages.outputs.key }}
+      - name: Fetch and verify the FHIR packages
+        run: bash scripts/vendor/fhir-packages.sh
+      - name: Instrumented tests to lcov
+        run: |
+          set -euo pipefail
+          cargo llvm-cov nextest --workspace --all-features --locked --no-tests=pass --lcov --output-path lcov.info
+          lines="$(grep -c '^DA:' lcov.info || true)"
+          echo "lcov.info carries ${lines} line records"
+          if [[ "${lines}" == "0" ]]; then
+            echo "the coverage report is empty" >&2
+            exit 1
+          fi
+
+      # No sonar.projectVersion: the new-code window is the project's own
+      # setting.
+      - uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
