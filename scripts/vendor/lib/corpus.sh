@@ -48,7 +48,7 @@ corpus_pin_cell() {
       if (k == item) { print v; exit }
     }
   ' "$corpus_matrix")"
-  [ -n "$cell" ] || die "$corpus_matrix has no '$item' row"
+  [[ -n "$cell" ]] || die "$corpus_matrix has no '$item' row"
   printf '%s\n' "$cell"
 }
 
@@ -80,7 +80,7 @@ corpus_pin_repo() {
 corpus_pin_commit() {
   local pin="$1" commit
   commit="$(grep -oE '[0-9a-f]{40}' <<< "$pin" | head -n1)"
-  [ -n "$commit" ] || die "the pin '$pin' names no commit"
+  [[ -n "$commit" ]] || die "the pin '$pin' names no commit"
   printf '%s\n' "$commit"
 }
 
@@ -88,7 +88,7 @@ corpus_pin_commit() {
 corpus_pin_tag() {
   local pin="$1" tag
   tag="$(corpus_pin_field tag "$pin")"
-  [ -n "$tag" ] || die "the pin '$pin' names no tag"
+  [[ -n "$tag" ]] || die "the pin '$pin' names no tag"
   printf '%s\n' "$tag"
 }
 
@@ -129,7 +129,7 @@ corpus_resolve_tag() {
     die "cannot resolve tag $tag of $repo"
   kind="$(jq -r '.object.type // empty' <<< "$ref")"
   sha="$(jq -r '.object.sha // empty' <<< "$ref")"
-  if [ "$kind" = "tag" ]; then
+  if [[ "$kind" = "tag" ]]; then
     url="$(jq -r '.object.url // empty' <<< "$ref")"
     sha="$(corpus_api "$url" | jq -r '.object.sha // empty')"
   fi
@@ -155,7 +155,7 @@ corpus_fetch() {
   mkdir -p "$into/tree"
   tar -xzf "$into/corpus.tar.gz" -C "$into/tree"
   root="$into/tree/${repo##*/}-$commit"
-  [ -d "$root" ] || die "the archive of $repo does not carry commit $commit"
+  [[ -d "$root" ]] || die "the archive of $repo does not carry commit $commit"
   printf '%s\n' "$root"
 }
 
@@ -165,7 +165,7 @@ corpus_take() {
   local src="$1" dest="$2" path
   shift 2
   for path in "$@"; do
-    [ -e "$src/$path" ] || die "the archive has no $path"
+    [[ -e "$src/$path" ]] || die "the archive has no $path"
     mkdir -p "$dest/$(dirname "$path")"
     cp -R "$src/$path" "$dest/$path"
   done
@@ -187,21 +187,21 @@ corpus_take_raw() {
         dir="${path%/}"
         listing="$(corpus_api "https://api.github.com/repos/$repo/git/trees/$commit:$dir?recursive=1")" ||
           die "$repo at $commit has no directory $dir"
-        [ "$(jq -r '.truncated' <<< "$listing")" = "false" ] || die "the tree of $dir is truncated"
+        [[ "$(jq -r '.truncated' <<< "$listing")" = "false" ]] || die "the tree of $dir is truncated"
         while IFS=$'\t' read -r file want; do
           corpus_take_raw_one "$repo" "$commit" "$dest" "$dir/$file" "$want"
         done < <(jq -r '.tree[] | select(.type == "blob") | [.path, .sha] | @tsv' <<< "$listing")
         ;;
       *)
         dir="$(dirname "$path")"
-        if [ ! -f "$scratch/$dir.tsv" ]; then
+        if [[ ! -f "$scratch/$dir.tsv" ]]; then
           mkdir -p "$(dirname "$scratch/$dir.tsv")"
-          listing="$(corpus_api "https://api.github.com/repos/$repo/git/trees/$commit:$([ "$dir" = . ] || printf '%s' "$dir")")" ||
+          listing="$(corpus_api "https://api.github.com/repos/$repo/git/trees/$commit:$([[ "$dir" = . ]] || printf '%s' "$dir")")" ||
             die "$repo at $commit has no directory $dir"
           jq -r '.tree[] | select(.type == "blob") | [.path, .sha] | @tsv' <<< "$listing" > "$scratch/$dir.tsv"
         fi
         want="$(awk -F'\t' -v f="$(basename "$path")" '$1 == f { print $2; exit }' "$scratch/$dir.tsv")"
-        [ -n "$want" ] || die "$repo at $commit has no file $path"
+        [[ -n "$want" ]] || die "$repo at $commit has no file $path"
         corpus_take_raw_one "$repo" "$commit" "$dest" "$path" "$want"
         ;;
     esac
@@ -216,7 +216,7 @@ corpus_take_raw_one() {
   corpus_download "https://raw.githubusercontent.com/$repo/$commit/$path" "$dest/$path" ||
     die "download of $path failed"
   got="$(corpus_blob_id "$dest/$path")"
-  [ "$got" = "$want" ] || die "$path has blob id $got, the commit records $want"
+  [[ "$got" = "$want" ]] || die "$path has blob id $got, the commit records $want"
 }
 
 # The git blob id of the file $1: sha1 over `blob <size>\0` and the bytes.
