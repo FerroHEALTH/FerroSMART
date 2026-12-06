@@ -32,7 +32,7 @@ export function enhance(root) {
       window.location.assign(link.href);
       return;
     }
-    if (!credential || credential.protocol !== PROTOCOL) {
+    if (credential?.protocol !== PROTOCOL) {
       window.location.assign(link.href);
       return;
     }
