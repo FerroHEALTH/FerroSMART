@@ -23,7 +23,7 @@
 # CURL_CA_BUNDLE names a private root.
 set -euo pipefail
 
-[ "$#" -ge 2 ] || {
+[[ "$#" -ge 2 ]] || {
   echo "usage: scripts/idp/authorize.sh LOGIN <authorization_url> [--follow]" >&2
   exit 2
 }
@@ -43,7 +43,7 @@ fail() {
 redirect() {
   local location
   location=$(curl -sS -c "$jar" -b "$jar" -o /dev/null -w '%{redirect_url}' "$@")
-  [ -n "$location" ] || fail "expected a redirect from $*"
+  [[ -n "$location" ]] || fail "expected a redirect from $*"
   printf '%s\n' "$location"
 }
 
@@ -61,7 +61,7 @@ case "$login" in
   keycloak)
     page=$(curl -sS -c "$jar" -b "$jar" "$location")
     action=$(attribute "$page" '<form[^>]*id="kc-form-login"[^>]*>' action)
-    [ -n "$action" ] || fail "the provider's page has no login form"
+    [[ -n "$action" ]] || fail "the provider's page has no login form"
     location=$(redirect --data-urlencode "username=$LAUNCH_USER" --data-urlencode "password=$LAUNCH_PASSWORD" "$action")
     ;;
   zitadel)
@@ -70,7 +70,7 @@ case "$login" in
     : "${ZITADEL_API:?the API base of ZITADEL}" "${ZITADEL_LOGIN_PAT_FILE:?the token of the login client}"
     location=$(redirect "$location")
     request=$(sed -nE 's/.*[?&]authRequest=([^&]+).*/\1/p' <<< "$location")
-    [ -n "$request" ] || fail "ZITADEL named no auth request: $location"
+    [[ -n "$request" ]] || fail "ZITADEL named no auth request: $location"
     zitadel() {
       curl -fsS -X POST -H "Authorization: Bearer $(cat "$ZITADEL_LOGIN_PAT_FILE")" \
         -H 'Content-Type: application/json' "$ZITADEL_API/$1" -d "$2"
@@ -96,7 +96,7 @@ if [[ "$location" == "$issuer"/picker* ]]; then
   page=$(curl -sS -c "$jar" -b "$jar" -G "$issuer/picker" --data-urlencode "name=$LAUNCH_PATIENT_NAME")
   form_token=$(attribute "$page" '<input[^>]*name="form_token"[^>]*>' value)
   patient=$(attribute "$page" '<input[^>]*name="patient"[^>]*>' value)
-  [ -n "$form_token" ] && [ -n "$patient" ] || fail "the picker found no patient named $LAUNCH_PATIENT_NAME"
+  [[ -n "$form_token" ]] && [[ -n "$patient" ]] || fail "the picker found no patient named $LAUNCH_PATIENT_NAME"
   location=$(redirect --data-urlencode "form_token=$form_token" --data-urlencode "patient=$patient" "$issuer/picker")
 fi
 
@@ -108,7 +108,7 @@ case "$location" in
   "$issuer"/consent*)
     page=$(curl -sS -c "$jar" -b "$jar" "$location")
     form_token=$(attribute "$page" '<input[^>]*name="form_token"[^>]*>' value)
-    [ -n "$form_token" ] || fail "the consent page has no form token"
+    [[ -n "$form_token" ]] || fail "the consent page has no form token"
     approve=(--data-urlencode "form_token=$form_token" --data-urlencode "decision=approve")
     while IFS= read -r offered; do
       approve+=(--data-urlencode "scope=$offered")
@@ -120,6 +120,6 @@ esac
 printf '%s\n' "$location"
 
 # 4. The browser follows the redirect to the app.
-if [ "$follow" = --follow ]; then
+if [[ "$follow" = --follow ]]; then
   curl -fsS -o /dev/null "$location" || fail "the app did not take its redirect: $location"
 fi

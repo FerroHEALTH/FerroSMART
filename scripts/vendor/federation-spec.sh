@@ -42,7 +42,7 @@ commit="$(corpus_pin_commit "$pin")"
 
 say "$repo at $commit"
 committed="$(corpus_commit_date "$repo" "$commit")"
-[ -n "$committed" ] || die "cannot read the date of $commit"
+[[ -n "$committed" ]] || die "cannot read the date of $commit"
 
 rm -rf "$dest"
 mkdir -p "$dest"
@@ -51,7 +51,7 @@ grep -qF "spec-version: '$version'" "$dest/antora.yml" ||
   die "antora.yml at $commit does not declare spec-version $version"
 status="$(sed -n "s/^ *spec-status: '\(.*\)'$/\1/p" "$dest/antora.yml")"
 dated="$(sed -n "s/^ *spec-date: '\(.*\)'$/\1/p" "$dest/antora.yml")"
-[ -n "$status" ] && [ -n "$dated" ] || die "antora.yml at $commit names no status or date"
+[[ -n "$status" ]] && [[ -n "$dated" ]] || die "antora.yml at $commit names no status or date"
 head -n 3 "$dest/LICENSE" | grep -qF "CC0 1.0 Universal" ||
   die "the LICENSE at $commit is no longer CC0 1.0 Universal"
 

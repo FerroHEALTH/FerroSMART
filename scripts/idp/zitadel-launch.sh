@@ -31,7 +31,7 @@ fail() {
 }
 
 image=$(grep -E '^\| ZITADEL image \|' "$root/docs/VERSIONS.md" | grep -oE 'ghcr\.io/zitadel/zitadel:[^`]+@sha256:[0-9a-f]{64}' | head -1)
-[ -n "$image" ] || fail "no ZITADEL image pin in docs/VERSIONS.md"
+[[ -n "$image" ]] || fail "no ZITADEL image pin in docs/VERSIONS.md"
 
 fhir_user="http://localhost:8090/fhir/Practitioner/example"
 openssl rand -hex 16 | tr -d '\n' > "$LANE_DIR/zitadel/masterkey"
@@ -102,7 +102,7 @@ docker logs ferrosmart-zitadel > "$LANE_DIR/zitadel.log" 2>&1 || true
 payload() {
   local part
   part=$(cut -d. -f2 <<< "$1" | tr '_-' '/+')
-  while [ $((${#part} % 4)) -ne 0 ]; do part="$part="; done
+  while [[ $((${#part} % 4)) -ne 0 ]]; do part="$part="; done
   base64 -d <<< "$part"
 }
 
@@ -111,7 +111,7 @@ for wanted in openid fhirUser user/Patient.rs; do
   grep -qw -- "$wanted" <<< "$scope" || fail "the token response does not grant $wanted: $scope"
 done
 got=$(payload "$(jq -r .id_token <<< "$answer")" | jq -r '.fhirUser // empty')
-[ "$got" = "$fhir_user" ] || fail "the ID Token's fhirUser is '$got', the bootstrap set '$fhir_user'"
+[[ "$got" = "$fhir_user" ]] || fail "the ID Token's fhirUser is '$got', the bootstrap set '$fhir_user'"
 got=$(payload "$(jq -r .access_token <<< "$answer")" | jq -r '.fhirUser // empty')
-[ "$got" = "$fhir_user" ] || fail "the access token's fhirUser is '$got', the bootstrap set '$fhir_user'"
+[[ "$got" = "$fhir_user" ]] || fail "the access token's fhirUser is '$got', the bootstrap set '$fhir_user'"
 echo "zitadel-launch: a standalone launch through ZITADEL granted '$scope' with fhirUser $fhir_user"

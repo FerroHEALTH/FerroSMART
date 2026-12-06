@@ -42,19 +42,19 @@ while IFS= read -r item; do
   say "RFC $number"
   corpus_download "$editor/rfc$number.txt" "$tmp/rfc$number.txt" || die "download of RFC $number failed"
   got="$(corpus_sha256 "$tmp/rfc$number.txt")"
-  [ "$got" = "$want" ] || die "RFC $number hashes to $got, the pin records $want"
+  [[ "$got" = "$want" ]] || die "RFC $number hashes to $got, the pin records $want"
   corpus_download "$editor/rfc$number.json" "$tmp/rfc$number.json" || die "download of the RFC $number metadata failed"
   title="$(jq -r '.title // empty' "$tmp/rfc$number.json")"
   published="$(jq -r '.pub_date // empty' "$tmp/rfc$number.json")"
   status="$(jq -r '.status // empty' "$tmp/rfc$number.json")"
   obsoleted="$(jq -r '(.obsoleted_by // []) | join(", ")' "$tmp/rfc$number.json")"
   updated="$(jq -r '(.updated_by // []) | join(", ")' "$tmp/rfc$number.json")"
-  [ -n "$title" ] && [ -n "$published" ] && [ -n "$status" ] || die "the RFC $number metadata is incomplete"
-  [ -z "$obsoleted" ] || die "RFC $number is obsoleted by $obsoleted; move the pin"
+  [[ -n "$title" ]] && [[ -n "$published" ]] && [[ -n "$status" ]] || die "the RFC $number metadata is incomplete"
+  [[ -z "$obsoleted" ]] || die "RFC $number is obsoleted by $obsoleted; move the pin"
   rows+=("| RFC $number | $title | $published | $status | ${updated:-none} | \`$got\` |")
   count=$((count + 1))
 done < <(corpus_pin_items "RFC ")
-[ "$count" -gt 0 ] || die "docs/VERSIONS.md has no RFC row"
+[[ "$count" -gt 0 ]] || die "docs/VERSIONS.md has no RFC row"
 
 rm -rf "$dest"
 mkdir -p "$dest"

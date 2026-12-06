@@ -15,7 +15,7 @@
 # issuer and LAUNCH_APP the app's client_id.
 set -euo pipefail
 
-[ "$#" -eq 2 ] || {
+[[ "$#" -eq 2 ]] || {
   echo "usage: scripts/inferno/ehr-launch.sh LAUNCH_URI ISS" >&2
   exit 2
 }
@@ -28,7 +28,7 @@ answer=$(curl -fsS "$SMART_ISSUER/launch" \
   --data-urlencode "client_assertion=$assertion" \
   --data-urlencode "app_client_id=$LAUNCH_APP" --data-urlencode "resource=$iss")
 launch=$(sed -nE 's/.*"launch" *: *"([^"]+)".*/\1/p' <<< "$answer")
-[ -n "$launch" ] || {
+[[ -n "$launch" ]] || {
   echo "ehr-launch: FerroSMART registered no launch" >&2
   exit 1
 }

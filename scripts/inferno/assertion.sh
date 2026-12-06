@@ -12,7 +12,7 @@
 #   scripts/inferno/assertion.sh KEY TOKEN_ENDPOINT [CLIENT_ID]
 set -euo pipefail
 
-[ "$#" -eq 2 ] || [ "$#" -eq 3 ] || {
+[[ "$#" -eq 2 ]] || [[ "$#" -eq 3 ]] || {
   echo "usage: scripts/inferno/assertion.sh KEY TOKEN_ENDPOINT [CLIENT_ID]" >&2
   exit 2
 }

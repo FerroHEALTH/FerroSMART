@@ -34,8 +34,8 @@ pinned_image() {
   cell=$(awk -F'|' -v item="$1" '$2 ~ "^ "item" $" { print $3 }' "$versions")
   image=$(grep -oE '`[^`]+@sha256:[0-9a-f]{64}`' <<< "$cell" | head -1 | tr -d '`' || true)
   # A row may name the tag and the index digest apart.
-  [ -n "$image" ] || image=$(sed -nE 's/^ *`([^`]+)`, index digest `(sha256:[0-9a-f]{64})`.*/\1@\2/p' <<< "$cell")
-  [ -n "$image" ] || { echo "lane: no image pin for '$1' in docs/VERSIONS.md" >&2; exit 1; }
+  [[ -n "$image" ]] || image=$(sed -nE 's/^ *`([^`]+)`, index digest `(sha256:[0-9a-f]{64})`.*/\1@\2/p' <<< "$cell")
+  [[ -n "$image" ]] || { echo "lane: no image pin for '$1' in docs/VERSIONS.md" >&2; exit 1; }
   printf '%s\n' "$image"
 }
 
@@ -49,7 +49,7 @@ rows() {
 all_closed() {
   local number
   for number in ${1//,/ }; do
-    [ "$(gh issue view "$number" --json state --jq .state 2> /dev/null || true)" = CLOSED ] || return 1
+    [[ "$(gh issue view "$number" --json state --jq .state 2> /dev/null || true)" = CLOSED ]] || return 1
   done
 }
 
@@ -59,7 +59,7 @@ check() {
     if rows exceptions.tsv | cut -f1 | grep -qxF "$id"; then
       continue
     fi
-    if [ "$result" != pass ]; then
+    if [[ "$result" != pass ]]; then
       echo "lane: $id is expected to be '$result'; every test outside exceptions.tsv passes" >&2
       failures=$((failures + 1))
     fi
@@ -73,13 +73,13 @@ check() {
   # An `omitted` row is the kit's own omission: the expected result is
   # `omit`, so a run where the kit ran the test fails the comparison.
   while IFS=$'\t' read -r id kind _; do
-    [ "$kind" = omitted ] || continue
+    [[ "$kind" = omitted ]] || continue
     if ! jq -e --arg id "$id" 'any(.[]; .test_id == $id and .result == "omit")' "$expected" > /dev/null; then
       echo "lane: exceptions.tsv marks $id omitted, which the expected results do not hold omitted" >&2
       failures=$((failures + 1))
     fi
   done < <(rows exceptions.tsv)
-  [ "$failures" -eq 0 ] || exit 1
+  [[ "$failures" -eq 0 ]] || exit 1
   echo "lane: the expected results pass every test outside exceptions.tsv"
 }
 
@@ -90,7 +90,7 @@ pending() {
   local summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
   printf '### Inferno groups not run\n\n| Group | Waits on | Needs |\n|---|---|---|\n' >> "$summary"
   while IFS=$'\t' read -r short id state issues needs; do
-    [ "$state" = pending ] || continue
+    [[ "$state" = pending ]] || continue
     echo "lane: group $short ($id) is pending on #${issues//,/, #}: $needs"
     printf '| %s `%s` | #%s | %s |\n' "$short" "$id" "${issues//,/, #}" "$needs" >> "$summary"
     if all_closed "$issues"; then
@@ -101,7 +101,7 @@ pending() {
   while IFS=$'\t' read -r id kind issues reason; do
     echo "lane: test $id is excepted ($kind${issues:+, #$issues}): $reason"
     printf '| `%s` | %s | %s | %s |\n' "$id" "$kind" "$issues" "$reason" >> "$summary"
-    if [ "$kind" = pending ] && all_closed "$issues"; then
+    if [[ "$kind" = pending ]] && all_closed "$issues"; then
       echo "::warning title=Inferno test excepted past its issue::#$issues is closed; record the new result of $id in smart_stu2_2_expected.json and drop its row from exceptions.tsv"
     fi
   done < <(rows exceptions.tsv)
@@ -233,7 +233,7 @@ run() {
   person=$(curl -fsS -D - -o /dev/null -X POST -H 'Content-Type: application/json' -H 'Prefer: return=minimal' \
     --data-binary "@$lane/practitioner-person.json" "$cdr/demographic/person" |
     grep -i '^etag:' | grep -oE '[0-9a-f-]{36}' | head -1)
-  [ -n "$person" ] || { echo "lane: FerroEHR stored no PERSON" >&2; return 1; }
+  [[ -n "$person" ]] || { echo "lane: FerroEHR stored no PERSON" >&2; return 1; }
   curl -fsS -o /dev/null -X POST -H 'Content-Type: application/json' -H 'Prefer: return=minimal' \
     --data-binary "@$lane/patient-person.json" "$cdr/demographic/person"
   practitioner="https://bridge.localhost:9443/fhir/Practitioner/$person"
@@ -279,7 +279,7 @@ run() {
   # The secret FerroSMART issued the kit's symmetric client, given to the kit
   # for group 2 (RFC 7591 §3.2.1).
   secret=$(awk '$3 == "\"inferno-ehr\"" && $4 == "client_secret" { print $5 }' "$LANE_DIR/apply.log")
-  [ -n "$secret" ] || { echo "lane: FerroSMART issued inferno-ehr no secret" >&2; return 1; }
+  [[ -n "$secret" ]] || { echo "lane: FerroSMART issued inferno-ehr no secret" >&2; return 1; }
   sed "s/INFERNO_EHR_SECRET/$secret/" "$lane/smart_stu2_2.yaml" > "$LANE_DIR/smart_stu2_2.yaml"
   # NOTE: inferno execute_script reads the expected results beside the script.
   cp "$lane/smart_stu2_2_expected.json" "$LANE_DIR/"
@@ -351,7 +351,7 @@ run() {
     docker logs "inferno-lane-$name" > "$LANE_DIR/$name.log" 2>&1 || true
   done
   session=$(grep -oE 'Session created: [A-Za-z0-9_-]+' "$LANE_DIR/execute.log" | head -1 | cut -d' ' -f3 || true)
-  if [ -n "$session" ]; then
+  if [[ -n "$session" ]]; then
     docker exec inferno-lane-kit bundle exec inferno session results "$session" > "$LANE_DIR/results.json"
     record "$LANE_DIR/results.json"
   fi

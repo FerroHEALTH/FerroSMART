@@ -45,13 +45,13 @@ trap 'rm -rf "$tmp"' EXIT
 say "$site/$file"
 corpus_download "$site/$file" "$tmp/$file" || die "download of $file failed"
 got="$(corpus_sha256 "$tmp/$file")"
-[ "$got" = "$want" ] || die "$file hashes to $got, the pin records $want"
+[[ "$got" = "$want" ]] || die "$file hashes to $got, the pin records $want"
 corpus_download "$site/$current" "$tmp/$current" || die "download of $current failed"
 cmp -s "$tmp/$file" "$tmp/$current" ||
   die "$current no longer carries the bytes of $file: a newer edition is published, re-pin"
 # The document's own date line is the proof of which edition this is.
 dated="$(grep -oE '(January|February|March|April|May|June|July|August|September|October|November|December) [0-9]{1,2}, [0-9]{4}' "$tmp/$file" | head -n1)"
-[ -n "$dated" ] || die "$file carries no date line"
+[[ -n "$dated" ]] || die "$file carries no date line"
 
 rm -rf "$dest"
 mkdir -p "$dest"

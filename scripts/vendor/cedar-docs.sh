@@ -37,9 +37,9 @@ trap 'rm -rf "$tmp"' EXIT
 
 say "$repo at $commit"
 committed="$(corpus_commit_date "$repo" "$commit")"
-[ -n "$committed" ] || die "cannot read the date of $commit"
+[[ -n "$committed" ]] || die "cannot read the date of $commit"
 tree_root="$(corpus_fetch "$repo" "$commit" "$tmp")"
-[ -f "$tree_root/LICENSE" ] || die "the archive has no LICENSE"
+[[ -f "$tree_root/LICENSE" ]] || die "the archive has no LICENSE"
 grep -q "Apache License" "$tree_root/LICENSE" || die "the LICENSE is not the Apache License"
 
 rm -rf "$dest"

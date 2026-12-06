@@ -50,7 +50,7 @@ repo="$(corpus_pin_repo "$pin")"
 tag="$(corpus_pin_tag "$pin")"
 commit="$(corpus_resolve_tag "$repo" "$tag")"
 want="$(corpus_pin_commit "$pin")"
-[ "$commit" = "$want" ] || die "tag $tag of $repo resolves to $commit, the pin records $want"
+[[ "$commit" = "$want" ]] || die "tag $tag of $repo resolves to $commit, the pin records $want"
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -65,9 +65,9 @@ corpus_take "$tree_root" "$dest" "${paths[@]}"
 revision="$(sed -nE 's/^\*\*Revision ([0-9.]+) - (.+)\*\*[[:space:]]*$/\1/p' "$dest/$supplement" | head -n1)"
 status="$(sed -nE 's/^\*\*Revision ([0-9.]+) - (.+)\*\*[[:space:]]*$/\2/p' "$dest/$supplement" | head -n1)"
 published="$(sed -nE 's/^Date:[[:space:]]*(.+[0-9])[[:space:]]*$/\1/p' "$dest/$supplement" | head -n1)"
-[ -n "$revision" ] || die "$supplement declares no revision"
-[ "$revision" = "$tag" ] || die "$supplement declares revision $revision, the tag names $tag"
-[ -n "$published" ] || die "$supplement declares no date"
+[[ -n "$revision" ]] || die "$supplement declares no revision"
+[[ "$revision" = "$tag" ]] || die "$supplement declares revision $revision, the tag names $tag"
+[[ -n "$published" ]] || die "$supplement declares no date"
 for transaction in ITI-71 ITI-72; do
   grep -qE "^## 3\.[0-9]+ .*\[$transaction\]" "$dest/$supplement" \
     || die "$supplement defines no $transaction section"

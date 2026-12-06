@@ -15,7 +15,7 @@
 # container's log to LANE_DIR/keycloak.log.
 set -euo pipefail
 
-[ "$#" -eq 3 ] || {
+[[ "$#" -eq 3 ]] || {
   echo "usage: scripts/idp/keycloak-up.sh NAME PASSWORD FHIR_USER" >&2
   exit 2
 }

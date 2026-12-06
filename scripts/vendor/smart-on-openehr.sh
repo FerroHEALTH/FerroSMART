@@ -45,44 +45,44 @@ grep -qE '^[0-9a-f]{40}$' <<< "$last_change" || die "the pin names no 'change' c
 upstream_change() {
   local branch
   branch="$(corpus_api "https://api.github.com/repos/$repo" | jq -r '.default_branch // empty')"
-  [ -n "$branch" ] || die "cannot read the default branch of $repo"
+  [[ -n "$branch" ]] || die "cannot read the default branch of $repo"
   corpus_api "https://api.github.com/repos/$repo/commits?path=$path&sha=$branch&per_page=1" |
     jq -r '.[0].sha // empty'
 }
 
-if [ "${1:-}" = "--upstream" ]; then
+if [[ "${1:-}" = "--upstream" ]]; then
   newest="$(upstream_change)"
-  [ -n "$newest" ] || die "cannot read the newest commit touching $path"
-  if [ "$newest" = "$last_change" ]; then
+  [[ -n "$newest" ]] || die "cannot read the newest commit touching $path"
+  if [[ "$newest" = "$last_change" ]]; then
     say "upstream unchanged: $path last changed at $last_change"
     exit 0
   fi
   die "upstream moved: $path last changed at $newest, the pin records $last_change; re-pin, re-vendor and record the change as a decision in docs/architecture.md"
 fi
-[ -z "${1:-}" ] || die "usage: scripts/vendor/smart-on-openehr.sh [--upstream]"
+[[ -z "${1:-}" ]] || die "usage: scripts/vendor/smart-on-openehr.sh [--upstream]"
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 say "$repo at $commit"
 newest="$(upstream_change)"
-[ "$newest" = "$last_change" ] ||
+[[ "$newest" = "$last_change" ]] ||
   die "the newest commit touching $path is $newest, the pin records $last_change; move both pins together"
 committed="$(corpus_commit_date "$repo" "$commit")"
-[ -n "$committed" ] || die "cannot read the date of $commit"
+[[ -n "$committed" ]] || die "cannot read the date of $commit"
 tree_root="$(corpus_fetch "$repo" "$commit" "$tmp")"
-[ -f "$tree_root/LICENSE" ] || die "the archive has no LICENSE"
-[ -d "$tree_root/$path" ] || die "the archive has no $path"
+[[ -f "$tree_root/LICENSE" ]] || die "the archive has no LICENSE"
+[[ -d "$tree_root/$path" ]] || die "the archive has no $path"
 
 manifest="$tree_root/$path/manifest_vars.adoc"
-[ -f "$manifest" ] || die "$path has no manifest_vars.adoc"
+[[ -f "$manifest" ]] || die "$path has no manifest_vars.adoc"
 status="$(sed -n 's/^:spec_status: *//p' "$manifest" | head -n1 | tr -d '[:space:]')"
-[ "$status" = "DEVELOPMENT" ] ||
+[[ "$status" = "DEVELOPMENT" ]] ||
   die "manifest_vars.adoc declares spec_status '$status', the design pins a DEVELOPMENT specification; re-read the design before moving the pin"
 title="$(sed -n 's/^:spec_title: *//p' "$manifest" | head -n1)"
 latest_issue="$(grep -oE '\[\[latest_issue\]\][^|]*' "$tree_root/$path/master00-amendment_record.adoc" | head -n1 | sed 's/\[\[latest_issue\]\]//' | tr -d '[:space:]')"
 latest_date="$(grep -oE '\[\[latest_issue_date\]\][^|]*' "$tree_root/$path/master00-amendment_record.adoc" | head -n1 | sed 's/\[\[latest_issue_date\]\]//' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
-[ -n "$latest_issue" ] && [ -n "$latest_date" ] || die "the amendment record names no latest issue"
+[[ -n "$latest_issue" ]] && [[ -n "$latest_date" ]] || die "the amendment record names no latest issue"
 
 rm -rf "$dest"
 mkdir -p "$dest"

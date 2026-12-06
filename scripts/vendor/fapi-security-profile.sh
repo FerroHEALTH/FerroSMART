@@ -42,10 +42,10 @@ trap 'rm -rf "$tmp"' EXIT
 say "$site/$file"
 corpus_download "$site/$file" "$tmp/$file" || die "download of $file failed"
 got="$(corpus_sha256 "$tmp/$file")"
-[ "$got" = "$want" ] || die "$file hashes to $got, the pin records $want"
+[[ "$got" = "$want" ]] || die "$file hashes to $got, the pin records $want"
 # The document's own publication date is the proof of which edition this is.
 dated="$(grep -oE '<time datetime="[0-9]{4}-[0-9]{2}-[0-9]{2}" class="published">' "$tmp/$file" | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' | head -n1)"
-[ -n "$dated" ] || die "$file carries no publication date"
+[[ -n "$dated" ]] || die "$file carries no publication date"
 
 rm -rf "$dest"
 mkdir -p "$dest"

@@ -47,7 +47,7 @@ pin="$(corpus_pin_cell "openEHR RM Common (development)")"
 repo="$(corpus_pin_repo "$pin")"
 commit="$(corpus_pin_commit "$pin")"
 committed="$(corpus_commit_date "$repo" "$commit")"
-[ -n "$committed" ] || die "$repo has no commit $commit"
+[[ -n "$committed" ]] || die "$repo has no commit $commit"
 say "$repo development commit $commit, committed $committed"
 
 tmp="$(mktemp -d)"

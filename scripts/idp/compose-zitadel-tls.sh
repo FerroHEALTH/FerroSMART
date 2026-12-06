@@ -29,7 +29,7 @@ fail() {
   exit 1
 }
 
-[ -e "$root/secrets" ] && fail "a secrets/ directory exists in the checkout; this run makes its own"
+[[ -e "$root/secrets" ]] && fail "a secrets/ directory exists in the checkout; this run makes its own"
 
 compose=(docker compose -f "$root/compose.yaml" -f "$root/compose.zitadel.yaml")
 
@@ -53,10 +53,10 @@ chmod 0644 "$root/secrets/zitadel_masterkey"
 health=""
 for _ in $(seq 1 120); do
   health=$(docker inspect --format '{{.State.Health.Status}}' ferrosmart-zitadel 2> /dev/null || true)
-  [ "$health" = healthy ] && break
+  [[ "$health" = healthy ]] && break
   sleep 3
 done
-[ "$health" = healthy ] || fail "ZITADEL is not healthy ($health; $LANE_DIR/compose.log)"
+[[ "$health" = healthy ]] || fail "ZITADEL is not healthy ($health; $LANE_DIR/compose.log)"
 
 # NOTE: PostgreSQL 19 documentation, the pg_stat_ssl view: each session's TLS version, read
 # here inside ZITADEL's database over its socket, which has no client address.
@@ -64,7 +64,7 @@ sessions=$("${compose[@]}" exec -T zitadel-postgres psql -U postgres -d postgres
   "SELECT s.ssl, s.version FROM pg_stat_ssl s JOIN pg_stat_activity a USING (pid)
    WHERE a.usename = 'postgres' AND a.client_addr IS NOT NULL")
 echo "compose-zitadel-tls: ZITADEL's database sessions (ssl|version): $(tr '\n' ' ' <<< "$sessions")"
-[ -n "$sessions" ] || fail "ZITADEL holds no database session over the network"
+[[ -n "$sessions" ]] || fail "ZITADEL holds no database session over the network"
 ! grep -vxF 't|TLSv1.3' <<< "$sessions" > /dev/null ||
   fail "a database session of ZITADEL is not TLS 1.3: $sessions"
 echo "compose-zitadel-tls: ZITADEL reaches its database over TLS 1.3"
@@ -93,10 +93,10 @@ for _ in $(seq 1 60); do
   fi
   sleep 3
 done
-[ "$refused" = true ] ||
+[[ "$refused" = true ]] ||
   fail "ZITADEL named no unknown authority with a foreign CA ($LANE_DIR/compose.log)"
 sessions=$("${compose[@]}" exec -T zitadel-postgres psql -U postgres -d postgres -Atc \
   "SELECT s.ssl, s.version FROM pg_stat_ssl s JOIN pg_stat_activity a USING (pid)
    WHERE a.usename = 'postgres' AND a.client_addr IS NOT NULL")
-[ -z "$sessions" ] || fail "ZITADEL holds a database session with a foreign CA: $sessions"
+[[ -z "$sessions" ]] || fail "ZITADEL holds a database session with a foreign CA: $sessions"
 echo "compose-zitadel-tls: ZITADEL refuses its database under a foreign CA"

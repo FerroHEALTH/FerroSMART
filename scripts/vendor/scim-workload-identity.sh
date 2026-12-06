@@ -44,12 +44,12 @@ trap 'rm -rf "$tmp"' EXIT
 
 say "$repo at $commit"
 committed="$(corpus_commit_date "$repo" "$commit")"
-[ -n "$committed" ] || die "cannot read the date of $commit"
+[[ -n "$committed" ]] || die "cannot read the date of $commit"
 corpus_take_raw "$repo" "$commit" "$tmp/tree" "${paths[@]}"
 
 grep -q '^ *MIT License' "$tmp/tree/LICENSE" || die "LICENSE no longer holds the MIT text"
 dated="$(sed -nE 's/^\*\*Date:\*\* (.+)$/\1/p' "$tmp/tree/$guide" | head -n1)"
-[ -n "$dated" ] || die "$guide states no date"
+[[ -n "$dated" ]] || die "$guide states no date"
 
 rm -rf "$dest"
 mkdir -p "$dest"

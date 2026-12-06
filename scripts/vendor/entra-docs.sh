@@ -76,7 +76,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 say "$repo at $commit"
 committed="$(corpus_commit_date "$repo" "$commit")"
-[ -n "$committed" ] || die "cannot read the date of $commit"
+[[ -n "$committed" ]] || die "cannot read the date of $commit"
 corpus_take_raw "$repo" "$commit" "$tmp/tree" "${paths[@]}"
 
 grep -qF "$grant" "$tmp/tree/README.md" || die "README.md no longer carries the licence grant"
