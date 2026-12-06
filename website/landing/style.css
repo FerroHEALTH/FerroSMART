@@ -315,23 +315,6 @@ a.card:focus-visible {
   border-radius: var(--fs-radius);
 }
 
-/* A screenshot of the console, light or dark with the reader's scheme. It
-   scales inside its box, so it never widens the page. */
-.shot { max-width: 960px; margin: 0 auto; }
-.shot img {
-  display: block;
-  width: 100%;
-  border: 1px solid var(--fs-border);
-  border-radius: var(--fs-radius);
-  box-shadow: var(--fs-shadow);
-}
-.shot figcaption {
-  margin-top: 0.8rem;
-  text-align: center;
-  color: var(--fs-muted);
-  font-size: 0.9rem;
-}
-
 /* A page of its own (the 404 page): one column of prose under the nav. */
 .page { padding: clamp(3rem, 8vw, 5rem) 0; }
 .page h1 { font-size: clamp(1.5rem, 3.2vw, 2.2rem); line-height: 1.2; margin: 0 0 1rem; }
