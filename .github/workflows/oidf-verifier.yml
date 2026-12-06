@@ -54,7 +54,8 @@ jobs:
         image: postgres:19.0@sha256:bb6e70add742cd868fb62cb3b2f67d1dd2bdd2b65a521e778420748753687c60
         env:
           POSTGRES_USER: ferrosmart
-          POSTGRES_PASSWORD: ferrosmart
+          # Trust: an ephemeral server on the runner, with no password to leak.
+          POSTGRES_HOST_AUTH_METHOD: trust
           POSTGRES_DB: postgres
         ports:
           - 5432:5432
@@ -73,7 +74,7 @@ jobs:
       - name: The verifier plan
         env:
           LANE_DIR: ${{ runner.temp }}/oidf-verifier
-          LANE_PG: postgres://ferrosmart:ferrosmart@localhost:5432
+          LANE_PG: postgres://ferrosmart@localhost:5432
           OIDF_PYTHON: ${{ runner.temp }}/oidf-python/bin/python
         run: |
           cargo build -p ferrosmart --locked
@@ -104,7 +105,8 @@ jobs:
         image: postgres:19.0@sha256:bb6e70add742cd868fb62cb3b2f67d1dd2bdd2b65a521e778420748753687c60
         env:
           POSTGRES_USER: ferrosmart
-          POSTGRES_PASSWORD: ferrosmart
+          # Trust: an ephemeral server on the runner, with no password to leak.
+          POSTGRES_HOST_AUTH_METHOD: trust
           POSTGRES_DB: postgres
         ports:
           - 5432:5432
@@ -142,7 +144,7 @@ jobs:
       - name: The verifier plan at the OpenID Foundation's suite
         env:
           LANE_DIR: ${{ runner.temp }}/oidf-verifier
-          LANE_PG: postgres://ferrosmart:ferrosmart@localhost:5432
+          LANE_PG: postgres://ferrosmart@localhost:5432
           OIDF_PYTHON: ${{ runner.temp }}/oidf-python/bin/python
           CONFORMANCE_TOKEN: ${{ secrets.OIDF_CONFORMANCE_TOKEN }}
         run: |
