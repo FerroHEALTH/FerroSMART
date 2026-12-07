@@ -41,7 +41,7 @@ vulnerability, the product, a `status`, a controlled-vocabulary
 
 | File | Subject | Authored |
 |---|---|---|
-| `serde-json.openvex.json` | RUSTSEC-2026-0649 and RUSTSEC-2026-0650 in `serde_json` before 1.0.157, for the server tarballs and the image of every release up to 0.12.0: affected, since the `raw_value` feature is compiled in and request bodies, upstream documents and wallet disclosures reach a `serde_json::Value` (#1164). The action is the upgrade to the next release. | by hand |
+| `serde-json.openvex.json` | RUSTSEC-2026-0649 and RUSTSEC-2026-0650 in `serde_json` before 1.0.157. For the server tarballs and the image of every release up to 0.12.0: affected, since the `raw_value` feature is compiled in and request bodies, upstream documents and wallet disclosures reach a `serde_json::Value` (#1164). The action is the upgrade to the next release. For `ferrohealth-smart` up to 0.41.2, which reads an unverified token into a `serde_json::Value`: affected in a product on an earlier `serde_json` (#1166); 0.41.3 reads no unverified segment into one. | by hand |
 
 The image is built on
 `gcr.io/distroless/static-debian13:nonroot` and carries one statically

@@ -8,7 +8,7 @@
 use ferrohealth_smart::jws::algorithm::Algorithm;
 use ferrohealth_smart::jws::compact::Unverified;
 use ferrohealth_smart::jws::jwk::Jwk;
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 use crate::clients::{Client, ClientKeys, ClientKind};
 use crate::discovery::TOKEN_ROUTE;
@@ -96,12 +96,11 @@ pub(crate) async fn authenticate(
         .ok_or(Refusal::client("the client_assertion names no kid"))?;
     // NOTE: RFC 7523 §3 item 1, the issuer names the client; the claims are read
     // unverified only to find whose key verifies them.
-    let unverified = unverified_claims(assertion)
-        .ok_or(Refusal::client("the client_assertion's claims are no JSON"))?;
-    let issuer = unverified
-        .get("iss")
-        .and_then(Value::as_str)
+    let issuer = jws
+        .unverified_issuer()
+        .map_err(|_unread| Refusal::client("the client_assertion's claims are no JSON"))?
         .ok_or(Refusal::client("the client_assertion names no iss"))?;
+    let issuer = issuer.as_str();
     let client = state
         .store()
         .client(issuer)
@@ -121,7 +120,7 @@ pub(crate) async fn authenticate(
     if client.kind() != ClientKind::ConfidentialAsymmetric {
         return Err(Refusal::client("the client authenticates with no key"));
     }
-    if let Some(jku) = jku(&jws) {
+    if let Some(jku) = jws.header().jku.as_deref() {
         let listed = matches!(&client.keys, Some(ClientKeys::Uri(url)) if url.as_str() == jku);
         if !listed {
             return Err(Refusal::client("the jku is not the registered JWK Set URL"));
@@ -150,20 +149,6 @@ pub(crate) async fn authenticate(
         return Err(Refusal::client("the client_assertion was used before"));
     }
     Ok(client)
-}
-
-/// Returns the payload of the compact JWS `jwt` as a JSON object, read
-/// without checking its signature.
-pub(crate) fn unverified_claims(jwt: &str) -> Option<Map<String, Value>> {
-    let payload = jwt.split('.').nth(1)?;
-    let bytes =
-        base64::Engine::decode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, payload).ok()?;
-    serde_json::from_slice(&bytes).ok()
-}
-
-/// Returns the `jku` the header of `jws` names, when it names one.
-pub(crate) fn jku<'a>(jws: &'a Unverified<'_>) -> Option<&'a str> {
-    jws.header_members().get("jku").and_then(Value::as_str)
 }
 
 /// Returns the one key of `client`'s set whose `kid` is `kid` and which may

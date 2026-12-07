@@ -20,6 +20,10 @@ use serde_json::Value;
 
 use crate::jws::algorithm::Algorithm;
 use crate::jws::algorithm::KeyKind;
+use crate::jws::member::Member;
+use crate::jws::member::Object;
+use crate::jws::member::Texts;
+use serde::Deserialize as _;
 
 /// The members of a private key, none of which a public key carries.
 // NOTE: RFC 7518 §6.2.2 (EC `d`), §6.3.2 (RSA `d`, `p`, `q`, `dp`, `dq`, `qi`, `oth`),
@@ -354,48 +358,56 @@ impl TryFrom<&Value> for Jwk {
     type Error = JwkError;
 
     fn try_from(value: &Value) -> Result<Self, Self::Error> {
-        let members = value.as_object().ok_or(JwkError::NotObject)?;
-        if private_member(members).is_some() {
+        if !value.is_object() {
+            return Err(JwkError::NotObject);
+        }
+        let Object(members) =
+            Object::<JwkMembers>::deserialize(value).map_err(|_unread| JwkError::NotObject)?;
+        Self::from_members(members)
+    }
+}
+
+impl Jwk {
+    /// Returns the key the members `members` describe.
+    fn from_members(members: JwkMembers) -> Result<Self, JwkError> {
+        if let Some(name) = members.private_member() {
+            debug_assert!(PRIVATE_MEMBERS.contains(&name), "a private member");
             return Err(JwkError::Private);
         }
-        let alg = match optional_text(members, "alg")? {
+        let alg = match optional_text(members.alg, "alg")? {
             None => None,
             Some(name) => Some(
                 name.parse::<Algorithm>()
                     .map_err(|_unknown| JwkError::Algorithm)?,
             ),
         };
-        let key_ops = match members.get("key_ops") {
-            None => None,
-            Some(Value::Array(items)) => Some(
-                items
-                    .iter()
-                    .map(|item| item.as_str().map(str::to_owned))
-                    .collect::<Option<Vec<_>>>()
-                    .ok_or(JwkError::Member { name: "key_ops" })?,
-            ),
-            Some(_) => return Err(JwkError::Member { name: "key_ops" }),
+        let key_ops = match members.key_ops {
+            Texts::Absent => None,
+            Texts::List(items) => Some(items),
+            Texts::Other => return Err(JwkError::Member { name: "key_ops" }),
         };
-        let params = match optional_text(members, "kty")? {
+        let kty = optional_text(members.kty, "kty")?;
+        let crv = optional_text(members.crv, "crv")?;
+        let params = match kty.as_deref() {
             Some("RSA") => Params::Rsa {
-                n: octets(members, "n")?,
-                e: octets(members, "e")?,
+                n: octets(members.n, "n")?,
+                e: octets(members.e, "e")?,
             },
             Some("EC") => {
-                let curve = match optional_text(members, "crv")? {
+                let curve = match crv.as_deref() {
                     Some("P-256") => Curve::P256,
                     Some("P-384") => Curve::P384,
                     _ => return Err(JwkError::Curve),
                 };
                 Params::Ec {
                     curve,
-                    x: sized(members, "x", curve.coordinate_length())?,
-                    y: sized(members, "y", curve.coordinate_length())?,
+                    x: sized(members.x, "x", curve.coordinate_length())?,
+                    y: sized(members.y, "y", curve.coordinate_length())?,
                 }
             }
-            Some("OKP") => match optional_text(members, "crv")? {
+            Some("OKP") => match crv.as_deref() {
                 Some("Ed25519") => Params::Ed25519 {
-                    x: sized(members, "x", ED25519_PUBLIC_LENGTH)?,
+                    x: sized(members.x, "x", ED25519_PUBLIC_LENGTH)?,
                 },
                 _ => return Err(JwkError::Curve),
             },
@@ -404,14 +416,14 @@ impl TryFrom<&Value> for Jwk {
                     .and_then(ml_dsa_public_length)
                     .ok_or(JwkError::Algorithm)?;
                 Params::Akp {
-                    public: sized(members, "pub", length)?,
+                    public: sized(members.public, "pub", length)?,
                 }
             }
             _ => return Err(JwkError::KeyType),
         };
         let jwk = Self {
-            kid: optional_text(members, "kid")?.map(str::to_owned),
-            key_use: optional_text(members, "use")?.map(str::to_owned),
+            kid: optional_text(members.kid, "kid")?,
+            key_use: optional_text(members.key_use, "use")?,
             key_ops,
             alg,
             params,
@@ -423,6 +435,180 @@ impl TryFrom<&Value> for Jwk {
     }
 }
 
+/// The members of a JWK this reader takes (RFC 7517 §4, RFC 7518 §6, RFC
+/// 8037 §2, RFC 9964 §3); every other member is skipped unread.
+#[derive(Debug, Default, serde::Deserialize)]
+pub(crate) struct JwkMembers {
+    /// `kty`.
+    #[serde(default)]
+    kty: Member,
+    /// `crv`.
+    #[serde(default)]
+    crv: Member,
+    /// `x`.
+    #[serde(default)]
+    x: Member,
+    /// `y`.
+    #[serde(default)]
+    y: Member,
+    /// `n`.
+    #[serde(default)]
+    n: Member,
+    /// `e`.
+    #[serde(default)]
+    e: Member,
+    /// `pub`.
+    #[serde(default, rename = "pub")]
+    public: Member,
+    /// `kid`.
+    #[serde(default)]
+    kid: Member,
+    /// `use`.
+    #[serde(default, rename = "use")]
+    key_use: Member,
+    /// `key_ops`.
+    #[serde(default)]
+    key_ops: Texts,
+    /// `alg`.
+    #[serde(default)]
+    alg: Member,
+    /// `d`, a private member.
+    #[serde(default)]
+    d: Member,
+    /// `p`, a private member.
+    #[serde(default)]
+    p: Member,
+    /// `q`, a private member.
+    #[serde(default)]
+    q: Member,
+    /// `dp`, a private member.
+    #[serde(default)]
+    dp: Member,
+    /// `dq`, a private member.
+    #[serde(default)]
+    dq: Member,
+    /// `qi`, a private member.
+    #[serde(default)]
+    qi: Member,
+    /// `oth`, a private member.
+    #[serde(default)]
+    oth: Member,
+    /// `k`, a private member.
+    #[serde(default)]
+    k: Member,
+    /// `priv`, a private member.
+    #[serde(default, rename = "priv")]
+    private: Member,
+}
+
+impl JwkMembers {
+    /// Returns the first private-key member the key carries, in the order
+    /// of [`PRIVATE_MEMBERS`], when it carries any.
+    fn private_member(&self) -> Option<&'static str> {
+        let present = [
+            &self.d,
+            &self.p,
+            &self.q,
+            &self.dp,
+            &self.dq,
+            &self.qi,
+            &self.oth,
+            &self.k,
+            &self.private,
+        ];
+        PRIVATE_MEMBERS
+            .iter()
+            .zip(present)
+            .find(|(_, member)| member.is_present())
+            .map(|(name, _)| *name)
+    }
+}
+
+/// A header's `jwk` member (RFC 7515 §4.1.3), by its kind.
+#[derive(Debug, Default)]
+pub(crate) enum JwkSlot {
+    /// The header has no `jwk`.
+    #[default]
+    Absent,
+    /// The `jwk` is an object, read for its members.
+    Members(Box<JwkMembers>),
+    /// The `jwk` is no object, `null` included.
+    NotObject,
+}
+
+impl JwkSlot {
+    /// Returns the key the member holds, `None` when the header has none.
+    ///
+    /// # Errors
+    ///
+    /// Returns the [`JwkError`] of a member that is no supported public key.
+    pub(crate) fn into_jwk(self) -> Result<Option<Jwk>, JwkError> {
+        match self {
+            Self::Absent => Ok(None),
+            Self::Members(members) => Jwk::from_members(*members).map(Some),
+            Self::NotObject => Err(JwkError::NotObject),
+        }
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for JwkSlot {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        /// The visitor of [`JwkSlot`].
+        struct Visit;
+
+        impl<'de> serde::de::Visitor<'de> for Visit {
+            type Value = JwkSlot;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("a JSON value")
+            }
+
+            fn visit_map<A: serde::de::MapAccess<'de>>(self, map: A) -> Result<JwkSlot, A::Error> {
+                JwkMembers::deserialize(serde::de::value::MapAccessDeserializer::new(map))
+                    .map(|members| JwkSlot::Members(Box::new(members)))
+            }
+
+            fn visit_seq<A: serde::de::SeqAccess<'de>>(
+                self,
+                mut seq: A,
+            ) -> Result<JwkSlot, A::Error> {
+                while seq.next_element::<serde::de::IgnoredAny>()?.is_some() {}
+                Ok(JwkSlot::NotObject)
+            }
+
+            fn visit_str<E: serde::de::Error>(self, _value: &str) -> Result<JwkSlot, E> {
+                Ok(JwkSlot::NotObject)
+            }
+
+            fn visit_unit<E: serde::de::Error>(self) -> Result<JwkSlot, E> {
+                Ok(JwkSlot::NotObject)
+            }
+
+            fn visit_none<E: serde::de::Error>(self) -> Result<JwkSlot, E> {
+                Ok(JwkSlot::NotObject)
+            }
+
+            fn visit_bool<E: serde::de::Error>(self, _value: bool) -> Result<JwkSlot, E> {
+                Ok(JwkSlot::NotObject)
+            }
+
+            fn visit_i64<E: serde::de::Error>(self, _value: i64) -> Result<JwkSlot, E> {
+                Ok(JwkSlot::NotObject)
+            }
+
+            fn visit_u64<E: serde::de::Error>(self, _value: u64) -> Result<JwkSlot, E> {
+                Ok(JwkSlot::NotObject)
+            }
+
+            fn visit_f64<E: serde::de::Error>(self, _value: f64) -> Result<JwkSlot, E> {
+                Ok(JwkSlot::NotObject)
+            }
+        }
+
+        deserializer.deserialize_any(Visit)
+    }
+}
+
 impl serde::Serialize for Jwk {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         self.to_value().serialize(serializer)
@@ -431,8 +617,8 @@ impl serde::Serialize for Jwk {
 
 impl<'de> serde::Deserialize<'de> for Jwk {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let value = Value::deserialize(deserializer)?;
-        Self::try_from(&value).map_err(serde::de::Error::custom)
+        let Object(members) = Object::<JwkMembers>::deserialize(deserializer)?;
+        Self::from_members(members).map_err(serde::de::Error::custom)
     }
 }
 
@@ -468,22 +654,17 @@ pub(crate) const fn ml_dsa_public_length(algorithm: Algorithm) -> Option<usize> 
     }
 }
 
-/// Returns the string member `name`, when present.
-fn optional_text<'a>(
-    members: &'a Map<String, Value>,
-    name: &'static str,
-) -> Result<Option<&'a str>, JwkError> {
-    match members.get(name) {
-        None => Ok(None),
-        Some(Value::String(text)) => Ok(Some(text)),
-        Some(_) => Err(JwkError::Member { name }),
-    }
+/// Returns the text of the string member `name`, `None` when it is absent.
+fn optional_text(member: Member, name: &'static str) -> Result<Option<String>, JwkError> {
+    member
+        .strict_text()
+        .map_err(|_other| JwkError::Member { name })
 }
 
 /// Returns the octets of the base64url member `name` (RFC 7518 §2), which
 /// must be present and not empty.
-fn octets(members: &Map<String, Value>, name: &'static str) -> Result<Vec<u8>, JwkError> {
-    optional_text(members, name)?
+fn octets(member: Member, name: &'static str) -> Result<Vec<u8>, JwkError> {
+    optional_text(member, name)?
         .and_then(|text| URL_SAFE_NO_PAD.decode(text).ok())
         .filter(|octets| !octets.is_empty())
         .ok_or(JwkError::Member { name })
@@ -491,12 +672,8 @@ fn octets(members: &Map<String, Value>, name: &'static str) -> Result<Vec<u8>, J
 
 /// Returns the octets of the base64url member `name`, which must be
 /// `length` octets long.
-fn sized(
-    members: &Map<String, Value>,
-    name: &'static str,
-    length: usize,
-) -> Result<Vec<u8>, JwkError> {
-    let read = octets(members, name)?;
+fn sized(member: Member, name: &'static str, length: usize) -> Result<Vec<u8>, JwkError> {
+    let read = octets(member, name)?;
     if read.len() != length {
         return Err(JwkError::Length { name });
     }

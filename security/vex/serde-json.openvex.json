@@ -4,7 +4,7 @@
   "author": "Cadasto B.V.",
   "role": "vendor",
   "timestamp": "2026-12-07T00:00:00Z",
-  "version": 1,
+  "version": 2,
   "statements": [
     {
       "vulnerability": {
@@ -57,6 +57,24 @@
       "status": "affected",
       "impact_statement": "Every published ferrosmart release up to 0.12.0 locks a serde_json release from 1.0.131 to 1.0.156 (1.0.154 in 0.12.0) with the raw_value feature compiled in (axum, fhir-types and sqlx turn it on), in the server tarballs and the ferrosmart image. The first ferrosmart release after 0.12.0 locks serde_json 1.0.157, which carries the upstream fix. Through 1.0.156, a RawValue deserialized from a serde_json Map, or through a deserializer of another crate, is not checked to hold one JSON value, so untrusted input can smuggle commas into a document that embeds it. ferrosmart's own code does not deserialize RawValue, but this statement does not trace every dependency's use of it, so it does not argue the finding away.",
       "action_statement": "Upgrade to the first ferrosmart release after 0.12.0, whose server tarballs and image carry serde_json 1.0.157; no earlier release receives the fix."
+    },
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0650"
+      },
+      "products": [
+        {
+          "@id": "pkg:cargo/ferrohealth-smart",
+          "subcomponents": [
+            {
+              "@id": "pkg:cargo/serde_json"
+            }
+          ]
+        }
+      ],
+      "status": "affected",
+      "impact_statement": "ferrohealth-smart up to 0.41.2 ships no lockfile, so the serde_json a product links is the product's choice; every family product compiles the raw_value feature in. Through 0.41.2 the crate reads a JWS header into a serde_json Map of Values before the signature is checked (jws::compact::decode), and the payload of a bearer token too, to route it by its iss (resource::set) and to name a refused token in the log (the axum feature's refusal line). So in a product that links serde_json 1.0.156 or earlier, a caller with no credentials reaches the stack overflow through the Authorization header. From 0.41.3 the crate bounds each segment to 16 KiB before it decodes it and reads only the members it names, which serde_json skips without recursion, so no unverified segment is read into a serde_json::Value.",
+      "action_statement": "Take ferrohealth-smart 0.41.3 or later, and serde_json 1.0.157 or later in the product's lockfile; either one closes the path on its own. Until then, cap the Authorization header at the reverse proxy."
     }
   ]
 }

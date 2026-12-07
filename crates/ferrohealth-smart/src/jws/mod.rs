@@ -12,12 +12,17 @@
 //! segments of a JWS can also be read without checking its signature
 //! by a caller that selects a key by the payload's `iss`
 //! (RFC 7519 §7.2), or reads a value an upstream verified.
+//!
+//! Before its signature is checked, no segment longer than
+//! [`SEGMENT_LIMIT`] is decoded, and a segment is read only for the members
+//! the reader names, never into a `serde_json::Value`.
 
 pub mod algorithm;
 pub mod claims;
 pub mod compact;
 pub mod jwk;
 pub mod key;
+pub(crate) mod member;
 
 use base64::Engine as _;
 use serde_json::Map;
@@ -70,6 +75,80 @@ pub enum JwsError {
     /// The signer failed.
     #[error("the JWS could not be signed")]
     Sign,
+    /// A segment is longer than [`SEGMENT_LIMIT`].
+    #[error("a JWS segment is longer than {SEGMENT_LIMIT} characters")]
+    TooLong,
+}
+
+/// The longest segment of a compact JWS, in base64url characters, that is
+/// decoded before the signature is checked.
+///
+/// No specification governs this: our own design. RFC 7515 and RFC 7519 set
+/// no length. The longest segment the crate writes, an ML-DSA-87 signature
+/// (RFC 9964), encodes to 6170 characters, and a header carrying an
+/// ML-DSA-87 `jwk` to under 5000. The bound is the 16 KiB the refusal log line
+/// already reads of a whole token.
+pub const SEGMENT_LIMIT: usize = 16 * 1024;
+
+/// Returns the octets the base64url `text` of one segment encodes (RFC 7515
+/// §2).
+///
+/// # Errors
+///
+/// Returns [`JwsError::TooLong`] for text longer than [`SEGMENT_LIMIT`],
+/// checked before decoding, and [`JwsError::Malformed`] for text that is no
+/// base64url without padding.
+pub(crate) fn segment(text: &str) -> Result<Vec<u8>, JwsError> {
+    if text.len() > SEGMENT_LIMIT {
+        return Err(JwsError::TooLong);
+    }
+    base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(text)
+        .map_err(|_malformed| JwsError::Malformed)
+}
+
+/// The payload members read before a signature is checked.
+#[derive(Debug, Default, serde::Deserialize)]
+struct UnverifiedClaims {
+    /// The `iss` claim (RFC 7519 §4.1.1).
+    #[serde(default)]
+    iss: member::Member,
+    /// The `client_id` claim (RFC 9068 §2.2).
+    #[serde(default)]
+    client_id: member::Member,
+    /// The `azp` claim (OpenID Connect Core 1.0 §2).
+    #[serde(default)]
+    azp: member::Member,
+}
+
+impl UnverifiedClaims {
+    /// Returns the members of the payload `octets` encode.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`JwsError::Payload`] for a payload that is no JSON object or
+    /// repeats a member this reader names.
+    fn read(octets: &[u8]) -> Result<Self, JwsError> {
+        serde_json::from_slice::<member::Object<Self>>(octets)
+            .map(|object| object.0)
+            .map_err(|_unread| JwsError::Payload)
+    }
+}
+
+/// Returns the `iss` of the payload `octets` encode, read without checking
+/// anything; `None` when the payload names no `iss` or names one that is no
+/// string (RFC 7519 §7.2, step 10 names the claims after the signature).
+///
+/// # Errors
+///
+/// Returns [`JwsError::Payload`] for a payload that is no JSON object or
+/// repeats `iss`.
+pub(crate) fn unverified_issuer(octets: &[u8]) -> Result<Option<String>, JwsError> {
+    Ok(UnverifiedClaims::read(octets)?
+        .iss
+        .nullable_text()
+        .ok()
+        .flatten())
 }
 
 /// Returns the JSON object one `segment` of a compact JWS encodes, its
@@ -105,6 +184,15 @@ pub(crate) struct Named {
 }
 
 #[cfg(feature = "axum")]
+/// The header members a refusal log line names.
+#[derive(Debug, Default, serde::Deserialize)]
+struct NamedHeader {
+    /// The `kid` (RFC 7515 §4.1.4).
+    #[serde(default)]
+    kid: member::Member,
+}
+
+#[cfg(feature = "axum")]
 impl Named {
     /// Returns what `token` names, empty for anything that is not a compact
     /// JWS within the bound.
@@ -121,22 +209,27 @@ impl Named {
         if token.len() > NAMED_TOKEN_LIMIT {
             return Self::default();
         }
-        let header = object(header).unwrap_or_default();
-        let payload = object(payload).unwrap_or_default();
-        let text = |map: &Map<String, Value>, key: &str| {
-            map.get(key)
-                .and_then(Value::as_str)
-                .filter(|value| {
-                    !value.is_empty()
-                        && value.len() <= NAMED_VALUE_LIMIT
-                        && value.bytes().all(|byte| byte.is_ascii_graphic())
-                })
-                .map(str::to_owned)
+        let header = segment(header)
+            .ok()
+            .and_then(|octets| serde_json::from_slice::<member::Object<NamedHeader>>(&octets).ok())
+            .map(|object| object.0)
+            .unwrap_or_default();
+        let payload = segment(payload)
+            .ok()
+            .and_then(|octets| UnverifiedClaims::read(&octets).ok())
+            .unwrap_or_default();
+        let text = |member: member::Member| {
+            member.nullable_text().ok().flatten().filter(|value| {
+                !value.is_empty()
+                    && value.len() <= NAMED_VALUE_LIMIT
+                    && value.bytes().all(|byte| byte.is_ascii_graphic())
+            })
         };
+        let client_id = text(payload.client_id);
         Self {
-            issuer: text(&payload, "iss"),
-            client_id: text(&payload, "client_id").or_else(|| text(&payload, "azp")),
-            kid: text(&header, "kid"),
+            issuer: text(payload.iss),
+            client_id: client_id.or_else(|| text(payload.azp)),
+            kid: text(header.kid),
         }
     }
 }
