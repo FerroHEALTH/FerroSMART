@@ -11,7 +11,40 @@ and this project adheres to
 
 ## [Unreleased]
 
-## [0.41.3] - Unreleased
+## [0.41.3] - 2026-12-07
+
+A security patch of 0.41.2: no JWS segment is read into a
+`serde_json::Value` before its signature is checked, and every compact
+segment is bounded before it is decoded. A product moves from `=0.41.2` to
+`=0.41.3`; no call changes, and `Unverified::header_members` is deprecated.
+
+### Changed
+
+- The `server-tls` feature requires ferrohealth-server 0.16.2, where it
+  required 0.16.1, so the revocation check asks CRL and OCSP sources over
+  TLS 1.3 alone unless `min_version` is lowered; no call changes (#1120).
+- The `server-tls` feature requires ferrohealth-server 0.16.3, where it
+  required 0.16.2, which added one allocation per request; no call changes (#1122).
+
+### Security
+
+Shipped with functional changes because: the two other changes raise the ferrohealth-server requirement of the `server-tls` feature to its patch releases 0.16.2 and 0.16.3, already merged on `main`, which keeps no maintenance branch; neither changes a call, and 0.16.2 is itself a hardening that limits the revocation check's fetches to TLS 1.3.
+
+- No segment of a JWS is read into a `serde_json::Value` before its
+  signature is checked (`security/vex/serde-json.openvex.json`).
+  `jws::compact::decode` reads the header only for the members `Header`
+  names, the bearer token's `iss` that routes it to an issuer and the refusal
+  log line's `iss`, `client_id`, `azp` and `kid` are read the same way, and
+  serde_json skips every other member without recursion. Each segment is
+  refused with `JwsError::TooLong` past `jws::SEGMENT_LIMIT`, 16 KiB, before
+  it is decoded, and so is each segment of a token an upstream issued or
+  verified, which the onward exchange and the federation introspection read
+  whole. Through 0.41.2 a caller with no credentials reached
+  RUSTSEC-2026-0650 through the `Authorization` header of a product on
+  serde_json 1.0.156 or earlier. `Header` gains `jku`, a header whose `jku`
+  is no string is refused as malformed, `Unverified::unverified_issuer`
+  reads the payload's `iss` alone, and `Unverified::header_members` is
+  deprecated: it now holds only the members `Header` reads (#1166).
 
 ## [0.41.2] - 2026-12-05
 
@@ -2851,7 +2884,8 @@ it issues no token and holds no key that signs one.
   `TODO(#N)` guards, the issue and pull request templates, the labels, the
   rulesets and the `crates-io` environment.
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.41.2...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.41.3...HEAD
+[0.41.3]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.41.2...ferrohealth-smart-v0.41.3
 [0.41.2]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.41.1...ferrohealth-smart-v0.41.2
 [0.41.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.41.0...ferrohealth-smart-v0.41.1
 [0.41.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.40.0...ferrohealth-smart-v0.41.0
