@@ -113,26 +113,18 @@ struct UnverifiedClaims {
     /// The `iss` claim (RFC 7519 §4.1.1).
     #[serde(default)]
     iss: member::Member,
-    /// The `client_id` claim (RFC 9068 §2.2).
-    #[serde(default)]
-    client_id: member::Member,
-    /// The `azp` claim (OpenID Connect Core 1.0 §2).
-    #[serde(default)]
-    azp: member::Member,
 }
 
-impl UnverifiedClaims {
-    /// Returns the members of the payload `octets` encode.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`JwsError::Payload`] for a payload that is no JSON object or
-    /// repeats a member this reader names.
-    fn read(octets: &[u8]) -> Result<Self, JwsError> {
-        serde_json::from_slice::<member::Object<Self>>(octets)
-            .map(|object| object.0)
-            .map_err(|_unread| JwsError::Payload)
-    }
+/// Returns the `T` the JSON object payload `octets` encode.
+///
+/// # Errors
+///
+/// Returns [`JwsError::Payload`] for a payload that is no JSON object or
+/// repeats a member `T` names.
+fn read_payload<T: serde::de::DeserializeOwned>(octets: &[u8]) -> Result<T, JwsError> {
+    serde_json::from_slice::<member::Object<T>>(octets)
+        .map(|object| object.0)
+        .map_err(|_unread| JwsError::Payload)
 }
 
 /// Returns the `iss` of the payload `octets` encode, read without checking
@@ -144,7 +136,7 @@ impl UnverifiedClaims {
 /// Returns [`JwsError::Payload`] for a payload that is no JSON object or
 /// repeats `iss`.
 pub(crate) fn unverified_issuer(octets: &[u8]) -> Result<Option<String>, JwsError> {
-    Ok(UnverifiedClaims::read(octets)?
+    Ok(read_payload::<UnverifiedClaims>(octets)?
         .iss
         .nullable_text()
         .ok()
@@ -184,6 +176,21 @@ pub(crate) struct Named {
 }
 
 #[cfg(feature = "axum")]
+/// The payload members a refusal log line names.
+#[derive(Debug, Default, serde::Deserialize)]
+struct NamedClaims {
+    /// The `iss` claim (RFC 7519 §4.1.1).
+    #[serde(default)]
+    iss: member::Member,
+    /// The `client_id` claim (RFC 9068 §2.2).
+    #[serde(default)]
+    client_id: member::Member,
+    /// The `azp` claim (OpenID Connect Core 1.0 §2).
+    #[serde(default)]
+    azp: member::Member,
+}
+
+#[cfg(feature = "axum")]
 /// The header members a refusal log line names.
 #[derive(Debug, Default, serde::Deserialize)]
 struct NamedHeader {
@@ -216,7 +223,7 @@ impl Named {
             .unwrap_or_default();
         let payload = segment(payload)
             .ok()
-            .and_then(|octets| UnverifiedClaims::read(&octets).ok())
+            .and_then(|octets| read_payload::<NamedClaims>(&octets).ok())
             .unwrap_or_default();
         let text = |member: member::Member| {
             member.nullable_text().ok().flatten().filter(|value| {
