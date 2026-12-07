@@ -39,11 +39,15 @@ vulnerability, the product, a `status`, a controlled-vocabulary
 
 ## Documents
 
-There is no document yet. The image is built on
+| File | Subject | Authored |
+|---|---|---|
+| `serde-json.openvex.json` | RUSTSEC-2026-0649 and RUSTSEC-2026-0650 in `serde_json` before 1.0.157, for the server tarballs and the image of every release up to 0.12.0: affected, since the `raw_value` feature is compiled in and request bodies, upstream documents and wallet disclosures reach a `serde_json::Value` (#1164). The action is the upgrade to the next release. | by hand |
+
+The image is built on
 `gcr.io/distroless/static-debian13:nonroot` and carries one statically
 linked musl binary, so the only Debian packages it holds are the base's data
-packages, and `deny.toml` accepts no advisory, so no Rust finding needs a
-judgement either. The first finding that cannot be fixed by a rebuild or a
+packages, and `deny.toml` accepts no advisory, so no other Rust finding needs
+a judgement. The next finding that cannot be fixed by a rebuild or a
 bump adds its document here: a hand-written `ferrosmart-os.openvex.json` for
 a base package, or, for an accepted Rust advisory, the generated
 `rust-advisories.openvex.json` with its generator and checks
