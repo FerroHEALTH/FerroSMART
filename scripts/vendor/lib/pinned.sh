@@ -59,7 +59,7 @@ pinned_table=""
 pinned_at() {
   local corpus="$1"
   # shellcheck disable=SC2154 # corpus_script is set by corpus.sh, sourced first
-  [ "$corpus" = "$corpus_script" ] || printf '%s: ' "$corpus"
+  [[ "$corpus" = "$corpus_script" ]] || printf '%s: ' "$corpus"
 }
 
 # The scratch directory every download of this run lands in, removed when the
@@ -82,7 +82,7 @@ pin() {
     commit | cache | supplied | withheld)
       grep -qE '^[0-9a-f]{64}$' <<< "$sha" || die "$file: '$sha' is not a sha256"
       ;;
-    manual) [ "$sha" = "-" ] || die "$file: a manual row pins no sha256" ;;
+    manual) [[ "$sha" = "-" ]] || die "$file: a manual row pins no sha256" ;;
     *) die "$file has mode '$mode', not commit, cache, manual, supplied or withheld" ;;
   esac
   case "$file" in
@@ -125,22 +125,22 @@ pinned_md() {
 pinned_corpus() {
   local dir="$1" item="$2" title="$3" about="$4" agent="${5:-}" read_by="${6:-}" at
   at="$(pinned_at "$dir")"
-  [ -n "$read_by" ] || die "${at}no reader is named"
+  [[ -n "$read_by" ]] || die "${at}no reader is named"
   local pins="$pinned_table"
   local dest="docs/specs/$dir" cache="$pinned_cache_root/$dir"
   # shellcheck disable=SC2154 # corpus_ua is set by corpus.sh, sourced first
   local ua="$corpus_ua" cell want digest tmp
   local mode file version url sha licence note got bad=0
   pinned_table=""
-  [ "$agent" = "browser" ] && ua="$pinned_browser_ua"
-  [ "$agent" = "none" ] && ua=""
-  [ -d "${pinned_scratch:-}" ] || die "pinned_begin was not called"
-  [ -n "$pins" ] || die "${at}no artefact is pinned"
+  [[ "$agent" = "browser" ]] && ua="$pinned_browser_ua"
+  [[ "$agent" = "none" ]] && ua=""
+  [[ -d "${pinned_scratch:-}" ]] || die "pinned_begin was not called"
+  [[ -n "$pins" ]] || die "${at}no artefact is pinned"
 
   digest="$(pinned_digest "$pins")"
   # A re-pin reads the new digest for docs/VERSIONS.md here, with nothing
   # fetched and nothing written.
-  if [ "${PINNED_DIGESTS_ONLY:-}" = "1" ]; then
+  if [[ "${PINNED_DIGESTS_ONLY:-}" = "1" ]]; then
     printf '%s %s\n' "$dir" "$digest"
     return 0
   fi
@@ -148,14 +148,14 @@ pinned_corpus() {
   cell="$(corpus_pin_cell "$item")"
   want="$(grep -oE '[0-9a-f]{64}' <<< "$cell" | head -n1)"
   # shellcheck disable=SC2154 # corpus_matrix is set by corpus.sh, sourced first
-  [ -n "$want" ] || die "the '$item' row of $corpus_matrix names no pin-set digest"
-  [ "$digest" = "$want" ] \
+  [[ -n "$want" ]] || die "the '$item' row of $corpus_matrix names no pin-set digest"
+  [[ "$digest" = "$want" ]] \
     || die "${at}the pins have pin-set digest $digest, $corpus_matrix records $want"
-  if [ "${PINNED_CHECK:-}" = "1" ]; then
+  if [[ "${PINNED_CHECK:-}" = "1" ]]; then
     pinned_check_tree "$dir" "$pins"
     return 0
   fi
-  if [ -n "${PINNED_ONLY:-}" ] && ! grep -qxF "$dir" <<< "${PINNED_ONLY// /$'\n'}"; then
+  if [[ -n "${PINNED_ONLY:-}" ]] && ! grep -qxF "$dir" <<< "${PINNED_ONLY// /$'\n'}"; then
     say "${at}not in PINNED_ONLY, left as it is"
     return 0
   fi
@@ -176,14 +176,14 @@ pinned_corpus() {
     curl --proto '=https' --tlsv1.2 -fsSL --retry 2 -m 300 -A "$ua" -o "$tmp/$file" "$url" \
       || die "${at}the download of $file from $url failed"
     got="$(corpus_sha256 "$tmp/$file")"
-    if [ "$got" != "$sha" ]; then
+    if [[ "$got" != "$sha" ]]; then
       # shellcheck disable=SC2154 # corpus_script is set by corpus.sh, sourced first
       printf '%s: %s%s has sha256 %s, the pin records %s\n' \
         "$corpus_script" "$at" "$file" "$got" "$sha" >&2
       bad=1
     fi
   done <<< "$pins"
-  [ "$bad" -eq 0 ] || die "${at}an upstream hash moved; the tree is unchanged"
+  [[ "$bad" -eq 0 ]] || die "${at}an upstream hash moved; the tree is unchanged"
 
   rm -rf "$dest" "$cache"
   mkdir -p "$dest"
@@ -209,17 +209,17 @@ pinned_corpus() {
 pinned_take_supplied() {
   local dir="$1" file="$2" sha="$3" out="$4" found="" candidate at
   at="$(pinned_at "$dir")"
-  [ -n "${PINNED_SUPPLIED:-}" ] \
+  [[ -n "${PINNED_SUPPLIED:-}" ]] \
     || die "${at}$file is supplied by the owner; set PINNED_SUPPLIED to the directory that holds it"
-  [ -d "$PINNED_SUPPLIED" ] || die "${at}PINNED_SUPPLIED '$PINNED_SUPPLIED' is not a directory"
+  [[ -d "$PINNED_SUPPLIED" ]] || die "${at}PINNED_SUPPLIED '$PINNED_SUPPLIED' is not a directory"
   for candidate in "$PINNED_SUPPLIED"/*; do
-    [ -f "$candidate" ] || continue
-    if [ "$(corpus_sha256 "$candidate")" = "$sha" ]; then
+    [[ -f "$candidate" ]] || continue
+    if [[ "$(corpus_sha256 "$candidate")" = "$sha" ]]; then
       found="$candidate"
       break
     fi
   done
-  [ -n "$found" ] || die "${at}no file in $PINNED_SUPPLIED has the sha256 $sha that $file pins"
+  [[ -n "$found" ]] || die "${at}no file in $PINNED_SUPPLIED has the sha256 $sha that $file pins"
   say "${at}taking $file from $found"
   cp "$found" "$out"
 }
@@ -233,25 +233,25 @@ pinned_check_tree() {
   local dir="$1" pins="$2" dest="docs/specs/$1" bad=0 named="" path base got at
   at="$(pinned_at "$dir")"
   local mode file version url sha licence note
-  [ -f "$dest/PROVENANCE.md" ] || die "${at}$dest/PROVENANCE.md is missing"
+  [[ -f "$dest/PROVENANCE.md" ]] || die "${at}$dest/PROVENANCE.md is missing"
   while IFS=$'\t' read -r mode file version url sha licence note; do
     case "$mode" in
       commit | supplied)
         named="$named$file"$'\n'
-        if [ ! -f "$dest/$file" ]; then
+        if [[ ! -f "$dest/$file" ]]; then
           printf '%s: %s%s is missing\n' "$corpus_script" "$at" "$file" >&2
           bad=1
           continue
         fi
         got="$(corpus_sha256 "$dest/$file")"
-        if [ "$got" != "$sha" ]; then
+        if [[ "$got" != "$sha" ]]; then
           printf '%s: %s%s has sha256 %s, the pin records %s\n' \
             "$corpus_script" "$at" "$file" "$got" "$sha" >&2
           bad=1
         fi
         ;;
       withheld)
-        if [ -e "$dest/$file" ]; then
+        if [[ -e "$dest/$file" ]]; then
           printf '%s: %s%s is withheld and must not be committed\n' "$corpus_script" "$at" "$file" >&2
           bad=1
         fi
@@ -260,15 +260,15 @@ pinned_check_tree() {
     esac
   done <<< "$pins"
   for path in "$dest"/*; do
-    [ -f "$path" ] || continue
+    [[ -f "$path" ]] || continue
     base="${path##*/}"
-    [ "$base" = "PROVENANCE.md" ] && continue
+    [[ "$base" = "PROVENANCE.md" ]] && continue
     if ! grep -qxF "$base" <<< "$named"; then
       printf '%s: %s%s is not pinned\n' "$corpus_script" "$at" "$base" >&2
       bad=1
     fi
   done
-  [ "$bad" -eq 0 ] || die "${at}the committed tree does not match its pins"
+  [[ "$bad" -eq 0 ]] || die "${at}the committed tree does not match its pins"
   say "${at}the committed tree matches its pins"
 }
 
@@ -282,7 +282,7 @@ pinned_provenance() {
   local served="publisher serves it"
 
   while IFS=$'\t' read -r mode file version url sha licence note; do
-    [ -n "$mode" ] || continue
+    [[ -n "$mode" ]] || continue
     case "$mode" in
       commit)
         n_commit=$((n_commit + 1))
@@ -311,7 +311,7 @@ pinned_provenance() {
 
 - Source: <$url>
 - Version: $(pinned_md "$version")"
-    if [ "$mode" = "manual" ]; then
+    if [[ "$mode" = "manual" ]]; then
       body="$body
 - sha256: none, nothing is fetched"
     else
@@ -346,15 +346,15 @@ pinned_provenance() {
         ;;
       *) ;;
     esac
-    if [ "$note" != "-" ]; then
+    if [[ "$note" != "-" ]]; then
       body="$body
 - Note: $(pinned_md "$note")"
     fi
   done <<< "$pins"
 
-  [ "$n_withheld" -gt 0 ] && withheld_count=", $n_withheld read and not redistributed"
+  [[ "$n_withheld" -gt 0 ]] && withheld_count=", $n_withheld read and not redistributed"
   fetched="$(corpus_fetched)"
-  if [ -n "$ua" ]; then
+  if [[ -n "$ua" ]]; then
     fetched="$fetched, with the User-Agent \`$ua\`"
   else
     fetched="$fetched, from the owner's local copies; nothing is downloaded"
