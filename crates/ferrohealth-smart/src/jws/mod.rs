@@ -145,12 +145,13 @@ pub(crate) fn unverified_issuer(octets: &[u8]) -> Result<Option<String>, JwsErro
 
 /// Returns the JSON object one `segment` of a compact JWS encodes, its
 /// header or its payload, each base64url without padding (RFC 7515 §2,
-/// §7.1); `None` for a segment that is not base64url or not an object.
-pub(crate) fn object(segment: &str) -> Option<Map<String, Value>> {
-    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
-        .decode(segment)
-        .ok()?;
-    serde_json::from_slice(&bytes).ok()
+/// §7.1); `None` for a segment longer than [`SEGMENT_LIMIT`], checked
+/// before decoding, or that is not base64url or not an object.
+///
+/// Only a token an upstream issued or verified is read this way: every claim
+/// is needed, and an unverified one is read by [`unverified_issuer`].
+pub(crate) fn object(text: &str) -> Option<Map<String, Value>> {
+    serde_json::from_slice(&segment(text).ok()?).ok()
 }
 
 #[cfg(feature = "axum")]
@@ -288,6 +289,21 @@ mod tests {
             Some("https://as.example.org"),
             read.get("iss").and_then(serde_json::Value::as_str)
         );
+    }
+
+    #[test]
+    fn a_segment_past_the_limit_reads_as_none_undecoded() {
+        use base64::Engine as _;
+        // `{}` after leading spaces: 12288 octets encode to exactly the limit.
+        let encoded = |octets: usize| {
+            let json = format!("{}{{}}", " ".repeat(octets - 2));
+            base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(json)
+        };
+        let at_limit = encoded(super::SEGMENT_LIMIT / 4 * 3);
+        assert_eq!(super::SEGMENT_LIMIT, at_limit.len());
+        assert!(object(&at_limit).is_some(), "a segment at the limit reads");
+        let past = encoded(super::SEGMENT_LIMIT / 4 * 3 + 1);
+        assert_eq!(None, object(&past), "{} characters", past.len());
     }
 
     #[test]
