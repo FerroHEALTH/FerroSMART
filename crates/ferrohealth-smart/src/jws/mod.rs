@@ -299,10 +299,10 @@ mod tests {
             let json = format!("{}{{}}", " ".repeat(octets - 2));
             base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(json)
         };
-        let at_limit = encoded(super::SEGMENT_LIMIT / 4 * 3);
+        let at_limit = encoded(12_288);
         assert_eq!(super::SEGMENT_LIMIT, at_limit.len());
         assert!(object(&at_limit).is_some(), "a segment at the limit reads");
-        let past = encoded(super::SEGMENT_LIMIT / 4 * 3 + 1);
+        let past = encoded(12_289);
         assert_eq!(None, object(&past), "{} characters", past.len());
     }
 
