@@ -10,6 +10,7 @@ use std::sync::Arc;
 use std::sync::PoisonError;
 use std::time::Instant;
 
+use crate::jws::JwsError;
 use crate::refusal::Reason;
 use crate::resource::Caller;
 use crate::resource::IssuerSet;
@@ -371,7 +372,10 @@ impl IssuerSet {
                 return outcome;
             }
         }
-        let server = match unverified_issuer(token) {
+        let issuer = unverified_issuer(token).map_err(|_unread| Rejection::Invalid {
+            reason: Reason::Malformed,
+        })?;
+        let server = match issuer {
             Some(issuer) => self.servers.get(&issuer).ok_or(Rejection::Invalid {
                 reason: Reason::UntrustedIssuer,
             })?,
@@ -392,10 +396,62 @@ impl IssuerSet {
     }
 }
 
-/// Returns the `iss` claim of `token` without checking anything.
-fn unverified_issuer(token: &str) -> Option<String> {
-    crate::jws::object(token.split('.').nth(1)?)?
-        .get("iss")
-        .and_then(serde_json::Value::as_str)
-        .map(str::to_owned)
+/// Returns the `iss` claim of `token` without checking anything; `None`
+/// for a token that is no compact JWS with a JSON object payload, which an
+/// introspected issuer may still know, or that names no string `iss`.
+///
+/// # Errors
+///
+/// Returns [`JwsError::TooLong`] for a compact JWS whose payload segment is
+/// longer than [`SEGMENT_LIMIT`](crate::jws::SEGMENT_LIMIT), refused before
+/// it is decoded.
+fn unverified_issuer(token: &str) -> Result<Option<String>, JwsError> {
+    let mut segments = token.split('.');
+    let (Some(_header), Some(payload), Some(_signature), None) = (
+        segments.next(),
+        segments.next(),
+        segments.next(),
+        segments.next(),
+    ) else {
+        return Ok(None);
+    };
+    // NOTE: RFC 7519 §7.2 reads the claims only after the signature; an opaque
+    // token is no JWS, so a payload that does not decode or read is left to the
+    // introspected issuer as before.
+    match crate::jws::segment(payload) {
+        Err(JwsError::TooLong) => Err(JwsError::TooLong),
+        Err(_) => Ok(None),
+        Ok(octets) => Ok(crate::jws::unverified_issuer(&octets).ok().flatten()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use base64::Engine as _;
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+
+    use super::unverified_issuer;
+    use crate::jws::JwsError;
+    use crate::jws::SEGMENT_LIMIT;
+
+    #[test]
+    fn a_bearer_token_is_routed_by_a_string_iss_its_payload_bounded() {
+        let token = |payload: &str| format!("e30.{}.c2ln", URL_SAFE_NO_PAD.encode(payload));
+        assert_eq!(
+            Some(String::from("https://as.example.org")),
+            unverified_issuer(&token(r#"{"iss":"https://as.example.org","x":[[[]]]}"#))
+                .expect("reads")
+        );
+        for opaque in [
+            "opaque-token",
+            "a.b",
+            "e30.!!.c2ln",
+            &token("[1]"),
+            &token("{}"),
+        ] {
+            assert_eq!(None, unverified_issuer(opaque).expect("reads"), "{opaque}");
+        }
+        let long = format!("e30.{}.c2ln", "A".repeat(SEGMENT_LIMIT + 1));
+        assert!(matches!(unverified_issuer(&long), Err(JwsError::TooLong)));
+    }
 }

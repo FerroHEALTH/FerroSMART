@@ -11,6 +11,7 @@ use std::error::Error as StdError;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use ferrohealth_smart::jws::JwsError;
+use ferrohealth_smart::jws::SEGMENT_LIMIT;
 use ferrohealth_smart::jws::algorithm::Algorithm;
 use ferrohealth_smart::jws::compact::Header;
 use ferrohealth_smart::jws::compact::decode;
@@ -349,5 +350,163 @@ fn a_key_is_selected_by_kid_or_as_the_one_that_fits() -> Result<(), Box<dyn StdE
         "y": "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0"
     }))?;
     assert!(!encrypting.verifies(Algorithm::Es256), "RFC 7517 §4.2");
+    Ok(())
+}
+
+/// Returns the payload of RUSTSEC-2026-0650: `layers` levels of the
+/// `$serde_json::private::RawValue` member, each wrapping 120 nested arrays.
+fn raw_value_nest(layers: usize) -> String {
+    let mut nested = String::from("1");
+    for _ in 0..layers {
+        let text = format!("{}{nested}{}", "[".repeat(120), "]".repeat(120))
+            .replace('\\', "\\u005c")
+            .replace('"', "\\u0022");
+        nested = format!(r#"{{"$serde_json::private::RawValue":"{text}"}}"#);
+    }
+    nested
+}
+
+/// Runs `read` on a thread whose stack is far smaller than a full parse of
+/// a deeply nested segment needs.
+fn on_a_small_stack<T: Send + 'static>(read: impl FnOnce() -> T + Send + 'static) -> T {
+    std::thread::Builder::new()
+        .stack_size(256 * 1024)
+        .spawn(read)
+        .expect("a thread starts")
+        .join()
+        .expect("the read does not overflow its stack")
+}
+
+#[test]
+fn a_segment_over_the_limit_is_refused_before_it_is_decoded() {
+    // Not base64url at all: a decode would answer Malformed, so TooLong shows
+    // the length is checked first.
+    let long = "!".repeat(SEGMENT_LIMIT + 1);
+    let encode_json = |value: serde_json::Value| URL_SAFE_NO_PAD.encode(value.to_string());
+    let header = encode_json(json!({ "alg": "ES256" }));
+    let claims = encode_json(json!({ "iss": "https://as.example.org" }));
+    for token in [
+        format!("{long}.{claims}.c2ln"),
+        format!("{header}.{long}.c2ln"),
+        format!("{header}.{claims}.{long}"),
+    ] {
+        assert!(
+            matches!(decode(&token), Err(JwsError::TooLong)),
+            "a segment of {} characters",
+            SEGMENT_LIMIT + 1
+        );
+    }
+    let at_limit = "A".repeat(SEGMENT_LIMIT);
+    assert!(
+        !matches!(
+            decode(&format!("{header}.{claims}.{at_limit}")),
+            Err(JwsError::TooLong)
+        ),
+        "a segment of exactly the limit is decoded"
+    );
+}
+
+#[test]
+fn the_largest_header_and_signature_the_family_writes_fit_the_limit()
+-> Result<(), Box<dyn StdError>> {
+    let key = ml_dsa_key("ml-dsa-87", Algorithm::MlDsa87);
+    let mut header = Header::new(Algorithm::MlDsa87);
+    header.kid = Some(key.kid.clone());
+    header.jwk = Some(Jwk::try_from(&key.jwk)?);
+    header.jku = Some(String::from("https://client.example.org/jwks.json"));
+    let claims = json!({ "iss": "https://client.example.org", "sub": "synthetic" });
+    let token = encode(&header, &claims, &key.signing)?;
+    for segment in token.split('.') {
+        assert!(
+            segment.len() <= SEGMENT_LIMIT,
+            "{} characters",
+            segment.len()
+        );
+    }
+    let jws = decode(&token)?;
+    assert_eq!(&header, jws.header());
+    assert_eq!(
+        Some("https://client.example.org"),
+        jws.unverified_issuer()?.as_deref()
+    );
+    let read = jws.verify_claims(&Jwk::try_from(&key.jwk)?)?;
+    assert_eq!(claims, serde_json::Value::Object(read));
+    Ok(())
+}
+
+#[test]
+fn a_deeply_nested_header_is_refused_without_a_full_parse() {
+    let deep = format!(
+        r#"{{"alg":"ES256","x":{}1{}}}"#,
+        "[".repeat(6000),
+        "]".repeat(6000)
+    );
+    let token = format!("{}.e30.c2ln", URL_SAFE_NO_PAD.encode(deep));
+    assert!(
+        token
+            .split('.')
+            .all(|segment| segment.len() <= SEGMENT_LIMIT)
+    );
+    let read = on_a_small_stack(move || decode(&token).map(|_| ()));
+    assert!(matches!(read, Err(JwsError::Malformed)), "{read:?}");
+}
+
+#[test]
+fn a_deeply_nested_payload_is_skipped_unread_until_its_signature_fails()
+-> Result<(), Box<dyn StdError>> {
+    let key = ec_key("es256", Algorithm::Es256);
+    let header = URL_SAFE_NO_PAD.encode(r#"{"alg":"ES256","kid":"es256"}"#);
+    for nested in [
+        raw_value_nest(12),
+        format!("{}1{}", "[".repeat(6000), "]".repeat(6000)),
+    ] {
+        let payload = URL_SAFE_NO_PAD.encode(format!(
+            r#"{{"x":{nested},"iss":"https://as.example.org"}}"#
+        ));
+        assert!(
+            payload.len() <= SEGMENT_LIMIT,
+            "{} characters",
+            payload.len()
+        );
+        let token = format!("{header}.{payload}.c2ln");
+        let jwk = Jwk::try_from(&key.jwk)?;
+        let (issuer, verified) = on_a_small_stack(move || {
+            let jws = decode(&token).expect("the header reads");
+            let issuer = jws.unverified_issuer().expect("the payload is an object");
+            (issuer, jws.verify(&jwk).map(<[u8]>::len))
+        });
+        assert_eq!(Some("https://as.example.org"), issuer.as_deref());
+        assert!(matches!(verified, Err(JwsError::Signature)), "{verified:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn the_unverified_issuer_is_a_string_iss_of_an_object_payload() -> Result<(), Box<dyn StdError>> {
+    let header = URL_SAFE_NO_PAD.encode(r#"{"alg":"ES256","jku":"https://a.example/k"}"#);
+    let issuer = |payload: &str| {
+        let token = format!("{header}.{}.c2ln", URL_SAFE_NO_PAD.encode(payload));
+        decode(&token).map(|jws| jws.unverified_issuer())
+    };
+    assert_eq!(Some(String::from("x")), issuer(r#"{"iss":"x","n":[1]}"#)??);
+    assert_eq!(None, issuer(r#"{"iss":7}"#)??, "a number is no issuer");
+    assert_eq!(None, issuer(r#"{"sub":"x"}"#)??);
+    for refused in [r#"["iss","x"]"#, r#"{"iss":"x","iss":"y"}"#, "nonsense"] {
+        assert!(
+            matches!(issuer(refused)?, Err(JwsError::Payload)),
+            "RFC 7519 §7.2: {refused}"
+        );
+    }
+    let token = format!("{header}.e30.c2ln");
+    let jws = decode(&token)?;
+    assert_eq!(Some("https://a.example/k"), jws.header().jku.as_deref());
+    let numeric = URL_SAFE_NO_PAD.encode(r#"{"alg":"ES256","jku":1}"#);
+    assert!(
+        matches!(
+            decode(&format!("{numeric}.e30.c2ln")),
+            Err(JwsError::Malformed)
+        ),
+        "RFC 7515 §4.1.2: a jku is a URI"
+    );
     Ok(())
 }

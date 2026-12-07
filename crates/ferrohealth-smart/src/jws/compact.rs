@@ -8,7 +8,9 @@
 //! (RFC 7515 §4.1.1, RFC 8725 §3.1); a header that lists `crit` extensions
 //! is refused, since this reader understands none (RFC 7515 §4.1.11). A
 //! header or payload object that repeats a member name is refused (RFC 7515
-//! §5.2, RFC 7519 §4).
+//! §5.2, RFC 7519 §4). Each segment is bounded by
+//! [`SEGMENT_LIMIT`](crate::jws::SEGMENT_LIMIT) before it is decoded, and the
+//! header is read only for the members [`Header`] names.
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -19,7 +21,10 @@ use serde_json::Value;
 use crate::jws::JwsError;
 use crate::jws::algorithm::Algorithm;
 use crate::jws::jwk::Jwk;
+use crate::jws::jwk::JwkSlot;
 use crate::jws::key::SigningKey;
+use crate::jws::member::Member;
+use crate::jws::member::Object;
 
 /// The JOSE header parameters this crate writes and reads (RFC 7515
 /// §4.1).
@@ -39,6 +44,38 @@ pub struct Header {
     /// The SHA-256 thumbprint of the signer's X.509 certificate
     /// (`x5t#S256`, §4.1.8).
     pub x5t_s256: Option<String>,
+    /// The URL of the JWK Set that holds the signer's key (`jku`, §4.1.2).
+    pub jku: Option<String>,
+}
+
+/// The header members a reader takes before the signature is checked
+/// (RFC 7515 §4.1); every other member is skipped unread.
+#[derive(Debug, Default, serde::Deserialize)]
+struct HeaderMembers {
+    /// `alg` (§4.1.1).
+    #[serde(default)]
+    alg: Member,
+    /// `jku` (§4.1.2).
+    #[serde(default)]
+    jku: Member,
+    /// `jwk` (§4.1.3).
+    #[serde(default)]
+    jwk: JwkSlot,
+    /// `kid` (§4.1.4).
+    #[serde(default)]
+    kid: Member,
+    /// `x5t#S256` (§4.1.8).
+    #[serde(default, rename = "x5t#S256")]
+    x5t_s256: Member,
+    /// `typ` (§4.1.9).
+    #[serde(default)]
+    typ: Member,
+    /// `cty` (§4.1.10).
+    #[serde(default)]
+    cty: Member,
+    /// `crit` (§4.1.11).
+    #[serde(default)]
+    crit: Member,
 }
 
 impl Header {
@@ -52,14 +89,16 @@ impl Header {
             cty: None,
             jwk: None,
             x5t_s256: None,
+            jku: None,
         }
     }
 
     /// Returns the header as a JSON object.
-    fn to_value(&self) -> Value {
+    fn to_members(&self) -> Map<String, Value> {
         let mut members = Map::new();
         members.insert(String::from("alg"), Value::from(self.alg.name()));
         let texts = [
+            ("jku", &self.jku),
             ("kid", &self.kid),
             ("typ", &self.typ),
             ("cty", &self.cty),
@@ -73,35 +112,33 @@ impl Header {
         if let Some(jwk) = &self.jwk {
             members.insert(String::from("jwk"), jwk.to_value());
         }
-        Value::Object(members)
+        members
     }
 
-    /// Returns the header the object `members` describes.
-    fn from_members(members: &Map<String, Value>) -> Result<Self, JwsError> {
-        if members.contains_key("crit") {
+    /// Returns the header the JSON object `octets` encode.
+    fn read(octets: &[u8]) -> Result<Self, JwsError> {
+        crate::metadata::repeats_no_name(octets).map_err(|_repeats| JwsError::Malformed)?;
+        let Object(members) = serde_json::from_slice::<Object<HeaderMembers>>(octets)
+            .map_err(|_unread| JwsError::Malformed)?;
+        if members.crit.is_present() {
             return Err(JwsError::Critical);
         }
         // NOTE: no specification governs a `null` member: our own design reads it as absent.
-        let text = |name: &str| match members.get(name) {
-            None | Some(Value::Null) => Ok(None),
-            Some(Value::String(value)) => Ok(Some(value.clone())),
-            Some(_) => Err(JwsError::Malformed),
-        };
-        let alg = text("alg")?.ok_or(JwsError::Malformed)?;
+        let text = |member: Member| member.nullable_text().map_err(|_other| JwsError::Malformed);
+        let alg = text(members.alg)?.ok_or(JwsError::Malformed)?;
         let alg = alg.parse().map_err(|_unknown| JwsError::Algorithm)?;
-        let jwk = match members.get("jwk") {
-            None => None,
-            Some(value) => {
-                Some(Jwk::try_from(value).map_err(|source| JwsError::HeaderKey { source })?)
-            }
-        };
+        let jwk = members
+            .jwk
+            .into_jwk()
+            .map_err(|source| JwsError::HeaderKey { source })?;
         Ok(Self {
             alg,
-            kid: text("kid")?,
-            typ: text("typ")?,
-            cty: text("cty")?,
+            kid: text(members.kid)?,
+            typ: text(members.typ)?,
+            cty: text(members.cty)?,
             jwk,
-            x5t_s256: text("x5t#S256")?,
+            x5t_s256: text(members.x5t_s256)?,
+            jku: text(members.jku)?,
         })
     }
 }
@@ -124,7 +161,7 @@ pub fn encode(
         });
     }
     let payload = serde_json::to_vec(claims).map_err(|source| JwsError::Claims { source })?;
-    let mut token = URL_SAFE_NO_PAD.encode(header.to_value().to_string());
+    let mut token = URL_SAFE_NO_PAD.encode(Value::Object(header.to_members()).to_string());
     token.push('.');
     token.push_str(&URL_SAFE_NO_PAD.encode(payload));
     let signature = key.sign(token.as_bytes())?;
@@ -137,7 +174,7 @@ pub fn encode(
 pub struct Unverified<'a> {
     /// The header.
     header: Header,
-    /// The header as the object it encodes.
+    /// The header's members as [`Header`] holds them.
     members: Map<String, Value>,
     /// The signing input: the encoded header, `.`, the encoded payload.
     signing_input: &'a str,
@@ -160,10 +197,12 @@ impl std::fmt::Debug for Unverified<'_> {
 ///
 /// # Errors
 ///
-/// Returns [`JwsError::Malformed`] for a token that is not three base64url
-/// segments with a header object that repeats no name and whose members are
-/// of their form, [`JwsError::Algorithm`] for an `alg` that is no
-/// [`Algorithm`], [`JwsError::Critical`] for a header with `crit`, and
+/// Returns [`JwsError::TooLong`] for a segment longer than
+/// [`SEGMENT_LIMIT`](crate::jws::SEGMENT_LIMIT), checked before any segment
+/// is decoded, [`JwsError::Malformed`] for a token that is not three
+/// base64url segments with a header object that repeats no name and whose
+/// members are of their form, [`JwsError::Algorithm`] for an `alg` that is
+/// no [`Algorithm`], [`JwsError::Critical`] for a header with `crit`, and
 /// [`JwsError::HeaderKey`] for a `jwk` that is no supported public key.
 pub fn decode(token: &str) -> Result<Unverified<'_>, JwsError> {
     let mut segments = token.split('.');
@@ -175,21 +214,22 @@ pub fn decode(token: &str) -> Result<Unverified<'_>, JwsError> {
     ) else {
         return Err(JwsError::Malformed);
     };
-    let segment = |text: &str| {
-        URL_SAFE_NO_PAD
-            .decode(text)
-            .map_err(|_malformed| JwsError::Malformed)
-    };
-    let members = object(&segment(header)?).ok_or(JwsError::Malformed)?;
+    if [header, payload, signature]
+        .iter()
+        .any(|text| text.len() > crate::jws::SEGMENT_LIMIT)
+    {
+        return Err(JwsError::TooLong);
+    }
+    let read = Header::read(&crate::jws::segment(header)?)?;
     let signing_input = token
         .get(..header.len().saturating_add(1).saturating_add(payload.len()))
         .ok_or(JwsError::Malformed)?;
     Ok(Unverified {
-        header: Header::from_members(&members)?,
-        members,
+        members: read.to_members(),
+        header: read,
         signing_input,
-        payload: segment(payload)?,
-        signature: segment(signature)?,
+        payload: crate::jws::segment(payload)?,
+        signature: crate::jws::segment(signature)?,
     })
 }
 
@@ -207,11 +247,28 @@ impl Unverified<'_> {
         &self.header
     }
 
-    /// Returns the header as the JSON object it encodes, every member
-    /// included.
+    /// Returns the members of the header that [`Header`] holds, as a JSON
+    /// object; every other member of the encoded header is left out.
     #[must_use]
+    #[deprecated(
+        since = "0.41.3",
+        note = "read the member from `Unverified::header`; the header is no longer read into a JSON object"
+    )]
     pub const fn header_members(&self) -> &Map<String, Value> {
         &self.members
+    }
+
+    /// Returns the payload's `iss`, read without checking the signature,
+    /// for a caller that selects the verifying key by it (RFC 7519 §7.2;
+    /// RFC 7523 §3); `None` when the payload names no `iss` or one that is
+    /// no string. Only `iss` is read: the parser skips every other member.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`JwsError::Payload`] for a payload that is no JSON object or
+    /// repeats `iss`.
+    pub fn unverified_issuer(&self) -> Result<Option<String>, JwsError> {
+        crate::jws::unverified_issuer(&self.payload)
     }
 
     /// Returns the payload once its signature verifies with `key` under the

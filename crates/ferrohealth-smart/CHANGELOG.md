@@ -11,6 +11,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.41.3] - Unreleased
+
 ## [0.41.2] - 2026-12-05
 
 A patch of 0.41.1 that only adds API: a resource server can read the

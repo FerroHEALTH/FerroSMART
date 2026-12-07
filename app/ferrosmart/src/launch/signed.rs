@@ -19,7 +19,7 @@ use crate::launch::context::Context;
 use crate::launch::{LAUNCH_SCOPE, MAX_LAUNCH_SECONDS};
 use crate::server::AppState;
 use crate::token::LEEWAY_SECONDS;
-use crate::token::assertion::{ALGORITHMS, jku, key_of, unverified_claims};
+use crate::token::assertion::{ALGORITHMS, key_of};
 
 /// The `typ` of a launch JWT (RFC 7515 §4.1.9; RFC 8725 §3.11, explicit
 /// typing). Our own media type.
@@ -91,16 +91,15 @@ pub async fn read(state: &AppState, jwt: &str) -> Result<SignedLaunch, Unresolve
         .ok_or(Refused("the launch JWT names no kid"))?;
     // NOTE: RFC 7519 §4.1.1, the issuer names the EHR; the claims are read
     // unverified only to find whose key verifies them.
-    let unverified =
-        unverified_claims(jwt).ok_or(Refused("the launch JWT's claims are no JSON"))?;
-    let issuer = unverified
-        .get("iss")
-        .and_then(Value::as_str)
+    let issuer = jws
+        .unverified_issuer()
+        .map_err(|_unread| Refused("the launch JWT's claims are no JSON"))?
         .ok_or(Refused("the launch JWT names no iss"))?;
+    let issuer = issuer.as_str();
     let ehr = super::launching_ehr(state, issuer)
         .await?
         .ok_or(Refused("the launch JWT's iss is no EHR that may launch"))?;
-    if let Some(jku) = jku(&jws)
+    if let Some(jku) = jws.header().jku.as_deref()
         && !matches!(&ehr.keys, Some(ClientKeys::Uri(url)) if url.as_str() == jku)
     {
         return Err(Refused(
