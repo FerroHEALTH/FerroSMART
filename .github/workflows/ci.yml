@@ -76,7 +76,7 @@ jobs:
           fetch-depth: 0
       - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
         with:
-          tool: zizmor@1.31.1,shellcheck@0.11.0
+          tool: zizmor@1.32.0,shellcheck@0.11.0
       - name: zizmor audits .github
         if: ${{ !cancelled() }}
         # GH_TOKEN enables the online audits (impostor-commit verifies every
@@ -117,7 +117,7 @@ jobs:
         run: |
           docker run --rm \
             -v "$PWD:/repo" --workdir /repo \
-            hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d \
+            hadolint/hadolint:v2.16.1@sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d \
             hadolint --failure-threshold warning docker/ferrosmart/Dockerfile
       - name: The FerroSMART quickstart is a valid compose file
         if: ${{ !cancelled() }}
