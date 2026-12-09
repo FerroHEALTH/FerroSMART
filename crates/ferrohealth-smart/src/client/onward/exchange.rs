@@ -26,6 +26,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use base64::Engine as _;
 use http::HeaderValue;
 use http::StatusCode;
 use secrecy::ExposeSecret;
@@ -46,11 +47,13 @@ use crate::client::binding::TokenBinding;
 use crate::client::endpoint;
 use crate::client::endpoint::Answer;
 use crate::client::onward::ActorToken;
+use crate::client::onward::AssertedUser;
 use crate::client::onward::OnwardError;
 use crate::client::onward::Rejected;
 use crate::client::onward::SubjectToken;
 use crate::client::onward::Target;
 use crate::client::onward::TokenType;
+use crate::client::onward::USER_ASSERTION_TYPE;
 use crate::client::onward::check::Route;
 use crate::client::onward::check::check;
 use crate::client::onward::check::decode;
@@ -338,6 +341,89 @@ impl Onward {
         Ok(self)
     }
 
+    /// Returns the subject token of `user`: a JWT the client signs with the
+    /// current key of its assertion key ring, typed
+    /// [`USER_ASSERTION_TYPE`], with `iss` the client, `sub` the user, `aud`
+    /// the token endpoint, discovered first when only the issuer is
+    /// configured, `iat` now, `exp` the user's lifetime later, a `jti` of
+    /// its own and the user's extra claims. [`Onward::token`] sends it as the
+    /// `subject_token` of the JWT type (RFC 8693 §2.1, §3) with no actor
+    /// token, and holds the issued token to naming the user by `sub`, the
+    /// client as its actor in `act` (§4.1), no scope beyond the target's,
+    /// which an asserted user's target must name, and an `exp` no later than
+    /// the assertion's.
+    ///
+    /// Sign one for each exchange: an authorization server accepts each
+    /// `jti` once. A held token for the same user and claims is served from
+    /// the cache.
+    ///
+    /// # Errors
+    ///
+    /// [`OnwardError::AssertedRoute`] when the issuer's grant is not token
+    /// exchange or the issuer is a `federation` issuer, the
+    /// [`OnwardError::Token`] of a token endpoint that cannot be discovered,
+    /// [`OnwardError::Token`] naming the missing credential when the client
+    /// holds no assertion key ring, or the assertion error when no `jti`
+    /// could be drawn or the signature failed.
+    pub async fn assert_user(&self, user: &AssertedUser) -> Result<SubjectToken, OnwardError> {
+        let inner = &self.inner;
+        if inner.issuer.profile.onward_grant != OnwardGrant::TokenExchange
+            || inner.issuer.kind != IssuerKind::Smart
+        {
+            return Err(OnwardError::AssertedRoute);
+        }
+        let keys = inner
+            .credentials
+            .assertion_keys
+            .as_deref()
+            .ok_or(TokenError::Credential {
+                what: "an assertion key for the user assertion",
+            })?;
+        let audience = self.token_endpoint().await?;
+        let now = inner.clock.now();
+        let lifetime = i64::try_from(user.lifetime().as_secs()).unwrap_or(i64::MAX);
+        let mut random = [0u8; 16];
+        aws_lc_rs::rand::fill(&mut random).map_err(|_unspecified| TokenError::Assertion {
+            source: crate::client::assertion::AssertionError::Random,
+        })?;
+        let client_id = &inner.credentials.client_id;
+        let mut claims = user.claims().clone();
+        claims.insert(String::from("iss"), Value::from(client_id.as_str()));
+        claims.insert(String::from("sub"), Value::from(user.subject()));
+        claims.insert(String::from("aud"), Value::from(audience.as_str()));
+        claims.insert(String::from("iat"), Value::from(now));
+        claims.insert(
+            String::from("exp"),
+            Value::from(now.saturating_add(lifetime)),
+        );
+        claims.insert(
+            String::from("jti"),
+            Value::from(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(random)),
+        );
+        let token = keys
+            .current()
+            .sign(USER_ASSERTION_TYPE, &claims)
+            .map_err(|source| TokenError::Assertion { source })?;
+        let mut identity = aws_lc_rs::digest::Context::new(&aws_lc_rs::digest::SHA256);
+        let extra = user
+            .claims()
+            .iter()
+            .map(|(name, value)| (name.clone(), value.to_string()));
+        for text in
+            std::iter::once(user.subject().to_owned()).chain(extra.flat_map(|(n, v)| [n, v]))
+        {
+            let length = u64::try_from(text.len()).unwrap_or(u64::MAX);
+            identity.update(&length.to_be_bytes());
+            identity.update(text.as_bytes());
+        }
+        Ok(SubjectToken::asserted(
+            SecretString::from(token),
+            client_id,
+            claims,
+            identity.finish().as_ref().to_vec(),
+        ))
+    }
+
     /// Whether a token exchange without an actor token names the client as
     /// its actor with an assertion ([`Onward::with_actor_assertion`]).
     #[must_use]
@@ -501,6 +587,21 @@ impl Onward {
         let issuer = &self.inner.issuer;
         let profile = &issuer.profile;
         let grant = profile.onward_grant;
+        if subject.asserted_identity().is_some() {
+            if grant != OnwardGrant::TokenExchange || issuer.kind != IssuerKind::Smart {
+                return Err(OnwardError::AssertedRoute);
+            }
+            // NOTE: no specification governs this: our own design; the asserting client is
+            // the assertion's `iss`, so an actor token would name it twice.
+            if actor.is_some() || self.asserts_actor() {
+                return Err(OnwardError::ActorToken);
+            }
+            // NOTE: no specification governs this: our own design; the scope the product
+            // asks for an asserted user is the ceiling of the token it accepts.
+            if target.scope().is_none_or(|scope| scope.trim().is_empty()) {
+                return Err(OnwardError::NoScope);
+            }
+        }
         // NOTE: no specification governs this: our own design; the JWT bearer grant
         // exchanges a user principal's token only, never a system's.
         if grant == OnwardGrant::JwtBearer
@@ -533,6 +634,7 @@ impl Onward {
         }
         self.check_target(target)?;
         if profile.onward_subject_audience
+            && subject.asserted_identity().is_none()
             && !names(subject.claims(), &self.inner.credentials.client_id)
         {
             return Err(OnwardError::SubjectAudience);
@@ -620,7 +722,13 @@ impl Onward {
         };
         field(self.inner.issuer.issuer.as_bytes());
         field(profile.onward_grant.as_str().as_bytes());
-        field(digest(subject.token()).as_ref());
+        match subject.asserted_identity() {
+            Some(identity) => {
+                field(b"asserted");
+                field(identity);
+            }
+            None => field(digest(subject.token()).as_ref()),
+        }
         field(subject.token_type().uri().as_bytes());
         match actor {
             Some(actor) => {

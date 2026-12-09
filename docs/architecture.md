@@ -1523,6 +1523,42 @@ which `CredentialsSection::onward` resolves into the client and its
   `ExternalOrganisation` is refused before anything is sent
   (`OnwardError::UserPrincipalRequired`).
 
+**An asserted user** (#1188). A product that acts for a user who holds no
+token it can exchange, such as the clinician a verified CDS Hooks client
+names in `context.userId` (3.19), names the user itself. CDS Hooks 2.0.1
+gives the service no token for that user: `context.userId` is a FHIR
+reference, and `fhirAuthorization` is the service's own token for the
+client's FHIR server, whose `subject` is "The OAuth 2.0 client identifier
+of the CDS Service". The client JWT names the service as its `aud`, so no
+authorization server may accept it as an `actor_token` (`rfc7519
+§4.1.3`). The product maps the user to the subject the authorization
+server knows and builds an `AssertedUser` (`sub`, extra claims such as the
+CDS client's `iss` and the hook instance, a lifetime of at most five
+minutes, 60 s by default). `Onward::assert_user` signs it with the current
+key of the client's assertion key ring, typed `user-assertion+jwt`
+(`rfc8725 §3.11`): `iss` the client, `sub` the user, `aud` the token
+endpoint, `iat`, `exp` and a `jti` of its own. `Onward::token` sends it as
+the `subject_token` with `subject_token_type`
+`urn:ietf:params:oauth:token-type:jwt` (`rfc8693 §2.1`, §3) and no actor
+token; an actor token or `actor_assertion` beside it is
+`OnwardError::ActorToken`, and an issuer whose grant is not token exchange
+or that is a `federation` issuer is `OnwardError::AssertedRoute`, and a
+target that names no `scope` is `OnwardError::NoScope`, since the scope
+the product asks is the ceiling of the token it accepts. The issued token
+passes the onward check below with four rules in place of the person
+rule: its `sub` is the asserted user (`Rejected::Person`), its `scope`
+lies within the one asked (`Rejected::Scope`), it
+carries an `act` naming the requesting client (`rfc8693 §4.1`,
+`Rejected::Actor`), so the service's access record names the product
+beside the user, and its `exp` is no later than the assertion's
+(`Rejected::Lifetime`). The cache keys an asserted user by the user and
+the extra claims, never the assertion, so one user's token is served
+until it nears its `exp`. Which issuers may assert which users, with what
+audiences and scopes, is the authorization server's policy; an issuer
+that accepts no such assertion refuses the exchange, and the product
+fails closed. The assertion is our own design over `rfc8693 §2.1` and
+`rfc7519 §4`.
+
 The client authenticates as its `ClientCredentials` say, `private_key_jwt`
 (`rfc7523 §2.2`) the form `rfc9700 §2.5` recommends. The profile adds what
 differs between authorization servers: `onward_parameters` (extra request

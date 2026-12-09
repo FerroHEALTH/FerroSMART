@@ -73,6 +73,9 @@ pub(crate) fn check(
     named_actor(route, actor, issued)?;
     match settings.kind {
         IssuerKind::Federation => federation(settings, target, subject, issued),
+        IssuerKind::Smart if subject.asserted_identity().is_some() => {
+            asserted(target, subject, issued)
+        }
         IssuerKind::Smart if *subject.kind() == CallerKind::Patient => {
             person(subject, issued)?;
             patient(subject, issued)
@@ -197,6 +200,48 @@ fn person(subject: &SubjectToken, issued: &Map<String, Value>) -> Result<(), Rej
                 claim: claim.to_owned(),
             });
         }
+    }
+    Ok(())
+}
+
+/// Checks that `issued` names the user the product asserted by `sub`, names
+/// an actor in `act`, which [`named_actor`] held to the requesting client,
+/// grants no scope beyond the one `target` asks, and expires no later than
+/// the assertion.
+fn asserted(
+    target: &Target,
+    subject: &SubjectToken,
+    issued: &Map<String, Value>,
+) -> Result<(), Rejected> {
+    let held = subject.claims().get("sub").filter(|value| !value.is_null());
+    if held.is_none() || held != issued.get("sub") {
+        return Err(Rejected::Person {
+            claim: String::from("sub"),
+        });
+    }
+    // NOTE: RFC 8693 §4.1, a delegated token names its actor in `act`, so the
+    // access record of the service names the product beside the user.
+    if !issued.contains_key("act") {
+        return Err(Rejected::Actor);
+    }
+    // NOTE: RFC 6749 §3.3, the granted scope may differ from the request; the
+    // request is the product's ceiling for a user it asserts (our own design).
+    let asked: Vec<&str> = target.scope().unwrap_or("").split(' ').collect();
+    let granted = issued
+        .get("scope")
+        .and_then(Value::as_str)
+        .ok_or(Rejected::MissingClaim { claim: "scope" })?;
+    if !granted
+        .split(' ')
+        .filter(|token| !token.is_empty())
+        .all(|token| asked.contains(&token))
+    {
+        return Err(Rejected::Scope);
+    }
+    let bound = subject.claims().get("exp").and_then(Value::as_i64);
+    let exp = issued.get("exp").and_then(Value::as_i64);
+    if bound.is_none() || exp > bound {
+        return Err(Rejected::Lifetime);
     }
     Ok(())
 }
