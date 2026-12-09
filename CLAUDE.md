@@ -114,7 +114,8 @@ pinned in `docs/VERSIONS.md` and held to their provenance by
   JWS the crate signs or verifies, over `aws-lc-rs`: `algorithm`, `jwk`
   with the `AKP` key of RFC 9964, `key`, `compact` and `claims`), `metadata`, `resource`
   with `jwks`, `token`, `configuration`, `described` (the issuer the
-  discovery document describes) and `introspection`, `scope`, `basic`, `client` with
+  discovery document describes), `introspection` and `cds_hooks` (the CDS
+  Hooks 2.0.1 client JWT check), `scope`, `basic`, `client` with
   `cache`, `endpoint`, `outbound` (the client of one outbound integration
   built from its endpoint table, with its retry), `assertion`, `dpop` (the client's DPoP proofs and
   nonces), `binding` (what a grant binds its tokens to, with the RFC 8705 §3
@@ -218,7 +219,8 @@ pinned in `docs/VERSIONS.md` and held to their provenance by
   Logout 1.0 and Back-Channel Logout 1.0, and for FerroSMART also RFC 6819, 7518, 7591, 8252, 9126,
   9207, 9864, 10070 and 9110 and the OAuth 2.1 draft (cited beside the RFCs it
   consolidates), the FAPI 2.0 Security Profile for a client grant held to it,
-  and IHE IUA and Nuts RFC021 for federation tokens, as
+  IHE IUA and Nuts RFC021 for federation tokens, and CDS Hooks 2.0.1 for
+  a CDS client's JWT, as
   vendored under `docs/specs/`. Cite the section in every `// NOTE:`; never resolve a
   question from memory or from another implementation's behaviour. Where
   none governs a decision, say so: "no specification governs this: our own

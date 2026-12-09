@@ -28,6 +28,8 @@ mod audit;
 mod auth_tls;
 mod basic;
 mod care_role;
+#[cfg(feature = "fetch")]
+mod cds_hooks;
 mod classify;
 #[cfg(feature = "fetch")]
 mod client;

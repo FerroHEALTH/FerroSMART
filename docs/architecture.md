@@ -116,6 +116,7 @@ with the matrix.
 | OpenID Connect Back-Channel Logout 1.0 | incorporating errata set 1 (2023-12-15) | The edition the unversioned URL serves; the Logout Token check (§2.6) of the `oidc` relying party, which ends FerroSMART's `online_access` grants at upstream logout (13.6 item 7). |
 | OAuth 2.1 Authorization Framework | draft-ietf-oauth-v2-1-17 (2026-10-31) | The current revision of the Working Group draft that consolidates RFC 6749, 6750 and the security best current practice. FerroSMART cites it beside those RFCs (13.5) and never in their place, because an Internet-Draft is a work in progress. |
 | Inferno SMART App Launch test kit | 1.0.3 (`inferno-framework/smart-app-launch-test-kit` tag `v1.0.3`) | The latest release on 2026-11-16 and the conformance lane FerroSMART runs (13.13). Its requirement extraction for SMART App Launch 2.2.0 is a cross-check of the checklist, never a citation. |
+| CDS Hooks | 2.0.1 (STU2 Release, Technical Correction 1; `HL7/cds-hooks` tag `v2.0.1`) | The current published release of package `hl7.fhir.uv.cds-hooks`; its Trusting CDS Clients section is the client JWT profile of 3.19, and its FHIR Resource Access section shows that a call carries no token naming the user. |
 | FAPI 2.0 Security Profile | Final Specification (2025-02-22) | The profile a client grant can be held to (3.5): the authorization servers of the Dutch BgZ and eOverdracht track FerroFED reaches follow it. §5.3.3.1 sets the client's sender constraint, client authentication, assertion `aud` and metadata use, and §5.4.1 the admitted algorithms. |
 | Party binding references | IHE IUA Revision 2.5 (`IHE/ITI.IUA` tag `2.5`) and Nuts RFC021 (`nuts-foundation/nuts-specification` at `7c0de533…`) | The access token of a federation issuer (IUA ITI-71, Nuts RFC021) that the caller model reads (FerroHEALTH/FerroSMART#215). IUA and RFC021 are the editions FerroHEALTH/FerroFED vendors. |
 | Contact-point references | The eHDSI SAML Profile, Section II Security Services, Service Location and Capability Lookup Profile, NCPeH Components Specifications and Messaging Profile 10.0.0, the Cryptographic Algorithms 9.0.0, the X.509 Certificates Profile 7.0.0 and the Interoperability Specifications 8.0.1 (supplied by the owner); SOG-IS Agreed Cryptographic Mechanisms 1.3 (read, recorded by sha256, never copied); the MyHealth@EU Requirements Catalogue 10.0.0 (read, recorded by sha256, never copied); Implementing Regulation (EU) 2026/2099 and Regulation (EU) 2016/679 (the Official Journal XHTML); the Federation Tier with AQL specification 1.0.1 Annex B (`syntaric/openehr-federation-spec` at `b4242c29…`) | The contact-point issuer profile of the caller classification (FerroHEALTH/FerroSMART#215): the IdA issuer, attributes, authentication classes, lifetimes and refusal names from the eHDSI documents, the fields of 2026/2099 Annex Tables 1 and 2, GDPR Art. 9(3) and Art. 29 for guests, and the Dutch `authorization_details` of Annex B §B.4a. The eHDSI files and Annex B are the ones FerroHEALTH/FerroFED vendors. The Requirements Catalogue states no reuse terms, so it is cited by section only. |
@@ -1775,6 +1776,46 @@ Every refusal is an `AssertionError`, whose `code()` is its §1.25 code
 name: each `Integrity` refusal answers
 `ERROR_SEC_DATA_INTEGRITY_NOT_ENSURED`, the attribute refusals the codes of
 3.14.
+
+### 3.19 The CDS Hooks client JWT profile
+
+A product that is a CDS Service checks the bearer JWT every CDS client
+signs for each call with `resource::cds_hooks::CdsHooks`, behind the
+default `fetch` feature (#1187), as CDS Hooks 2.0.1 §Trusting CDS Clients
+sets out. The CDS Hooks table (`resource::cds_hooks::config`) names the
+service's base URL and the trusted clients.
+
+- **The header.** `alg` among the table's `algorithms` (`ES384` and
+  `RS384` by default, the two §JWT Signing Algorithm recommends; `none`
+  and HMAC cannot be named), `kid` present, and `typ` `JWT`, compared
+  case-insensitively (`rfc7515 §4.1.9`).
+- **The issuer.** The payload's `iss` must be one client's `iss` ("CDS
+  Services SHOULD limit the CDS Clients they trust by maintaining an
+  allowlist of `iss` and `jku` urls"); no two clients share one.
+- **The key.** A JWT that names a `jku` is verified with the key set at
+  that URL, which must be on its client's `jku` list, and an unlisted
+  `jku` is never fetched. A JWT that names none is verified with the key
+  set the client handed over out of band, its `jwks_uri` or `jwks_file`
+  ("If the `jku` header field is ommitted, the CDS Client and CDS Service
+  SHALL communicate the JWK Set out-of-band"). The key is chosen by `kid`
+  and the `kty` of `alg`; each key set is read on first use and then kept
+  fresh as 3.2 keeps an issuer's.
+- **The claims.** `iss`, `aud`, `exp`, `iat` and `jti` are required;
+  `aud`, a string or an array, must name the URL of the endpoint invoked,
+  `{base}/cds-services`, `{base}/cds-services/{id}` or its `/feedback`;
+  `exp` and `iat` hold within the clock skew, `exp` no later than `iat`
+  plus `max_lifetime` (five minutes by default; our own design, so a `jti`
+  record has an end); `tenant`, when present, is a string.
+- **Replay.** The `jti` is recorded, keyed by a SHA-256 over the `iss` and
+  the `jti`, until `exp` plus the clock skew, in the crate's in-memory
+  replay store (3.15) or a store all replicas share
+  (`CdsHooks::with_replay_store`); one seen before is refused.
+- **The answer.** Each refusal is a `CdsRefusal` variant: `401`, or `503`
+  when a key set or the replay store could not answer, so no JWT is
+  admitted unchecked. A verified call yields a `CdsClient` with its name,
+  `iss` and `tenant`. It carries no token: the JWT names the service as its
+  `aud`, so no authorization server may accept it as an `actor_token`
+  (`rfc7519 §4.1.3`).
 
 ## 4. The configuration model
 
