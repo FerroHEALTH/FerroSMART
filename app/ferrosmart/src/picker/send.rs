@@ -200,6 +200,7 @@ async fn granted(
             roles: person.roles,
             login: Some(person.login),
             confirmation: &Confirmation::default(),
+            actor: None,
         },
     )
     .map_err(|refusal| PickerError::Issue {

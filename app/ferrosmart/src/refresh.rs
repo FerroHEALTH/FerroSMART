@@ -89,6 +89,7 @@ pub(crate) async fn refresh(
             identity: None,
             under: Some(&grant.id),
             confirmation: &confirmation,
+            actor: None,
             context: &context,
             roles: &grant.roles,
             login: Some(Authentication::of(&grant)),

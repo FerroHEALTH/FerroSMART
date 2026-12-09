@@ -56,6 +56,7 @@ pub(super) async fn client_credentials(
             roles: &[],
             login: None,
             confirmation: &confirmation,
+            actor: None,
         },
     )
 }
@@ -162,6 +163,7 @@ pub(super) async fn authorization_code(
                 acr: grant.acr,
             }),
             confirmation: &confirmation,
+            actor: None,
         },
     )?;
     issued.response.refresh_token = launch.refresh_token;

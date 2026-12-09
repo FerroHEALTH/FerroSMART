@@ -1,0 +1,459 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The token exchange of a trusted assertion issuer's assertion of a
+//! professional (RFC 8693 §2.1; `docs/architecture.md` §13.35), through the
+//! whole stack against a real PostgreSQL, each refusal its own case.
+
+use base64::Engine as _;
+use ferrohealth_smart::client::assertion::AssertionKey;
+use sqlx::Connection as _;
+
+use super::*;
+use crate::support::{Keys, ec_key};
+
+/// The token endpoint of [`ISSUER`], the assertion's audience.
+const TOKEN_URL: &str = "https://smart.example.org/token";
+/// The openEHR base the exchanged tokens are for.
+const OPENEHR: &str = "https://cdr.example.org/openehr/v1";
+/// The FHIR base the professional's own grant is for.
+const FHIR: &str = "https://ehr.example.org/fhir";
+/// The grant type of a token exchange (RFC 8693 §2.1).
+const TOKEN_EXCHANGE: &str = "urn:ietf:params:oauth:grant-type:token-exchange";
+/// The token type of a JWT (RFC 8693 §3).
+const JWT: &str = "urn:ietf:params:oauth:token-type:jwt";
+/// The assertion type of RFC 7523 §2.2.
+const JWT_BEARER: &str = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
+/// The professional the cases assert.
+const PROFESSIONAL: &str = "hp-1";
+
+/// FerroSMART with a login upstream, whose client `ferrotask` is a trusted
+/// assertion issuer unless the case configures none, and whose client
+/// `other` may exchange tokens but is no issuer.
+struct Server {
+    /// The server.
+    smart: Smart,
+    /// The key both clients sign with.
+    key: AssertionKey,
+    /// The directory of the clients' key, kept for the case's length.
+    keys: Keys,
+}
+
+impl Server {
+    /// Starts a server with `issuer` as the `[[ferrosmart.assertion_issuer]]`
+    /// table, none when it is empty.
+    async fn start(issuer: &str) -> Self {
+        let keys = Keys::new();
+        let pem = std::fs::read(ec_key(keys.dir.path(), "client.pem")).expect("the key reads");
+        let key = AssertionKey::from_pem(
+            &pem,
+            Some(crate::support::jws_algorithm(Algorithm::ES384)),
+            Some(String::from("client-1")),
+        )
+        .expect("a client key");
+        let set = crate::support::inline(&json!({"keys": [key.public_jwk()]}));
+        let client = |id: &str| {
+            format!(
+                "\n[[client]]\nclient_id = {id:?}\ntoken_endpoint_auth_method = \"private_key_jwt\"\njwks = {set}\n\
+                 scope = [\"user/composition-*.r\", \"user/aql-*.s\", \"user/composition-*.cru\"]\n\
+                 resources = [{OPENEHR:?}]\ngrant_types = [{TOKEN_EXCHANGE:?}]"
+            )
+        };
+        let ceiling = format!(
+            "[\"openid\", \"fhirUser\", \"user/Observation.rs\"]{}{}",
+            client("ferrotask"),
+            client("other")
+        );
+        let resource = format!(
+            "[[ferrosmart.resource]]\nbase = {FHIR:?}\n\
+             [[ferrosmart.resource]]\nbase = {OPENEHR:?}\nkind = \"openehr\"\n"
+        );
+        let smart = Smart::start_setting(
+            "[\"authorization_code\"]",
+            &ceiling,
+            "[\"user/Observation.rs\"]",
+            &resource,
+            &[REDIRECT],
+            issuer,
+        )
+        .await;
+        Self { smart, key, keys }
+    }
+
+    /// Records a live grant of `subject` at the FHIR base, its `fhirUser`
+    /// and scope as given, with a live access token under it.
+    async fn grant(&self, subject: &str, fhir_user: &str, scope: &str) {
+        let url = &self.smart.database.url;
+        let mut connection = sqlx::PgConnection::connect(secrecy::ExposeSecret::expose_secret(url))
+            .await
+            .expect("connects");
+        let id = format!("grant-{subject}");
+        sqlx::query(
+            "INSERT INTO authorization_grant (id, client_id, subject, fhir_user, audience, scope) \
+             VALUES ($1, 'epd', $2, $3, $4, $5)",
+        )
+        .bind(&id)
+        .bind(subject)
+        .bind(fhir_user)
+        .bind(FHIR)
+        .bind(scope)
+        .execute(&mut connection)
+        .await
+        .expect("the grant is recorded");
+        sqlx::query(
+            "INSERT INTO access_token (jti, client_id, subject, audience, scope, issued_at, expires_at, grant_id) \
+             VALUES ($1, 'epd', $2, $3, $4, now(), now() + interval '5 minutes', $5)",
+        )
+        .bind(format!("at-{subject}"))
+        .bind(subject)
+        .bind(FHIR)
+        .bind(scope)
+        .bind(&id)
+        .execute(&mut connection)
+        .await
+        .expect("the access token is recorded");
+    }
+
+    /// Returns the client assertion of `client`.
+    fn client_assertion(&self, client: &str) -> String {
+        let now = jiff::Timestamp::now().as_second();
+        self.key
+            .sign(
+                "JWT",
+                &json!({"iss": client, "sub": client, "aud": TOKEN_URL, "exp": now + 60, "jti": unique()}),
+            )
+            .expect("signs")
+    }
+
+    /// Returns the assertion of `sub` by `ferrotask`, with `change` applied
+    /// to its claims, typed `typ`.
+    fn assertion(&self, sub: &str, typ: &str, change: impl FnOnce(&mut Value)) -> String {
+        let now = jiff::Timestamp::now().as_second();
+        let mut claims = json!({
+            "iss": "ferrotask", "sub": sub, "aud": TOKEN_URL, "iat": now, "exp": now + 60,
+            "jti": unique(), "cds_client": "https://fhir-ehr.example.com/"
+        });
+        change(&mut claims);
+        self.key.sign(typ, &claims).expect("signs")
+    }
+
+    /// Posts a token exchange of `subject_token` by `client`, with `extra`
+    /// parameters, and returns the status and the JSON body.
+    async fn exchange(
+        &self,
+        client: &str,
+        subject_token: &str,
+        extra: &[(&str, &str)],
+    ) -> (StatusCode, Value) {
+        let assertion = self.client_assertion(client);
+        let mut form = vec![
+            ("grant_type", TOKEN_EXCHANGE),
+            ("client_assertion_type", JWT_BEARER),
+            ("client_assertion", assertion.as_str()),
+            ("subject_token", subject_token),
+            ("subject_token_type", JWT),
+        ];
+        form.extend_from_slice(extra);
+        let (status, _, body) = self.smart.post("/token", &form, None).await;
+        (status, serde_json::from_str(&body).unwrap_or(Value::Null))
+    }
+
+    /// Drops the database.
+    async fn stop(self) {
+        self.smart.stop().await;
+    }
+}
+
+/// The trusted issuer table of the cases: `ferrotask` for the professionals
+/// whose `sub` starts `hp-`.
+fn issuer_table() -> String {
+    format!(
+        "[[ferrosmart.assertion_issuer]]\nclient_id = \"ferrotask\"\naudiences = [{OPENEHR:?}]\n\
+         subjects = [\"hp-*\"]\n"
+    )
+}
+
+/// Returns an id no other assertion of the run carries.
+fn unique() -> String {
+    let mut bytes = [0_u8; 12];
+    aws_lc_rs::rand::fill(&mut bytes).expect("draws");
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
+}
+
+/// Returns the claims of the JWT `token`.
+fn claims_of(token: &str) -> Value {
+    let payload = token.split('.').nth(1).expect("a payload");
+    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(payload)
+        .expect("base64url");
+    serde_json::from_slice(&bytes).expect("JSON")
+}
+
+/// Asserts that `answer` is the refusal `expected`, its `error` and its
+/// `error_description` joined by `: `.
+fn assert_refused(answer: &(StatusCode, Value), expected: &str, case: &str) {
+    assert_eq!(StatusCode::BAD_REQUEST, answer.0, "{case}: {}", answer.1);
+    let found = format!(
+        "{}: {}",
+        answer
+            .1
+            .get("error")
+            .and_then(Value::as_str)
+            .unwrap_or_default(),
+        answer
+            .1
+            .get("error_description")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+    );
+    assert_eq!(expected, found, "{case}");
+}
+
+#[tokio::test]
+async fn a_trusted_issuer_s_assertion_of_a_professional_is_exchanged() {
+    let server = Server::start(&issuer_table()).await;
+    server
+        .grant(
+            PROFESSIONAL,
+            "Practitioner/d-1",
+            "openid fhirUser user/Observation.rs",
+        )
+        .await;
+    let assertion = server.assertion(PROFESSIONAL, "user-assertion+jwt", |_| {});
+    let asserted_exp = claims_of(&assertion)["exp"].as_i64().expect("an exp");
+    let (status, body) = server.exchange("ferrotask", &assertion, &[]).await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+    assert_eq!(
+        Some("urn:ietf:params:oauth:token-type:access_token"),
+        body["issued_token_type"].as_str(),
+        "RFC 8693 §2.2.1"
+    );
+    assert!(body.get("refresh_token").is_none(), "no refresh token");
+    let token = claims_of(body["access_token"].as_str().expect("a token"));
+    assert_eq!(Some(PROFESSIONAL), token["sub"].as_str());
+    assert_eq!(Some(OPENEHR), token["aud"].as_str());
+    assert_eq!(json!({"sub": "ferrotask"}), token["act"], "RFC 8693 §4.1");
+    assert_eq!(Some("ferrotask"), token["client_id"].as_str());
+    assert_eq!(Some("Practitioner/d-1"), token["fhirUser"].as_str());
+    assert_eq!(
+        Some("user/composition-*.r user/aql-*.s"),
+        token["scope"].as_str(),
+        "the read-only ceiling"
+    );
+    assert!(
+        token["exp"].as_i64().is_some_and(|exp| exp <= asserted_exp),
+        "the token never outlives the assertion"
+    );
+    server.stop().await;
+}
+
+/// One refusal case: its name, the client, the assertion, the extra
+/// parameters and the refusal expected.
+type Case = (
+    &'static str,
+    &'static str,
+    String,
+    Vec<(&'static str, &'static str)>,
+    &'static str,
+);
+
+/// Returns the refusal cases of an assertion's claims.
+fn claim_cases(server: &Server) -> Vec<Case> {
+    let typed =
+        |sub: &str, change: fn(&mut Value)| server.assertion(sub, "user-assertion+jwt", change);
+    vec![
+        (
+            "unknown issuer",
+            "other",
+            typed(PROFESSIONAL, |c| c["iss"] = json!("other")),
+            vec![],
+            "invalid_request: the client is not a trusted assertion issuer",
+        ),
+        (
+            "wrong aud",
+            "ferrotask",
+            typed(PROFESSIONAL, |c| c["aud"] = json!(ISSUER)),
+            vec![],
+            "invalid_grant: the assertion's aud is not this token endpoint",
+        ),
+        (
+            "another iss",
+            "ferrotask",
+            typed(PROFESSIONAL, |c| c["iss"] = json!("other")),
+            vec![],
+            "invalid_grant: the assertion's iss is not the client",
+        ),
+        (
+            "subject outside the set",
+            "ferrotask",
+            typed("nurse-1", |_| {}),
+            vec![],
+            "invalid_grant: the subject is outside the issuer's subjects",
+        ),
+        (
+            "a patient",
+            "ferrotask",
+            typed("hp-patient", |_| {}),
+            vec![],
+            "invalid_grant: the subject holds no live grant of a professional",
+        ),
+        (
+            "no grant",
+            "ferrotask",
+            typed("hp-unknown", |_| {}),
+            vec![],
+            "invalid_grant: the subject holds no live grant of a professional",
+        ),
+        (
+            "too long",
+            "ferrotask",
+            typed(PROFESSIONAL, |c| {
+                let iat = c["iat"].as_i64().unwrap_or_default();
+                c["exp"] = json!(iat + 400);
+            }),
+            vec![],
+            "invalid_grant: the assertion lives longer than the issuer allows",
+        ),
+        (
+            "expired",
+            "ferrotask",
+            typed(PROFESSIONAL, |c| {
+                let iat = c["iat"].as_i64().unwrap_or_default();
+                c["iat"] = json!(iat - 300);
+                c["exp"] = json!(iat - 200);
+            }),
+            vec![],
+            "invalid_grant: the assertion has expired",
+        ),
+        (
+            "no jti",
+            "ferrotask",
+            typed(PROFESSIONAL, |c| c["jti"] = Value::Null),
+            vec![],
+            "invalid_grant: the assertion names no jti",
+        ),
+    ]
+}
+
+/// Returns the refusal cases of a request's shape around a valid assertion.
+fn request_cases(server: &Server) -> Vec<Case> {
+    let typed =
+        |sub: &str, change: fn(&mut Value)| server.assertion(sub, "user-assertion+jwt", change);
+    vec![
+        (
+            "a client assertion type",
+            "ferrotask",
+            server.assertion(PROFESSIONAL, "JWT", |_| {}),
+            vec![],
+            "invalid_request: the subject_token is not typed user-assertion+jwt",
+        ),
+        (
+            "an actor token",
+            "ferrotask",
+            typed(PROFESSIONAL, |_| {}),
+            vec![("actor_token", "x"), ("actor_token_type", JWT)],
+            "invalid_request: an actor token is not taken",
+        ),
+        (
+            "a write scope",
+            "ferrotask",
+            typed(PROFESSIONAL, |_| {}),
+            vec![("scope", "user/composition-*.cru")],
+            "invalid_scope: a requested scope is wider than the exchange allows",
+        ),
+        (
+            "offline access",
+            "ferrotask",
+            typed(PROFESSIONAL, |_| {}),
+            vec![("scope", "user/composition-*.r offline_access")],
+            "invalid_scope: a requested scope is wider than the exchange allows",
+        ),
+        (
+            "another target",
+            "ferrotask",
+            typed(PROFESSIONAL, |_| {}),
+            vec![("resource", FHIR)],
+            "invalid_target: the target is not one of the issuer's audiences",
+        ),
+    ]
+}
+
+#[tokio::test]
+async fn an_assertion_breaking_a_rule_is_refused() {
+    let server = Server::start(&issuer_table()).await;
+    server
+        .grant(PROFESSIONAL, "Practitioner/d-1", "user/Observation.rs")
+        .await;
+    server
+        .grant("hp-patient", "Patient/p-1", "user/Observation.rs")
+        .await;
+    server
+        .grant("nurse-1", "Practitioner/n-1", "user/Observation.rs")
+        .await;
+    for (case, client, assertion, extra, error) in claim_cases(&server)
+        .into_iter()
+        .chain(request_cases(&server))
+    {
+        let answer = server.exchange(client, &assertion, &extra).await;
+        assert_refused(&answer, error, case);
+    }
+    let forged = AssertionKey::from_pem(
+        &std::fs::read(ec_key(server.keys.dir.path(), "forger.pem")).expect("reads"),
+        Some(crate::support::jws_algorithm(Algorithm::ES384)),
+        Some(String::from("client-1")),
+    )
+    .expect("a key");
+    let now = jiff::Timestamp::now().as_second();
+    let forgery = forged
+        .sign(
+            "user-assertion+jwt",
+            &json!({"iss": "ferrotask", "sub": PROFESSIONAL, "aud": TOKEN_URL, "iat": now, "exp": now + 60, "jti": unique()}),
+        )
+        .expect("signs");
+    let answer = server.exchange("ferrotask", &forgery, &[]).await;
+    assert_refused(
+        &answer,
+        "invalid_grant: the assertion does not verify",
+        "a forged signature",
+    );
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn an_assertion_is_used_once() {
+    let server = Server::start(&issuer_table()).await;
+    server
+        .grant(PROFESSIONAL, "PractitionerRole/r-1", "user/Observation.rs")
+        .await;
+    let assertion = server.assertion(PROFESSIONAL, "user-assertion+jwt", |_| {});
+    let (status, body) = server.exchange("ferrotask", &assertion, &[]).await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+    let replay = server.exchange("ferrotask", &assertion, &[]).await;
+    assert_refused(
+        &replay,
+        "invalid_grant: the assertion was used before",
+        "a replayed jti",
+    );
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn without_a_trusted_issuer_the_exchange_takes_no_assertion() {
+    let server = Server::start("").await;
+    server
+        .grant(PROFESSIONAL, "Practitioner/d-1", "user/Observation.rs")
+        .await;
+    let assertion = server.assertion(PROFESSIONAL, "user-assertion+jwt", |_| {});
+    let answer = server.exchange("ferrotask", &assertion, &[]).await;
+    assert_refused(
+        &answer,
+        "invalid_request: the subject_token_type is not an access token",
+        "the feature is off",
+    );
+    assert_eq!(
+        Some("the subject_token_type is not an access token"),
+        answer.1["error_description"].as_str(),
+        "the exchange answers as it does without the feature"
+    );
+    server.stop().await;
+}

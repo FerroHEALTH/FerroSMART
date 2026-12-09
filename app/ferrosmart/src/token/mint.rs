@@ -60,6 +60,18 @@ struct AccessClaims<'a> {
     /// RFC 8705 §3.1).
     #[serde(skip_serializing_if = "Confirmation::is_empty")]
     cnf: &'a Confirmation,
+    /// The party acting for the subject (RFC 8693 §4.1), under a delegated
+    /// exchange alone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    act: Option<Act<'a>>,
+}
+
+/// The current actor of a delegated token (RFC 8693 §4.1), named by its
+/// client id at this issuer.
+#[derive(Debug, Serialize)]
+struct Act<'a> {
+    /// The acting client.
+    sub: &'a str,
 }
 
 /// The person's login a token is issued on, which every token issued on it
@@ -114,6 +126,9 @@ pub(crate) struct Grant<'a> {
     pub(crate) login: Option<Authentication>,
     /// What the token is bound to.
     pub(crate) confirmation: &'a Confirmation,
+    /// The client acting for the subject, written as the token's `act`; none
+    /// but under the exchange of a trusted issuer's assertion.
+    pub(crate) actor: Option<&'a str>,
 }
 
 /// What an ID Token carries of the login (OpenID Connect Core 1.0 §2,
@@ -170,6 +185,7 @@ pub(crate) fn mint(state: &AppState, client: &Client, grant: Grant<'_>) -> Resul
         auth_time,
         acr,
         cnf: grant.confirmation,
+        act: grant.actor.map(|sub| Act { sub }),
     };
     let ring = |algorithm| {
         settings.keys.ring(algorithm).ok_or_else(|| {

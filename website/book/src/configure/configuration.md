@@ -240,6 +240,23 @@ FerroSMART draws its own consent page.
 | `url` | Where the browser goes with `?challenge=`: an `https` URL with no fragment |
 | `client_id` | The UI's client: an administrator's `private_key_jwt` client with the client credentials grant and `system/interaction` in its ceiling |
 
+## `[[ferrosmart.assertion_issuer]]`
+
+A client trusted to assert the professionals it acts for, such as a CDS
+Service, so the token exchange gives it a token at an openEHR base as that
+professional, with the client named in the token's `act`. Without a table
+the exchange takes no assertion. Only a subject who holds a live grant of
+their own as a `Practitioner` or `PractitionerRole` is exchanged, never a
+patient or a proxy. Each table is logged when the server starts.
+
+| Key | What it is |
+|---|---|
+| `client_id` | The registered confidential client that signs the assertions with its registered keys and presents them, with the token exchange among its grant types. Required |
+| `audiences` | The openEHR bases of `[[ferrosmart.resource]]` its tokens may be for. Required |
+| `scopes` | Its scope ceiling, each within `user/composition-*.r` and `user/aql-*.s`, which it is by default |
+| `subjects` | The subjects it may assert: each a `sub` as written, or a prefix ending in `*`; `["*"]` is every professional. Required |
+| `max_assertion_lifetime` | The longest an assertion may live from its `iat` to its `exp`: at most and by default five minutes |
+
 ## `[ferrosmart.brand]`
 
 The deployment's User Access Brands Bundle (SMART App Launch 2.2.0, User
