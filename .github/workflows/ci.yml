@@ -30,10 +30,10 @@
 # so a run still reports every finding.
 #
 # A merge group runs the light set: the guards without the publish dry run,
-# rustfmt, cargo-deny and the advisory-exception check, and every test target
-# compiled with every feature and the unit tests run. The pull request ran the full suite on the same change,
-# so clippy, rustdoc, the other test runs, the lanes, cargo-semver-checks
-# and the quickstart do not run there.
+# rustfmt, clippy, cargo-deny and the advisory-exception check, and every test
+# target compiled with every feature and the unit tests run. The pull request
+# ran the full suite on the same change, so rustdoc, the other test runs, the
+# lanes, cargo-semver-checks and the quickstart do not run there.
 #
 # The vendored-specification guard runs in specs.yml beside this workflow.
 # The `conclusion` job is the single required status check on main.
@@ -320,23 +320,25 @@ jobs:
       # the `axum` build without `openehr` the FHIR products link. The
       # SMART on openEHR grammar (`openehr-scopes`) is linted on the host
       # and for the browser target, where it is the whole crate.
+      # NOTE: owner decision 2026-12-09 (#1183), superseding the 2026-11-25
+      # skip: clippy runs in a merge group, as two PRs green alone can fail it.
       - name: clippy
-        if: ${{ !cancelled() && github.event_name != 'merge_group' }}
+        if: ${{ !cancelled() }}
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: clippy with every feature
-        if: ${{ !cancelled() && github.event_name != 'merge_group' }}
+        if: ${{ !cancelled() }}
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - name: clippy with axum and openehr alone
-        if: ${{ !cancelled() && github.event_name != 'merge_group' }}
+        if: ${{ !cancelled() }}
         run: cargo clippy --workspace --all-targets --no-default-features --features axum,openehr --locked -- -D warnings
       - name: clippy with axum
-        if: ${{ !cancelled() && github.event_name != 'merge_group' }}
+        if: ${{ !cancelled() }}
         run: cargo clippy --workspace --all-targets --features axum --locked -- -D warnings
       - name: clippy with openehr-scopes alone
-        if: ${{ !cancelled() && github.event_name != 'merge_group' }}
+        if: ${{ !cancelled() }}
         run: cargo clippy -p ferrohealth-smart --all-targets --no-default-features --features openehr-scopes --locked -- -D warnings
       - name: clippy with openehr-scopes for wasm32
-        if: ${{ !cancelled() && github.event_name != 'merge_group' }}
+        if: ${{ !cancelled() }}
         run: cargo clippy -p ferrohealth-smart --no-default-features --features openehr-scopes --target wasm32-unknown-unknown --locked -- -D warnings
       - name: rustdoc with every feature
         if: ${{ !cancelled() && github.event_name != 'merge_group' }}
