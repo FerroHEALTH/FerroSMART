@@ -218,3 +218,114 @@ async fn a_gate_without_a_proof_check_admits_no_dpop_scheme() -> Result<(), Box<
     assert_eq!(Some("Bearer realm=\"ferro\""), challenge.as_deref());
     Ok(())
 }
+
+/// Returns a fresh self-signed certificate's DER encoding.
+#[cfg(feature = "server-tls")]
+fn certificate_der() -> rustls::pki_types::CertificateDer<'static> {
+    rcgen::generate_simple_self_signed(vec![String::from("client.invalid")])
+        .expect("a certificate")
+        .cert
+        .der()
+        .clone()
+}
+
+/// Returns `request` carrying `chain` as the listener's verified client
+/// certificate chain.
+#[cfg(feature = "server-tls")]
+fn over_tls(
+    mut request: Request<Body>,
+    chain: Vec<rustls::pki_types::CertificateDer<'static>>,
+) -> Request<Body> {
+    request
+        .extensions_mut()
+        .insert(ferrohealth_server::tls::PeerCertificates(chain.into()));
+    request
+}
+
+#[cfg(feature = "server-tls")]
+#[test]
+fn the_certificate_of_a_connection_is_the_leaf_of_its_chain() {
+    let leaf = certificate_der();
+    let mut extensions = Extensions::new();
+    assert_eq!(
+        None,
+        ClientCertificate::of_connection(&extensions),
+        "no client certificate"
+    );
+    extensions.insert(ferrohealth_server::tls::PeerCertificates(
+        vec![leaf.clone(), certificate_der()].into(),
+    ));
+    assert_eq!(
+        Some(ClientCertificate::from_der(&leaf)),
+        ClientCertificate::of_connection(&extensions),
+        "RFC 8705 §3: the leaf, never an issuer of it"
+    );
+}
+
+#[cfg(feature = "server-tls")]
+#[tokio::test]
+async fn a_certificate_bound_token_reads_the_listener_s_client_certificate()
+-> Result<(), Box<dyn StdError>> {
+    // NOTE: RFC 8705 §3, the resource reads the client certificate "from its
+    // TLS implementation layer": the chain the listener leaves on the request.
+    let bound = Bound::start().await;
+    let leaf = certificate_der();
+    let thumbprint = ClientCertificate::from_der(&leaf).thumbprint().to_owned();
+    let token = bound.token(Some(json!({ "x5t#S256": thumbprint })));
+    let router = router(&bound, SenderConstraint::Required).await;
+    let mine = over_tls(
+        request(&format!("Bearer {token}"), &[]),
+        vec![leaf, certificate_der()],
+    );
+    let (status, _) = send(router.clone(), mine).await?;
+    assert_eq!(StatusCode::OK, status, "the token's own certificate");
+    let other = over_tls(
+        request(&format!("Bearer {token}"), &[]),
+        vec![certificate_der()],
+    );
+    let (status, challenge) = send(router, other).await?;
+    assert_eq!(StatusCode::UNAUTHORIZED, status, "another certificate");
+    assert_eq!(
+        Some(
+            "Bearer realm=\"ferro\", error=\"invalid_token\", error_description=\"certificate-mismatch\""
+        ),
+        challenge.as_deref()
+    );
+    Ok(())
+}
+
+#[cfg(feature = "server-tls")]
+#[tokio::test]
+async fn an_inserted_client_certificate_wins_over_the_listener_s() -> Result<(), Box<dyn StdError>>
+{
+    // NOTE: RFC 8705 §6.5, behind a TLS-terminating proxy the product hands
+    // over the certificate the proxy forwarded, which the gate holds to.
+    let bound = Bound::start().await;
+    let forwarded = certificate_der();
+    let proxy = certificate_der();
+    let router = router(&bound, SenderConstraint::Required).await;
+    for (der, expected, case) in [
+        (
+            &forwarded,
+            StatusCode::OK,
+            "bound to the forwarded certificate",
+        ),
+        (
+            &proxy,
+            StatusCode::UNAUTHORIZED,
+            "bound to the proxy's certificate",
+        ),
+    ] {
+        let thumbprint = ClientCertificate::from_der(der).thumbprint().to_owned();
+        let token = bound.token(Some(json!({ "x5t#S256": thumbprint })));
+        let mut with = over_tls(
+            request(&format!("Bearer {token}"), &[]),
+            vec![proxy.clone()],
+        );
+        with.extensions_mut()
+            .insert(ClientCertificate::from_der(&forwarded));
+        let (status, _) = send(router.clone(), with).await?;
+        assert_eq!(expected, status, "{case}");
+    }
+    Ok(())
+}

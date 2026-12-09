@@ -1437,7 +1437,10 @@ is presented on many requests within its life (`rfc6750 §1.2`).
 
 **The client certificate** is the product's to read from its TLS layer
 (`rfc8705 §3`), as `sender::ClientCertificate` in the request's extensions,
-where the gate reads it; its trust chain is not checked (`rfc8705 §6.2`),
+where the gate reads it. With the `server-tls` feature the gate reads the
+leaf of the verified chain `ferrohealth-server`'s listener leaves there
+(`tls::PeerCertificates`) when the product put no certificate of its own,
+so a product on that listener writes no step for it; its trust chain is not checked (`rfc8705 §6.2`),
 and behind a TLS-terminating proxy how it reaches the product is the
 deployment's (`rfc8705 §6.5`). A certificate-bound token uses the `Bearer`
 scheme.

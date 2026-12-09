@@ -72,7 +72,9 @@ impl Gate {
     /// is admitted when [`Gate::with_dpop`] names a proof check, and every
     /// caller's `cnf` is held to what the request proves: the `DPoP` proof's
     /// key and the [`ClientCertificate`] the product put in the request's
-    /// extensions ([`crate::sender`]).
+    /// extensions or, with the `server-tls` feature and none put there, the
+    /// leaf of the chain `ferrohealth-server`'s listener left there
+    /// ([`ClientCertificate::of_connection`]).
     ///
     /// # Errors
     ///
@@ -84,10 +86,20 @@ impl Gate {
     /// [`Refusal::Unavailable`] when a token could not be checked; its
     /// [`Denied::reason`] names the check for the product's log.
     pub async fn authenticate_request(&self, parts: &Parts) -> Result<Access, Denied> {
+        let inserted = parts.extensions.get::<ClientCertificate>();
+        // NOTE: RFC 8705 §6.5, a certificate the product inserted, such as one a
+        // TLS-terminating proxy forwarded, wins over the listener's own.
+        #[cfg(feature = "server-tls")]
+        let connection = inserted
+            .is_none()
+            .then(|| ClientCertificate::of_connection(&parts.extensions))
+            .flatten();
+        #[cfg(feature = "server-tls")]
+        let inserted = inserted.or(connection.as_ref());
         let line = Line {
             method: &parts.method,
             path: parts.uri.path(),
-            certificate: parts.extensions.get::<ClientCertificate>(),
+            certificate: inserted,
         };
         self.authenticate_with(&parts.headers, Some(line)).await
     }
