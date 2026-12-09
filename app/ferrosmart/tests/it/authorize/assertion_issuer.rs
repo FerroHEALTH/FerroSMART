@@ -7,10 +7,11 @@
 
 use base64::Engine as _;
 use ferrohealth_smart::client::assertion::AssertionKey;
+use ferrohealth_smart::jws::algorithm::Algorithm as JwsAlgorithm;
 use sqlx::Connection as _;
 
 use super::*;
-use crate::support::{Keys, ec_key};
+use crate::support::{Keys, ec_key, ml_dsa_key, rsa_key};
 
 /// The token endpoint of [`ISSUER`], the assertion's audience.
 const TOKEN_URL: &str = "https://smart.example.org/token";
@@ -27,22 +28,40 @@ const JWT_BEARER: &str = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer
 /// The professional the cases assert.
 const PROFESSIONAL: &str = "hp-1";
 
+/// The writer of a fresh key file and the algorithm it signs user
+/// assertions with.
+type UserKey = (
+    fn(&std::path::Path, &str) -> std::path::PathBuf,
+    JwsAlgorithm,
+);
+
 /// FerroSMART with a login upstream, whose client `ferrotask` is a trusted
 /// assertion issuer unless the case configures none, and whose client
 /// `other` may exchange tokens but is no issuer.
 struct Server {
     /// The server.
     smart: Smart,
-    /// The key both clients sign with.
+    /// The key both clients sign their client assertions with.
     key: AssertionKey,
+    /// The key `ferrotask` signs its user assertions with, when it is not
+    /// [`Server::key`].
+    user_key: Option<AssertionKey>,
     /// The directory of the clients' key, kept for the case's length.
     keys: Keys,
 }
 
 impl Server {
     /// Starts a server with `issuer` as the `[[ferrosmart.assertion_issuer]]`
-    /// table, none when it is empty.
+    /// table, none when it is empty, whose clients sign both kinds of
+    /// assertion with one ES384 key.
     async fn start(issuer: &str) -> Self {
+        Self::start_signing(issuer, None).await
+    }
+
+    /// Starts a server as [`Server::start`] does, with `user` as the key file
+    /// and algorithm of the user assertions, registered as `user-1` beside
+    /// the client assertion key, when it is named.
+    async fn start_signing(issuer: &str, user: Option<UserKey>) -> Self {
         let keys = Keys::new();
         let pem = std::fs::read(ec_key(keys.dir.path(), "client.pem")).expect("the key reads");
         let key = AssertionKey::from_pem(
@@ -51,7 +70,14 @@ impl Server {
             Some(String::from("client-1")),
         )
         .expect("a client key");
-        let set = crate::support::inline(&json!({"keys": [key.public_jwk()]}));
+        let user_key = user.map(|(write, algorithm)| {
+            let pem = std::fs::read(write(keys.dir.path(), "user.pem")).expect("the key reads");
+            AssertionKey::from_pem(&pem, Some(algorithm), Some(String::from("user-1")))
+                .expect("a user assertion key")
+        });
+        let mut published = vec![key.public_jwk()];
+        published.extend(user_key.iter().map(AssertionKey::public_jwk));
+        let set = crate::support::inline(&json!({ "keys": published }));
         let client = |id: &str| {
             format!(
                 "\n[[client]]\nclient_id = {id:?}\ntoken_endpoint_auth_method = \"private_key_jwt\"\njwks = {set}\n\
@@ -77,7 +103,12 @@ impl Server {
             issuer,
         )
         .await;
-        Self { smart, key, keys }
+        Self {
+            smart,
+            key,
+            user_key,
+            keys,
+        }
     }
 
     /// Records a live grant of `subject` at the FHIR base, its `fhirUser`
@@ -134,7 +165,11 @@ impl Server {
             "jti": unique(), "cds_client": "https://fhir-ehr.example.com/"
         });
         change(&mut claims);
-        self.key.sign(typ, &claims).expect("signs")
+        self.user_key
+            .as_ref()
+            .unwrap_or(&self.key)
+            .sign(typ, &claims)
+            .expect("signs")
     }
 
     /// Posts a token exchange of `subject_token` by `client`, with `extra`
@@ -456,4 +491,49 @@ async fn without_a_trusted_issuer_the_exchange_takes_no_assertion() {
         "the exchange answers as it does without the feature"
     );
     server.stop().await;
+}
+
+#[tokio::test]
+async fn an_ml_dsa_65_assertion_of_a_professional_is_exchanged() {
+    let server =
+        Server::start_signing(&issuer_table(), Some((ml_dsa_key, JwsAlgorithm::MlDsa65))).await;
+    server
+        .grant(PROFESSIONAL, "Practitioner/d-1", "user/Observation.rs")
+        .await;
+    let assertion = server.assertion(PROFESSIONAL, "user-assertion+jwt", |_| {});
+    let header = claims_of(&format!(
+        "x.{}",
+        assertion.split('.').next().expect("a header")
+    ));
+    assert_eq!(Some("ML-DSA-65"), header["alg"].as_str(), "RFC 9964 §5");
+    assert_eq!(Some("user-1"), header["kid"].as_str());
+    let (status, body) = server.exchange("ferrotask", &assertion, &[]).await;
+    assert_eq!(StatusCode::OK, status, "an AKP key verifies it: {body}");
+    let token = claims_of(body["access_token"].as_str().expect("a token"));
+    assert_eq!(Some(PROFESSIONAL), token["sub"].as_str());
+    assert_eq!(json!({"sub": "ferrotask"}), token["act"], "RFC 8693 §4.1");
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn an_assertion_signed_outside_the_assertion_algorithms_is_refused() {
+    for algorithm in [
+        JwsAlgorithm::Rs256,
+        JwsAlgorithm::Rs512,
+        JwsAlgorithm::Ps384,
+        JwsAlgorithm::Ps512,
+    ] {
+        let server = Server::start_signing(&issuer_table(), Some((rsa_key, algorithm))).await;
+        server
+            .grant(PROFESSIONAL, "Practitioner/d-1", "user/Observation.rs")
+            .await;
+        let assertion = server.assertion(PROFESSIONAL, "user-assertion+jwt", |_| {});
+        let answer = server.exchange("ferrotask", &assertion, &[]).await;
+        assert_refused(
+            &answer,
+            "invalid_grant: the assertion's algorithm is not admitted",
+            &format!("RFC 8725 §3.1: {algorithm:?}"),
+        );
+        server.stop().await;
+    }
 }
