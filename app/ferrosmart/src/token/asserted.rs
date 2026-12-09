@@ -165,6 +165,11 @@ async fn verified(
             "the subject_token is not typed user-assertion+jwt",
         ));
     }
+    // NOTE: RFC 8725 §3.1, the client key ring that signs client assertions signs
+    // these too, so a user assertion admits only the algorithms they do.
+    if !super::assertion::ALGORITHMS.contains(&header.alg) {
+        return Err(invalid_grant("the assertion's algorithm is not admitted"));
+    }
     let kid = header.kid.as_deref().ok_or(malformed)?;
     // NOTE: RFC 7515 §4.1.2, a jku names where the key is; only the client's
     // registered JWK Set URL is read.

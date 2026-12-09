@@ -59,8 +59,10 @@ a peer that offers it, and on X25519 with a peer that offers only that.
 
 FerroSMART signs an access token with ML-DSA-65 when its resource server's
 `access_token_signing_alg` names it, and an ID Token when the client's
-registration does. It accepts client assertions, signed launches and DPoP
-proofs signed with ML-DSA by an `AKP` key, signs its own Backend Services
+registration does. It accepts client assertions, signed launches, DPoP
+proofs and a trusted assertion issuer's `user-assertion+jwt` signed with
+ML-DSA by an `AKP` key, holding the last to the algorithms of a client
+assertion (RFC 8725 §3.1), signs its own Backend Services
 assertions with ML-DSA-65 by default (`ferrosmart key generate` writes the
 key), and
 signs an upstream client assertion with ML-DSA when the provider lists it
@@ -142,6 +144,10 @@ algorithm stays the operator's choice.
 | ID tokens of every other client | RS256, PS256, ES256 or EdDSA | no | the client's: its id_token_signed_response_alg, RS256 by default (OpenID Connect Dynamic Client Registration 1.0 §2) | `app/ferrosmart/src/signing.rs, app/ferrosmart/src/token/mint.rs` |
 | Client assertions and signed launches FerroSMART accepts by an AKP key | ML-DSA-44, ML-DSA-65, ML-DSA-87 | yes | RFC 9964 | `app/ferrosmart/src/token/assertion.rs, app/ferrosmart/src/launch/signed.rs` |
 | Client assertions and signed launches FerroSMART accepts by an RSA, EC or OKP key | RS384, ES384, PS256, ES256, EdDSA | no | the client's: SMART App Launch 2.2.0, Client Authentication: Asymmetric, has the server validate RS384 or ES384 and FAPI 2.0 Security Profile §5.4.1 admits PS256, ES256 and EdDSA; RFC 9964 serves a client with an AKP key | `app/ferrosmart/src/token/assertion.rs, app/ferrosmart/src/launch/signed.rs` |
+| Trusted assertion issuer user-assertion+jwt verification by an AKP key | ML-DSA-44, ML-DSA-65, ML-DSA-87 | yes | RFC 9964 | `app/ferrosmart/src/token/asserted.rs, app/ferrosmart/tests/it/authorize/assertion_issuer.rs` |
+| Trusted assertion issuer user-assertion+jwt verification by an RSA, EC or OKP key | RS384, ES384, PS256, ES256, EdDSA | no | the issuer's: it signs with the key ring of its client assertions, held to their algorithms (RFC 8725 §3.1); RFC 9964 serves an issuer with an AKP key | `app/ferrosmart/src/token/asserted.rs` |
+| CDS Hooks client JWT verification with ML-DSA in algorithms | ML-DSA-44, ML-DSA-65 or ML-DSA-87, as the CDS Service's algorithms list names | yes | RFC 9964 | `crates/ferrohealth-smart/src/resource/cds_hooks/mod.rs, crates/ferrohealth-smart/tests/it/cds_hooks.rs` |
+| CDS Hooks client JWT verification by an RSA or EC key | ES384 and RS384 by default, as the CDS Service's algorithms list names | no | the CDS Client's: it signs with its own key, and CDS Hooks 2.0.1, JWT Signing Algorithm, recommends ES384 and RS384; RFC 9964 serves a client with an AKP key | `crates/ferrohealth-smart/src/resource/cds_hooks/mod.rs` |
 | DPoP proof verification by an AKP key | ML-DSA-44, ML-DSA-65, ML-DSA-87 | yes | RFC 9964 | `app/ferrosmart/src/token/sender.rs, app/ferrosmart/src/userinfo.rs, crates/ferrohealth-smart/src/sender/proof.rs` |
 | DPoP proof verification by an RSA or EC key | RS256, RS384, PS256, PS384, ES256, ES384 | no | the client's: it signs with its own key (RFC 9449 §4.2) | `app/ferrosmart/src/token/sender.rs, app/ferrosmart/src/userinfo.rs, crates/ferrohealth-smart/src/sender/proof.rs` |
 | Backend Services assertions FerroSMART signs with an ML-DSA key | ML-DSA-44, ML-DSA-65 or ML-DSA-87 | yes | RFC 9964 | `app/ferrosmart/src/config/settings.rs` |

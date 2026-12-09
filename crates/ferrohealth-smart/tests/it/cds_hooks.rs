@@ -28,6 +28,7 @@ use wiremock::matchers;
 use crate::support::SigningKey;
 use crate::support::ec_key;
 use crate::support::mint_with;
+use crate::support::ml_dsa_key;
 use crate::support::now;
 use crate::support::rsa_key;
 use crate::support::temp_file;
@@ -486,4 +487,32 @@ fn the_table_reads_from_toml_and_refuses_an_unknown_key() {
     assert!(CdsHooks::new(&read).is_ok());
     let unknown = toml::from_str::<CdsHooksSection>("audience = \"x\"");
     assert!(unknown.is_err(), "deny_unknown_fields");
+}
+
+#[tokio::test]
+async fn an_ml_dsa_65_client_jwt_verifies_only_when_the_table_names_ml_dsa_65() {
+    let key = ml_dsa_key("pq-kid", Algorithm::MlDsa65);
+    let offline = rsa_key("offline-kid", Algorithm::Rs384);
+    let (stub, mut section) = section(&key, &offline).await;
+    let jku = format!("{}/jwks", stub.uri());
+    let refused = CdsHooks::new(&section)
+        .expect("the table is valid")
+        .verify(
+            &jwt(&key, Some(&jku), &claims(EHR, &audience(), "jti-pq-1")),
+            &service(),
+        )
+        .await;
+    assert!(
+        matches!(refused, Err(CdsRefusal::Algorithm)),
+        "ML-DSA-65 is not on the default list: {refused:?}"
+    );
+    section.algorithms.push(Algorithm::MlDsa65);
+    let check = CdsHooks::new(&section).expect("the table is valid");
+    let token = jwt(&key, Some(&jku), &claims(EHR, &audience(), "jti-pq-2"));
+    let client = check
+        .verify(&token, &service())
+        .await
+        .expect("RFC 9964 §5: an AKP key at the jku verifies the JWT");
+    assert_eq!("ehr", client.name());
+    assert_eq!("jti-pq-2", client.jti());
 }

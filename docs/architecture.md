@@ -5936,7 +5936,8 @@ our own design over `rfc8693 §2.1`.
   issuer is named in `act`; a `requested_token_type`, when named, of an
   access token. A client that is no issuer is `invalid_request`.
 - **The assertion.** Typed `user-assertion+jwt` (`rfc8725 §3.11`), so no
-  client assertion or access token is read as one; signed with a key of
+  client assertion or access token is read as one; signed with an
+  algorithm a client assertion may use (`rfc8725 §3.1`), by a key of
   the client's registration (a `jku` only as its registered JWK Set URL);
   `iss` the client; `aud` this server's token endpoint and nothing else;
   `iat` and `exp`, `exp` not passed and no later than `iat` plus the
