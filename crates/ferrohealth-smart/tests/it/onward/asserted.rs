@@ -12,7 +12,10 @@ use ferrohealth_smart::client::onward::ActorToken;
 use ferrohealth_smart::client::onward::AssertedUser;
 use ferrohealth_smart::client::onward::OnwardError;
 use ferrohealth_smart::client::onward::Rejected;
+use ferrohealth_smart::client::onward::SubjectToken;
+use ferrohealth_smart::client::onward::Target;
 use ferrohealth_smart::client::onward::USER_ASSERTION_TYPE;
+use ferrohealth_smart::client::onward::exchange::OnwardToken;
 use ferrohealth_smart::jws::jwk::Jwk;
 use ferrohealth_smart::kind::Actor;
 use http::StatusCode;
@@ -24,6 +27,21 @@ use super::harness::Flavor;
 use super::harness::Harness;
 use super::param;
 use super::received;
+
+/// The target of the cases: the harness target asked for the scope its
+/// tokens grant, the ceiling of a token for an asserted user.
+fn target() -> Target {
+    Flavor::Generic.target().with_scope("user/*.rs")
+}
+
+/// Returns a token for [`target`] on behalf of `subject`.
+async fn exchange(
+    harness: &Harness,
+    subject: &SubjectToken,
+    actor: Option<&ActorToken>,
+) -> Result<OnwardToken, OnwardError> {
+    harness.onward.token(subject, actor, &target()).await
+}
 
 /// The user the cases assert, as the authorization server knows them.
 const USER: &str = "practitioner-7";
@@ -73,8 +91,7 @@ async fn an_asserted_user_is_sent_as_a_signed_jwt_subject_token_with_no_actor() 
         .assert_user(&user(USER))
         .await
         .expect("the assertion signs");
-    let token = harness
-        .token(&subject, None)
+    let token = exchange(&harness, &subject, None)
         .await
         .expect("the exchange answers");
     assert_eq!(now + 60, token.expires_at());
@@ -126,12 +143,10 @@ async fn each_assertion_is_signed_anew_and_one_user_s_token_is_held() {
         .assert_user(&user(USER))
         .await
         .expect("signs");
-    harness
-        .token(&first, None)
+    exchange(&harness, &first, None)
         .await
         .expect("the exchange answers");
-    harness
-        .token(&second, None)
+    exchange(&harness, &second, None)
         .await
         .expect("the held token is served");
     assert_eq!(
@@ -149,8 +164,7 @@ async fn an_issued_token_naming_another_user_is_refused() {
         .assert_user(&user(USER))
         .await
         .expect("signs");
-    let error = harness
-        .token(&subject, None)
+    let error = exchange(&harness, &subject, None)
         .await
         .expect_err("another user is refused");
     assert!(
@@ -172,7 +186,9 @@ async fn an_issued_token_without_act_or_outliving_the_assertion_is_refused() {
         .assert_user(&user(USER))
         .await
         .expect("signs");
-    let error = harness.token(&subject, None).await.expect_err("no act");
+    let error = exchange(&harness, &subject, None)
+        .await
+        .expect_err("no act");
     assert!(
         matches!(error, OnwardError::Rejected(Rejected::Actor)),
         "{error:?}"
@@ -188,12 +204,29 @@ async fn an_issued_token_without_act_or_outliving_the_assertion_is_refused() {
         .assert_user(&user(USER))
         .await
         .expect("signs");
-    let error = harness
-        .token(&subject, None)
+    let error = exchange(&harness, &subject, None)
         .await
         .expect_err("another actor");
     assert!(
         matches!(error, OnwardError::Rejected(Rejected::Actor)),
+        "{error:?}"
+    );
+    let (harness, _now) = harness_issuing(|now| {
+        let mut token = issued(USER, now);
+        token["scope"] = json!("user/*.rs user/*.cud");
+        token
+    })
+    .await;
+    let subject = harness
+        .onward
+        .assert_user(&user(USER))
+        .await
+        .expect("signs");
+    let error = exchange(&harness, &subject, None)
+        .await
+        .expect_err("a wider scope");
+    assert!(
+        matches!(error, OnwardError::Rejected(Rejected::Scope)),
         "{error:?}"
     );
     let (harness, _now) = harness_issuing(|now| {
@@ -207,8 +240,7 @@ async fn an_issued_token_without_act_or_outliving_the_assertion_is_refused() {
         .assert_user(&user(USER))
         .await
         .expect("signs");
-    let error = harness
-        .token(&subject, None)
+    let error = exchange(&harness, &subject, None)
         .await
         .expect_err("outlives the assertion");
     assert!(
@@ -230,8 +262,7 @@ async fn a_refused_exchange_fails_closed_with_its_status() {
         .assert_user(&user(USER))
         .await
         .expect("signs");
-    let error = harness
-        .token(&subject, None)
+    let error = exchange(&harness, &subject, None)
         .await
         .expect_err("the authorization server refused");
     assert!(matches!(error, OnwardError::Token(_)), "{error:?}");
@@ -253,18 +284,23 @@ async fn an_asserted_user_takes_no_actor_and_no_other_route() {
             sub: String::from("bridge"),
         },
     );
-    let error = harness
-        .token(&subject, Some(&actor))
+    let error = exchange(&harness, &subject, Some(&actor))
         .await
         .expect_err("an actor token is refused");
     assert!(matches!(error, OnwardError::ActorToken), "{error:?}");
+    let error = harness
+        .onward
+        .token(&subject, None, &Flavor::Generic.target())
+        .await
+        .expect_err("a target naming no scope is refused");
+    assert!(matches!(error, OnwardError::NoScope), "{error:?}");
     let asserting = harness
         .onward
         .clone()
         .with_actor_assertion()
         .expect("the client holds a key ring");
     let error = asserting
-        .token(&subject, None, &Flavor::Generic.target())
+        .token(&subject, None, &target())
         .await
         .expect_err("an actor assertion is refused");
     assert!(matches!(error, OnwardError::ActorToken), "{error:?}");

@@ -1542,9 +1542,12 @@ the `subject_token` with `subject_token_type`
 `urn:ietf:params:oauth:token-type:jwt` (`rfc8693 §2.1`, §3) and no actor
 token; an actor token or `actor_assertion` beside it is
 `OnwardError::ActorToken`, and an issuer whose grant is not token exchange
-or that is a `federation` issuer is `OnwardError::AssertedRoute`. The
-issued token passes the onward check below with three rules in place of
-the person rule: its `sub` is the asserted user (`Rejected::Person`), it
+or that is a `federation` issuer is `OnwardError::AssertedRoute`, and a
+target that names no `scope` is `OnwardError::NoScope`, since the scope
+the product asks is the ceiling of the token it accepts. The issued token
+passes the onward check below with four rules in place of the person
+rule: its `sub` is the asserted user (`Rejected::Person`), its `scope`
+lies within the one asked (`Rejected::Scope`), it
 carries an `act` naming the requesting client (`rfc8693 §4.1`,
 `Rejected::Actor`), so the service's access record names the product
 beside the user, and its `exp` is no later than the assertion's

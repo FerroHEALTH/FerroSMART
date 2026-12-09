@@ -349,8 +349,9 @@ impl Onward {
     /// its own and the user's extra claims. [`Onward::token`] sends it as the
     /// `subject_token` of the JWT type (RFC 8693 §2.1, §3) with no actor
     /// token, and holds the issued token to naming the user by `sub`, the
-    /// client as its actor in `act` (§4.1), and an `exp` no later than the
-    /// assertion's.
+    /// client as its actor in `act` (§4.1), no scope beyond the target's,
+    /// which an asserted user's target must name, and an `exp` no later than
+    /// the assertion's.
     ///
     /// Sign one for each exchange: an authorization server accepts each
     /// `jti` once. A held token for the same user and claims is served from
@@ -594,6 +595,11 @@ impl Onward {
             // the assertion's `iss`, so an actor token would name it twice.
             if actor.is_some() || self.asserts_actor() {
                 return Err(OnwardError::ActorToken);
+            }
+            // NOTE: no specification governs this: our own design; the scope the product
+            // asks for an asserted user is the ceiling of the token it accepts.
+            if target.scope().is_none_or(|scope| scope.trim().is_empty()) {
+                return Err(OnwardError::NoScope);
             }
         }
         // NOTE: no specification governs this: our own design; the JWT bearer grant

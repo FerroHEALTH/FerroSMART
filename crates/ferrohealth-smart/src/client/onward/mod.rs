@@ -27,7 +27,8 @@
 //! context, beside `person_equality`. A user a product asserts itself
 //! ([`AssertedUser`]) travels as a JWT it signs, sent as the `subject_token`
 //! with no actor token, and the issued token must name that user by `sub`,
-//! the client in `act` and expire no later than the assertion.
+//! the client in `act`, grant no scope beyond the request and expire no
+//! later than the assertion.
 //! A failed exchange
 //! is a typed error carrying the upstream status, and the client never
 //! falls back to its own credentials. The rules beyond the two RFCs are our
@@ -536,6 +537,10 @@ pub enum Rejected {
     /// plus 60 s of drift.
     #[error("the issued token outlives the caller's {0}")]
     AssertionWindow(AssertionWindow),
+    /// The token issued for an asserted user grants a scope the request did
+    /// not ask for.
+    #[error("the issued token grants a scope beyond the request")]
+    Scope,
     /// The token names another actor than the requesting client, or none;
     /// for an asserted user, it carries no `act`.
     #[error("the issued token does not name the requesting client as its actor")]
@@ -678,8 +683,9 @@ pub enum OnwardError {
     /// `scope`.
     #[error("the JWT bearer grant names its target in scope, never as resource or audience")]
     Indicator,
-    /// A JWT bearer grant was given no `scope` naming its target.
-    #[error("the JWT bearer grant needs a scope naming its target")]
+    /// A JWT bearer grant, or the exchange of an asserted user, was given
+    /// no `scope` naming its target.
+    #[error("the JWT bearer grant and an asserted user need a scope naming the target")]
     NoScope,
     /// The target names no audience.
     #[error("the target names no audience")]
