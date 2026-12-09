@@ -24,7 +24,11 @@
 //! keeps the subject's consent decision reference. A `patients` issuer
 //! exchanges a patient's own token alone, and its token must read as a
 //! patient token of that issuer and name the subject token's patient
-//! context, beside `person_equality`. A failed exchange
+//! context, beside `person_equality`. A user a product asserts itself
+//! ([`AssertedUser`]) travels as a JWT it signs, sent as the `subject_token`
+//! with no actor token, and the issued token must name that user by `sub`,
+//! the client in `act` and expire no later than the assertion.
+//! A failed exchange
 //! is a typed error carrying the upstream status, and the client never
 //! falls back to its own credentials. The rules beyond the two RFCs are our
 //! own design.
@@ -33,6 +37,7 @@ pub(crate) mod check;
 pub mod exchange;
 
 use std::fmt;
+use std::time::Duration;
 
 use http::StatusCode;
 use secrecy::SecretString;
@@ -104,6 +109,10 @@ pub struct SubjectToken {
     /// The path of the deployment's patient claim the caller carried, when
     /// its resource server names one.
     patient_claim: Option<String>,
+    /// For a user the product asserts, the SHA-256 of the user and the
+    /// claims the assertion carries, which names the user apart from the
+    /// assertion's own `iat`, `exp` and `jti`.
+    asserted: Option<Vec<u8>>,
 }
 
 impl fmt::Debug for SubjectToken {
@@ -147,7 +156,34 @@ impl SubjectToken {
             patient_claim: caller
                 .extension::<PatientClaim>()
                 .map(|claim| claim.path().to_owned()),
+            asserted: None,
         })
+    }
+
+    /// Returns the subject a product's signed assertion of a user is:
+    /// `token`, of `claims`, issued by `client_id`, named apart from its
+    /// times and its `jti` by `identity`.
+    pub(crate) fn asserted(
+        token: SecretString,
+        client_id: &str,
+        claims: Map<String, Value>,
+        identity: Vec<u8>,
+    ) -> Self {
+        Self {
+            token,
+            token_type: TokenType::Jwt,
+            issuer: client_id.to_owned(),
+            claims,
+            kind: CallerKind::User,
+            patient_claim: None,
+            asserted: Some(identity),
+        }
+    }
+
+    /// Returns what names an asserted user apart from the assertion's times
+    /// and `jti`, `None` for a caller's own token.
+    pub(crate) fn asserted_identity(&self) -> Option<&[u8]> {
+        self.asserted.as_deref()
     }
 
     /// Returns this subject sent as `token_type`.
@@ -251,6 +287,136 @@ impl ActorToken {
     /// Returns the token.
     pub(crate) const fn token(&self) -> &SecretString {
         &self.token
+    }
+}
+
+/// The `typ` of the JWT a product signs to assert a user (RFC 8725 §3.11).
+pub const USER_ASSERTION_TYPE: &str = "user-assertion+jwt";
+
+/// The longest an assertion of a user may live, and the lifetime it has
+/// unless the product sets another.
+pub const MAX_USER_ASSERTION_LIFETIME: Duration = Duration::from_secs(300);
+
+/// The lifetime of an assertion of a user unless the product sets another.
+pub const USER_ASSERTION_LIFETIME: Duration = Duration::from_secs(60);
+
+/// The claims an assertion of a user writes itself, which no extra claim
+/// may name.
+const RESERVED_CLAIMS: [&str; 12] = [
+    "iss",
+    "sub",
+    "aud",
+    "exp",
+    "nbf",
+    "iat",
+    "jti",
+    "act",
+    "may_act",
+    "cnf",
+    "client_id",
+    "scope",
+];
+
+/// A user the product names itself, on whose behalf it exchanges a JWT it
+/// signs as the `subject_token` (RFC 8693 §2.1, §3), with no actor token.
+///
+/// The product maps whatever identifies the user to it, such as a CDS
+/// Hooks client's `iss` with the hook's `context.userId`, to the subject
+/// the authorization server knows, before it builds one.
+/// [`Onward::assert_user`](exchange::Onward::assert_user) signs the
+/// assertion: `iss` the requesting client, `sub` the user, `aud` the
+/// token endpoint, `iat`, `exp` and a `jti`, beside the extra claims. The
+/// authorization server decides which issuers it trusts to assert which
+/// users. No specification governs the assertion: our own design over RFC
+/// 8693 §2.1 and RFC 7519 §4.
+///
+/// The `Debug` rendering names the user and the names of the extra claims,
+/// never a value.
+#[derive(Clone, PartialEq, Eq)]
+pub struct AssertedUser {
+    /// The user's subject at the issuer.
+    subject: String,
+    /// The extra claims.
+    claims: Map<String, Value>,
+    /// How long the assertion lives.
+    lifetime: Duration,
+}
+
+impl fmt::Debug for AssertedUser {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AssertedUser")
+            .field("subject", &self.subject)
+            .field("claims", &self.claims.keys().collect::<Vec<_>>())
+            .field("lifetime", &self.lifetime)
+            .finish()
+    }
+}
+
+impl AssertedUser {
+    /// Returns the assertion of the user `subject` names, living
+    /// [`USER_ASSERTION_LIFETIME`].
+    ///
+    /// # Errors
+    ///
+    /// [`OnwardError::NoAssertedUser`] for a blank `subject`.
+    pub fn new(subject: impl Into<String>) -> Result<Self, OnwardError> {
+        let subject = subject.into();
+        if subject.trim().is_empty() {
+            return Err(OnwardError::NoAssertedUser);
+        }
+        Ok(Self {
+            subject,
+            claims: Map::new(),
+            lifetime: USER_ASSERTION_LIFETIME,
+        })
+    }
+
+    /// Returns this assertion carrying `value` as the claim `name` as well.
+    ///
+    /// # Errors
+    ///
+    /// [`OnwardError::ReservedClaim`] for a claim the assertion writes
+    /// itself, or one it carries already.
+    pub fn with_claim(mut self, name: &str, value: Value) -> Result<Self, OnwardError> {
+        if RESERVED_CLAIMS.contains(&name) || self.claims.contains_key(name) {
+            return Err(OnwardError::ReservedClaim {
+                claim: name.to_owned(),
+            });
+        }
+        self.claims.insert(name.to_owned(), value);
+        Ok(self)
+    }
+
+    /// Returns this assertion living `lifetime`.
+    ///
+    /// # Errors
+    ///
+    /// [`OnwardError::AssertionLifetime`] for no time, or longer than
+    /// [`MAX_USER_ASSERTION_LIFETIME`].
+    pub fn with_lifetime(mut self, lifetime: Duration) -> Result<Self, OnwardError> {
+        if lifetime.is_zero() || lifetime > MAX_USER_ASSERTION_LIFETIME {
+            return Err(OnwardError::AssertionLifetime);
+        }
+        self.lifetime = lifetime;
+        Ok(self)
+    }
+
+    /// Returns the user's subject.
+    #[must_use]
+    pub fn subject(&self) -> &str {
+        &self.subject
+    }
+
+    /// Returns the extra claims.
+    #[must_use]
+    pub const fn claims(&self) -> &Map<String, Value> {
+        &self.claims
+    }
+
+    /// Returns how long the assertion lives.
+    #[must_use]
+    pub const fn lifetime(&self) -> Duration {
+        self.lifetime
     }
 }
 
@@ -359,8 +525,9 @@ pub enum Rejected {
         claim: &'static str,
     },
     /// The token's `exp` is later than its `iat` plus the issuer's
-    /// `max_onward_lifetime`.
-    #[error("the issued token outlives the issuer's max_onward_lifetime")]
+    /// `max_onward_lifetime`, or, for an asserted user, later than the
+    /// assertion's `exp`.
+    #[error("the issued token outlives the issuer's max_onward_lifetime or the assertion")]
     Lifetime,
     /// The token, or the subject token it was issued for, has expired.
     #[error("the issued token or its subject token has expired")]
@@ -369,11 +536,13 @@ pub enum Rejected {
     /// plus 60 s of drift.
     #[error("the issued token outlives the caller's {0}")]
     AssertionWindow(AssertionWindow),
-    /// The token names another actor than the requesting client, or none.
+    /// The token names another actor than the requesting client, or none;
+    /// for an asserted user, it carries no `act`.
     #[error("the issued token does not name the requesting client as its actor")]
     Actor,
     /// `iss` or `sub` differs between the subject token and the issued
-    /// token, or is absent from one.
+    /// token, or is absent from one; for an asserted user, `sub` differs
+    /// from the user asserted.
     #[error("the issued token names another person: {claim} differs")]
     Person {
         /// The claim.
@@ -465,6 +634,24 @@ pub enum OnwardError {
     /// The caller holds no verified token to exchange.
     #[error("the caller holds no verified token to exchange")]
     NoSubjectToken,
+    /// An asserted user names no subject.
+    #[error("the asserted user names no subject")]
+    NoAssertedUser,
+    /// An extra claim of an asserted user is one the assertion writes
+    /// itself, or one it carries already.
+    #[error("the assertion of a user writes {claim} itself")]
+    ReservedClaim {
+        /// The claim.
+        claim: String,
+    },
+    /// An assertion of a user lives no time, or longer than
+    /// [`MAX_USER_ASSERTION_LIFETIME`].
+    #[error("an assertion of a user lives at most five minutes")]
+    AssertionLifetime,
+    /// An asserted user was asked of an issuer whose grant is not token
+    /// exchange, or that is a `federation` issuer.
+    #[error("an asserted user is exchanged by token exchange at a SMART issuer only")]
+    AssertedRoute,
     /// A patient's token names no patient context for the issued token to
     /// keep.
     #[error("the patient's token names no patient context")]
