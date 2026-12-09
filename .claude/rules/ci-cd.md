@@ -49,10 +49,13 @@ Actions Security Cheat Sheet, SLSA v1.0, OpenSSF Scorecard, and Sigstore.
 
   A merge-group run is light (owner, 2026-11-25), since the pull request
   ran the full suite on the same change: the guards without the publish dry
-  run, rustfmt, cargo-deny and the advisory-exception check without clippy
-  and rustdoc, and every test target compiled with every feature with only
-  the unit tests (`--lib --bins`) run and no lane, since two pull requests
-  that each passed alone can break a test binary together. `cargo-semver-checks` and `quickstart` do not run there.
+  run, rustfmt, clippy, cargo-deny and the advisory-exception check without
+  rustdoc, and every test target compiled with every feature with only the
+  unit tests (`--lib --bins`) run and no lane, since two pull requests that
+  each passed alone can break a test binary together. Clippy runs there for
+  the same reason (owner decision 2026-12-09, #1183, after two pull requests
+  that each passed clippy put a lint failure on FerroEHR's `main`).
+  `cargo-semver-checks` and `quickstart` do not run there.
   `conclusion` reads a skipped job as a pass.
 - `.github/workflows/ratchet-tighten.yml`: once a day on `main`, runs
   `scripts/checks/duplication.sh --update` and, when the count fell, pushes
