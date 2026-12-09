@@ -1410,7 +1410,7 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-smart"
-version = "0.41.3"
+version = "0.41.4"
 dependencies = [
  "argon2",
  "aws-lc-rs",

@@ -11,6 +11,45 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.41.4] - 2026-12-09
+
+Adds the CDS Hooks 2.0.1 client JWT check, the onward token exchange of a
+user the product asserts, and the hand-over of the listener's client
+certificate to the gate for certificate-bound tokens. A product moves from
+`=0.41.3` to `=0.41.4`; no call changes.
+
+### Added
+
+- `resource::cds_hooks`, the CDS Hooks 2.0.1 client JWT profile of a CDS
+  Service (Trusting CDS Clients): `CdsHooks` built from a
+  `CdsHooksSection` checks a CDS client's bearer JWT for `alg`, `kid` and
+  `typ` `JWT`, an `iss` on the client allow-list, the key from the key set
+  at an allow-listed `jku` or the client's out-of-band `jwks_uri` or
+  `jwks_file`, `aud` the URL of the endpoint invoked, `exp`, `iat` and a
+  `max_lifetime`, and records each `jti` against replay in the in-memory
+  replay store or a product's shared `ReplayStore`. Each refusal is a
+  typed `CdsRefusal` answering `401`, or `503` when a key set or the
+  replay store fails (#1187).
+- `client::onward::AssertedUser` and `Onward::assert_user`: the token
+  exchange of a user the product names itself, such as the clinician a
+  verified CDS Hooks client asserts. The client signs a JWT with its
+  assertion key ring (`typ` `user-assertion+jwt`, `iss` the client, `sub`
+  the user, `aud` the token endpoint, a `jti`, at most five minutes) and
+  sends it as the `subject_token` of the JWT type with no actor token
+  (RFC 8693 §2.1, §3). The issued token is refused unless its `sub` is the
+  user, its `act` names the client (§4.1), its `scope` lies within the
+  scope the target asks, which it must name, and its `exp` is no later
+  than the assertion's; a refused exchange is a typed error and the client
+  never falls back to its own credentials (#1188).
+- With the `server-tls` feature, `guard::Gate::authenticate_request`
+  holds a certificate-bound token (`cnf` `x5t#S256`, RFC 8705 §3) to the
+  leaf of the verified client certificate chain `ferrohealth-server`'s
+  listener leaves on the request (`tls::PeerCertificates`), so a product on
+  that listener writes no step to hand it over. A `sender::ClientCertificate`
+  the product inserts, such as one a TLS-terminating proxy forwarded, still
+  wins (RFC 8705 §6.5). `sender::ClientCertificate::of_connection` reads the
+  same leaf for a product that checks tokens outside the gate (#1195).
+
 ## [0.41.3] - 2026-12-07
 
 A security patch of 0.41.2: no JWS segment is read into a
@@ -2884,7 +2923,8 @@ it issues no token and holds no key that signs one.
   `TODO(#N)` guards, the issue and pull request templates, the labels, the
   rulesets and the `crates-io` environment.
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.41.3...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.41.4...HEAD
+[0.41.4]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.41.3...ferrohealth-smart-v0.41.4
 [0.41.3]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.41.2...ferrohealth-smart-v0.41.3
 [0.41.2]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.41.1...ferrohealth-smart-v0.41.2
 [0.41.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.41.0...ferrohealth-smart-v0.41.1
