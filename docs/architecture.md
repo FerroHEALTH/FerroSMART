@@ -1813,7 +1813,7 @@ service's base URL and the trusted clients.
 - **The answer.** Each refusal is a `CdsRefusal` variant: `401`, or `503`
   when a key set or the replay store could not answer, so no JWT is
   admitted unchecked. A verified call yields a `CdsClient` with its name,
-  `iss` and `tenant`. It carries no token: the JWT names the service as its
+  `iss`, `tenant`, `jti` and `exp`, for the product to map its user. It carries no token: the JWT names the service as its
   `aud`, so no authorization server may accept it as an `actor_token`
   (`rfc7519 §4.1.3`).
 

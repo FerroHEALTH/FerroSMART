@@ -185,8 +185,9 @@ impl CdsRefusal {
 /// It carries no token: a CDS client JWT names the CDS Service as its
 /// `aud`, so no other party may accept it (RFC 7519 §4.1.3), and a product
 /// that acts for the user the hook names obtains its onward token with an
-/// assertion of its own.
-#[derive(Debug, Clone)]
+/// assertion of its own. The `Debug` rendering names the client and its
+/// `iss`, never another claim.
+#[derive(Clone)]
 pub struct CdsClient {
     /// The client's configured name.
     name: String,
@@ -194,8 +195,19 @@ pub struct CdsClient {
     issuer: String,
     /// The JWT's `tenant`, when it names one.
     tenant: Option<String>,
+    /// The JWT's `jti`.
+    jti: String,
     /// The JWT's `exp`, in seconds since the epoch.
     expires_at: i64,
+}
+
+impl fmt::Debug for CdsClient {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("CdsClient")
+            .field("name", &self.name)
+            .field("issuer", &self.issuer)
+            .finish_non_exhaustive()
+    }
 }
 
 impl CdsClient {
@@ -216,6 +228,12 @@ impl CdsClient {
     #[must_use]
     pub fn tenant(&self) -> Option<&str> {
         self.tenant.as_deref()
+    }
+
+    /// Returns the JWT's `jti`, for the product's record of the call.
+    #[must_use]
+    pub fn jti(&self) -> &str {
+        &self.jti
     }
 
     /// Returns the JWT's `exp`, in seconds since the epoch.
@@ -417,6 +435,7 @@ impl CdsHooks {
             name: client.name.clone(),
             issuer,
             tenant: checked.tenant,
+            jti: checked.jti,
             expires_at: checked.expires_at,
         })
     }

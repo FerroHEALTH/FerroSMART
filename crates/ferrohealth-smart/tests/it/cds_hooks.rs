@@ -132,13 +132,16 @@ async fn a_client_jwt_verifies_with_the_key_set_at_its_allow_listed_jku() {
         .expect("the JWT verifies");
     assert_eq!("ehr", client.name());
     assert_eq!(EHR, client.issuer());
+    assert_eq!("jti-1", client.jti());
     assert_eq!(
         Some("2ddd6c3a-8e9a-44c6-a305-52111ad302a2"),
         client.tenant()
     );
+    let rendered = format!("{client:?}");
+    assert!(!rendered.contains(&token), "the client carries no JWT");
     assert!(
-        !format!("{client:?}").contains(&token),
-        "the client carries no JWT"
+        !rendered.contains("jti-1") && !rendered.contains("2ddd6c3a"),
+        "no claim but iss is rendered"
     );
     let usage = check.replay_usage().expect("the in-memory store");
     assert_eq!(1, usage.entries, "the jti is recorded");
