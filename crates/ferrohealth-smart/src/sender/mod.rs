@@ -71,9 +71,13 @@ pub enum Scheme {
 /// certificate").
 ///
 /// A product inserts it into the request's extensions, where the guard
-/// reads it. Behind a TLS-terminating proxy, how the certificate reaches the
-/// product is the deployment's (RFC 8705 §6.5). The trust chain is not
-/// checked here (RFC 8705 §6.2).
+/// reads it. With the `server-tls` feature the guard also reads the leaf of
+/// the chain `ferrohealth-server`'s listener leaves on the request
+/// ([`ClientCertificate::of_connection`]), so a product on that listener
+/// inserts nothing. Behind a TLS-terminating proxy, how the certificate
+/// reaches the product is the deployment's (RFC 8705 §6.5), and the
+/// certificate the product inserts wins. The trust chain is not checked here
+/// (RFC 8705 §6.2).
 #[derive(Clone, PartialEq, Eq)]
 pub struct ClientCertificate {
     /// The SHA-256 of the DER encoding, base64url without padding.
@@ -93,6 +97,18 @@ impl ClientCertificate {
         Self {
             thumbprint: sha256(der),
         }
+    }
+
+    /// Returns the leaf of the verified client certificate chain
+    /// `ferrohealth-server`'s listener put in `extensions`, or `None` for a
+    /// connection that presented no client certificate.
+    #[cfg(feature = "server-tls")]
+    #[must_use]
+    pub fn of_connection(extensions: &http::Extensions) -> Option<Self> {
+        extensions
+            .get::<ferrohealth_server::tls::PeerCertificates>()
+            .and_then(|chain| chain.0.first())
+            .map(|leaf| Self::from_der(leaf))
     }
 
     /// Returns the certificate's SHA-256 thumbprint, the base64url encoding
