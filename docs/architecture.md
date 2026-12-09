@@ -5190,7 +5190,8 @@ its own credential the CDR would see a system caller, so it could not
 apply the person's own rules (EHDS Article 3) or name the person in its
 access record. FerroSMART therefore grants RFC 8693 token exchange of a
 patient's own token (owner decision on FerroHEALTH/FerroEHR#6419, #785)
-and of a professional's own token (#873); no other subject is exchanged. Where the specification leaves the
+and of a professional's own token (#873), and a trusted assertion issuer's
+assertion of a professional (13.35); no other subject is exchanged. Where the specification leaves the
 choice to the server, the rules below are our own design.
 
 - **The client.** A confidential client whose `grant_types` lists
@@ -5906,3 +5907,65 @@ sequenceDiagram
 
 The tests are `app/ferrosmart/tests/it/authorize/interaction.rs`, the
 OpenAPI cases of `openapi.rs` and the configuration case of `config.rs`.
+
+### 13.35 The token exchange of a trusted issuer's assertion
+
+A CDS Service such as FerroTASK reads the CDR as the clinician a CDS
+Hooks client names, yet holds no token of that clinician's
+(FerroHEALTH/FerroSMART#1190). CDS Hooks 2.0.1 gives it none:
+`context.userId` is a FHIR reference, and the client's JWT names the
+service as its `aud`, so this server may not accept it (`rfc7519
+§4.1.3`). The service therefore asserts the clinician itself, and
+FerroSMART exchanges that assertion for a token at an openEHR base under
+a configured trust. No specification governs the assertion or the trust:
+our own design over `rfc8693 §2.1`.
+
+- **Off unless configured.** Each `[[ferrosmart.assertion_issuer]]` names
+  the registered confidential client that signs and presents the
+  assertions (`client_id`), the openEHR bases its tokens may be for
+  (`audiences`), its scope ceiling (`scopes`, within
+  `user/composition-*.r` and `user/aql-*.s`, which it is by default),
+  the subjects it may assert (`subjects`: a `sub` as written or a prefix
+  ending in `*`, required), and `max_assertion_lifetime` (at most five
+  minutes, the default). Without one, a JWT `subject_token` is refused as
+  before, and every other grant is unchanged. Each issuer is logged at
+  start with its audiences, scopes and subjects.
+- **The request.** A token exchange (13.29) with `subject_token_type`
+  `urn:ietf:params:oauth:token-type:jwt` (`rfc8693 §3`), from the issuer's
+  client authenticated as at every grant; no `actor_token`, since the
+  issuer is named in `act`; a `requested_token_type`, when named, of an
+  access token. A client that is no issuer is `invalid_request`.
+- **The assertion.** Typed `user-assertion+jwt` (`rfc8725 §3.11`), so no
+  client assertion or access token is read as one; signed with a key of
+  the client's registration (a `jku` only as its registered JWK Set URL);
+  `iss` the client; `aud` this server's token endpoint and nothing else;
+  `iat` and `exp`, `exp` not passed and no later than `iat` plus the
+  issuer's lifetime; a `jti` used once, recorded in the store that holds
+  the client assertions' (13.6); and a `sub` within the issuer's subjects.
+  Each failure is `invalid_grant`.
+- **Professionals only** (owner ruling of 2026-12-09). The subject must
+  hold a live grant of their own whose `fhirUser` names a `Practitioner`
+  or `PractitionerRole` and whose clinical scopes are all `user/` with a
+  read among them; the newest such grant is the one the exchange rests on.
+  A patient, a proxy or a subject with no such grant is `invalid_grant`.
+  No issuer can be configured to exchange anyone else.
+- **The issued token.** An RFC 9068 access token with the subject's
+  `sub`, `fhirUser`, roles, `acr` and `auth_time`; `aud` the openEHR base
+  the request names as `resource` or `audience`, or the issuer's only
+  one, within its audiences and the client's `resources`
+  (`invalid_target` otherwise); `client_id` the issuer's client and an
+  `act` naming it (`rfc8693 §4.1`), so the CDR's access record names
+  both the clinician and the system acting for them. Its scope is the
+  requested scopes, or the ceiling's the client admits, each within the
+  issuer's ceiling and the client's (`invalid_scope` otherwise, an
+  `offline_access` among them); no purpose of use, no break-glass and no
+  refresh token travel through it. It lives at most five minutes and
+  never past the assertion's `exp`, and is recorded under the subject's
+  grant, so revoking the grant revokes it.
+- **The record.** Every request, refused or answered, writes an audit
+  line under `ferrosmart::audit` with the client, the subject once the
+  assertion verified, and the scope granted or the refusal's code and
+  reason, never a token, beside the token endpoint's `IHE.IUA.71` record.
+
+The client side is `ferrohealth-smart`'s `Onward::assert_user` (3.16).
+The tests are `app/ferrosmart/tests/it/authorize/assertion_issuer.rs`.

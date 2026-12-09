@@ -6,7 +6,7 @@
 
 use sqlx::Row as _;
 
-use crate::store::grant::revoke_in;
+use crate::store::grant::{HOLDS_LIVE_ACCESS, revoke_in};
 use crate::store::{Store, StoreError, Transaction};
 
 /// A grant that still holds live access: a refresh token neither used,
@@ -62,7 +62,7 @@ impl Store {
     /// # Errors
     /// Returns [`StoreError::Database`] when the query fails.
     pub async fn live_grants(&self, subject: &str) -> Result<Vec<LiveGrant>, StoreError> {
-        let rows = sqlx::query(
+        let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT g.id, g.client_id, g.audience, g.scope, g.basis, g.access, \
              extract(epoch FROM g.created_at)::bigint AS issued_at, \
              extract(epoch FROM GREATEST( \
@@ -70,13 +70,9 @@ impl Store {
                (SELECT max(a.issued_at) FROM access_token a WHERE a.grant_id = g.id)))::bigint \
                AS last_used_at \
              FROM authorization_grant g \
-             WHERE g.subject = $1 AND g.revoked_at IS NULL AND ( \
-               EXISTS (SELECT 1 FROM refresh_token r WHERE r.grant_id = g.id \
-                 AND r.used_at IS NULL AND r.revoked_at IS NULL AND r.expires_at > now()) \
-               OR EXISTS (SELECT 1 FROM access_token a WHERE a.grant_id = g.id \
-                 AND a.revoked_at IS NULL AND a.expires_at > now())) \
-             ORDER BY g.created_at DESC, g.id",
-        )
+             WHERE g.subject = $1 AND {HOLDS_LIVE_ACCESS} \
+             ORDER BY g.created_at DESC, g.id"
+        )))
         .bind(subject)
         .fetch_all(&self.pool)
         .await?;

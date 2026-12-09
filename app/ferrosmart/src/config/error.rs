@@ -43,6 +43,12 @@ pub enum Error {
         #[source]
         source: ferrohealth_smart::metadata::DiscoveryError,
     },
+    /// A `[[ferrosmart.assertion_issuer]]` breaks a rule.
+    #[error("`ferrosmart.assertion_issuer`: {rule}")]
+    AssertionIssuer {
+        /// The rule broken.
+        rule: &'static str,
+    },
     /// `[ferrosmart.backend]` breaks a rule.
     #[error("`ferrosmart.backend`: {rule}")]
     Backend {

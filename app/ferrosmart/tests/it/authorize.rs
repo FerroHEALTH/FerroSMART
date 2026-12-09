@@ -2620,6 +2620,7 @@ async fn a_token_response_is_readable_from_the_app_s_origin_alone() {
     smart.stop().await;
 }
 
+mod assertion_issuer;
 mod assurance;
 mod consent_basis;
 mod core_op;

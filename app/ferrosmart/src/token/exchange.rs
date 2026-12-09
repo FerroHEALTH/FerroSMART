@@ -76,6 +76,13 @@ pub(super) async fn token_exchange(
         return Err(unauthorized_client());
     }
     may_use(&client, GrantType::TokenExchange)?;
+    // NOTE: no specification governs this: our own design; a JWT subject token is a
+    // trusted issuer's assertion, taken only while one is configured.
+    if form.get("subject_token_type") == Some(super::asserted::JWT_TOKEN_TYPE)
+        && !state.settings().assertion_issuers.is_empty()
+    {
+        return super::asserted::exchange(state, &client, &confirmation, form).await;
+    }
     let subject_token = read_request(form)?;
     let (jti, record) = patient_token(state, subject_token).await?;
     let not_a_person = Refusal::request("the subject token is not a person's own");
@@ -138,6 +145,7 @@ pub(super) async fn token_exchange(
             under: Some(&grant.id),
             context: &context,
             confirmation: &confirmation,
+            actor: None,
         },
     )?;
     tracing::info!(
@@ -162,8 +170,15 @@ fn read_request(form: &Params) -> Result<&str, Refusal> {
             "the subject_token_type is not an access token",
         ));
     }
-    // NOTE: RFC 8693 §1.1, an actor makes the exchange a delegation, which the
-    // product acting for the person themselves never is (3.14).
+    no_actor_for_an_access_token(form)?;
+    Ok(subject_token)
+}
+
+/// Refuses a request `form` that carries an actor token or asks for a
+/// token other than an access token (RFC 8693 §2.1).
+pub(super) fn no_actor_for_an_access_token(form: &Params) -> Result<(), Refusal> {
+    // NOTE: RFC 8693 §1.1, an actor makes the exchange a delegation, which a product
+    // acting for the person never is, and a trusted issuer is named in `act` (3.14).
     if form.get("actor_token").is_some() || form.get("actor_token_type").is_some() {
         return Err(Refusal::request("an actor token is not taken"));
     }
@@ -175,7 +190,7 @@ fn read_request(form: &Params) -> Result<&str, Refusal> {
             "the requested_token_type is not an access token",
         ));
     }
-    Ok(subject_token)
+    Ok(())
 }
 
 /// Returns the `jti` and the record of the live access token FerroSMART
@@ -326,11 +341,23 @@ fn exchanged_scope(
             .collect(),
         None => defaults,
     };
+    within(asked, &widest, &client.scopes)
+}
+
+/// Returns `asked`, each once, refused as `invalid_scope` unless every one
+/// lies within both `ceiling` and the client's `scopes` and one is named.
+pub(super) fn within(
+    asked: Vec<&str>,
+    ceiling: &[String],
+    scopes: &[String],
+) -> Result<String, Refusal> {
+    let invalid = |description| Refusal {
+        error: "invalid_scope",
+        description,
+    };
     let mut granted: Vec<&str> = Vec::new();
     for scope in asked {
-        let admitted =
-            crate::scopes::admits(&widest, scope) && crate::scopes::admits(&client.scopes, scope);
-        if !admitted {
+        if !(crate::scopes::admits(ceiling, scope) && crate::scopes::admits(scopes, scope)) {
             return Err(invalid(
                 "a requested scope is wider than the exchange allows",
             ));

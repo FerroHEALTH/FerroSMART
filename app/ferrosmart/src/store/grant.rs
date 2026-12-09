@@ -196,6 +196,14 @@ pub struct RefreshRecord {
 }
 
 /// The grant columns a joined query reads, prefixed `g_`.
+/// The condition under which the grant `g` still holds live access:
+/// neither revoked nor without a live refresh or access token.
+pub(crate) const HOLDS_LIVE_ACCESS: &str = "g.revoked_at IS NULL AND ( \
+    EXISTS (SELECT 1 FROM refresh_token r WHERE r.grant_id = g.id \
+      AND r.used_at IS NULL AND r.revoked_at IS NULL AND r.expires_at > now()) \
+    OR EXISTS (SELECT 1 FROM access_token a WHERE a.grant_id = g.id \
+      AND a.revoked_at IS NULL AND a.expires_at > now()))";
+
 const GRANT_COLUMNS: &str = "g.id AS g_id, g.client_id AS g_client_id, g.subject AS g_subject, \
     g.fhir_user AS g_fhir_user, g.audience AS g_audience, g.scope AS g_scope, g.context AS g_context, \
     g.access AS g_access, g.roles AS g_roles, g.auth_time AS g_auth_time, g.acr AS g_acr, \
@@ -270,6 +278,23 @@ impl Store {
                 .fetch_optional(&self.pool)
                 .await?;
         Ok(claims.flatten().map(|claims| claims.0).unwrap_or_default())
+    }
+
+    /// Returns the grants of `subject` that still hold live access, newest
+    /// first: neither revoked nor without a live refresh or access token.
+    ///
+    /// # Errors
+    /// Returns [`StoreError::Database`] when the query fails and
+    /// [`StoreError::Corrupt`] for a row the server never writes.
+    pub async fn live_grant_records(&self, subject: &str) -> Result<Vec<GrantRecord>, StoreError> {
+        let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+            "SELECT {GRANT_COLUMNS} FROM authorization_grant g \
+             WHERE g.subject = $1 AND {HOLDS_LIVE_ACCESS} ORDER BY g.created_at DESC, g.id"
+        )))
+        .bind(subject)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.iter().map(read_grant).collect()
     }
 
     /// Returns the access token `jti`, with its grant.

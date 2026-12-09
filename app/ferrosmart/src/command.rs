@@ -293,6 +293,16 @@ async fn listen_and_serve(settings: Settings) -> Result<ExitCode, Failure> {
             )?),
             None => None,
         };
+    for issuer in settings.assertion_issuers.values() {
+        tracing::info!(
+            target: "ferrosmart::audit",
+            client_id = %issuer.client_id,
+            audiences = ?issuer.audiences,
+            scopes = ?issuer.scopes,
+            subjects = ?issuer.subjects,
+            "a trusted assertion issuer may exchange assertions of professionals"
+        );
+    }
     let mut state = AppState::new(settings, store, audit);
     if let Some(brands) = brands {
         state = state.with_brands(brands);

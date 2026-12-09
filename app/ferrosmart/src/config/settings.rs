@@ -109,6 +109,9 @@ pub struct Settings {
     pub backend: Option<Backend>,
     /// The external UI of `[ferrosmart.interaction]`, when it is set.
     pub interaction: Option<Interaction>,
+    /// The trusted assertion issuers of `[[ferrosmart.assertion_issuer]]`,
+    /// by client; empty when the token exchange takes no assertion.
+    pub assertion_issuers: BTreeMap<String, crate::config::assertion_issuer::AssertionIssuer>,
 }
 
 /// The external UI that answers the screens of an authorization, resolved
@@ -261,6 +264,16 @@ impl Config {
             &section.keys,
             section.access_token_lifetime.get(),
         )?);
+        let openehr_resources: Vec<String> = section
+            .resource
+            .iter()
+            .filter(|resource| resource.kind == crate::config::ResourceKind::Openehr)
+            .map(|resource| resource.base.clone())
+            .collect();
+        let assertion_issuers = crate::config::assertion_issuer::assertion_issuers(
+            &section.assertion_issuer,
+            &openehr_resources,
+        )?;
         Ok(Settings {
             server: self.server.clone(),
             issuer: section.issuer.clone(),
@@ -273,12 +286,7 @@ impl Config {
             database_transport,
             max_connections: section.database.max_connections,
             resources: resources(&section.resource)?,
-            openehr_resources: section
-                .resource
-                .iter()
-                .filter(|resource| resource.kind == crate::config::ResourceKind::Openehr)
-                .map(|resource| resource.base.clone())
-                .collect(),
+            openehr_resources,
             token_algorithms: token_algorithms(&section.resource, &keys)?,
             subject_namespaces: subject_namespaces(&section.resource)?,
             pairings: pairings(&section.resource)?,
@@ -298,6 +306,7 @@ impl Config {
             audit: audit(&section.audit, &issuer)?,
             backend: backend(section, &keys)?,
             interaction: interaction(section.interaction.as_ref())?,
+            assertion_issuers,
         })
     }
 }

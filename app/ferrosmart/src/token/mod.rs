@@ -12,6 +12,7 @@
 //! Verification, has it. The answer is the JSON of RFC 6749 §5.1, or the
 //! error of §5.2, never cached, and the token is an RFC 9068 JWT.
 
+pub mod asserted;
 pub mod assertion;
 mod dn;
 pub mod exchange;

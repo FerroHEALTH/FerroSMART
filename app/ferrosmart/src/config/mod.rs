@@ -40,6 +40,7 @@
 //! url = "https://audit.example.org/fhir"
 //! ```
 
+pub mod assertion_issuer;
 pub mod error;
 pub mod settings;
 
@@ -178,6 +179,11 @@ pub struct FerroSmartSection {
     /// screens of an authorization; without it the built-in pages answer.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub interaction: Option<InteractionSection>,
+    /// `[[ferrosmart.assertion_issuer]]`: the clients trusted to assert the
+    /// professionals they act for in a token exchange; without one the
+    /// exchange takes no assertion.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub assertion_issuer: Vec<assertion_issuer::AssertionIssuerSection>,
 }
 
 /// `[ferrosmart.registration]`: an app's own registration at `POST
@@ -448,6 +454,7 @@ impl Default for FerroSmartSection {
             picker: PickerSection::default(),
             backend: None,
             interaction: None,
+            assertion_issuer: Vec::new(),
         }
     }
 }
