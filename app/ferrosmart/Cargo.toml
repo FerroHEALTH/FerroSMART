@@ -101,6 +101,8 @@ tower = { workspace = true, features = ["util"] }
 wiremock.workspace = true
 # The certificate of the key a case authenticates upstream with.
 rcgen.workspace = true
+# The family's key exchange test peer and probe of the post-quantum cases.
+ferrohealth-server = { workspace = true, features = ["test-peer"] }
 # The artifact resolution service of the SAML cases, a rustls server that
 # requires the client certificate FerroSMART presents (#688).
 rustls.workspace = true
