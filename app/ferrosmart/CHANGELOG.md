@@ -12,6 +12,61 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-09
+
+This release fixes RUSTSEC-2026-0649 and RUSTSEC-2026-0650 in `serde_json`,
+which could let a crafted request body, upstream document or wallet
+disclosure stop the server, and reads an unverified token's issuer through a
+typed reader. It also adds the token exchange of a trusted assertion
+issuer's assertion of a professional, off unless configured. No existing
+configuration changes.
+
+### Added
+
+- The token exchange takes a trusted assertion issuer's signed assertion
+  of a professional as its `subject_token` (`urn:ietf:params:oauth:token-type:jwt`),
+  off unless a `[[ferrosmart.assertion_issuer]]` names the client, its
+  openEHR `audiences`, its scope ceiling (read-only by default), its
+  allowed `subjects` and its `max_assertion_lifetime` (at most five
+  minutes). The assertion (`typ` `user-assertion+jwt`) must be signed
+  with an algorithm a client assertion may use (RS384, ES384, PS256,
+  ES256, EdDSA or ML-DSA by an `AKP` key, RFC 9964), verify with the
+  client's registered keys, name the token endpoint as `aud`, carry
+  a `jti` used once and a `sub` inside the issuer's subjects who holds a
+  live grant of their own as a `Practitioner` or `PractitionerRole`;
+  patients and proxies are never exchanged. The issued token names the
+  subject, carries an RFC 8693 `act` naming the issuer, grants no scope
+  beyond the issuer's and the client's ceilings, carries no refresh token
+  and never outlives the assertion. Every exchange is logged without
+  token content (#1190).
+
+### Changed
+
+- The build takes `serde` 1.0.230, off the yanked 1.0.229. No configuration or behaviour changes (#1178).
+
+### Security
+
+Shipped with functional changes because: `main` keeps no maintenance branch
+for 0.12.0, and the two other changes are already merged on it. The `serde`
+move off the yanked 1.0.229 changes no call, configuration or behaviour, and
+the trusted assertion issuer exchange stays off unless a
+`[[ferrosmart.assertion_issuer]]` is configured, so an operator who
+configures none takes the security fixes with no change of behaviour.
+
+- ferrosmart takes `serde_json` 1.0.157, which fixes RUSTSEC-2026-0649 and
+  RUSTSEC-2026-0650 (`security/vex/serde-json.openvex.json`). Through
+  1.0.156, with the `raw_value` feature compiled in, a `RawValue` read from a
+  `Map` was not validated as one JSON value, and an input that nests the
+  `$serde_json::private::RawValue` key bypassed the nesting limit of 128, so
+  reading it into a `Value` could overflow the stack and abort the server.
+  Request bodies, upstream documents and wallet disclosures reach that read,
+  so 0.12.0 and the earlier releases are judged affected (#1164).
+- The token endpoint reads a `client_assertion`'s `iss`, and the launch
+  route a launch JWT's `iss`, through `ferrohealth-smart`'s typed reader,
+  before the signature is checked, never the whole payload into a
+  `serde_json::Value`, and takes `jku` from the typed header; a `jku` that is
+  no string is refused (`security/vex/serde-json.openvex.json`) (#1166).
+
 ## [0.12.0] - 2026-12-06
 
 This release breaks configurations that 0.11.1 accepted. FerroSMART now
@@ -1355,7 +1410,8 @@ Shipped with functional changes because: the `url` fix is a lockfile move on `ma
   read its token response (SMART App Launch 2.2.0, Considerations for CORS
   support). Every other origin gets no CORS header (#560).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.12.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.12.1...HEAD
+[0.12.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.12.0...ferrosmart-v0.12.1
 [0.12.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.11.1...ferrosmart-v0.12.0
 [0.11.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.11.0...ferrosmart-v0.11.1
 [0.11.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.10.0...ferrosmart-v0.11.0
