@@ -328,9 +328,9 @@ badge_render_check() {
   fi
 }
 
-# Prints "<label><TAB><message>" of each static shields.io badge in FILE: the
-# /badge/LABEL-MESSAGE-COLOR path form, with -- for a dash, __ for an
-# underscore, _ for a space and percent-encoding (https://shields.io/badges/static-badge).
+# Prints "<label><TAB><message>" of the static shields.io badge URL: the
+# /badge/LABEL-MESSAGE-COLOR path form, with -- for a dash, __ for a low
+# line, _ for a space and percent-encoding (https://shields.io/badges/static-badge).
 badge_static_texts_of() {
   local url="$1" path part label message
   path="${url#https://img.shields.io/badge/}"
@@ -355,6 +355,7 @@ badge_static_texts_of() {
   printf '%s\t%s\n' "$label" "$message"
 }
 
+# Prints the label and message of each static shields.io badge in FILE.
 badge_static_texts() {
   local readme="$1" url
   while IFS= read -r url; do
