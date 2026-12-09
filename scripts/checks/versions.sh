@@ -24,7 +24,7 @@
 #                        its PROVENANCE.md repeats.
 #   3c. Cedar docs       the PROVENANCE.md names the pinned commit and the
 #                        tree still hashes to the digest it records.
-#   3d. the party        the IHE IUA, Nuts RFC021, Microsoft Entra, SCIM
+#   3d. the party        the IHE IUA, Nuts RFC021, CDS Hooks 2.0.1, Microsoft Entra, SCIM
 #       binding sources  workload identity, Keycloak and Federation Tier
 #       and the Inferno  Annex B trees and the Inferno SMART App Launch
 #       test kit         test kit: each PROVENANCE.md names its row's
@@ -270,6 +270,7 @@ fi
 
 # ---- 3d. the party binding sources ------------------------------------------
 for tree in "ihe-iua:IHE IUA supplement" "nuts-rfc:Nuts RFC021" \
+  "cds-hooks:CDS Hooks 2.0.1" \
   "entra-docs:Microsoft Entra documentation" \
   "scim-workload-identity:SCIM workload identity federation guide" \
   "keycloak-docs:Keycloak documentation" \

@@ -22,6 +22,8 @@
 //! ([`crate::client`]).
 
 mod caller;
+#[cfg(feature = "fetch")]
+pub mod cds_hooks;
 pub mod configuration;
 pub mod described;
 mod federated;

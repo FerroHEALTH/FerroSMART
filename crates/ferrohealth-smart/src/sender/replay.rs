@@ -1,9 +1,12 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! Where the `jti` of each accepted `DPoP` proof is kept for the window the
-//! proof is accepted in, so a replay of the proof is refused (RFC 9449
-//! §11.1).
+//! Where the `jti` of each accepted single-use JWT is kept for the window
+//! it is accepted in, so a replay of it is refused.
+//!
+//! Two kinds are recorded: a `DPoP` proof (RFC 9449 §11.1), and a CDS
+//! Hooks client JWT until its `exp` (CDS Hooks 2.0.1, Trusting CDS
+//! Clients).
 //!
 //! The store is the product's: the [`ReplayStore`] trait, supplied as a
 //! product supplies its own [`crate::resource::Verifier`]. The crate ships
@@ -11,7 +14,7 @@
 //! 9449 §11.1 notes that single use "may not always be feasible in practice,
 //! e.g., when multiple servers behind a single endpoint have no shared
 //! state": a product that runs more than one replica supplies a store all
-//! of them share. Only `DPoP` proofs are recorded, never a bearer access
+//! of them share. Only single-use JWTs are recorded, never a bearer access
 //! token, which is presented on many requests within its life (RFC 6750
 //! §1.2).
 
@@ -49,7 +52,7 @@ const PROOF_ID_LENGTH: usize = 43;
 /// The check answers it with `503`, so a store that fails never admits a
 /// proof.
 #[derive(Debug, thiserror::Error)]
-#[error("the DPoP replay store could not record the proof")]
+#[error("the replay store could not record the jti")]
 pub struct ReplayStoreError {
     /// What failed, the store's own error.
     #[source]
@@ -66,7 +69,7 @@ impl ReplayStoreError {
     }
 }
 
-/// Where accepted `DPoP` proofs are recorded.
+/// Where accepted `DPoP` proofs and CDS Hooks client JWTs are recorded.
 ///
 /// An implementation records `proof` and answers whether it was unseen in
 /// one atomic step, so two requests that race with one proof are not both
@@ -163,7 +166,7 @@ impl Default for MemoryReplayStore {
 /// The failure of a [`MemoryReplayStore`] that holds its capacity of
 /// records inside their windows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the in-memory DPoP replay store holds its capacity of records")]
+#[error("the in-memory replay store holds its capacity of records")]
 pub struct StoreFull;
 
 impl MemoryReplayStore {
