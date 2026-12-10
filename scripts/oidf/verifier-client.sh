@@ -38,7 +38,7 @@ trap 'finish' EXIT
 
 finish() {
   [[ -z "$session" ]] || curl -sS -o /dev/null -X DELETE "$webdriver/session/$session" || true
-  [[ -z "$driver" ]] || kill "$driver" 2> /dev/null || true
+  [[ -z "$driver" ]] || { kill "$driver" 2> /dev/null && wait "$driver" 2> /dev/null; } || true
   rm -f "$jar" "$jar.outcome"
 }
 
@@ -94,6 +94,10 @@ present() {
   # 3. The person's browser brings the response code back (§14.2) and shows
   #    the page FerroSMART answers with.
   browse "$location"
+  [[ -z "$fault" ]] || {
+    echo "unexpected: $fault"
+    return
+  }
   case "$landed" in
     "$issuer"/consent*) echo accepted ;;
     *) echo "unexpected: the way back answered $landed" ;;
@@ -108,11 +112,21 @@ wd() {
   curl -sS -X POST -H 'Content-Type: application/json' --data-binary "$body" "$webdriver/session/$session/$command"
 }
 
+# Calls the Chrome DevTools Protocol command CMD with the JSON PARAMS in the
+# session, through chromedriver's goog/cdp/execute.
+cdp() {
+  wd goog/cdp/execute "$(jq -n --arg cmd "$1" --argjson params "$2" '{cmd: $cmd, params: $params}')"
+}
+
+# The WebDriver error an answer carries, empty when it carries none.
+wd_error() { jq -r '.value | objects | select(.error) | "\(.error): \(.message // "")"' <<< "$1"; }
+
 # Opens URL in headless Chrome with the cookies FerroSMART set in the jar,
-# and sets `landed` to the location the browser ends at.
+# and sets `landed` to the location the browser ends at, or `fault` to the
+# step of the browser that failed.
 browse() {
-  local url=$1 host name value path secure
-  landed=""
+  local url=$1 host name value path secure answer error want held
+  landed="" fault=""
   "$OIDF_CHROMEDRIVER" --port=9515 > "$LANE_DIR/chromedriver-$MODULE_NAME.log" 2>&1 &
   driver=$!
   for _ in $(seq 1 50); do
@@ -123,15 +137,36 @@ browse() {
   # Chrome's own trust store does not hold.
   session=$(curl -sS -X POST -H 'Content-Type: application/json' "$webdriver/session" --data-binary '{"capabilities":{"alwaysMatch":{"browserName":"chrome","acceptInsecureCerts":true,"goog:chromeOptions":{"args":["--headless=new","--no-sandbox","--disable-gpu","--window-size=1280,960"]}}}}' |
     jq -r '.value.sessionId // empty')
-  [[ -n "$session" ]] || return 1
-  wd url "$(jq -n --arg url "$issuer/.well-known/smart-configuration" '{url: $url}')" > /dev/null
+  [[ -n "$session" ]] || {
+    fault="chromedriver opened no session"
+    return
+  }
+  # NOTE: CDP Network.setCookie takes a cookie for the issuer's URL on any page, so the
+  # way back is the browser's only navigation and its cookie never rests on an earlier one.
   host=$(jq -rn --arg v "$issuer" '$v | sub("^https://"; "") | sub("[:/].*$"; "")')
+  want='[]'
   while IFS=$'\t' read -r name value path secure; do
-    wd cookie "$(jq -n --arg name "$name" --arg value "$value" --arg path "$path" --argjson secure "$secure" \
-      '{cookie: {name: $name, value: $value, path: $path, secure: $secure, httpOnly: true}}')" > /dev/null
+    answer=$(cdp Network.setCookie "$(jq -n --arg url "$issuer" --arg name "$name" --arg value "$value" --arg path "$path" \
+      --argjson secure "$secure" '{url: $url, name: $name, value: $value, path: $path, secure: $secure, httpOnly: true}')")
+    error=$(wd_error "$answer")
+    [[ -z "$error" ]] || {
+      fault="the browser took no cookie $name: $error"
+      return
+    }
+    want=$(jq -c --arg name "$name" --arg value "$value" '. + [{name: $name, value: $value}]' <<< "$want")
   done < <(sed 's/^#HttpOnly_//' "$jar" |
     awk -F'\t' -v host="$host" 'NF == 7 && $1 == host { print $6 "\t" $7 "\t" $3 "\t" ($4 == "TRUE" ? "true" : "false") }')
-  wd url "$(jq -n --arg url "$url" '{url: $url}')" > /dev/null
+  held=$(cdp Network.getCookies "$(jq -n --arg url "$issuer" '{urls: [$url]}')" | jq -c '[.value.cookies[]? | {name, value}]')
+  jq -e --argjson held "$held" 'length > 0 and all(.[]; . as $c | $held | index([$c]) != null)' <<< "$want" > /dev/null || {
+    fault="the browser holds the cookies $(jq -c 'map(.name)' <<< "$held"), the jar $(jq -c 'map(.name)' <<< "$want")"
+    return
+  }
+  answer=$(wd url "$(jq -n --arg url "$url" '{url: $url}')")
+  error=$(wd_error "$answer")
+  [[ -z "$error" ]] || {
+    fault="the browser did not take the way back: $error"
+    return
+  }
   landed=$(curl -sS "$webdriver/session/$session/url" | jq -r '.value // empty')
 }
 
