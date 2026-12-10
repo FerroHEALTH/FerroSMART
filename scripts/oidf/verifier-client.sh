@@ -108,6 +108,26 @@ wd() {
   curl -sS -X POST -H 'Content-Type: application/json' --data-binary "$body" "$webdriver/session/$session/$command"
 }
 
+diag() {
+  local i s a c u d="$LANE_DIR/diag-$OIDF_PLAN-$MODULE_NAME.log"
+  for i in $(seq 1 25); do
+    "$OIDF_CHROMEDRIVER" --port=9515 > /dev/null 2>&1 &
+    driver=$!
+    for _ in $(seq 1 50); do curl -sSf -o /dev/null "$webdriver/status" 2> /dev/null && break; sleep 0.2; done
+    s=$(curl -sS -X POST -H 'Content-Type: application/json' "$webdriver/session" --data-binary '{"capabilities":{"alwaysMatch":{"browserName":"chrome","acceptInsecureCerts":true,"goog:chromeOptions":{"args":["--headless=new","--no-sandbox","--disable-gpu","--window-size=1280,960"]}}}}' | jq -r '.value.sessionId // empty')
+    session=$s
+    a=$(wd url "$(jq -n --arg url "$issuer/.well-known/smart-configuration" '{url: $url}')" | tr -d '\n' | cut -c1-300)
+    u=$(curl -sS "$webdriver/session/$session/url" | tr -d '\n' | cut -c1-200)
+    c=$(wd cookie '{"cookie":{"name":"diag","value":"x","path":"/","secure":true}}' | tr -d '\n' | cut -c1-300)
+    printf '%s\t%s\t%s\t%s\t%s\n' "$i" "$s" "$u" "$a" "$c" >> "$d"
+    curl -sS -o /dev/null -X DELETE "$webdriver/session/$session" || true
+    session=""
+    kill "$driver" 2> /dev/null || true
+    wait "$driver" 2> /dev/null || true
+    driver=""
+  done
+}
+
 # Opens URL in headless Chrome with the cookies FerroSMART set in the jar,
 # and sets `landed` to the location the browser ends at.
 browse() {
@@ -124,14 +144,14 @@ browse() {
   session=$(curl -sS -X POST -H 'Content-Type: application/json' "$webdriver/session" --data-binary '{"capabilities":{"alwaysMatch":{"browserName":"chrome","acceptInsecureCerts":true,"goog:chromeOptions":{"args":["--headless=new","--no-sandbox","--disable-gpu","--window-size=1280,960"]}}}}' |
     jq -r '.value.sessionId // empty')
   [[ -n "$session" ]] || return 1
-  wd url "$(jq -n --arg url "$issuer/.well-known/smart-configuration" '{url: $url}')" > /dev/null
+  echo "real nav1: $(wd url "$(jq -n --arg url "$issuer/.well-known/smart-configuration" '{url: $url}')" | tr -d '\n' | cut -c1-300) url=$(curl -sS "$webdriver/session/$session/url" | tr -d '\n')" >> "$LANE_DIR/diag-$OIDF_PLAN-$MODULE_NAME.log"
   host=$(jq -rn --arg v "$issuer" '$v | sub("^https://"; "") | sub("[:/].*$"; "")')
   while IFS=$'\t' read -r name value path secure; do
     wd cookie "$(jq -n --arg name "$name" --arg value "$value" --arg path "$path" --argjson secure "$secure" \
       '{cookie: {name: $name, value: $value, path: $path, secure: $secure, httpOnly: true}}')" > /dev/null
   done < <(sed 's/^#HttpOnly_//' "$jar" |
     awk -F'\t' -v host="$host" 'NF == 7 && $1 == host { print $6 "\t" $7 "\t" $3 "\t" ($4 == "TRUE" ? "true" : "false") }')
-  wd url "$(jq -n --arg url "$url" '{url: $url}')" > /dev/null
+  echo "real nav2: $(wd url "$(jq -n --arg url "$url" '{url: $url}')" | tr -d '\n' | cut -c1-300)" >> "$LANE_DIR/diag-$OIDF_PLAN-$MODULE_NAME.log"
   landed=$(curl -sS "$webdriver/session/$session/url" | jq -r '.value // empty')
 }
 
@@ -167,6 +187,7 @@ running() { get "$OIDF_SUITE/api/runner/running" | jq -r '.[0] // empty'; }
 # The status of the module at the suite.
 status() { get "$OIDF_SUITE/api/info/$module" | jq -r '.status // empty'; }
 
+diag
 module=$(running)
 [[ -n "$module" ]] || {
   echo "verifier-client: the suite runs no module" >&2
