@@ -50,7 +50,7 @@ ferrohealth-secret = "0.2.0"
 # Verified against crates.io on 2026-12-06.
 ferrohealth-config = "0.5.1"
 # The TLS reader of every FerroHEALTH product, behind `server-tls`.
-ferrohealth-server = { version = "0.16.3", default-features = false, features = ["platform-verifier"] }
+ferrohealth-server = { version = "0.16.5", default-features = false, features = ["platform-verifier"] }
 # The JSON Schema of the configuration sections, behind `schema`.
 schemars = { version = "1.2.2", default-features = false, features = ["derive", "std"] }
 # ferrohealth-authz reads the subject ferrohealth-smart authenticates; the
@@ -88,7 +88,7 @@ aws-lc-rs = { version = "1.19.0", default-features = false, features = ["aws-lc-
 # FerroSMART, the authorization server under app/ferrosmart: the run path,
 # the console log and the health routes the family's servers share, and the
 # command line. Verified against crates.io on 2026-11-16.
-ferrohealth-telemetry = { version = "0.6.0", default-features = false }
+ferrohealth-telemetry = { version = "0.6.4", default-features = false }
 ferrohealth-health = { version = "0.1.1", default-features = false }
 ehds-logging = { version = "0.45.0", default-features = false }
 ihe-atna = { version = "0.45.0", default-features = false }
