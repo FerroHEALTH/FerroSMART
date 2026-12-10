@@ -638,6 +638,56 @@ jobs:
   # compatibility line, that the manifest version does not answer with a
   # minor bump fails, so a caret requirement on these crates stays safe
   # (scripts/checks/semver.sh).
+
+  # FerroSMART's cases once more against PostgreSQL 18, the oldest release
+  # the store runs on (the server refuses an older one at start); the test
+  # job above runs them on 19, the default. The image docs/VERSIONS.md pins.
+  store-pg18:
+    name: store (PostgreSQL 18)
+    if: github.event_name != 'merge_group'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+        env:
+          POSTGRES_USER: ferrosmart
+          # Trust: an ephemeral server on the runner, with no password to leak.
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ferrosmart"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      FERROSMART_TEST_PG_URL: postgres://ferrosmart@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-rust
+        with:
+          cache-save-if: false
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-nextest
+      - name: Read the pinned FHIR packages
+        id: fhir-packages
+        run: echo "key=$(bash scripts/vendor/fhir-packages.sh --cache-key)" >> "$GITHUB_OUTPUT"
+      - name: Restore the FHIR packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: docs/specs/fhir-packages/*/package.tgz
+          key: ${{ steps.fhir-packages.outputs.key }}
+      - name: Fetch and verify the FHIR packages
+        run: bash scripts/vendor/fhir-packages.sh
+      - run: cargo nextest run -p ferrosmart --locked
+
   semver:
     name: cargo-semver-checks
     if: github.event_name == 'pull_request'
@@ -820,6 +870,7 @@ jobs:
       - guards
       - lint
       - test
+      - store-pg18
       - semver
       - quickstart
       - perf-reach

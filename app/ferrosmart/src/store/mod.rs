@@ -42,12 +42,12 @@ use crate::launch::context::Context;
 /// it is unavailable. No specification governs the value: our own design.
 pub const ACQUIRE_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// The oldest PostgreSQL the store runs on, as a `server_version_num`.
+/// The oldest PostgreSQL the store runs on, 18, as a `server_version_num`.
 ///
 /// The setting is described in PostgreSQL 19 docs, "Preset Options". No
-/// specification governs the minimum: our own design, the release every
-/// product of the family pins.
-pub const MINIMUM_SERVER_VERSION: i32 = 190_000;
+/// specification governs the minimum: our own design, the floor every
+/// product of the family keeps; 19 is the default.
+pub const MINIMUM_SERVER_VERSION: i32 = 180_000;
 
 /// Why the store failed.
 #[derive(Debug, thiserror::Error)]
@@ -1048,24 +1048,24 @@ mod tests {
     use super::{StoreError, supported};
 
     #[test]
-    fn a_server_older_than_postgresql_19_is_refused_with_both_versions() {
-        let refused = supported(180_007).expect_err("PostgreSQL 18.7 is refused");
+    fn a_server_older_than_postgresql_18_is_refused_with_both_versions() {
+        let refused = supported(170_009).expect_err("PostgreSQL 17.9 is refused");
         assert!(matches!(
             refused,
             StoreError::UnsupportedServer {
-                found: 180_007,
-                required: 190_000
+                found: 170_009,
+                required: 180_000
             }
         ));
         assert_eq!(
-            "the database runs PostgreSQL server_version_num 180007, and FerroSMART needs 190000 or newer",
+            "the database runs PostgreSQL server_version_num 170009, and FerroSMART needs 180000 or newer",
             refused.to_string()
         );
     }
 
     #[test]
-    fn postgresql_19_and_newer_are_accepted() {
-        for found in [190_000, 190_003, 200_000] {
+    fn postgresql_18_19_and_newer_are_accepted() {
+        for found in [180_000, 180_007, 190_000, 190_003, 200_000] {
             assert!(supported(found).is_ok(), "{found}");
         }
     }
