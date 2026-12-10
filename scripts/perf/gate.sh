@@ -4,9 +4,24 @@
 #
 # FerroSMART's performance gate (#1012): ferrohealth-perf in its A/B mode,
 # the head of a change judged against its base measured beside it on the
-# same runner, each the release build of the server over its own database
-# in one PostgreSQL, with the stub OpenID Provider as the upstream login the
+# same runner, each arm the release build of the server on two instances,
+# each instance over its own database in one PostgreSQL reached over
+# verified TLS 1.3, with the stub OpenID Provider as the upstream login the
 # authorization code grant needs, each image at its docs/VERSIONS.md pin.
+#
+# The judgement (#1207), the tool's own rule (ferrohealth-perf README, "The
+# A/B run"): four pairs of load phases, the arms run at once and each pair
+# led by the other arm, the follower half the plan's cycle in, which needs
+# an odd count of requests. The pairs take each arm's two instances in
+# turn, so an instance that runs slower for a whole run widens the noise
+# floor instead of reading as a change. Each load metric is the median over
+# the pairs of the head's value over the base's. A latency quantile breaches
+# in a pair only when the head's 95 % rank interval lies wholly above the
+# base's, scaled by the tolerance and the noise floor, and a metric fails
+# only when it breaches in most pairs. A quantile whose interval is open
+# above, as a p99 is below about 1,000 samples a window (the plan gives
+# each token group about 165), is reported and warned about, never judged,
+# so the p50 and p95 carry the latency judgement.
 #
 #   scripts/perf/gate.sh build [BASE]
 #       Builds the release server of the checkout, the head, and of its
@@ -15,13 +30,13 @@
 #       parent. The base is built from `git archive` of that commit under
 #       target/, with its own toolchain pin, into the same target directory.
 #   scripts/perf/gate.sh run
-#       Starts PostgreSQL, the provider and both servers, the head on localhost:8080 and
-#       the base on localhost:8081, each configured by the environment
-#       alone so the base reads it too, applies perf/clients to each (the
-#       Backend Services client with the JWK Set of a key drawn for the run), seeds
-#       the same authorization codes into both databases, takes an access
-#       token of each server, and runs `ferrohealth-perf ab` with
-#       perf/plan.toml. Exit 0 when the gate holds, 1 when it fails, 2 when
+#       Starts PostgreSQL, the provider and four servers, the head's
+#       instances on localhost:8080 and 8082 and the base's on 8081 and
+#       8083, each configured by the environment alone so the base reads it
+#       too, applies perf/clients to each (the Backend Services client with
+#       the JWK Set of a key drawn for the run), seeds the same
+#       authorization codes into every database, takes an access token of
+#       each server, and runs `ferrohealth-perf ab` with perf/plan.toml. Exit 0 when the gate holds, 1 when it fails, 2 when
 #       the run cannot be judged or set up.
 #   scripts/perf/gate.sh --self-test
 #       Proves the pin reader, the base resolution, the code file and the
@@ -37,8 +52,9 @@ readonly PLAN=perf/plan.toml
 readonly CLIENTS=perf/clients
 readonly WORK=target/perf-run
 readonly BASE_TREE=target/perf-base
-readonly HEAD_PORT=8080
-readonly BASE_PORT=8081
+# Each instance of an arm: its name, its port and its database.
+readonly HEAD_INSTANCES=("head1 8080 ferrosmart_head1" "head2 8082 ferrosmart_head2")
+readonly BASE_INSTANCES=("base1 8081 ferrosmart_base1" "base2 8083 ferrosmart_base2")
 readonly RESOURCE=http://localhost:8090/fhir
 readonly REDIRECT=http://localhost:9000/callback
 readonly PG_NAME=ferrosmart-perf-postgres
@@ -49,8 +65,29 @@ readonly PG_PASSWORD=perf
 # phases of perf/plan.toml send, so no code is sent twice.
 readonly CODES=12000
 
-server_url() { printf 'postgresql://ferrosmart:%s@127.0.0.1:5432/%s?sslmode=disable' "$PG_PASSWORD" "$1"; }
-admin_url() { printf 'postgresql://postgres:%s@127.0.0.1:5432/%s?sslmode=disable' "$PG_PASSWORD" "$1"; }
+# The CA a run makes for its PostgreSQL, which every URL verifies against.
+pg_ca() { printf '%s/%s/pg-tls/ca.pem' "$root" "$WORK"; }
+server_url() { printf 'postgresql://ferrosmart:%s@localhost:5432/%s?sslmode=verify-full&sslrootcert=%s' "$PG_PASSWORD" "$1" "$(pg_ca)"; }
+admin_url() { printf 'postgresql://postgres:%s@localhost:5432/%s?sslmode=verify-full&sslrootcert=%s' "$PG_PASSWORD" "$1" "$(pg_ca)"; }
+
+# pg_tls DIR: a CA made for the run and a certificate it signs for
+# localhost and 127.0.0.1, with its key, and a pg_hba.conf that admits TCP
+# over TLS alone; the CA's key is discarded.
+pg_tls() {
+  local dir="$1"
+  mkdir -p "$dir"
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 \
+    -subj "/CN=ferrosmart-perf-ca" -keyout "$dir/ca-key.pem" -out "$dir/ca.pem" 2> /dev/null
+  openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+    -subj "/CN=localhost" -keyout "$dir/server-key.pem" -out "$dir/server.csr" 2> /dev/null
+  printf '%s\n' "subjectAltName = DNS:localhost, IP:127.0.0.1" 'basicConstraints = critical, CA:FALSE' \
+    'keyUsage = critical, digitalSignature' 'extendedKeyUsage = serverAuth' > "$dir/server.ext"
+  openssl x509 -req -in "$dir/server.csr" -CA "$dir/ca.pem" -CAkey "$dir/ca-key.pem" \
+    -set_serial 1 -days 2 -extfile "$dir/server.ext" -out "$dir/server.pem" 2> /dev/null
+  rm -f "$dir/ca-key.pem" "$dir/server.csr" "$dir/server.ext"
+  printf 'local all all trust\nhostssl all all all scram-sha-256\n' > "$dir/pg_hba.conf"
+  chmod 0644 "$dir/server.pem" "$dir/server-key.pem" "$dir/ca.pem" "$dir/pg_hba.conf"
+}
 
 die() {
   echo "perf-gate: $*" >&2
@@ -167,11 +204,10 @@ build() {
   cargo build --release --locked -p ferrosmart
 }
 
-head_pid=""
-base_pid=""
+pids=()
 cleanup() {
   local pid
-  for pid in "$head_pid" "$base_pid"; do
+  for pid in "${pids[@]}"; do
     [[ -n "$pid" ]] && kill "$pid" 2> /dev/null || true
     [[ -n "$pid" ]] && wait "$pid" 2> /dev/null || true
   done
@@ -265,29 +301,69 @@ start() {
   clients "$WORK/clients" "$WORK/client.pem" || die "the Backend Services client's JWK Set could not be written"
   codes "$CODES" > "$WORK/codes.jsonl"
 
+  # TLS 1.3 alone, the key handed to the postgres user inside the
+  # container, and TCP admitted over TLS alone (pg_tls).
+  pg_tls "$WORK/pg-tls"
   docker run --detach --name "$PG_NAME" --publish 127.0.0.1:5432:5432 \
-    --env POSTGRES_PASSWORD="$PG_PASSWORD" --env POSTGRES_DB=ferrosmart "$image" > /dev/null
+    --env POSTGRES_PASSWORD="$PG_PASSWORD" --env POSTGRES_DB=ferrosmart \
+    --volume "$root/$WORK/pg-tls:/tls-src:ro" --entrypoint bash "$image" -c \
+    'install -d -o postgres -g postgres -m 0700 /etc/pg-tls &&
+     install -o postgres -g postgres -m 0600 /tls-src/server-key.pem /etc/pg-tls/ &&
+     install -o postgres -g postgres -m 0644 /tls-src/server.pem /tls-src/pg_hba.conf /etc/pg-tls/ &&
+     exec docker-entrypoint.sh postgres -c ssl=on -c ssl_min_protocol_version=TLSv1.3 \
+       -c ssl_cert_file=/etc/pg-tls/server.pem -c ssl_key_file=/etc/pg-tls/server-key.pem \
+       -c hba_file=/etc/pg-tls/pg_hba.conf' > /dev/null
   wait_for PostgreSQL 60 docker exec "$PG_NAME" pg_isready --username postgres --dbname ferrosmart --host 127.0.0.1
   # The server's own role, never a superuser; the tool reads the backends
-  # as the superuser. Each arm has a database of its own, so each counts
-  # its own transactions.
+  # as the superuser. Each instance has a database of its own, so each
+  # counts its own transactions.
+  local -a create=(--command "CREATE ROLE ferrosmart LOGIN PASSWORD '${PG_PASSWORD}'")
+  local instance name port
+  for instance in "${HEAD_INSTANCES[@]}" "${BASE_INSTANCES[@]}"; do
+    read -r name port db <<< "$instance"
+    create+=(--command "CREATE DATABASE $db OWNER ferrosmart")
+  done
   docker exec "$PG_NAME" psql --quiet -v ON_ERROR_STOP=1 --username postgres --dbname ferrosmart \
-    --command "CREATE ROLE ferrosmart LOGIN PASSWORD '${PG_PASSWORD}'" \
-    --command "CREATE DATABASE ferrosmart_base OWNER ferrosmart" \
-    --command "ALTER DATABASE ferrosmart OWNER TO ferrosmart" > /dev/null
+    "${create[@]}" > /dev/null
 
   docker run --detach --name "$PROVIDER_NAME" --publish 127.0.0.1:8180:8180 \
     --env SERVER_PORT=8180 "$provider" > /dev/null
   wait_for "the OpenID Provider" 60 curl --fail --silent "$PROVIDER/.well-known/openid-configuration"
 
-  head_pid="$(serve head target/release/ferrosmart ferrosmart "$HEAD_PORT")"
-  base_pid="$(serve base "$BASE_TREE/ferrosmart" ferrosmart_base "$BASE_PORT")"
-  server_up head "$HEAD_PORT"
-  server_up base "$BASE_PORT"
-  for db in ferrosmart ferrosmart_base; do
+  for instance in "${HEAD_INSTANCES[@]}"; do
+    read -r name port db <<< "$instance"
+    pids+=("$(serve "$name" target/release/ferrosmart "$db" "$port")")
+  done
+  for instance in "${BASE_INSTANCES[@]}"; do
+    read -r name port db <<< "$instance"
+    pids+=("$(serve "$name" "$BASE_TREE/ferrosmart" "$db" "$port")")
+  done
+  for instance in "${HEAD_INSTANCES[@]}" "${BASE_INSTANCES[@]}"; do
+    read -r name port db <<< "$instance"
+    server_up "$name" "$port"
     seed_sql "$((CODES + 1))" perf-app | docker exec --interactive "$PG_NAME" \
       psql --quiet -v ON_ERROR_STOP=1 --username ferrosmart --dbname "$db" > /dev/null \
       || die "the codes could not be seeded into $db"
+  done
+}
+
+# arm_flags ARM FIRST DIR INSTANCE...: the `ferrohealth-perf ab` flags of
+# the arm ARM (base or head), one set per instance, whose pid is the
+# FIRST-th of `pids` onward and whose apply log is under DIR: its URL, pid,
+# database and plan values, each value numbered for its instance.
+arm_flags() {
+  local arm="$1" at="$2" work="$3" n=0 instance name port db secret token
+  shift 3
+  for instance in "$@"; do
+    read -r name port db <<< "$instance"
+    n=$((n + 1))
+    secret="$(secret "$work/$name/apply.log" perf-introspector)"
+    [[ -n "$secret" ]] || die "the $name server issued the introspecting client no secret"
+    token="$(access_token "$port")" || die "the $name server issued no access token"
+    printf '%s\n' "--$arm-url" "http://localhost:$port" "--$arm-pid" "${pids[$((at + n - 1))]}" \
+      "--$arm-database-url" "$(admin_url "$db")" \
+      "--$arm-var" "$n:INTROSPECTOR_BASIC=$(printf 'perf-introspector:%s' "$secret" | base64 | tr -d '\n')" \
+      "--$arm-var" "$n:ACCESS_TOKEN=$token"
   done
 }
 
@@ -306,30 +382,23 @@ run() {
   trap cleanup EXIT
   setup_fails_unjudged
   start
-  local head_secret base_secret head_token base_token code=0 server
-  head_secret="$(secret "$WORK/head/apply.log" perf-introspector)"
-  base_secret="$(secret "$WORK/base/apply.log" perf-introspector)"
-  [[ -n "$head_secret" && -n "$base_secret" ]] || die "a server issued the introspecting client no secret"
-  head_token="$(access_token "$HEAD_PORT")" || die "the head issued no access token"
-  base_token="$(access_token "$BASE_PORT")" || die "the base issued no access token"
+  local code=0 instance name port db
+  local -a base_flags head_flags
+  mapfile -t head_flags < <(arm_flags head 0 "$WORK" "${HEAD_INSTANCES[@]}")
+  mapfile -t base_flags < <(arm_flags base "${#HEAD_INSTANCES[@]}" "$WORK" "${BASE_INSTANCES[@]}")
+  [[ "${#head_flags[@]}" -eq $((10 * ${#HEAD_INSTANCES[@]})) && "${#base_flags[@]}" -eq $((10 * ${#BASE_INSTANCES[@]})) ]] \
+    || die "an instance's flags could not be read"
   if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
     printf "The base is \`%s\`.\n\n" "$(< "$BASE_TREE/rev")" >> "$GITHUB_STEP_SUMMARY"
   fi
   mkdir -p target/perf
-  ferrohealth-perf ab --plan "$PLAN" \
-    --base-url "http://localhost:$BASE_PORT" --base-pid "$base_pid" \
-    --base-database-url "$(admin_url ferrosmart_base)" \
-    --base-var "INTROSPECTOR_BASIC=$(printf 'perf-introspector:%s' "$base_secret" | base64 | tr -d '\n')" \
-    --base-var "ACCESS_TOKEN=$base_token" \
-    --head-url "http://localhost:$HEAD_PORT" --head-pid "$head_pid" \
-    --head-database-url "$(admin_url ferrosmart)" \
-    --head-var "INTROSPECTOR_BASIC=$(printf 'perf-introspector:%s' "$head_secret" | base64 | tr -d '\n')" \
-    --head-var "ACCESS_TOKEN=$head_token" \
+  ferrohealth-perf ab --plan "$PLAN" --pairs 4 "${base_flags[@]}" "${head_flags[@]}" \
     --out-dir target/perf || code=$?
   if [[ "$code" -ne 0 ]]; then
-    for server in head base; do
-      echo "perf-gate: the $server server's log follows" >&2
-      tail -n 50 "$WORK/$server/server.log" >&2
+    for instance in "${HEAD_INSTANCES[@]}" "${BASE_INSTANCES[@]}"; do
+      read -r name port db <<< "$instance"
+      echo "perf-gate: the $name server's log follows" >&2
+      tail -n 50 "$WORK/$name/server.log" >&2
     done
   fi
   exit "$code"
@@ -375,6 +444,32 @@ self_test() {
   printf 'ok: client "perf-app" applied\nok: client "perf-introspector" client_secret s3cr3t\n' > "$work/apply.log"
   check "the issued secret is read" s3cr3t "$(secret "$work/apply.log" perf-introspector)"
   check "a client with no secret reads empty" "" "$(secret "$work/apply.log" perf-app)"
+  pg_tls "$work/pg-tls"
+  check "the run's CA signs the PostgreSQL certificate" OK \
+    "$(openssl verify -CAfile "$work/pg-tls/ca.pem" "$work/pg-tls/server.pem" 2> /dev/null | awk '{ print $NF }')"
+  check "the certificate names localhost and 127.0.0.1" "DNS:localhost, IP Address:127.0.0.1" \
+    "$(openssl x509 -in "$work/pg-tls/server.pem" -noout -ext subjectAltName 2> /dev/null | tail -n 1 | sed 's/^ *//')"
+  check "the CA's key is discarded" no "$([[ -e "$work/pg-tls/ca-key.pem" ]] && echo yes || echo no)"
+  check "TCP is admitted over TLS alone" "hostssl" "$(awk '$1 != "local" { print $1 }' "$work/pg-tls/pg_hba.conf")"
+  check "every database URL is verified in full against the run's CA" 2 \
+    "$({ server_url db; echo; admin_url db; echo; } | grep -c "^postgresql://[a-z]*:perf@localhost:5432/db?sslmode=verify-full&sslrootcert=$root/$WORK/pg-tls/ca.pem\$")"
+  check "the plan's cycle is an odd count of requests, so neither arm pays for the order" 1 \
+    "$(($(grep -c '^\[\[requests\]\]$' "$root/$PLAN") % 2))"
+  mkdir -p "$work/flags/i1" "$work/flags/i2"
+  printf 'ok: client "perf-introspector" client_secret one\n' > "$work/flags/i1/apply.log"
+  printf 'ok: client "perf-introspector" client_secret two\n' > "$work/flags/i2/apply.log"
+  local flags
+  flags="$(
+    pids=(11 12 21 22)
+    access_token() { echo "token-$1"; }
+    arm_flags base 2 "$work/flags" "i1 9001 db1" "i2 9002 db2"
+  )" 2> /dev/null || true
+  check "each instance of an arm gets its URL, pid, database and values" 20 "$(wc -l <<< "$flags" | tr -d ' ')"
+  check "an arm's pids are read from its own offset" "21 22" "$(grep -A1 '^--base-pid$' <<< "$flags" | grep -v -- '^--' | paste -sd' ' -)"
+  check "each value is numbered for its instance" "1:ACCESS_TOKEN=token-9001 2:ACCESS_TOKEN=token-9002" \
+    "$(grep '^[12]:ACCESS_TOKEN=' <<< "$flags" | paste -sd' ' -)"
+  check "each instance's credential carries its own secret" "perf-introspector:two" \
+    "$(grep '^2:INTROSPECTOR_BASIC=' <<< "$flags" | cut -d= -f2- | base64 -d)"
   local repo="$work/repo" saved_root="$root"
   git init --quiet "$repo"
   commit() {
