@@ -390,6 +390,12 @@ want="$(pin_digest "PostgreSQL test image")"
 grep -qF "@$want" "$ci" ||
   fail "$ci does not run the PostgreSQL image $want"
 [[ "$failures" -ne "$before" ]] || ok "the store cases run the PostgreSQL image $want"
+before="$failures"
+want="$(pin_digest "PostgreSQL 18 test image")"
+[[ -n "$want" ]] || fail "docs/VERSIONS.md pins no PostgreSQL 18 test image digest"
+grep -qF "@$want" "$ci" ||
+  fail "$ci does not run the PostgreSQL 18 image $want"
+[[ "$failures" -ne "$before" ]] || ok "the store cases run the PostgreSQL 18 image $want"
 
 # ---- 4d. the FerroSMART release lane ----------------------------------------
 before="$failures"

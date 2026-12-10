@@ -25,8 +25,13 @@ judges the head over the base. The base is:
 
 ## What it measures
 
+The gate measures and enforces on PostgreSQL 19, the default. FerroSMART
+also supports PostgreSQL 18, and CI's `store (PostgreSQL 18)` job tests it
+functionally; no performance figure is enforced on 18. This is
+FerroHEALTH's own design; no specification governs it.
+
 `scripts/perf/gate.sh build` builds both servers. `scripts/perf/gate.sh
-run` starts PostgreSQL and a stub OpenID Provider from the pins of
+run` starts PostgreSQL 19 and a stub OpenID Provider from the pins of
 `docs/VERSIONS.md`, then two instances of each server, each instance over
 a database of its own and configured through the environment alone, so the
 base reads the same settings. PostgreSQL speaks TLS 1.3 alone, with a
