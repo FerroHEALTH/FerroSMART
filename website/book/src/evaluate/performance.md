@@ -32,19 +32,25 @@ FerroHEALTH's own design; no specification governs it.
 
 `scripts/perf/gate.sh build` builds both servers. `scripts/perf/gate.sh
 run` starts PostgreSQL 19 and a stub OpenID Provider from the pins of
-`docs/VERSIONS.md`, then both servers, each over a database of its own and
-configured through the environment alone, so the base reads the same
-settings. It applies the clients under `perf/clients/` to each and seeds
-the same single-use authorization codes into both databases. Then it runs
-`ferrohealth-perf ab` over `perf/plan.toml`:
+`docs/VERSIONS.md`, then two instances of each server, each instance over
+a database of its own and configured through the environment alone, so the
+base reads the same settings. PostgreSQL speaks TLS 1.3 alone, with a
+certificate from a CA the run makes, and every connection verifies it in
+full. The gate applies the clients under `perf/clients/` to each instance
+and seeds the same single-use authorization codes into every database.
+Then it runs `ferrohealth-perf ab` over `perf/plan.toml`:
 
 1. **Idle.** No request for 60 seconds. The head's CPU must stay under 2 %
    of one core and its database under one transaction a second. The key
    refresh and the sweep each run once a minute.
 2. **Load, in pairs.** Four pairs of load phases, each 10 seconds of
-   warm-up and 60 seconds at 25 requests a second, against both servers at
-   once. The requests take turns over six routes, introspection weighted
-   three in eight, as a gateway introspects every request it admits:
+   warm-up and 60 seconds at 25 requests a second, against both arms at
+   once. The arm that leads alternates from pair to pair, and the follower
+   starts half the plan's cycle in. The pairs take each arm's two
+   instances in turn, two pairs on the first instances and two on the
+   second. The requests take turns over six routes, introspection weighted
+   four in nine, as a gateway introspects every request it admits; the
+   count is odd so that neither arm pays for the order:
 
    | Group | Request |
    |---|---|
@@ -55,13 +61,37 @@ the same single-use authorization codes into both databases. Then it runs
    | `token-client-credentials` | the client credentials grant of a Backend Services client, with a fresh `private_key_jwt` assertion per request |
    | `introspect` | `POST /introspect` of an active token, by a resource server authenticated with HTTP Basic |
 
-3. **The verdict.** The head fails when its p50, p95 or p99 latency is
-   more than 25 % over the base's, its throughput or memory more than 20 %
-   off, its CPU per request more than 25 % over, or its database
-   transactions per request more than 10 % over, beyond the noise the two
-   arms show. A breach runs the phase again, and only a breach in most of
-   the runs fails. A run the tool cannot judge, such as a stalled runner,
-   is retried on a fresh runner, at most twice.
+3. **The verdict.** Each metric is the median over the pairs of the head's
+   value over the base's. The head fails when its latency is more than
+   25 % over the base's, its throughput or memory more than 20 % off, its
+   CPU per request more than 25 % over, or its database transactions per
+   request more than 10 % over, beyond the noise floor the two arms and
+   the pairs show, and only when it breaches in most of the pairs.
+
+## How the gate separates a change from noise
+
+Each token group gets about 165 requests in a phase, the five groups
+other than introspection a ninth of the 1,500 requests each. A latency
+quantile breaches in a pair only when the head's 95 % rank interval lies
+wholly above the base's, scaled by the tolerance and the noise floor.
+Intervals that do not overlap show a difference at the 5 % level or
+stricter (Schenker and Gentleman, The American Statistician 55(3), 2001).
+A p99 needs about 1,000 samples in a window before its interval closes
+above, so at 165 samples the p99 is reported with a warning and never
+judged; the p50 and the p95 carry the latency verdict. A single slow
+request therefore cannot fail a pull request.
+
+Two instances of one build on one runner can differ by 20 to 30 % on some
+groups for a whole run. With each arm on two instances, such an offset
+reaches half of the pairs, widens the noise floor and makes no majority,
+while a slowdown in the code reaches every instance of the head and every
+pair.
+
+A pair cannot be judged when a phase stalls or when the head's second
+half over its first, against the base's, moves outside 0.8 to 1.25 on a
+p50 or p95 whose interval excludes that band. The tool then measures up to
+two more pairs. A run that still cannot be judged exits 2 and is retried
+on a fresh runner, at most twice.
 
 ## The latest numbers
 
