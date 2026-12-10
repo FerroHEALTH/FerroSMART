@@ -49,13 +49,18 @@ agreement).
 
 The listener comes from `ferrohealth-server` 0.12.4, which offers
 X25519MLKEM768 first in the TLS 1.3 key exchange, then X25519, P-256 and
-P-384 for a peer that lacks the hybrid group. It enables rustls's
-`prefer-post-quantum` feature, so every other rustls user in FerroSMART
-takes the same order from the default provider: the clients FerroSMART
+P-384 for a peer that lacks the hybrid group. The binary starts through its
+`run::Run`, which installs that provider as the rustls process default
+before the job runs (`ferrohealth-server` 0.16.5), so every other rustls
+user in FerroSMART takes the same order from the process default: the clients FerroSMART
 builds itself, the clients built through `ferrohealth-smart`, and the
 PostgreSQL connection of `sqlx`. Tests (`app/ferrosmart/tests/it/post_quantum.rs`)
 show the listener and each of those clients agreeing on X25519MLKEM768 with
 a peer that offers it, and on X25519 with a peer that offers only that.
+reqwest's default client, built inside `run::Run`, agrees on X25519 with a
+peer that offers P-384 ahead of X25519. rustls's own default order since
+0.23.48 puts P-384 before X25519, and no manifest enables the
+`prefer-post-quantum` feature, which that release retired.
 
 FerroSMART signs an access token with ML-DSA-65 when its resource server's
 `access_token_signing_alg` names it, and an ID Token when the client's
@@ -130,8 +135,8 @@ algorithm stays the operator's choice.
 | Use | Algorithm | Safe | Post-quantum standard | Location |
 |---|---|---|---|---|
 | TLS 1.3 key exchange of the listener | X25519MLKEM768 first; X25519, P-256, P-384 for a peer without it | yes | RFC 10024 | `ferrohealth-server tls, app/ferrosmart/src/command.rs, app/ferrosmart/tests/it/post_quantum.rs` |
-| TLS 1.3 key exchange of the clients FerroSMART builds: client JWK Sets, the FHIR server, the wallet's trusted list, the upstream OpenID Providers, the SAML artifact resolution, the audit feed and the CRL and OCSP sources of the revocation check (TLS 1.3 alone since ferrohealth-server 0.16.2, required at 0.16.3) | X25519MLKEM768 first (rustls prefer-post-quantum); X25519, P-256, P-384 for a peer without it | yes | RFC 10024 | `app/ferrosmart/src/server.rs, app/ferrosmart/src/upstream/wallet.rs, app/ferrosmart/src/upstream/mod.rs, app/ferrosmart/src/upstream/saml.rs, app/ferrosmart/src/config/settings.rs, app/ferrosmart/tests/it/post_quantum.rs, ferrohealth-server revocation` |
-| TLS 1.3 key exchange of the PostgreSQL connection | X25519MLKEM768 first (rustls prefer-post-quantum) | yes | RFC 10024 | `Cargo.toml (sqlx tls-rustls-aws-lc-rs), app/ferrosmart/tests/it/post_quantum.rs` |
+| TLS 1.3 key exchange of the clients FerroSMART builds: client JWK Sets, the FHIR server, the wallet's trusted list, the upstream OpenID Providers, the SAML artifact resolution, the audit feed and the CRL and OCSP sources of the revocation check (TLS 1.3 alone since ferrohealth-server 0.16.2, required at 0.16.5) | X25519MLKEM768 first (the process default run::Run installs); X25519, P-256, P-384 for a peer without it | yes | RFC 10024 | `app/ferrosmart/src/server.rs, app/ferrosmart/src/upstream/wallet.rs, app/ferrosmart/src/upstream/mod.rs, app/ferrosmart/src/upstream/saml.rs, app/ferrosmart/src/config/settings.rs, app/ferrosmart/tests/it/post_quantum.rs, ferrohealth-server revocation` |
+| TLS 1.3 key exchange of the PostgreSQL connection | X25519MLKEM768 first (the process default run::Run installs) | yes | RFC 10024 | `Cargo.toml (sqlx tls-rustls-aws-lc-rs), app/ferrosmart/tests/it/post_quantum.rs` |
 | TLS 1.2 key exchange where min_version lowers the minimum | ECDHE over X25519, P-256 or P-384 | no | the eHDSI trust model's: Cryptographic Algorithms 9.0.0 §3 requires at least TLS 1.2, and RFC 10024 defines the hybrid groups for TLS 1.3 alone | `ferrohealth-server tls (protocol_versions)` |
 | TLS 1.3 server and client certificate authentication by an ML-DSA certificate | ML-DSA-44, ML-DSA-65 or ML-DSA-87, verified by webpki on every operating system for an outbound chain to a root of trust_roots_file or trust_roots_without_revocation_file, with CRLs and OCSP answers an ML-DSA key signs | yes | RFC 9881 | `ferrohealth-server tls, ferrohealth-server tls_client` |
 | TLS server and client certificate authentication by any other certificate | ECDSA, RSA or Ed25519, as the operator's certificates hold | no | the operator's: the certificates it configures under [server.tls] and the peers' it reaches | `ferrohealth-server tls, ferrohealth-server tls_client` |

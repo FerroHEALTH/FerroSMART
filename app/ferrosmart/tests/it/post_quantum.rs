@@ -60,6 +60,33 @@ async fn the_default_http_client_prefers_x25519mlkem768() {
     }
 }
 
+/// A binary with no argument of its own, for the run path case.
+#[derive(Debug, clap::Parser)]
+struct Cli {}
+
+// NOTE: rustls `server/hs.rs`; the peer takes the first group of the client's list it supports,
+// so a client over rustls 0.23.48's default order would agree on P-384 here.
+#[test]
+fn the_default_http_client_over_the_run_path_falls_back_to_x25519() {
+    let peer = KxPeer::start(vec![
+        aws_lc_rs::kx_group::SECP384R1,
+        aws_lc_rs::kx_group::X25519,
+        aws_lc_rs::kx_group::SECP256R1,
+    ])
+    .expect("the peer starts");
+    let code =
+        ferrohealth_server::run::Run::new("ferrosmart").run(["ferrosmart"], |_: Cli| async {
+            let client = reqwest::Client::new();
+            assert!(
+                client.get(url(&peer)).send().await.is_err(),
+                "an untrusted peer"
+            );
+            Ok(std::process::ExitCode::SUCCESS)
+        });
+    assert_eq!(std::process::ExitCode::SUCCESS, code);
+    assert_eq!(Some(NamedGroup::X25519), first(&peer));
+}
+
 #[tokio::test]
 async fn the_upstream_openid_client_prefers_x25519mlkem768() {
     for (peer, expected) in peers() {
