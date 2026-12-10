@@ -69,12 +69,11 @@ jobs:
 
       # musl needs its C toolchain for the link step and for aws-lc-sys. Every
       # target builds on a runner of its own architecture, so there is no
-      # cross toolchain and no emulation.
+      # cross toolchain and no emulation. The script restores an empty Ubuntu
+      # apt source first (#1204).
       - name: Install the musl toolchain
         if: ${{ contains(inputs.target, 'musl') }}
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends musl-tools
+        run: bash scripts/ci/apt-install.sh musl-tools
 
       # cargo-auditable embeds the compressed dependency list in the binary's
       # own `.dep-v0` section, so the shipped binary describes itself to syft

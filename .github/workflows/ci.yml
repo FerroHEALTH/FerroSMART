@@ -101,6 +101,9 @@ jobs:
       - name: The release milestone script refuses open items and closes only after every leg
         if: ${{ !cancelled() }}
         run: bash scripts/release/milestone.sh --self-test
+      - name: The apt install restores an empty Ubuntu source and leaves a healthy one alone
+        if: ${{ !cancelled() }}
+        run: bash scripts/ci/apt-install.sh --self-test
       - name: The release plan orders tags by version and counts the support period
         if: ${{ !cancelled() }}
         run: bash scripts/release/plan.sh --self-test
@@ -691,7 +694,7 @@ jobs:
             case "$path" in
               app/ferrosmart/* | crates/ferrohealth-smart/src/* | docker/ferrosmart/* | .dockerignore | \
                 compose.yaml | compose.keycloak.yaml | compose.zitadel.yaml | docker/quickstart/* | \
-                scripts/idp/* | .github/workflows/ci.yml | docs/VERSIONS.md)
+                scripts/idp/* | scripts/ci/* | .github/workflows/ci.yml | docs/VERSIONS.md)
                 echo "reaches the quickstart: $path"
                 run=true
                 ;;
@@ -708,12 +711,11 @@ jobs:
           target: x86_64-unknown-linux-musl
           cache-save-if: ${{ github.ref == 'refs/heads/main' }}
       # musl needs its C toolchain for the link step and for aws-lc-sys, as in
-      # the release build (release-ferrosmart-build.yml).
+      # the release build (release-ferrosmart-build.yml); the script restores
+      # an empty Ubuntu apt source first (#1204).
       - if: steps.reach.outputs.run == 'true'
         name: Install the musl toolchain
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends musl-tools
+        run: bash scripts/ci/apt-install.sh musl-tools
       - if: steps.reach.outputs.run == 'true'
         name: Build the static binary the image copies
         run: cargo build -p ferrosmart --locked --target x86_64-unknown-linux-musl
