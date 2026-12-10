@@ -84,7 +84,8 @@ network and take any mode. Setting `unverified_transport` to `true` accepts
 a weaker mode and logs a warning at every start; no example sets it.
 
 FerroSMART runs on PostgreSQL 18 or newer, 19 by default, and refuses an
-older server at start. Every piece of state is in the database, so any number of replicas
+older server at start. Performance is measured and enforced on 19; 18 is
+supported and functionally tested (FerroHEALTH's own design). Every piece of state is in the database, so any number of replicas
 share one. Migrations ship in the binary and run at start
 ([upgrade FerroSMART](../operate/upgrades.md)).
 

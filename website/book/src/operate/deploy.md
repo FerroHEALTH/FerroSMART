@@ -42,7 +42,8 @@ Terminate TLS in one of two places:
 ## The database
 
 FerroSMART runs on PostgreSQL 18 or newer, 19 by default, and refuses an
-older server at start. Give it its own database and a role that owns it, and pass the
+older server at start. Performance is measured and enforced on 19; 18 is
+supported and functionally tested (FerroHEALTH's own design). Give it its own database and a role that owns it, and pass the
 connection URL as a file (`[ferrosmart.database] url_file`). The URL to a
 database on the network names `sslmode=verify-full` and, for a private CA,
 `sslrootcert`; FerroSMART refuses a weaker mode at start
