@@ -110,8 +110,8 @@ wd() {
 
 diag() {
   local i s a c u d="$LANE_DIR/diag-$OIDF_PLAN-$MODULE_NAME.log"
-  for i in $(seq 1 25); do
-    "$OIDF_CHROMEDRIVER" --port=9515 > /dev/null 2>&1 &
+  for i in $(seq 1 90); do
+    "$OIDF_CHROMEDRIVER" --port=9515 --verbose --log-path="$LANE_DIR/cdv.log" > /dev/null 2>&1 &
     driver=$!
     for _ in $(seq 1 50); do curl -sSf -o /dev/null "$webdriver/status" 2> /dev/null && break; sleep 0.2; done
     s=$(curl -sS -X POST -H 'Content-Type: application/json' "$webdriver/session" --data-binary '{"capabilities":{"alwaysMatch":{"browserName":"chrome","acceptInsecureCerts":true,"goog:chromeOptions":{"args":["--headless=new","--no-sandbox","--disable-gpu","--window-size=1280,960"]}}}}' | jq -r '.value.sessionId // empty')
@@ -120,6 +120,7 @@ diag() {
     u=$(curl -sS "$webdriver/session/$session/url" | tr -d '\n' | cut -c1-200)
     c=$(wd cookie '{"cookie":{"name":"diag","value":"x","path":"/","secure":true}}' | tr -d '\n' | cut -c1-300)
     printf '%s\t%s\t%s\t%s\t%s\n' "$i" "$s" "$u" "$a" "$c" >> "$d"
+    case "$u" in *smart-configuration*) ;; *) { echo "=== BAD $i"; tail -c 60000 "$LANE_DIR/cdv.log"; } >> "$LANE_DIR/diag-bad.log" ;; esac
     curl -sS -o /dev/null -X DELETE "$webdriver/session/$session" || true
     session=""
     kill "$driver" 2> /dev/null || true
