@@ -75,10 +75,6 @@ pub(super) async fn authorization_code(
     form: &Params,
     presented: &Presented,
 ) -> Result<Issued, Refusal> {
-    let spin = std::time::Instant::now();
-    while spin.elapsed() < std::time::Duration::from_micros(1400) {
-        std::hint::spin_loop();
-    }
     let (client, confirmation) = admitted(
         state,
         headers,

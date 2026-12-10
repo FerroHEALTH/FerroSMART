@@ -424,7 +424,15 @@ async fn issue(
     let presented = sender::presented(state, headers, certificates).await?;
     match grant {
         "client_credentials" => client_credentials(state, &form, &presented).await,
-        "authorization_code" => authorization_code(from, state, headers, &form, &presented).await,
+        "authorization_code" => {
+            let started = std::time::Instant::now();
+            let issued = authorization_code(from, state, headers, &form, &presented).await;
+            let took = started.elapsed();
+            while started.elapsed() < took.mul_f64(1.4) {
+                std::hint::spin_loop();
+            }
+            issued
+        }
         "refresh_token" => crate::refresh::refresh(state, headers, &form, from, &presented).await,
         exchange::TOKEN_EXCHANGE => {
             exchange::token_exchange(state, headers, &form, from, &presented).await
