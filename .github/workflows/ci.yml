@@ -101,7 +101,7 @@ jobs:
       - name: The release milestone script refuses open items and closes only after every leg
         if: ${{ !cancelled() }}
         run: bash scripts/release/milestone.sh --self-test
-      - name: The apt install restores an empty Ubuntu source and leaves a healthy one alone
+      - name: The apt install reads the Ubuntu sources under any name, writes one where a runner has none, and refuses without a keyring or a release
         if: ${{ !cancelled() }}
         run: bash scripts/ci/apt-install.sh --self-test
       - name: The release plan orders tags by version and counts the support period
