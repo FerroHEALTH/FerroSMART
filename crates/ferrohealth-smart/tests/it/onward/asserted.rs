@@ -18,6 +18,7 @@ use ferrohealth_smart::client::onward::USER_ASSERTION_TYPE;
 use ferrohealth_smart::client::onward::exchange::OnwardToken;
 use ferrohealth_smart::jws::jwk::Jwk;
 use ferrohealth_smart::kind::Actor;
+use ferrohealth_smart::scope::ScopeSet;
 use http::StatusCode;
 use secrecy::SecretString;
 use serde_json::json;
@@ -31,7 +32,9 @@ use super::received;
 /// The target of the cases: the harness target asked for the scope its
 /// tokens grant, the ceiling of a token for an asserted user.
 fn target() -> Target {
-    Flavor::Generic.target().with_scope("user/*.rs")
+    Flavor::Generic
+        .target()
+        .with_scope(ScopeSet::parse("user/*.rs").expect("a legal scope"))
 }
 
 /// Returns a token for [`target`] on behalf of `subject`.

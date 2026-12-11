@@ -37,6 +37,8 @@ mod client;
 mod client_bound;
 #[cfg(feature = "fetch")]
 mod client_fapi2;
+#[cfg(feature = "fetch")]
+mod client_scope;
 mod config;
 mod consent;
 mod contact_point;

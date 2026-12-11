@@ -14,6 +14,7 @@ use ferrohealth_smart::kind::Actor;
 use ferrohealth_smart::kind::CallerKind;
 use ferrohealth_smart::profile::onward::PreviewVariant;
 use ferrohealth_smart::resource::Caller;
+use ferrohealth_smart::scope::ScopeSet;
 use http::StatusCode;
 use secrecy::SecretString;
 use serde_json::Value;
@@ -231,10 +232,13 @@ async fn offline_access_is_never_asked_for() {
     for flavor in FLAVORS.into_iter().chain([Flavor::GenericJwtBearer]) {
         let harness = Harness::start(flavor).await;
         let (subject, _) = harness.person();
-        let target = flavor.target().with_scope(format!(
-            "{} offline_access",
-            flavor.target().scope().unwrap_or("api")
-        ));
+        let asked = flavor
+            .target()
+            .scope()
+            .map_or_else(|| String::from("api"), ScopeSet::to_string);
+        let target = flavor.target().with_scope(
+            ScopeSet::parse(&format!("{asked} offline_access")).expect("a legal scope"),
+        );
         let error = harness
             .onward
             .token(&subject, None, &target)

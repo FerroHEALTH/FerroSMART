@@ -22,6 +22,7 @@ use ferrohealth_smart::kind::IssuerKind;
 use ferrohealth_smart::profile::ProfileKeys;
 use ferrohealth_smart::profile::onward::OnwardGrant;
 use ferrohealth_smart::resource::Settings;
+use ferrohealth_smart::scope::ScopeSet;
 use secrecy::SecretString;
 use serde_json::Value;
 use serde_json::json;
@@ -415,8 +416,8 @@ async fn rfc7523_section_4_is_reproduced_with_the_section_2_2_client_assertion()
     )
     .expect("the client builds");
     let subject = subject_of(&assertion, &assertion_claims, CallerKind::Person);
-    let target =
-        Target::new(["https://api.example.net"]).with_scope("https://api.example.net/read");
+    let target = Target::new(["https://api.example.net"])
+        .with_scope(ScopeSet::parse("https://api.example.net/read").expect("a legal scope"));
     // NOTE: OpenID Connect Core 1.0 §5.7: `iss` and `sub` together name one user, so
     // the token the RP issues for another issuer's assertion names another person.
     let outcome = onward.token(&subject, None, &target).await;

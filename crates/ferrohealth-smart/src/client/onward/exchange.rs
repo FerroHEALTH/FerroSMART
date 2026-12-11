@@ -64,6 +64,7 @@ use crate::profile::onward::OnwardGrant;
 use crate::profile::onward::OnwardIndicator;
 use crate::profile::onward::PreviewVariant;
 use crate::resource::Settings;
+use crate::scope::ScopeSet;
 
 /// The most entries the cache holds; the one renewed soonest makes room.
 const MAX_ENTRIES: usize = 4096;
@@ -598,7 +599,7 @@ impl Onward {
             }
             // NOTE: no specification governs this: our own design; the scope the product
             // asks for an asserted user is the ceiling of the token it accepts.
-            if target.scope().is_none_or(|scope| scope.trim().is_empty()) {
+            if target.scope().is_none_or(ScopeSet::is_empty) {
                 return Err(OnwardError::NoScope);
             }
         }
@@ -677,7 +678,7 @@ impl Onward {
         }
         if target
             .scope()
-            .is_some_and(|scope| scope.split(' ').any(|token| token == "offline_access"))
+            .is_some_and(|scope| scope.contains("offline_access"))
         {
             return Err(OnwardError::OfflineAccess);
         }
@@ -685,9 +686,7 @@ impl Onward {
             OnwardGrant::JwtBearer if !target.indicators().is_empty() => {
                 return Err(OnwardError::Indicator);
             }
-            OnwardGrant::JwtBearer
-                if target.scope().is_none_or(|scope| scope.trim().is_empty()) =>
-            {
+            OnwardGrant::JwtBearer if target.scope().is_none_or(ScopeSet::is_empty) => {
                 return Err(OnwardError::NoScope);
             }
             OnwardGrant::TokenExchange if profile.onward_indicator == OnwardIndicator::Resource => {
@@ -750,7 +749,8 @@ impl Onward {
                 field(item.as_bytes());
             }
         }
-        field(target.scope().unwrap_or("").as_bytes());
+        let scope = target.scope().map(ScopeSet::to_string);
+        field(scope.as_deref().unwrap_or("").as_bytes());
         field(target.correlation_claim().unwrap_or("").as_bytes());
         for (name, value) in &profile.onward_parameters {
             field(name.as_bytes());
@@ -801,7 +801,7 @@ impl Onward {
                         form.append_pair(profile.onward_indicator.parameter(), indicator);
                     }
                     if let Some(scope) = target.scope() {
-                        form.append_pair("scope", scope);
+                        form.append_pair("scope", &scope.to_string());
                     }
                     form.append_pair("subject_token", subject.token().expose_secret());
                     form.append_pair("subject_token_type", subject.token_type().uri());
@@ -820,7 +820,7 @@ impl Onward {
                 OnwardGrant::JwtBearer => {
                     form.append_pair("assertion", subject.token().expose_secret());
                     if let Some(scope) = target.scope() {
-                        form.append_pair("scope", scope);
+                        form.append_pair("scope", &scope.to_string());
                     }
                 }
             }

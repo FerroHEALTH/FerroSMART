@@ -117,6 +117,7 @@ mod resolve {
     use crate::profile::Profile;
     use crate::resource::ResourceError;
     use crate::resource::Settings;
+    use crate::scope::ScopeSet;
     use crate::scope::is_scope_token;
 
     impl CredentialsSection {
@@ -247,8 +248,11 @@ mod resolve {
             for indicator in &self.indicators {
                 target = target.with_indicator(indicator.clone());
             }
-            if !self.scope.is_empty() {
-                target = target.with_scope(self.scope.clone());
+            let scope = ScopeSet::parse(&self.scope).map_err(|_illegal| ConfigError::Scope {
+                scope: self.scope.clone(),
+            })?;
+            if !scope.is_empty() {
+                target = target.with_scope(scope);
             }
             if !self.correlation_claim.is_empty() {
                 target = target.with_correlation_claim(self.correlation_claim.clone());

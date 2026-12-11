@@ -10,7 +10,12 @@
 //! FHIR Resources). Every other scope token (`openid`, `launch/patient`,
 //! `offline_access`, a product's own scope) grants no FHIR access
 //! and is passed over here; [`crate::resource::Caller::has_scope`] reads
-//! those.
+//! those. [`ScopeSet`] is the scope of an OAuth 2.0 request or grant as a
+//! set of tokens.
+
+use std::collections::BTreeSet;
+use std::fmt;
+use std::str::FromStr;
 
 /// One letter of the SMART v2 permission string.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -343,9 +348,116 @@ pub(crate) fn is_full_uri(text: &str) -> bool {
     url::Url::parse(text).is_ok_and(|url| url.has_host())
 }
 
+/// The scope of an OAuth 2.0 request or grant: a set of scope tokens (RFC
+/// 6749 §3.3).
+///
+/// The tokens are unordered and case-sensitive, and a token named twice is
+/// one token; the set renders them space-delimited in byte order. The
+/// `Debug` rendering names only how many tokens the set holds.
+#[derive(Clone, PartialEq, Eq, Hash, Default)]
+pub struct ScopeSet {
+    /// The scope tokens.
+    tokens: BTreeSet<String>,
+}
+
+/// A `scope` value with a token outside the RFC 6749 §3.3 character set.
+///
+/// The value is never quoted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("the scope holds a token outside the RFC 6749 §3.3 character set")]
+pub struct ScopeError;
+
+impl ScopeSet {
+    /// Returns the scope tokens of the space-delimited `scope` value.
+    ///
+    /// A run of spaces delimits as one, so an empty or all-space value is
+    /// the empty set.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ScopeError`] when a token holds a byte outside
+    /// `%x21 / %x23-5B / %x5D-7E`.
+    pub fn parse(scope: &str) -> Result<Self, ScopeError> {
+        scope
+            .split(' ')
+            .filter(|token| !token.is_empty())
+            .map(|token| {
+                is_scope_token(token)
+                    .then(|| token.to_owned())
+                    .ok_or(ScopeError)
+            })
+            .collect::<Result<_, _>>()
+            .map(|tokens| Self { tokens })
+    }
+
+    /// Returns whether the set holds no token.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.tokens.is_empty()
+    }
+
+    /// Returns how many tokens the set holds.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.tokens.len()
+    }
+
+    /// Returns whether the set holds `token`.
+    #[must_use]
+    pub fn contains(&self, token: &str) -> bool {
+        self.tokens.contains(token)
+    }
+
+    /// Returns the tokens in byte order.
+    pub fn iter(&self) -> impl Iterator<Item = &str> {
+        self.tokens.iter().map(String::as_str)
+    }
+
+    /// Returns whether every token of the set is in `other`.
+    #[must_use]
+    pub fn is_subset(&self, other: &Self) -> bool {
+        self.tokens.is_subset(&other.tokens)
+    }
+
+    /// Returns the tokens of the set that `other` lacks, in byte order: of
+    /// a requested scope, the tokens a grant narrowed away.
+    pub fn difference<'a>(&'a self, other: &'a Self) -> impl Iterator<Item = &'a str> {
+        self.tokens.difference(&other.tokens).map(String::as_str)
+    }
+}
+
+impl FromStr for ScopeSet {
+    type Err = ScopeError;
+
+    fn from_str(scope: &str) -> Result<Self, Self::Err> {
+        Self::parse(scope)
+    }
+}
+
+impl fmt::Display for ScopeSet {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut tokens = self.iter();
+        if let Some(first) = tokens.next() {
+            f.write_str(first)?;
+        }
+        tokens.try_for_each(|token| write!(f, " {token}"))
+    }
+}
+
+impl fmt::Debug for ScopeSet {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ScopeSet")
+            .field("len", &self.tokens.len())
+            .finish_non_exhaustive()
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Context, Permission, Reach, Scopes, is_extension_scope, is_scope_token};
+    use super::{
+        Context, Permission, Reach, ScopeError, ScopeSet, Scopes, is_extension_scope,
+        is_scope_token,
+    };
 
     #[test]
     fn a_v2_scope_grants_exactly_its_letters() {
@@ -491,5 +603,31 @@ mod tests {
         ] {
             assert!(!is_extension_scope(scope), "{scope}");
         }
+    }
+
+    #[test]
+    fn a_scope_set_is_unordered_and_renders_in_byte_order() {
+        let set = ScopeSet::parse("system/b.r  system/a.r system/b.r").expect("legal tokens");
+        assert_eq!(2, set.len());
+        assert_eq!("system/a.r system/b.r", set.to_string());
+        assert_eq!(set, "system/a.r system/b.r".parse().expect("legal tokens"));
+        assert!(ScopeSet::parse(" ").expect("no token").is_empty());
+        assert_eq!(Err(ScopeError), ScopeSet::parse("system/a.r quo\"te"));
+    }
+
+    #[test]
+    fn a_scope_set_names_what_another_lacks() {
+        let asked = ScopeSet::parse("a b c").expect("legal tokens");
+        let granted = ScopeSet::parse("c a").expect("legal tokens");
+        assert!(granted.is_subset(&asked));
+        assert!(!asked.is_subset(&granted));
+        assert_eq!(vec!["b"], asked.difference(&granted).collect::<Vec<_>>());
+        assert!(asked.contains("b") && !granted.contains("b"));
+    }
+
+    #[test]
+    fn a_scope_set_debug_names_only_its_size() {
+        let set = ScopeSet::parse("system/Patient.r").expect("a legal token");
+        assert_eq!("ScopeSet { len: 1, .. }", format!("{set:?}"));
     }
 }

@@ -44,6 +44,8 @@ pub(super) struct TokenResponse {
     pub(super) cnf: Option<Confirmation>,
     /// The authorization details granted (RFC 9396 §7).
     pub(super) authorization_details: Option<serde_json::Value>,
+    /// The scope granted, when it differs from the request (RFC 6749 §5.1).
+    pub(super) scope: Option<String>,
 }
 
 impl std::fmt::Debug for TokenResponse {
@@ -119,8 +121,8 @@ pub(super) async fn request_token(
     config.validate()?;
     let answer = post(http, endpoint, config, |form| {
         form.append_pair("grant_type", "client_credentials");
-        if let Some(scope) = config.scope.as_deref() {
-            form.append_pair("scope", scope);
+        if let Some(scope) = &config.scope {
+            form.append_pair("scope", &scope.to_string());
         }
         if let Some(audience) = config.audience.as_deref() {
             form.append_pair("audience", audience);

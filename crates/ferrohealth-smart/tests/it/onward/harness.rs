@@ -24,6 +24,7 @@ use ferrohealth_smart::profile::Profile;
 use ferrohealth_smart::profile::ProfileKeys;
 use ferrohealth_smart::profile::onward::OnwardGrant;
 use ferrohealth_smart::resource::Settings;
+use ferrohealth_smart::scope::ScopeSet;
 use serde_json::Value;
 use serde_json::json;
 use wiremock::Mock;
@@ -129,9 +130,9 @@ impl Flavor {
         match self {
             Self::Generic => Target::new(["https://ehr.example.org"])
                 .with_indicator("https://ehr.example.org/api"),
-            Self::GenericJwtBearer => {
-                Target::new(["https://ehr.example.org"]).with_scope("https://ehr.example.org/read")
-            }
+            Self::GenericJwtBearer => Target::new(["https://ehr.example.org"]).with_scope(
+                ScopeSet::parse("https://ehr.example.org/read").expect("a legal scope"),
+            ),
         }
     }
 

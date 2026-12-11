@@ -41,6 +41,7 @@ use crate::client::dpop::DpopError;
 use crate::client::dpop::DpopKey;
 use crate::client::endpoint;
 use crate::metadata::Http;
+use crate::scope::ScopeSet;
 
 /// The source of the current instant the cache reads expiry against.
 pub trait Clock: Send + Sync + std::fmt::Debug {
@@ -67,6 +68,9 @@ pub struct Token {
     issued: IssuedToken,
     /// The instant a new token is fetched from, when the token expires.
     renew_at: Option<Instant>,
+    /// The scope the token was granted, when the response or the request
+    /// names one.
+    scope: Option<ScopeSet>,
 }
 
 impl Token {
@@ -74,6 +78,18 @@ impl Token {
     #[must_use]
     pub const fn header(&self) -> &HeaderValue {
         self.issued.header()
+    }
+
+    /// Returns the scope the token was granted: the `scope` of the token
+    /// response, else the scope the grant requested, which an omitted
+    /// `scope` grants (RFC 6749 §5.1), and `None` when neither names one.
+    ///
+    /// The authorization server may grant less than the request asked for
+    /// (RFC 6749 §3.3); [`ScopeSet::difference`] of the requested scope
+    /// names what it narrowed away.
+    #[must_use]
+    pub const fn scope(&self) -> Option<&ScopeSet> {
+        self.scope.as_ref()
     }
 
     /// Returns whether the token is still served at `now`.
@@ -303,6 +319,20 @@ impl TokenSource {
         }
     }
 
+    /// Returns the scope the held token was granted ([`Token::scope`]),
+    /// without sending a request.
+    ///
+    /// Returns `None` when no token is held (none fetched yet, a fetch
+    /// running, the last fetch failed or the token was invalidated), and
+    /// when the held token names no scope.
+    #[must_use]
+    pub fn granted_scope(&self) -> Option<ScopeSet> {
+        match &*lock(&self.inner.slot) {
+            Slot::Ready(token) => token.scope().cloned(),
+            Slot::Empty | Slot::Fetching(_) => None,
+        }
+    }
+
     /// Drops the held token when it is the one `stale` renders, so the next
     /// [`TokenSource::token`] fetches a new one.
     ///
@@ -458,6 +488,14 @@ impl Inner {
         };
         let issued = self.clock.now();
         let response = endpoint::request_token(&self.http, &endpoint, &self.config).await?;
+        // NOTE: RFC 6749 §5.1, `scope` is OPTIONAL when identical to the
+        // requested scope, so an omitted one grants the request.
+        let scope = match response.scope.as_deref() {
+            Some(granted) => Some(
+                ScopeSet::parse(granted).map_err(|source| TokenError::GrantedScope { source })?,
+            ),
+            None => self.config.scope.clone(),
+        };
         let token = endpoint::credential(
             &self.config,
             &response.token_type,
@@ -474,6 +512,7 @@ impl Inner {
         Ok(Token {
             issued: token,
             renew_at: renew_at(issued, response.expires_in, self.config.refresh_margin),
+            scope,
         })
     }
 }
