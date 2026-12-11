@@ -11,7 +11,34 @@ and this project adheres to
 
 ## [Unreleased]
 
-## [0.42.0] - Unreleased
+## [0.42.0] - 2026-12-11
+
+A client credentials token names the scope it was granted, and a requested
+or granted scope is one type, `scope::ScopeSet`. A product moves from
+`=0.41.4` to `=0.42.0` and builds `ClientCredentials::scope` and an onward
+`Target`'s scope with `ScopeSet::parse`; `ferrohealth-authz` 0.35.0 and
+`ferrohealth-session` 0.40.0 follow it.
+
+### Added
+
+- `client::cache::Token::scope` returns the scope a client credentials
+  token was granted: the `scope` of the token response, else the scope the
+  grant requested, which an omitted `scope` grants (RFC 6749 §5.1), and
+  `None` when neither names one. `TokenSource::granted_scope` reads the
+  held token's granted scope without sending a request, so a product can
+  name each requested scope the authorization server narrowed away
+  (`ScopeSet::difference`). A granted `scope` outside the RFC 6749 §3.3
+  character set is refused as `TokenError::GrantedScope` (#1217).
+
+### Changed
+
+- Breaking: a requested or granted scope is a `scope::ScopeSet`, the set of
+  RFC 6749 §3.3 scope tokens, rendered space-delimited in byte order.
+  `ClientCredentials::scope` is an `Option<ScopeSet>` where it was an
+  `Option<String>`, and `client::onward::Target::with_scope` takes a
+  `ScopeSet` and `Target::scope` returns `Option<&ScopeSet>`, where both
+  were strings. A product that sets either builds the value with
+  `ScopeSet::parse`, which refuses a token outside the character set (#1217).
 
 ## [0.41.4] - 2026-12-09
 
@@ -2925,7 +2952,8 @@ it issues no token and holds no key that signs one.
   `TODO(#N)` guards, the issue and pull request templates, the labels, the
   rulesets and the `crates-io` environment.
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.41.4...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.42.0...HEAD
+[0.42.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.41.4...ferrohealth-smart-v0.42.0
 [0.41.4]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.41.3...ferrohealth-smart-v0.41.4
 [0.41.3]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.41.2...ferrohealth-smart-v0.41.3
 [0.41.2]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.41.1...ferrohealth-smart-v0.41.2
