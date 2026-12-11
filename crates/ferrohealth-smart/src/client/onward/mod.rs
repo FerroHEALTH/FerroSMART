@@ -56,6 +56,7 @@ use crate::resource::Caller;
 use crate::resource::PatientClaim;
 use crate::resource::ResourceError;
 use crate::resource::Via;
+use crate::scope::ScopeSet;
 
 /// A token type identifier of RFC 8693 §3, naming what a subject or an
 /// actor token is.
@@ -433,7 +434,7 @@ pub struct Target {
     /// The `resource` or `audience` values the request names.
     indicators: Vec<String>,
     /// The `scope` the request names.
-    scope: Option<String>,
+    scope: Option<ScopeSet>,
     /// The claim a chained federation route carries from the subject token
     /// to the issued one.
     correlation_claim: Option<String>,
@@ -466,8 +467,8 @@ impl Target {
 
     /// Returns this target asked for with `scope` (RFC 6749 §3.3).
     #[must_use]
-    pub fn with_scope(mut self, scope: impl Into<String>) -> Self {
-        self.scope = Some(scope.into());
+    pub fn with_scope(mut self, scope: ScopeSet) -> Self {
+        self.scope = Some(scope);
         self
     }
 
@@ -493,8 +494,8 @@ impl Target {
 
     /// Returns the `scope` the request names.
     #[must_use]
-    pub fn scope(&self) -> Option<&str> {
-        self.scope.as_deref()
+    pub const fn scope(&self) -> Option<&ScopeSet> {
+        self.scope.as_ref()
     }
 
     /// Returns the correlation claim of a chained route.

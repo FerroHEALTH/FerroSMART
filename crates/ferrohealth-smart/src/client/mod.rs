@@ -59,6 +59,8 @@ use crate::client::fapi2::Fapi2Error;
 use crate::client::fapi2::SecurityProfile;
 use crate::client::keys::KeyRing;
 use crate::metadata::DiscoveryError;
+use crate::scope::ScopeError;
+use crate::scope::ScopeSet;
 
 /// Where the token endpoint comes from.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -378,7 +380,7 @@ pub struct ClientCredentials {
     pub assertion_keys: Option<Arc<KeyRing>>,
     /// The `scope` request parameter (RFC 6749 §3.3), when the deployment
     /// asks for one.
-    pub scope: Option<String>,
+    pub scope: Option<ScopeSet>,
     /// The `audience` request parameter some authorization servers read in
     /// place of a resource indicator; no specification defines it for this
     /// grant, so it is sent only when configured.
@@ -732,6 +734,15 @@ pub enum TokenError {
         /// Why.
         #[source]
         source: AuthorizationDetailsError,
+    },
+    /// The `scope` the token response states it granted holds a token
+    /// outside the RFC 6749 §3.3 character set, so the token was neither
+    /// kept nor used.
+    #[error("the token response states a scope that is not of RFC 6749 §3.3 shape")]
+    GrantedScope {
+        /// Why.
+        #[source]
+        source: ScopeError,
     },
     /// The fetch ended without an outcome.
     #[error("the token fetch ended without an outcome")]

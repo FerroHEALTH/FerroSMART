@@ -12,6 +12,7 @@ use ferrohealth_smart::client::onward::Rejected;
 use ferrohealth_smart::client::onward::SubjectToken;
 use ferrohealth_smart::client::onward::Target;
 use ferrohealth_smart::kind::CallerKind;
+use ferrohealth_smart::scope::ScopeSet;
 use secrecy::SecretString;
 use serde_json::json;
 
@@ -54,7 +55,7 @@ async fn two_audiences_with_one_scope_are_two_exchanges() {
     for audience in audiences {
         let target = Target::new(audiences)
             .with_indicator(audience)
-            .with_scope("user/*.rs");
+            .with_scope(ScopeSet::parse("user/*.rs").expect("a legal scope"));
         harness
             .onward
             .token(&subject, None, &target)

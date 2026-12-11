@@ -11,6 +11,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.42.0] - Unreleased
+
 ## [0.41.4] - 2026-12-09
 
 Adds the CDS Hooks 2.0.1 client JWT check, the onward token exchange of a

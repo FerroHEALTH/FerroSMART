@@ -226,7 +226,6 @@ fn asserted(
     }
     // NOTE: RFC 6749 §3.3, the granted scope may differ from the request; the
     // request is the product's ceiling for a user it asserts (our own design).
-    let asked: Vec<&str> = target.scope().unwrap_or("").split(' ').collect();
     let granted = issued
         .get("scope")
         .and_then(Value::as_str)
@@ -234,7 +233,7 @@ fn asserted(
     if !granted
         .split(' ')
         .filter(|token| !token.is_empty())
-        .all(|token| asked.contains(&token))
+        .all(|token| target.scope().is_some_and(|asked| asked.contains(token)))
     {
         return Err(Rejected::Scope);
     }

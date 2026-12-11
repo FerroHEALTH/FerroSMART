@@ -27,6 +27,7 @@ use ferrohealth_smart::client::keys::KeyRingError;
 use ferrohealth_smart::config::ConfigError;
 use ferrohealth_smart::config::credentials::OauthSection;
 use ferrohealth_smart::jws::algorithm::Algorithm;
+use ferrohealth_smart::scope::ScopeSet;
 use secrecy::SecretString;
 use serde_json::Value;
 use serde_json::json;
@@ -67,7 +68,7 @@ fn fapi2(issuer: &str) -> ClientCredentials {
         assertion_key("client", Algorithm::Es256),
     )
     .with_dpop(dpop_key(Algorithm::Es256));
-    grant.scope = Some(String::from("system/Patient.r"));
+    grant.scope = Some(ScopeSet::parse("system/Patient.r").expect("a legal scope"));
     grant.profile = SecurityProfile::Fapi2(Fapi2::new());
     grant.timeout = Duration::from_secs(5);
     grant
@@ -189,7 +190,7 @@ fn a_fapi2_grant_that_breaks_a_build_rule_is_refused() -> TestResult {
         SecretString::from("synthetic-secret"),
     )
     .with_dpop(dpop_key(Algorithm::Es256));
-    grant.scope = Some(String::from("s"));
+    grant.scope = Some(ScopeSet::parse("s").expect("a legal scope"));
     grant.profile = SecurityProfile::Fapi2(Fapi2::new());
     assert_eq!(Some(Fapi2Error::ClientAuthentication), refused(&grant));
     let mut grant = fapi2(issuer);
@@ -433,7 +434,7 @@ async fn a_mutual_tls_alias_on_an_unnamed_host_is_refused() -> TestResult {
             false,
         )
         .with_certificate_binding();
-        grant.scope = Some(String::from("s"));
+        grant.scope = Some(ScopeSet::parse("s").expect("a legal scope"));
         let mut profile = Fapi2::new();
         for host in hosts {
             profile = profile.with_alias_host(AliasHost::parse(host)?);

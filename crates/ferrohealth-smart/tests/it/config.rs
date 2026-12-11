@@ -18,6 +18,7 @@ use ferrohealth_smart::config::credentials::CredentialsSection;
 use ferrohealth_smart::config::credentials::Outbound;
 use ferrohealth_smart::kind::IssuerKind;
 use ferrohealth_smart::resource::Settings;
+use ferrohealth_smart::scope::ScopeSet;
 
 /// Returns a section of `top` keys and one `persons` issuer table.
 fn one_issuer(top: &str) -> AuthSection {
@@ -154,7 +155,10 @@ fn the_credentials_table_is_basic_or_oauth_and_never_both() {
     };
     assert_eq!(ClientAuth::ClientSecretPost, grant.client_auth);
     assert!(matches!(grant.endpoint, Endpoint::Token(_)));
-    assert_eq!(Some(String::from("system/CodeSystem.rs")), grant.scope);
+    assert_eq!(
+        Some(ScopeSet::parse("system/CodeSystem.rs").expect("a legal scope")),
+        grant.scope
+    );
     assert_eq!(Duration::from_millis(5000), grant.refresh_margin);
     let keyless: CredentialsSection = toml::from_str(
         "[oauth]\nissuer = \"https://as.example.org\"\nclient_id = \"c\"\nclient_auth = \"private_key_jwt\"",

@@ -37,6 +37,7 @@ use crate::config::onward;
 use crate::config::read::parse_url;
 use crate::config::read::secret;
 use crate::config::shapes;
+use crate::scope::ScopeSet;
 use crate::scope::is_scope_token;
 
 mod problems;
@@ -411,7 +412,12 @@ impl OauthSection {
                     scope: bad.to_owned(),
                 });
             }
-            grant.scope = Some(self.scope.clone());
+            grant.scope =
+                Some(
+                    ScopeSet::parse(&self.scope).map_err(|_illegal| ConfigError::Scope {
+                        scope: self.scope.clone(),
+                    })?,
+                );
         }
         if !self.resource.is_empty() {
             let resource = parse_url(&self.resource, "credentials.oauth.resource")?;

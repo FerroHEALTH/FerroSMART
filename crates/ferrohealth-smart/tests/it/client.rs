@@ -31,6 +31,7 @@ use ferrohealth_smart::jws::claims::Validation;
 use ferrohealth_smart::jws::jwk::Jwk;
 use ferrohealth_smart::metadata::DiscoveryError;
 use ferrohealth_smart::metadata::Http;
+use ferrohealth_smart::scope::ScopeSet;
 use http::StatusCode;
 use secrecy::SecretString;
 use wiremock::Mock;
@@ -279,7 +280,7 @@ async fn client_secret_basic_form_encodes_the_id_and_the_secret() -> Result<(), 
         String::from("bridge client"),
         SecretString::from("s3cr3t/secret"),
     );
-    config.scope = Some(String::from("openehr system/*.crs"));
+    config.scope = Some(ScopeSet::parse("openehr system/*.crs").expect("a legal scope"));
     config.audience = Some(String::from("ferroehr"));
     config.resource = Some("https://cdr.example.org/v1".parse()?);
     assert!(TokenSource::new(config)?.token().await.is_ok());
