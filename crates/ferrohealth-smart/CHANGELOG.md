@@ -11,6 +11,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.43.0] - Unreleased
+
 ## [0.42.0] - 2026-12-11
 
 A client credentials token names the scope it was granted, and a requested

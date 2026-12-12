@@ -14,6 +14,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.41.0] - Unreleased
+
 ## [0.40.0] - 2026-12-11
 
 ### Changed

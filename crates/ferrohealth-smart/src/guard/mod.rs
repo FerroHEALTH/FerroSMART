@@ -63,7 +63,9 @@ pub enum Requirement {
     /// A valid credential granting `permission` on a resource of `family`
     /// under the SMART on openEHR grammar (`master08 §Resource Scopes`);
     /// `resource` is the template id or query name the route addresses, or
-    /// `None` for an operation only a bare `*` or `**` covers.
+    /// `None` for an operation only a bare `*` or `**` covers. A
+    /// `ResourceFamily::Extension` is checked against the caller's scopes
+    /// read with that family registered.
     #[cfg(feature = "openehr")]
     OpenEhr {
         /// The resource family the route addresses.

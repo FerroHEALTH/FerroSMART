@@ -962,6 +962,27 @@ FerroFED's migration:
   `system/Observation.rs` and `system/composition-*.rs`. A scope string that
   parses in neither grammar grants nothing in either.
 
+**A product registers its own families** (no specification governs this:
+our own design). The draft closes `<resource>` to its three types, and a
+product that serves resources of its own in this grammar, such as a work
+plan engine's `plan-`, `task-` or `evaluation-`, builds each family at
+startup as a `smart_scopes::Extension`: a name of a lowercase letter
+followed by lowercase letters and digits, so the first `-` of a scope ends
+it, never one of the draft's three; whether its resources are an EHR's
+data, so a `patient/` grant counts on them for a bound issuer as on
+`composition-`; whether a `system/` grant with a bare `*` or `**` counts
+only for a listed backend client, as `system/aql-*` does; and the
+capability the discovery document lists for it. `Families` collects them
+and refuses a duplicate. `SmartScope::parse_known` reads a registered
+family's scope as `ResourceSelector::Extension`, its id matched by the same
+pattern rules; a family nobody registered stays `SmartScope::Other` and
+grants nothing, as the draft's own scopes outside its grammar do. A route
+names `ResourceFamily::Extension` in its `Requirement::OpenEhr`, and the
+guard reads the caller's scopes with that family registered, so one family's
+grant never reaches another's. `SmartOptions::with_openehr_families` lists
+each registered capability once, in the app-launch and the Backend Services
+document alike.
+
 **Which grammar applies to which route is the product's declaration**, not
 the listener's: the classifier of section 5 names a `Requirement` per route, and the
 requirement carries the grammar. `Requirement::Fhir { permission,

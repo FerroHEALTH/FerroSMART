@@ -11,11 +11,14 @@ use std::sync::Arc;
 use ferrohealth_smart::jws::algorithm::Algorithm;
 use ferrohealth_smart::openehr::granted;
 use ferrohealth_smart::openehr::patient_grant;
+use ferrohealth_smart::openehr::smart_scopes::Extension;
+use ferrohealth_smart::openehr::smart_scopes::Families;
 use ferrohealth_smart::openehr::smart_scopes::Permission;
 use ferrohealth_smart::openehr::smart_scopes::ResourceFamily;
 use ferrohealth_smart::openehr::smart_scopes::SmartScope;
 use ferrohealth_smart::resource::Compartment;
 use ferrohealth_smart::resource::Honoured;
+use ferrohealth_smart::resource::configuration::Purpose;
 use ferrohealth_smart::resource::configuration::SmartOptions;
 use ferrohealth_smart::scope::Permission as FhirPermission;
 
@@ -400,5 +403,108 @@ async fn the_discovery_document_of_a_platform_names_its_services() -> Result<(),
         "a FHIR surface names no services"
     );
     drop(Arc::new(()));
+    Ok(())
+}
+
+/// The families of a work-plan engine, each advertising the capability of
+/// its binding.
+fn engine_families() -> Result<Families, Box<dyn StdError>> {
+    let proc = |name| -> Result<Extension, Box<dyn StdError>> {
+        Ok(Extension::new(name)?.with_capability("openehr-proc-permission-v1")?)
+    };
+    let cds = |name| -> Result<Extension, Box<dyn StdError>> {
+        Ok(Extension::new(name)?.with_capability("openehr-cds-permission-v1")?)
+    };
+    Ok(Families::new([
+        proc("plan")?,
+        proc("execution")?.with_ehr_data(),
+        proc("task")?.with_ehr_data().with_backend_only_wildcard(),
+        cds("module")?,
+        cds("evaluation")?.with_ehr_data(),
+        Extension::new("admin")?,
+    ])?)
+}
+
+#[tokio::test]
+async fn the_discovery_documents_list_the_registered_families_capabilities()
+-> Result<(), Box<dyn StdError>> {
+    // NOTE: master04 §Capabilities names `openehr-permission-v1` for the
+    // draft's families; a registered family's capability is the product's.
+    let key = ec_key("k1", Algorithm::Es256);
+    let issuer = Issuer::start(&[&key]).await;
+    let server = server(issuer.settings()).await;
+    let families = engine_families()?;
+    let options = SmartOptions::default()
+        .with_openehr("https://platform.example.org/openehr/rest/v1", None)
+        .with_openehr_families(&families);
+    let backend = SmartOptions {
+        purpose: Purpose::BackendServices,
+        ..options.clone()
+    };
+    for document in [
+        server.smart_configuration(&options),
+        server.smart_configuration(&backend),
+    ] {
+        let capabilities = document["capabilities"].as_array().ok_or("a list")?;
+        for expected in [
+            "openehr-permission-v1",
+            "openehr-proc-permission-v1",
+            "openehr-cds-permission-v1",
+        ] {
+            let listed = capabilities
+                .iter()
+                .filter(|capability| capability.as_str() == Some(expected))
+                .count();
+            assert_eq!(1, listed, "{expected} in {capabilities:?}");
+        }
+    }
+    let unregistered = server.smart_configuration(
+        &SmartOptions::default().with_openehr("https://platform.example.org/openehr/rest/v1", None),
+    );
+    assert!(
+        !unregistered["capabilities"]
+            .as_array()
+            .ok_or("a list")?
+            .contains(&serde_json::json!("openehr-proc-permission-v1")),
+        "no family registered, no family capability"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_registered_family_is_enforced_and_an_unregistered_one_is_inert()
+-> Result<(), Box<dyn StdError>> {
+    let families = engine_families()?;
+    let task = ResourceFamily::Extension(families.get("task").ok_or("registered")?);
+    let claim = "user/task-org.example::*.rus user/module-*.r";
+    let known = SmartScope::parse_all_known(claim, &families);
+    assert!(granted(
+        &known,
+        task,
+        Permission::Update,
+        Some("org.example::care_plan.v1"),
+        NONE
+    ));
+    assert!(!granted(
+        &known,
+        task,
+        Permission::Delete,
+        Some("org.example::care_plan.v1"),
+        NONE
+    ));
+    // The same claim read without the registry holds nothing but `Other`.
+    let unknown = SmartScope::parse_all(claim);
+    assert!(
+        unknown
+            .iter()
+            .all(|scope| matches!(scope, SmartScope::Other(_)))
+    );
+    assert!(!granted(
+        &unknown,
+        task,
+        Permission::Update,
+        Some("org.example::care_plan.v1"),
+        NONE
+    ));
     Ok(())
 }

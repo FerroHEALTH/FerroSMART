@@ -215,6 +215,10 @@ pub struct SmartOptions {
     /// reverse domain name and each value the service's metadata with its
     /// `baseUrl` (`master04 §Services`); omitted when empty.
     pub services: BTreeMap<String, Value>,
+    /// The permission capabilities of the scope families the product
+    /// registered beside a grammar's own, listed by the app-launch and the
+    /// Backend Services document alike; `with_openehr_families` fills it.
+    pub family_capabilities: Vec<String>,
 }
 
 impl SmartOptions {
@@ -237,6 +241,27 @@ impl SmartOptions {
         for capability in OPENEHR_CAPABILITIES {
             if !self.capabilities.iter().any(|added| added == capability) {
                 self.capabilities.push(String::from(capability));
+            }
+        }
+        self
+    }
+
+    /// Returns these options listing the capability of each SMART on
+    /// openEHR resource family `families` registers, once.
+    ///
+    /// `master04 §Capabilities` defines `openehr-permission-v1` for the
+    /// draft's three families and nothing for another; a product family's
+    /// capability is the product's declaration (no specification governs
+    /// it: our own design).
+    #[cfg(feature = "openehr-scopes")]
+    #[must_use]
+    pub fn with_openehr_families(
+        mut self,
+        families: &crate::openehr::smart_scopes::Families,
+    ) -> Self {
+        for capability in families.capabilities() {
+            if !self.family_capabilities.iter().any(|had| had == capability) {
+                self.family_capabilities.push(String::from(capability));
             }
         }
         self
@@ -462,6 +487,11 @@ pub fn backend_services(metadata: &ServerMetadata, options: &SmartOptions) -> Va
             capabilities.push(capability);
         }
     }
+    for capability in options.family_capabilities.iter().map(String::as_str) {
+        if !capabilities.contains(&capability) {
+            capabilities.push(capability);
+        }
+    }
     document.put("capabilities", Some(Value::from(capabilities)));
     document.into_value()
 }
@@ -506,6 +536,11 @@ fn capabilities<'a>(
         .iter()
         .map(|permission| permission.as_str())
         .collect();
+    for family in &options.family_capabilities {
+        if !capabilities.contains(&family.as_str()) {
+            capabilities.push(family);
+        }
+    }
     let symmetric = auth_methods
         .iter()
         .any(|method| method == "client_secret_basic" || method == "client_secret_post");

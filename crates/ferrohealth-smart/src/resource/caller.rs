@@ -400,9 +400,23 @@ impl Caller {
     #[cfg(feature = "openehr")]
     #[must_use]
     pub fn openehr_scopes(&self) -> Vec<crate::openehr::smart_scopes::SmartScope> {
+        self.openehr_scopes_known(&crate::openehr::smart_scopes::Families::default())
+    }
+
+    /// Returns every token of the `scope` claim read under the SMART on
+    /// openEHR grammar with `families` registered beside the draft's three,
+    /// a token outside it as [`SmartScope::Other`].
+    ///
+    /// [`SmartScope::Other`]: crate::openehr::smart_scopes::SmartScope::Other
+    #[cfg(feature = "openehr")]
+    #[must_use]
+    pub fn openehr_scopes_known(
+        &self,
+        families: &crate::openehr::smart_scopes::Families,
+    ) -> Vec<crate::openehr::smart_scopes::SmartScope> {
         self.scope
             .iter()
-            .map(|token| crate::openehr::smart_scopes::SmartScope::parse(token))
+            .map(|token| crate::openehr::smart_scopes::SmartScope::parse_known(token, families))
             .collect()
     }
 

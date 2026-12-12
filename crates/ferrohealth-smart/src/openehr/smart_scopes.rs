@@ -18,6 +18,12 @@
 //! (forward-compat: master07 notes that standard SMART scopes may travel
 //! alongside the openEHR ones and are non-normative here). The resource-scope
 //! form is `<compartment>/<resource>.<permission>` (master08 §Resource Scopes).
+//!
+//! The draft closes `<resource>` to three types. A product that serves
+//! resources of its own registers further families as [`Extension`]s in a
+//! [`Families`] registry and parses with [`SmartScope::parse_known`]; a
+//! family nobody registered stays [`SmartScope::Other`] and grants nothing
+//! (no specification governs the registration: our own design).
 
 use std::fmt;
 
@@ -74,7 +80,8 @@ pub enum Compartment {
 }
 
 /// A resource family + the id pattern it matches (master08 §Resource Scopes):
-/// `template-<templateId>`, `composition-<templateId>`, `aql-<queryName>`.
+/// `template-<templateId>`, `composition-<templateId>`, `aql-<queryName>`,
+/// or `<name>-<id>` of a family a product registered.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ResourceSelector {
     /// `template-<templateId>`: operational templates.
@@ -83,6 +90,8 @@ pub enum ResourceSelector {
     Composition(Pattern),
     /// `aql-<queryName>`: stored (name) or ad-hoc (`*`) AQL queries.
     Aql(Pattern),
+    /// `<name>-<id>`: a resource of a family the product registered.
+    Extension(Extension, Pattern),
 }
 
 impl ResourceSelector {
@@ -93,6 +102,7 @@ impl ResourceSelector {
             ResourceSelector::Template(_) => ResourceFamily::Template,
             ResourceSelector::Composition(_) => ResourceFamily::Composition,
             ResourceSelector::Aql(_) => ResourceFamily::Aql,
+            ResourceSelector::Extension(extension, _) => ResourceFamily::Extension(*extension),
         }
     }
 
@@ -102,7 +112,8 @@ impl ResourceSelector {
         match self {
             ResourceSelector::Template(p)
             | ResourceSelector::Composition(p)
-            | ResourceSelector::Aql(p) => p,
+            | ResourceSelector::Aql(p)
+            | ResourceSelector::Extension(_, p) => p,
         }
     }
 }
@@ -117,7 +128,226 @@ pub enum ResourceFamily {
     Composition,
     /// AQL queries (`aql-…`).
     Aql,
+    /// A family a product registered (`<name>-…`).
+    Extension(Extension),
 }
+
+/// A resource family a product adds to the grammar, `<name>-<id>` with the
+/// id matched by the draft's pattern rules ([`Pattern`]).
+///
+/// A product builds one at startup for each family its route table
+/// enforces, names it in [`ResourceFamily::Extension`], and collects them
+/// in [`Families`]. The draft defines no such family (`master08 §Resource
+/// Scopes` lists three), so every rule here is ours: no specification
+/// governs it, our own design. A new family grants no `patient/` access and
+/// takes no backend rule until the product says so.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Extension {
+    /// The family name, the text before the first `-`.
+    name: &'static str,
+    /// Whether the family's resources are an EHR's data, so a `patient/`
+    /// grant may count on them.
+    ehr_data: bool,
+    /// Whether a `system/` grant with a bare `*` or `**` counts only for a
+    /// backend client the product lists.
+    backend_only_wildcard: bool,
+    /// The capability the discovery document lists for the family.
+    capability: Option<&'static str>,
+}
+
+/// The three family names the draft defines (`master08 §Resource Scopes`).
+const DRAFT_FAMILIES: [&str; 3] = ["template", "composition", "aql"];
+
+impl Extension {
+    /// Returns the family `name`, whose scopes read `<name>-<id>`.
+    ///
+    /// # Errors
+    ///
+    /// [`FamilyError::Name`] when `name` is not a lowercase ASCII letter
+    /// followed by lowercase letters and digits, so the first `-` of a
+    /// scope always ends it; [`FamilyError::Reserved`] for one of the
+    /// draft's three families.
+    pub fn new(name: &'static str) -> Result<Self, FamilyError> {
+        let mut bytes = name.bytes();
+        let well_formed = bytes.next().is_some_and(|b| b.is_ascii_lowercase())
+            && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit());
+        if !well_formed {
+            return Err(FamilyError::Name(name));
+        }
+        if DRAFT_FAMILIES.contains(&name) {
+            return Err(FamilyError::Reserved(name));
+        }
+        Ok(Self {
+            name,
+            ehr_data: false,
+            backend_only_wildcard: false,
+            capability: None,
+        })
+    }
+
+    /// Returns this family with its resources held to be an EHR's data, so
+    /// a `patient/` grant counts on them for an issuer the product binds to
+    /// its EHR space, as it does for `composition-`.
+    ///
+    /// The product then admits under such a grant only a resource of the
+    /// launch context's `ehrId`, and none that belongs to no EHR.
+    #[must_use]
+    pub const fn with_ehr_data(mut self) -> Self {
+        self.ehr_data = true;
+        self
+    }
+
+    /// Returns this family with a `system/` grant of a bare `*` or `**`
+    /// counting only for a backend client the product lists, the rule
+    /// `system/aql-*` follows.
+    #[must_use]
+    pub const fn with_backend_only_wildcard(mut self) -> Self {
+        self.backend_only_wildcard = true;
+        self
+    }
+
+    /// Returns this family advertising `capability` in the discovery
+    /// document's `capabilities`.
+    ///
+    /// # Errors
+    ///
+    /// [`FamilyError::Capability`] when `capability` is empty or holds a
+    /// character outside an RFC 6749 §3.3 scope token.
+    pub fn with_capability(mut self, capability: &'static str) -> Result<Self, FamilyError> {
+        let token = !capability.is_empty()
+            && capability
+                .bytes()
+                .all(|b| matches!(b, 0x21 | 0x23..=0x5B | 0x5D..=0x7E));
+        if !token {
+            return Err(FamilyError::Capability(capability));
+        }
+        self.capability = Some(capability);
+        Ok(self)
+    }
+
+    /// Returns the family name.
+    #[must_use]
+    pub const fn name(&self) -> &'static str {
+        self.name
+    }
+
+    /// Returns whether the family's resources are an EHR's data.
+    #[must_use]
+    pub const fn ehr_data(&self) -> bool {
+        self.ehr_data
+    }
+
+    /// Returns whether a bare `system/` wildcard counts only for a listed
+    /// backend client.
+    #[must_use]
+    pub const fn backend_only_wildcard(&self) -> bool {
+        self.backend_only_wildcard
+    }
+
+    /// Returns the capability the discovery document lists for the family.
+    #[must_use]
+    pub const fn capability(&self) -> Option<&'static str> {
+        self.capability
+    }
+}
+
+/// The resource families a product registered, which
+/// [`SmartScope::parse_known`] reads scopes under.
+///
+/// The default registers none, the draft's grammar alone.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Families(Vec<Extension>);
+
+impl Families {
+    /// Returns the registry of `extensions`.
+    ///
+    /// # Errors
+    ///
+    /// [`FamilyError::Duplicate`] when two extensions share a name.
+    pub fn new(extensions: impl IntoIterator<Item = Extension>) -> Result<Self, FamilyError> {
+        let mut families: Vec<Extension> = Vec::new();
+        for extension in extensions {
+            if families.iter().any(|had| had.name == extension.name) {
+                return Err(FamilyError::Duplicate(extension.name));
+            }
+            families.push(extension);
+        }
+        Ok(Self(families))
+    }
+
+    /// Returns the registry of `extension` alone.
+    #[must_use]
+    pub fn of(extension: Extension) -> Self {
+        Self(vec![extension])
+    }
+
+    /// Returns the family registered as `name`.
+    #[must_use]
+    pub fn get(&self, name: &str) -> Option<Extension> {
+        self.0.iter().copied().find(|family| family.name == name)
+    }
+
+    /// Returns the registered families in registration order.
+    pub fn iter(&self) -> impl Iterator<Item = &Extension> {
+        self.0.iter()
+    }
+
+    /// Returns whether no family is registered.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Returns each registered family's capability once, in registration
+    /// order.
+    #[must_use]
+    pub fn capabilities(&self) -> Vec<&'static str> {
+        let mut capabilities: Vec<&'static str> = Vec::new();
+        for capability in self.0.iter().filter_map(|family| family.capability) {
+            if !capabilities.contains(&capability) {
+                capabilities.push(capability);
+            }
+        }
+        capabilities
+    }
+}
+
+/// Why a resource family cannot be registered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum FamilyError {
+    /// The name is not a lowercase letter followed by lowercase letters and
+    /// digits.
+    Name(&'static str),
+    /// The name is one of the draft's three families.
+    Reserved(&'static str),
+    /// Two families share the name.
+    Duplicate(&'static str),
+    /// The capability is no RFC 6749 §3.3 scope token.
+    Capability(&'static str),
+}
+
+impl fmt::Display for FamilyError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Name(name) => write!(
+                f,
+                "the resource family name {name:?} is not a lowercase letter followed by lowercase letters and digits"
+            ),
+            Self::Reserved(name) => write!(
+                f,
+                "the resource family {name:?} is one the SMART on openEHR draft defines"
+            ),
+            Self::Duplicate(name) => write!(f, "the resource family {name:?} is registered twice"),
+            Self::Capability(capability) => write!(
+                f,
+                "the capability {capability:?} is no RFC 6749 scope token"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for FamilyError {}
 
 /// The set of CRUDS permissions a resource scope grants (master08 §Resource
 /// Scopes permission list). Parsed from the `.<permission>` tail, order-free.
@@ -275,10 +505,18 @@ fn match_single_star(after_star: &[u8], text: &[u8]) -> bool {
 }
 
 impl SmartScope {
-    /// Parse one scope string. Total: unrecognised forms become
-    /// [`SmartScope::Other`].
+    /// Parse one scope string under the draft's three families. Total:
+    /// unrecognised forms become [`SmartScope::Other`].
     #[must_use]
     pub fn parse(raw: &str) -> Self {
+        Self::parse_known(raw, &Families::default())
+    }
+
+    /// Parse one scope string with `families` registered beside the draft's
+    /// three. Total: a family `families` does not name, like every other
+    /// unrecognised form, becomes [`SmartScope::Other`].
+    #[must_use]
+    pub fn parse_known(raw: &str, families: &Families) -> Self {
         match raw {
             "launch" => return SmartScope::Launch,
             "openid" | "profile" | "fhirUser" | "offline_access" | "online_access" => {
@@ -298,7 +536,7 @@ impl SmartScope {
         }
 
         // <compartment>/<resource>.<permission>
-        if let Some(scope) = parse_resource_scope(raw) {
+        if let Some(scope) = parse_resource_scope(raw, families) {
             return SmartScope::Resource(scope);
         }
 
@@ -308,16 +546,24 @@ impl SmartScope {
     /// Parse a whole space-delimited `scope` claim string into scopes.
     #[must_use]
     pub fn parse_all(scope_claim: &str) -> Vec<SmartScope> {
+        Self::parse_all_known(scope_claim, &Families::default())
+    }
+
+    /// Parse a whole space-delimited `scope` claim string into scopes, with
+    /// `families` registered.
+    #[must_use]
+    pub fn parse_all_known(scope_claim: &str, families: &Families) -> Vec<SmartScope> {
         scope_claim
             .split_whitespace()
-            .map(SmartScope::parse)
+            .map(|raw| SmartScope::parse_known(raw, families))
             .collect()
     }
 }
 
 impl fmt::Display for SmartScope {
-    /// The scope in the grammar's canonical form; `SmartScope::parse` reads it
-    /// back to the same value for every scope the parser produced.
+    /// The scope in the grammar's canonical form; `SmartScope::parse_known`
+    /// reads it back to the same value for every scope the parser produced
+    /// under the same families.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             SmartScope::Launch => f.write_str("launch"),
@@ -378,12 +624,13 @@ impl fmt::Display for Compartment {
 }
 
 impl fmt::Display for ResourceSelector {
-    /// `template-<id>`, `composition-<id>` or `aql-<name>`.
+    /// `template-<id>`, `composition-<id>`, `aql-<name>` or `<family>-<id>`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let family = match self.family() {
             ResourceFamily::Template => "template",
             ResourceFamily::Composition => "composition",
             ResourceFamily::Aql => "aql",
+            ResourceFamily::Extension(extension) => extension.name,
         };
         write!(f, "{family}-{}", self.pattern())
     }
@@ -410,7 +657,7 @@ impl fmt::Display for Permissions {
 
 /// Parse the `<compartment>/<resource>.<permission>` form. `None` when it is not
 /// a well-formed resource scope (the caller then keeps it as `Other`).
-fn parse_resource_scope(raw: &str) -> Option<ResourceScope> {
+fn parse_resource_scope(raw: &str, families: &Families) -> Option<ResourceScope> {
     let (compartment_str, rest) = raw.split_once('/')?;
     let compartment = match compartment_str {
         "patient" => Compartment::Patient,
@@ -425,7 +672,7 @@ fn parse_resource_scope(raw: &str) -> Option<ResourceScope> {
     let (resource_str, perm_str) = rest.rsplit_once('.')?;
     let permissions = Permissions::parse(perm_str)?;
 
-    let resource = parse_resource_selector(resource_str)?;
+    let resource = parse_resource_selector(resource_str, families)?;
     Some(ResourceScope {
         compartment,
         resource,
@@ -433,8 +680,9 @@ fn parse_resource_scope(raw: &str) -> Option<ResourceScope> {
     })
 }
 
-/// Parse `template-<id>` / `composition-<id>` / `aql-<name>` into a selector.
-fn parse_resource_selector(raw: &str) -> Option<ResourceSelector> {
+/// Parse `template-<id>` / `composition-<id>` / `aql-<name>`, or
+/// `<family>-<id>` of a family in `families`, into a selector.
+fn parse_resource_selector(raw: &str, families: &Families) -> Option<ResourceSelector> {
     if let Some(id) = raw.strip_prefix("template-") {
         return Some(ResourceSelector::Template(Pattern::new(id)));
     }
@@ -444,7 +692,9 @@ fn parse_resource_selector(raw: &str) -> Option<ResourceSelector> {
     if let Some(name) = raw.strip_prefix("aql-") {
         return Some(ResourceSelector::Aql(Pattern::new(name)));
     }
-    None
+    let (family, id) = raw.split_once('-')?;
+    let extension = families.get(family)?;
+    Some(ResourceSelector::Extension(extension, Pattern::new(id)))
 }
 
 #[cfg(test)]
@@ -813,5 +1063,160 @@ mod tests {
         assert!(r.resource.pattern().matches("any::query.v1"));
         assert!(r.resource.pattern().matches("adhoc"));
         assert!(r.permissions.search && r.permissions.read);
+    }
+
+    // ── product-registered families (our own design) ──────────────────────────
+
+    fn task() -> Extension {
+        Extension::new("task").expect("a well-formed family name")
+    }
+
+    fn proc_families() -> Families {
+        let families = ["plan", "module", "execution", "evaluation", "admin"]
+            .map(|name| Extension::new(name).expect("a well-formed family name"));
+        Families::new(std::iter::once(task().with_ehr_data()).chain(families))
+            .expect("distinct family names")
+    }
+
+    #[test]
+    fn an_unregistered_family_is_inert_other() {
+        for raw in [
+            "user/task-*.rus",
+            "system/plan-org.example::*.crs",
+            "user/admin-setting.r",
+        ] {
+            assert_eq!(
+                SmartScope::parse(raw),
+                SmartScope::Other(raw.to_owned()),
+                "{raw}"
+            );
+        }
+        // Registering one family leaves every other one inert.
+        let only_task = Families::of(task());
+        assert_eq!(
+            SmartScope::parse_known("user/plan-*.r", &only_task),
+            SmartScope::Other("user/plan-*.r".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_registered_family_parses_with_its_pattern() {
+        let families = proc_families();
+        let scope = match SmartScope::parse_known("user/task-org.example::*.rus", &families) {
+            SmartScope::Resource(scope) => scope,
+            other => panic!("expected a resource scope, got {other:?}"),
+        };
+        assert_eq!(scope.compartment, Compartment::User);
+        let ResourceFamily::Extension(family) = scope.resource.family() else {
+            panic!("expected the task family");
+        };
+        assert_eq!(family.name(), "task");
+        assert!(family.ehr_data());
+        assert!(scope.permissions.read && scope.permissions.update && scope.permissions.search);
+        assert!(
+            scope
+                .resource
+                .pattern()
+                .matches("org.example::care_plan.v1")
+        );
+        assert!(!scope.resource.pattern().matches("org.other::care_plan.v1"));
+        // A hyphen after the family name belongs to the id.
+        let scope = match SmartScope::parse_known("user/admin-safe-mode.r", &families) {
+            SmartScope::Resource(scope) => scope,
+            other => panic!("expected a resource scope, got {other:?}"),
+        };
+        assert_eq!(scope.resource.pattern().as_str(), "safe-mode");
+        // The draft's families still parse under a registry.
+        assert!(matches!(
+            SmartScope::parse_known("user/composition-*.r", &families),
+            SmartScope::Resource(ResourceScope {
+                resource: ResourceSelector::Composition(_),
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn a_registered_family_prints_back_in_the_grammar() {
+        let families = proc_families();
+        for (raw, canonical) in [
+            ("user/task-*.sur", "user/task-*.rus"),
+            (
+                "system/execution-org.example::**.uc",
+                "system/execution-org.example::**.cu",
+            ),
+            (
+                "patient/evaluation-*::sepsis.v1.rc",
+                "patient/evaluation-*::sepsis.v1.cr",
+            ),
+        ] {
+            let parsed = SmartScope::parse_known(raw, &families);
+            assert_eq!(parsed.to_string(), canonical, "{raw}");
+            assert_eq!(
+                SmartScope::parse_known(canonical, &families),
+                parsed,
+                "{raw}"
+            );
+        }
+        let claim = "openid user/task-*.rs user/unknown-*.r";
+        assert_eq!(
+            SmartScope::format_all(&SmartScope::parse_all_known(claim, &families)),
+            claim
+        );
+    }
+
+    #[test]
+    fn a_family_name_is_checked_when_it_is_registered() {
+        for bad in [
+            "",
+            "Task",
+            "1task",
+            "task-plan",
+            "task.v1",
+            "ta sk",
+            "tâche",
+        ] {
+            assert_eq!(Extension::new(bad), Err(FamilyError::Name(bad)), "{bad:?}");
+        }
+        for reserved in ["template", "composition", "aql"] {
+            assert_eq!(
+                Extension::new(reserved),
+                Err(FamilyError::Reserved(reserved))
+            );
+        }
+        assert_eq!(
+            Families::new([task(), task().with_ehr_data()]),
+            Err(FamilyError::Duplicate("task"))
+        );
+        for bad in ["", "openehr proc", "quo\"te", "caf\u{e9}"] {
+            assert_eq!(
+                task().with_capability(bad),
+                Err(FamilyError::Capability(bad)),
+                "{bad:?}"
+            );
+        }
+        assert!(Extension::new("v2plan").is_ok());
+    }
+
+    #[test]
+    fn the_registry_lists_each_capability_once() {
+        let proc = |name| {
+            Extension::new(name)
+                .and_then(|family| family.with_capability("openehr-proc-permission-v1"))
+                .expect("a valid family")
+        };
+        let module = Extension::new("module")
+            .and_then(|family| family.with_capability("openehr-cds-permission-v1"))
+            .expect("a valid family");
+        let admin = Extension::new("admin").expect("a valid family");
+        let families =
+            Families::new([proc("plan"), module, proc("task"), admin]).expect("distinct");
+        assert_eq!(
+            families.capabilities(),
+            ["openehr-proc-permission-v1", "openehr-cds-permission-v1"]
+        );
+        assert_eq!(families.get("admin"), Some(admin));
+        assert_eq!(families.get("aql"), None);
+        assert!(Families::default().is_empty() && Families::default().capabilities().is_empty());
     }
 }
