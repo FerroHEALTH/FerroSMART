@@ -51,8 +51,16 @@ impl Requirement {
                 resource,
             } => {
                 access.caller().is_some_and(|caller| {
+                    // NOTE: no specification governs a product family: naming it in the
+                    // requirement registers it for this check, every other one stays inert.
+                    let families = match family {
+                        crate::openehr::smart_scopes::ResourceFamily::Extension(extension) => {
+                            crate::openehr::smart_scopes::Families::of(*extension)
+                        }
+                        _ => crate::openehr::smart_scopes::Families::default(),
+                    };
                     crate::openehr::granted(
-                        &caller.openehr_scopes(),
+                        &caller.openehr_scopes_known(&families),
                         *family,
                         *permission,
                         resource.as_deref(),
@@ -287,6 +295,46 @@ mod tests {
             "a FHIR scope: only its scopes"
         );
         assert!(read.met_by(&caller("system/composition-*.r"), none));
+    }
+
+    #[cfg(feature = "openehr")]
+    #[test]
+    fn an_openehr_requirement_on_a_product_family_reads_that_family_alone() {
+        use crate::openehr::smart_scopes::{Extension, Permission, ResourceFamily};
+        let none = Honoured::default();
+        let task = Extension::new("task").expect("a well-formed family name");
+        let transition = Requirement::OpenEhr {
+            family: ResourceFamily::Extension(task),
+            permission: Permission::Update,
+            resource: Some(String::from("org.example::care_plan.v1")),
+        };
+        let caller = |scope: &str| {
+            Access::Caller(Arc::new(Caller::new(
+                String::from("clinician"),
+                None,
+                scope,
+                None,
+                CallerKind::Practitioner,
+            )))
+        };
+        assert!(transition.met_by(&caller("user/task-org.example::*.ru"), none));
+        assert!(
+            !transition.met_by(&caller("user/task-org.example::*.r"), none),
+            "the letters"
+        );
+        assert!(
+            !transition.met_by(&caller("user/plan-*.u user/composition-*.u"), none),
+            "another family's scope"
+        );
+        let draft = Requirement::OpenEhr {
+            family: ResourceFamily::Composition,
+            permission: Permission::Update,
+            resource: None,
+        };
+        assert!(
+            !draft.met_by(&caller("user/task-*.u"), none),
+            "a product family's scope grants no draft family"
+        );
     }
 
     #[test]

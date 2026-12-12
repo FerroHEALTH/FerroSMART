@@ -70,7 +70,8 @@ is refused: that work belongs in FerroSMART.
   `openehr` feature, parsed by `openehr::smart_scopes`, the grammar's one
   parser, dependency-free behind `openehr-scopes` and the whole crate for
   `wasm32-unknown-unknown`):
-  the `template-`, `composition-` and `aql-` families with their patterns,
+  the `template-`, `composition-` and `aql-` families with their patterns
+  and the families a product registers beside them (`Extension`, `Families`),
   the rules `docs/architecture.md` §3.9 fixes where the draft is silent,
   and the `ehrId` of the launch context; and the SMART on FHIR scopes
   (`scope`) beside them: `patient/`, `user/` and `system/` with `cruds`, the

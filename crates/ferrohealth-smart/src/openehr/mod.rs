@@ -21,7 +21,10 @@
 //! by such a bare wildcard; `system/aql-*` counts only for a listed backend
 //! client; a `patient/` grant counts only for a bound issuer and only on EHR
 //! data; the FHIR v1 suffixes are not applied; and both grammars coexist in
-//! one `scope` claim.
+//! one `scope` claim. A family a product registers ([`smart_scopes::Extension`])
+//! is held to the same rules, a `patient/` grant counting on it only where
+//! it is an EHR's data and a bare `system/` wildcard only for a listed
+//! backend client where it asks for that.
 
 pub mod smart_scopes;
 
@@ -34,8 +37,6 @@ use smart_scopes::ResourceFamily;
 #[cfg(all(feature = "openehr", resource_server))]
 use smart_scopes::ResourceScope;
 #[cfg(all(feature = "openehr", resource_server))]
-use smart_scopes::ResourceSelector;
-#[cfg(all(feature = "openehr", resource_server))]
 use smart_scopes::SmartScope;
 
 #[cfg(all(feature = "openehr", resource_server))]
@@ -46,7 +47,10 @@ use crate::resource::Honoured;
 /// `named` is the resource the request addresses, when the product can see
 /// it; `None` is an operation only a pattern covering every resource (`*`
 /// or `**`) covers. `honoured` says what the caller's issuer or client lets
-/// count beyond a `user/` grant.
+/// count beyond a `user/` grant. A [`ResourceFamily::Extension`] is granted
+/// only by scopes parsed with it registered
+/// ([`SmartScope::parse_all_known`]); parsed without it, they are
+/// [`SmartScope::Other`] and grant nothing.
 #[cfg(all(feature = "openehr", resource_server))]
 #[must_use]
 pub fn granted(
@@ -184,10 +188,21 @@ fn counts(
     }
     // NOTE: master08 §Resource Scopes, `system/aql-*.rs` "would grant access
     // to all registered and ad-hoc AQL queries system-wide".
-    let system_wide_aql = scope.compartment == Compartment::System
-        && matches!(scope.resource, ResourceSelector::Aql(_))
-        && every(scope);
-    !system_wide_aql || honoured.backend
+    let system_wide =
+        scope.compartment == Compartment::System && backend_only_wildcard(family) && every(scope);
+    !system_wide || honoured.backend
+}
+
+/// Returns whether a `system/` grant of `family` with a bare wildcard counts
+/// only for a listed backend client: `aql-`, by the draft's note, and a
+/// product family that asks for it.
+#[cfg(all(feature = "openehr", resource_server))]
+const fn backend_only_wildcard(family: ResourceFamily) -> bool {
+    match family {
+        ResourceFamily::Aql => true,
+        ResourceFamily::Extension(extension) => extension.backend_only_wildcard(),
+        ResourceFamily::Template | ResourceFamily::Composition => false,
+    }
 }
 
 /// Returns whether an operation of `family` needing `permission` reaches a
@@ -197,19 +212,21 @@ fn counts(
 ///
 /// The `composition-` family covers an EHR's resources, and an `aql-` grant
 /// covers running a query; reading or storing a query definition, and
-/// every template, is no EHR's data.
+/// every template, is no EHR's data. A product family is EHR data when its
+/// registration says so.
 #[cfg(all(feature = "openehr", resource_server))]
 const fn on_ehr_data(family: ResourceFamily, permission: Permission) -> bool {
     match family {
         ResourceFamily::Composition => true,
         ResourceFamily::Aql => matches!(permission, Permission::Search),
         ResourceFamily::Template => false,
+        ResourceFamily::Extension(extension) => extension.ehr_data(),
     }
 }
 
 #[cfg(all(test, feature = "openehr", resource_server))]
 mod tests {
-    use super::smart_scopes::{Permission, ResourceFamily, SmartScope};
+    use super::smart_scopes::{Extension, Families, Permission, ResourceFamily, SmartScope};
     use super::{backend_only, confined, covering, granted, patient_grant};
     use crate::resource::Honoured;
 
@@ -385,5 +402,139 @@ mod tests {
         assert!(backend_only(&read));
         assert!(!backend_only(&search));
         assert!(!confined(&[]));
+    }
+
+    /// The `task-` family of a work-plan engine: EHR data, with a bare
+    /// `system/` wildcard counting only for a listed backend client.
+    #[expect(
+        clippy::expect_used,
+        reason = "a fixture: the literal name is well formed and no draft family"
+    )]
+    fn task() -> Extension {
+        Extension::new("task")
+            .expect("a well-formed family name")
+            .with_ehr_data()
+            .with_backend_only_wildcard()
+    }
+
+    /// The `plan-` family: definitions, no EHR's data.
+    #[expect(
+        clippy::expect_used,
+        reason = "a fixture: the literal name is well formed and no draft family"
+    )]
+    fn plan() -> Extension {
+        Extension::new("plan").expect("a well-formed family name")
+    }
+
+    #[expect(clippy::expect_used, reason = "a fixture: the two family names differ")]
+    fn known(scope: &str) -> Vec<SmartScope> {
+        let families = Families::new([task(), plan()]).expect("distinct family names");
+        SmartScope::parse_all_known(scope, &families)
+    }
+
+    #[test]
+    fn a_registered_family_is_granted_by_its_pattern_and_letters() {
+        let task = ResourceFamily::Extension(task());
+        let scopes = known("user/task-org.example::*.ru");
+        for (permission, named, expected) in [
+            (Permission::Read, Some("org.example::care_plan.v1"), true),
+            (Permission::Update, Some("org.example::care_plan.v1"), true),
+            (Permission::Search, Some("org.example::care_plan.v1"), false),
+            (Permission::Read, Some("org.other::care_plan.v1"), false),
+            (
+                Permission::Read,
+                Some("org.example::sub::care_plan.v1"),
+                false,
+            ),
+            (Permission::Read, None, false),
+        ] {
+            assert_eq!(
+                expected,
+                granted(&scopes, task, permission, named, NONE),
+                "{permission:?} {named:?}"
+            );
+        }
+        assert!(granted(
+            &known("user/task-**.s"),
+            task,
+            Permission::Search,
+            None,
+            NONE
+        ));
+        // A family's grant covers that family alone.
+        assert!(!granted(
+            &known("user/plan-*.r"),
+            task,
+            Permission::Read,
+            Some("x"),
+            NONE
+        ));
+        assert!(!granted(
+            &known("user/task-*.r"),
+            ResourceFamily::Composition,
+            Permission::Read,
+            Some("x"),
+            NONE
+        ));
+    }
+
+    #[test]
+    fn an_unregistered_family_grants_nothing() {
+        let task = ResourceFamily::Extension(task());
+        for scopes in [
+            SmartScope::parse_all("user/task-*.cruds"),
+            SmartScope::parse_all_known("user/task-*.cruds", &Families::of(plan())),
+        ] {
+            assert!(!granted(&scopes, task, Permission::Read, Some("x"), NONE));
+            assert!(!granted(&scopes, task, Permission::Read, None, BACKEND));
+        }
+    }
+
+    #[test]
+    fn a_patient_grant_counts_on_a_family_only_where_it_is_ehr_data() {
+        let task = ResourceFamily::Extension(task());
+        let plan = ResourceFamily::Extension(plan());
+        let scopes = known("patient/task-*.rs patient/plan-*.r");
+        assert!(granted(&scopes, task, Permission::Read, Some("x"), PATIENT));
+        assert!(!granted(&scopes, task, Permission::Read, Some("x"), NONE));
+        assert!(!granted(
+            &scopes,
+            plan,
+            Permission::Read,
+            Some("x"),
+            PATIENT
+        ));
+        assert!(confined(&covering(
+            &scopes,
+            task,
+            Permission::Search,
+            None,
+            PATIENT
+        )));
+    }
+
+    #[test]
+    fn a_bare_system_wildcard_counts_for_a_listed_backend_where_the_family_asks() {
+        let task = ResourceFamily::Extension(task());
+        let plan = ResourceFamily::Extension(plan());
+        let wide = known("system/task-*.u system/plan-*.r");
+        assert!(!granted(&wide, task, Permission::Update, Some("x"), NONE));
+        assert!(granted(&wide, task, Permission::Update, Some("x"), BACKEND));
+        assert!(granted(&wide, plan, Permission::Read, Some("x"), NONE));
+        let named = known("system/task-org.example::*.u");
+        assert!(granted(
+            &named,
+            task,
+            Permission::Update,
+            Some("org.example::care_plan.v1"),
+            NONE
+        ));
+        assert!(backend_only(&covering(
+            &wide,
+            task,
+            Permission::Update,
+            None,
+            BACKEND
+        )));
     }
 }
