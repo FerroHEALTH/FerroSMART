@@ -11,7 +11,38 @@ and this project adheres to
 
 ## [Unreleased]
 
-## [0.43.0] - Unreleased
+## [0.43.0] - 2026-12-12
+
+A product registers SMART on openEHR resource families of its own beside
+the draft's three, and the guard enforces them by the draft's pattern
+rules. A product moves from `=0.42.0` to `=0.43.0` and adds an
+`Extension` arm wherever it matches `ResourceFamily` or `ResourceSelector`
+exhaustively; `ferrohealth-authz` 0.36.0 and `ferrohealth-session` 0.41.0
+follow it.
+
+### Added
+
+- A product registers SMART on openEHR resource families of its own beside
+  the draft's `template-`, `composition-` and `aql-`: each is an
+  `openehr::smart_scopes::Extension` (a name of lowercase letters and
+  digits, whether a `patient/` grant counts on it as EHR data, whether a
+  bare `system/` wildcard counts only for a listed backend client, and the
+  capability the discovery document lists), collected in `Families`.
+  `SmartScope::parse_known` and `parse_all_known` read a registered family's
+  scope as `ResourceSelector::Extension`, matched by the draft's pattern
+  rules; a family nobody registered stays an inert `SmartScope::Other`.
+  `Requirement::OpenEhr` with `ResourceFamily::Extension` enforces it,
+  `Caller::openehr_scopes_known` reads a caller's scopes under a registry,
+  and `SmartOptions::with_openehr_families` lists each registered
+  capability once in the app-launch and the Backend Services document (#1225).
+
+### Changed
+
+- Breaking: `ResourceFamily` gains the `Extension` variant and
+  `ResourceSelector` the `Extension` variant, so a product that matches
+  either exhaustively adds an arm, and `SmartOptions` gains the
+  `family_capabilities` field, which a struct literal without
+  `..SmartOptions::default()` names (#1225).
 
 ## [0.42.0] - 2026-12-11
 
@@ -2954,7 +2985,8 @@ it issues no token and holds no key that signs one.
   `TODO(#N)` guards, the issue and pull request templates, the labels, the
   rulesets and the `crates-io` environment.
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.42.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.43.0...HEAD
+[0.43.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.42.0...ferrohealth-smart-v0.43.0
 [0.42.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.41.4...ferrohealth-smart-v0.42.0
 [0.41.4]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.41.3...ferrohealth-smart-v0.41.4
 [0.41.3]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.41.2...ferrohealth-smart-v0.41.3

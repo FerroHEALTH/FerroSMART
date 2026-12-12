@@ -182,9 +182,9 @@ exactly, as every FerroHEALTH product does:
 
 ```toml
 [dependencies]
-ferrohealth-smart = { version = "=0.42.0", features = ["axum", "openehr"] }
-ferrohealth-authz = { version = "=0.35.0", features = ["cedar"] }
-ferrohealth-session = { version = "=0.40.0", features = ["axum"] }
+ferrohealth-smart = { version = "=0.43.0", features = ["axum", "openehr"] }
+ferrohealth-authz = { version = "=0.36.0", features = ["cedar"] }
+ferrohealth-session = { version = "=0.41.0", features = ["axum"] }
 ```
 
 The release plan of each crate refuses a tag while this page or the crate's
