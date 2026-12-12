@@ -12,6 +12,34 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-12
+
+This release puts X25519 first again in the key exchange of every client
+FerroSMART builds over the rustls defaults, accepts PostgreSQL 18 as well as
+19, and moves the server to `ihe-atna` and `ehds-logging` 0.48.0. No
+configuration changes.
+
+### Changed
+
+- FerroSMART runs on `ferrohealth-server` 0.16.4 and `ferrohealth-config`
+  0.5.3, which change nothing it does, and its key exchange tests run
+  against the family's test peer from `ferrohealth-server` instead of a copy
+  of their own (#1200).
+- FerroSMART runs on PostgreSQL 18 as well as 19 and refuses a server older
+  than 18 at start instead of older than 19. PostgreSQL 19 stays the default
+  of the quickstart and the test suite; CI runs the store cases on both (#1211).
+- The server builds on `ihe-atna` and `ehds-logging` 0.48.0, the FerroAUDIT
+  release on the `openehr-*` 0.14 line, the line the products move to with
+  it (#1222).
+
+### Fixed
+
+- A client FerroSMART builds over the rustls defaults, reqwest's default
+  client included, falls back to X25519 again with a peer that lacks
+  X25519MLKEM768, where rustls 0.23.48 made it agree on P-384. FerroSMART
+  takes `ferrohealth-server` 0.16.5, whose `run::Run` installs the family
+  provider as the rustls process default, and `ferrohealth-telemetry` 0.6.4 (#1210).
+
 ## [0.12.1] - 2026-12-09
 
 This release fixes RUSTSEC-2026-0649 and RUSTSEC-2026-0650 in `serde_json`,
@@ -1410,7 +1438,8 @@ Shipped with functional changes because: the `url` fix is a lockfile move on `ma
   read its token response (SMART App Launch 2.2.0, Considerations for CORS
   support). Every other origin gets no CORS header (#560).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.12.1...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.12.2...HEAD
+[0.12.2]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.12.1...ferrosmart-v0.12.2
 [0.12.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.12.0...ferrosmart-v0.12.1
 [0.12.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.11.1...ferrosmart-v0.12.0
 [0.11.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.11.0...ferrosmart-v0.11.1
