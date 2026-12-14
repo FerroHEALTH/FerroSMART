@@ -928,7 +928,7 @@ fn p256_jwk(point: &[u8]) -> serde_json::Value {
 async fn a_private_key_jwt_client_sends_a_fresh_assertion_at_every_call() {
     let key = ec_key("op-1", Algorithm::Es256);
     let (issuer, client) = unauthenticated(&key).await;
-    let pair = rcgen::KeyPair::generate().expect("a key");
+    let pair = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).expect("a P-256 key");
     let certificate = rcgen::CertificateParams::new(vec![String::from("smart.example.org")])
         .expect("parameters")
         .self_signed(&pair)
