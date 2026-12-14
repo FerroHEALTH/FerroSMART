@@ -952,10 +952,7 @@ fn one_issuer_in_two_tables_is_refused_naming_both() {
         !issuer.contains("secret"),
         "the userinfo is masked: {issuer}"
     );
-    let shown = refused
-        .err()
-        .map(|error| error.to_string())
-        .unwrap_or_default();
+    let shown = refused.err().map_or_default(|error| error.to_string());
     assert!(!shown.contains("secret"), "{shown}");
 }
 

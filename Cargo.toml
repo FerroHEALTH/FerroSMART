@@ -8,10 +8,9 @@ members = ["crates/*", "app/*", "tools/*"]
 [workspace.package]
 version = "0.43.0"
 edition = "2024"
-rust-version = "1.98"
+rust-version = "1.99"
 license = "BUSL-1.1"
 repository = "https://github.com/FerroHEALTH/FerroSMART"
-homepage = "https://github.com/FerroHEALTH/FerroSMART"
 authors = ["Ruben Talstra"]
 
 # The authoritative third-party set. A crate takes a dependency with

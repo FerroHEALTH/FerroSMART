@@ -762,10 +762,7 @@ async fn a_contact_point_without_sender_constraint_required_fails_to_load() -> O
         matches!(refused, Err(ResourceError::ContactPointSender)),
         "{refused:?}"
     );
-    let message = refused
-        .err()
-        .map(|error| error.to_string())
-        .unwrap_or_default();
+    let message = refused.err().map_or_default(|error| error.to_string());
     assert!(message.contains("sender_constraint"), "{message}");
     Ok(())
 }

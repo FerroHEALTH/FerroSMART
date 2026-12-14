@@ -104,7 +104,7 @@ async fn logged_out(
 /// the provider's own origins alone, where every other page refuses any
 /// frame (RFC 9700 §4.16).
 fn framed(provider: Option<&LoginProvider>, status: StatusCode) -> Response {
-    let ancestors = provider.map(LoginProvider::origins).unwrap_or_default();
+    let ancestors = provider.map_or_default(LoginProvider::origins);
     let ancestors = if ancestors.is_empty() {
         String::from("'none'")
     } else {

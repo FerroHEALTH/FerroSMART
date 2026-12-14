@@ -112,7 +112,7 @@ fn without_a_name_several_eligible_issuers_are_refused_in_sorted_order() {
             panic!("several eligible issuers are refused: {refused:?}");
         };
         assert_eq!(issuers, &sorted, "the table order never shows");
-        let text = refused.err().map(|e| e.to_string()).unwrap_or_default();
+        let text = refused.err().map_or_default(|e| e.to_string());
         assert!(text.contains("described_issuer"), "{text}");
         assert!(text.contains(&format!("{PERSONS}, {PATIENTS}")), "{text}");
         assert!(!text.contains(FEDERATION), "{text}");
@@ -170,7 +170,7 @@ fn a_named_issuer_renders_with_its_userinfo_masked() {
     let named = SecretUrl::new("https://user:synthetic-password@unknown.example.org");
     let refused = describe(one_eligible(), Some(&named));
     let error = refused.err();
-    let shown = error.as_ref().map(ToString::to_string).unwrap_or_default();
+    let shown = error.as_ref().map_or_default(ToString::to_string);
     let debug = format!("{error:?}");
     assert!(shown.contains("unknown.example.org"), "{shown}");
     for text in [shown, debug] {
@@ -190,7 +190,7 @@ fn a_several_eligible_refusal_masks_every_userinfo() {
         candidate(PATIENTS, IssuerKind::Smart, Metadata::Available),
     ];
     let error = describe(candidates, None).err();
-    let shown = error.as_ref().map(ToString::to_string).unwrap_or_default();
+    let shown = error.as_ref().map_or_default(ToString::to_string);
     let debug = format!("{error:?}");
     assert!(shown.contains("a.example.org"), "{shown}");
     for text in [shown, debug] {

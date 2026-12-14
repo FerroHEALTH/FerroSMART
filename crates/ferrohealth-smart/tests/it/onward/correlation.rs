@@ -43,9 +43,9 @@ fn mapped() -> FederationSection {
 /// Returns an organisation of another party whose token carried `id` as its
 /// correlation id.
 fn organisation(id: Option<&str>) -> CallerKind {
-    let fields = id
-        .map(|value| BTreeMap::from([(Field::CorrelationId, Attribute::Text(String::from(value)))]))
-        .unwrap_or_default();
+    let fields = id.map_or_default(|value| {
+        BTreeMap::from([(Field::CorrelationId, Attribute::Text(String::from(value)))])
+    });
     CallerKind::ExternalOrganisation(Box::new(External::new("partner-app", fields)))
 }
 

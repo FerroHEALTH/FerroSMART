@@ -131,8 +131,7 @@ fn a_jwk_set_holding_a_private_member_is_refused_naming_the_member_never_its_val
         );
         let shown = refused
             .err()
-            .map(|error| format!("{error} {error:?}"))
-            .unwrap_or_default();
+            .map_or_default(|error| format!("{error} {error:?}"));
         assert!(shown.contains(&format!("`{member}`")), "{shown}");
         assert!(!shown.contains(secret), "no key value is shown: {shown}");
     }
@@ -152,8 +151,7 @@ fn a_jwk_set_holding_a_private_member_is_refused_naming_the_member_never_its_val
     );
     let shown = oct
         .err()
-        .map(|error| format!("{error} {error:?}"))
-        .unwrap_or_default();
+        .map_or_default(|error| format!("{error} {error:?}"));
     assert!(!shown.contains(secret), "no key value is shown: {shown}");
 }
 

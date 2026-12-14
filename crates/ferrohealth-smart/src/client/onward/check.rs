@@ -286,8 +286,7 @@ fn federation(
     let assessment = settings
         .assurance
         .as_ref()
-        .map(|assurance| assurance.assess(issued))
-        .unwrap_or_default();
+        .map_or_default(|assurance| assurance.assess(issued));
     let context = Context {
         section,
         audiences: target.audiences(),

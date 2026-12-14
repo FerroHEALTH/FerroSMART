@@ -237,8 +237,7 @@ pub(super) fn admit(
     }
     let assurance = admission
         .assurance
-        .map(|section| section.assess(&claims))
-        .unwrap_or_default();
+        .map_or_default(|section| section.assess(&claims));
     let federation = admission.federation.map(|section| Context {
         section,
         audiences: admission.audiences,

@@ -771,14 +771,13 @@ fn name_of(resource: &Value) -> String {
     let given = name
         .get("given")
         .and_then(Value::as_array)
-        .map(|given| {
+        .map_or_default(|given| {
             given
                 .iter()
                 .filter_map(Value::as_str)
                 .collect::<Vec<_>>()
                 .join(" ")
-        })
-        .unwrap_or_default();
+        });
     let family = name
         .get("family")
         .and_then(Value::as_str)

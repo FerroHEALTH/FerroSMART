@@ -421,8 +421,7 @@ fn level(row: &sqlx::postgres::PgRow, column: &str) -> Result<Option<AssuranceLe
 fn person_claims(row: &sqlx::postgres::PgRow) -> Result<PersonClaims, StoreError> {
     Ok(row
         .try_get::<Option<Json<PersonClaims>>, _>("person_claims")?
-        .map(|claims| claims.0)
-        .unwrap_or_default())
+        .map_or_default(|claims| claims.0))
 }
 
 /// Reads the `launch_context` column of `row`.

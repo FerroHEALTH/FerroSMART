@@ -1222,18 +1222,17 @@ fn shares_key(one: &serde_json::Value, other: &serde_json::Value) -> bool {
     let members = |set: &serde_json::Value| -> Vec<String> {
         set.get("keys")
             .and_then(serde_json::Value::as_array)
-            .map(|keys| {
+            .map_or_default(|keys| {
                 keys.iter()
                     .map(|key| {
                         ["kty", "crv", "n", "e", "x", "y"]
                             .iter()
-                            .map(|name| key.get(*name).map(ToString::to_string).unwrap_or_default())
+                            .map(|name| key.get(*name).map_or_default(ToString::to_string))
                             .collect::<Vec<_>>()
                             .join("|")
                     })
                     .collect()
             })
-            .unwrap_or_default()
     };
     let theirs = members(other);
     members(one).iter().any(|key| theirs.contains(key))

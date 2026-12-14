@@ -205,8 +205,7 @@ impl ReplayStore for Replays {
         Box::pin(async move {
             let until = until
                 .duration_since(SystemTime::UNIX_EPOCH)
-                .map(|elapsed| i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX))
-                .unwrap_or_default();
+                .map_or_default(|elapsed| i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX));
             self.0
                 .first_use(DPOP_ISSUER, proof.as_str(), until)
                 .await

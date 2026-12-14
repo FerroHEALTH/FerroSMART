@@ -266,9 +266,7 @@ async fn callback<P: Pages>(State(sign_in): State<SignIn<P>>, request: Request) 
     };
     // NOTE: RFC 6749 §10.12: a redirect whose query does not read carries no state, which the
     // exchange refuses as a mismatch before anything else it says is read.
-    let query = Query::<Callback>::try_from_uri(&parts.uri)
-        .map(|Query(query)| query)
-        .unwrap_or_default();
+    let query = Query::<Callback>::try_from_uri(&parts.uri).map_or_default(|Query(query)| query);
     let signed_in = match relying_party.exchange(&pending.sign_in, &query).await {
         Ok(signed_in) => signed_in,
         Err(error) => return sign_in.stop(parts, refused(error), removal).await,
