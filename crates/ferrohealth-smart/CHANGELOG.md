@@ -11,7 +11,24 @@ and this project adheres to
 
 ## [Unreleased]
 
-## [0.44.0] - Unreleased
+## [0.44.0] - 2026-12-14
+
+The crate builds on `ferrohealth-server` 0.17, so a product and the crate
+share one copy, and it declares Rust 1.99 as its minimum. A product moves
+from `=0.43.0` to `=0.44.0` together with `ferrohealth-server` 0.17;
+`ferrohealth-authz` 0.37.0 and `ferrohealth-session` 0.42.0 follow it.
+
+### Changed
+
+- The crate builds with Rust 1.100.1 and declares Rust 1.99 as its minimum
+  supported version (`rust-version`), the toolchain minus one minor release
+  as every FerroHEALTH crate does; it was 1.98. The manifest no longer sets
+  `homepage`, which repeated the `repository` URL (#1241).
+- Breaking: the crate builds on `ferrohealth-server` 0.17, another
+  compatibility line than 0.16, so a product moves to both together and
+  holds one copy. `sender::ClientCertificate::of_connection` reads the
+  `tls::PeerCertificates` its product's listener inserts only when both
+  name the same `ferrohealth-server` (#1242).
 
 ## [0.43.0] - 2026-12-12
 
@@ -2987,7 +3004,8 @@ it issues no token and holds no key that signs one.
   `TODO(#N)` guards, the issue and pull request templates, the labels, the
   rulesets and the `crates-io` environment.
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.43.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.44.0...HEAD
+[0.44.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.43.0...ferrohealth-smart-v0.44.0
 [0.43.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.42.0...ferrohealth-smart-v0.43.0
 [0.42.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.41.4...ferrohealth-smart-v0.42.0
 [0.41.4]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.41.3...ferrohealth-smart-v0.41.4
