@@ -18,6 +18,11 @@
 //! their proxies are never exchanged this way. No specification governs
 //! the assertion: our own design.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an OAuth 2.0, OpenID Connect or SMART document is a JSON object whose members take any JSON type"
+)]
+
 use std::time::Duration;
 
 use serde_json::{Map, Value};
@@ -365,6 +370,10 @@ mod tests {
 
     use super::*;
 
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn grant(fhir_user: Option<&str>, scope: &str) -> GrantRecord {
         GrantRecord {
             id: String::from("g-1"),

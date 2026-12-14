@@ -6,6 +6,11 @@
 //! JWT bearer grant, each with a person's subject token and the token its
 //! exchange issues.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the tests' fixtures and wire assertions are JSON"
+)]
+
 use std::sync::Arc;
 
 use base64::Engine as _;
@@ -107,6 +112,10 @@ impl Flavor {
 
     /// Returns the claims of a person's token addressed to the requesting
     /// client, issued at `now`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(crate) fn subject_claims(self, now: i64) -> Value {
         json!({
             "iss": self.issuer(), "sub": "person-1", "aud": self.client_id(),
@@ -117,6 +126,10 @@ impl Flavor {
 
     /// Returns the claims of the token an exchange of `subject` issues at
     /// `now`, living 300 seconds.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(crate) fn issued_claims(self, subject: &Value, now: i64) -> Value {
         json!({
             "iss": self.issuer(), "sub": subject["sub"], "aud": "https://ehr.example.org",
@@ -137,6 +150,10 @@ impl Flavor {
     }
 
     /// Returns the success response carrying `token`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(crate) fn response(self, token: &str) -> Value {
         match self.grant() {
             OnwardGrant::TokenExchange => json!({
@@ -181,8 +198,8 @@ impl Harness {
         let server = MockServer::start().await;
         let client = ClientKey::new();
         let credentials = client.credentials(endpoint(&server, ROUTE), flavor.client_id());
-        let clock = TestClock::now();
-        let onward = Onward::with_clock(settings, credentials, clock.clone())
+        let clock = TestClock::starting_now();
+        let onward = Onward::with_clock(settings, credentials, Arc::<TestClock>::clone(&clock))
             .expect("the onward client builds");
         Self {
             flavor,
@@ -200,12 +217,20 @@ impl Harness {
     }
 
     /// Returns a person's subject token and its claims.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(crate) fn person(&self) -> (SubjectToken, Value) {
         let claims = self.flavor.subject_claims(self.now());
         (self.subject(&claims, CallerKind::Person), claims)
     }
 
     /// Returns the subject token of a caller of `kind` with `claims`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(crate) fn subject(&self, claims: &Value, kind: CallerKind) -> SubjectToken {
         subject_of(&sign(&self.key, claims), claims, kind)
     }
@@ -213,6 +238,10 @@ impl Harness {
     /// Mounts the harness token endpoint, answering a request that passes
     /// its checks with `issued` signed, expecting `actor` as the actor, and
     /// returns the token it issues.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(crate) async fn issue(&self, issued: &Value, actor: Option<&str>) -> String {
         let token = sign(&self.key, issued);
         Mock::given(method("POST"))
@@ -272,6 +301,10 @@ struct Endpoint {
 }
 
 impl Respond for Endpoint {
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn respond(&self, request: &Request) -> ResponseTemplate {
         match self.verify(request) {
             Ok(()) => ResponseTemplate::new(200).set_body_json(&self.response),
@@ -349,6 +382,10 @@ impl Endpoint {
 }
 
 /// Returns the `sub` of a JWS `token`'s payload.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn sub_of(token: &str) -> Option<String> {
     let payload = token.split('.').nth(1)?;
     let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD

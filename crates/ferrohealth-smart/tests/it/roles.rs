@@ -41,6 +41,10 @@ async fn a_token_carries_the_roles_of_the_default_claims() -> Result<(), Box<dyn
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn configured_paths_replace_the_default_claims() -> Result<(), Box<dyn StdError>> {
     let key = ec_key("k1", Algorithm::Es256);
     let issuer = Issuer::start(&[&key]).await;

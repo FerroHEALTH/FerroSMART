@@ -10,6 +10,11 @@
 //! out and [`clients`] reads them, which [`apply`] then writes as
 //! `ferrosmart client apply` does.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the tests' fixtures and wire assertions are JSON"
+)]
+
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -177,6 +182,10 @@ fn split(text: &str) -> (String, String) {
 /// Returns the client documents the `[[client]]` tables of `text` hold. A
 /// table may write `scope` as an array, which the document joins with
 /// spaces (RFC 7591 §2).
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) fn clients(text: &str) -> Vec<Value> {
     let (_, tables) = split(text);
     let table: toml::Table = toml::from_str(&tables).expect("the client tables read");
@@ -208,6 +217,10 @@ pub(crate) async fn set_secret(store: &Store, client_id: &str, secret: &str) {
 
 /// Writes each of `documents` to the registry as `ferrosmart client apply`
 /// does.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) async fn apply(state: &ferrosmart::server::AppState, documents: &[Value]) {
     for document in documents {
         let document = serde_json::from_value(document.clone()).expect("a client document");
@@ -219,6 +232,10 @@ pub(crate) async fn apply(state: &ferrosmart::server::AppState, documents: &[Val
 
 /// Returns `value` as a TOML inline value, for a JWK Set a `[[client]]`
 /// table holds by value.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) fn inline(value: &Value) -> String {
     toml::Value::try_from(value)
         .expect("a TOML value")
@@ -314,6 +331,10 @@ pub(crate) fn audit(settings: &Settings) -> Audit {
 }
 
 /// Returns whether `record` is one [`apply`] wrote when the case started.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) fn applied(record: &Value) -> bool {
     record
         .pointer("/agent/0/who/display")
@@ -323,6 +344,10 @@ pub(crate) fn applied(record: &Value) -> bool {
 
 /// Returns every `AuditEvent` `store` keeps after the case's clients were
 /// applied, oldest first.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) async fn records(store: &Store) -> Vec<Value> {
     let mut records = all_records(store).await;
     records.retain(|record| !applied(record));
@@ -330,6 +355,10 @@ pub(crate) async fn records(store: &Store) -> Vec<Value> {
 }
 
 /// Returns every `AuditEvent` `store` keeps, oldest first.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) async fn all_records(store: &Store) -> Vec<Value> {
     let mut records = store
         .audit_records(&AuditQuery {
@@ -396,6 +425,10 @@ fn shared_url(admin: &str, schema: Option<&str>) -> String {
 impl Database {
     /// Creates a fresh schema in [`SHARED`] with the migrations applied,
     /// creating that database first when no case has.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test-run switch is an environment variable of the test runner, which is no configuration"
+    )]
     pub(crate) async fn create() -> Self {
         let admin = std::env::var(ENV)
             .expect("FERROSMART_TEST_PG_URL names the PostgreSQL server to test against");
@@ -463,7 +496,7 @@ impl Database {
     }
 
     /// Drops the schema.
-    pub(crate) async fn drop(mut self, store: Store) {
+    pub(crate) async fn drop_schema(mut self, store: Store) {
         drop(store);
         dispose(&self.shared, &self.name).await;
         self.disposed = true;
@@ -507,6 +540,10 @@ async fn dispose(shared: &str, name: &str) {
 /// # Errors
 ///
 /// Returns the first constraint the record breaks.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) fn iua_71(record: &Value) -> Result<(), String> {
     let at = |pointer: &str| record.pointer(pointer);
     let coded = |value: Option<&Value>, system: &str, code: &str| {
@@ -625,6 +662,10 @@ pub(crate) async fn commit(mut tx: Transaction) {
 
 /// Returns the FerroSMART event codes of `records`, in order: each
 /// record's subtype in `urn:ferrosmart:audit-event`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) fn events(records: &[Value]) -> Vec<String> {
     records
         .iter()
@@ -638,6 +679,10 @@ pub(crate) fn events(records: &[Value]) -> Vec<String> {
 
 /// Returns the basis each `authorization-code` record of `records` names,
 /// in order: the `basis` detail of its entity.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) fn bases(records: &[Value]) -> Vec<String> {
     records
         .iter()
@@ -658,6 +703,10 @@ const OWN_EVENTS: &str = "urn:ferrosmart:audit-event";
 /// Returns the caller `token` is read as by a resource server for
 /// `audience` that trusts FerroSMART's `issuer` with the deployment's `keys`
 /// over the defaults, with the published JWK Set `jwks` as its key set.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) async fn read_at_resource_server(
     jwks: &Value,
     issuer: &str,
@@ -726,6 +775,10 @@ pub(crate) const GRANT_TYPES: [&str; 8] = [
 ];
 
 /// Returns the grant types the metadata `document` lists.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) fn listed_grants(document: &Value) -> Vec<String> {
     document["grant_types_supported"]
         .as_array()

@@ -43,6 +43,10 @@ impl wiremock::Respond for Declaring {
 
 /// FerroSMART over an openEHR server that lists purposes, with what the
 /// server saw.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 struct Listing {
     /// FerroSMART.
     smart: Smart,
@@ -139,6 +143,10 @@ async fn at_picker(listing: &Listing) -> String {
 
 /// Returns the purpose codes the access records of the EHR lookups in
 /// `stored` name in `purposeOfEvent`, with their systems.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn purposes_of_event(stored: &[Value]) -> Vec<Vec<(String, String)>> {
     lookups(stored)
         .into_iter()

@@ -31,6 +31,10 @@ use crate::support::ec_key;
 
 /// Starts a token endpoint that answers a request carrying a `DPoP` proof
 /// with a token of `token_type`, and returns it with the issued token.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn endpoint_issuing(token_type: &str) -> (MockServer, String, serde_json::Value) {
     let server = MockServer::start().await;
     let authority = ec_key("as-2026", Algorithm::Es256);
@@ -62,7 +66,7 @@ fn onward(server: &MockServer, key: &Arc<DpopKey>) -> Onward {
     Onward::with_clock(
         Flavor::Generic.settings(3600),
         credentials,
-        TestClock::now(),
+        TestClock::starting_now(),
     )
     .expect("the onward client builds")
 }

@@ -19,6 +19,10 @@ const ALICE: &str = "alice";
 /// Records a grant of `app` for `subject` with `access`, in the upstream
 /// session `session` when one is named, with a refresh token and an access
 /// token; returns the grant id and the refresh token.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn granted(
     server: &Server,
     subject: &str,
@@ -53,6 +57,10 @@ async fn granted(
 }
 
 /// Returns the answer of refreshing `token` for the public `app`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn refreshed(server: &Server, token: &str) -> (StatusCode, Value) {
     let form = vec![
         (String::from("grant_type"), String::from("refresh_token")),
@@ -65,6 +73,10 @@ async fn refreshed(server: &Server, token: &str) -> (StatusCode, Value) {
 
 /// Sends `method` to `path` with the admin `token` and holds the answer to
 /// the schema the OpenAPI document gives `template` for its status.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn checked(
     server: &Server,
     method: Method,
@@ -87,6 +99,10 @@ async fn checked(
 }
 
 /// Returns the ids of the grants `body` lists.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn grant_ids(body: &Value) -> Vec<&str> {
     body["grants"]
         .as_array()
@@ -244,6 +260,10 @@ async fn a_revoked_grant_s_refresh_token_is_refused_and_the_record_names_the_adm
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn withdrawing_a_consent_forgets_it_and_revokes_the_client_s_grants() {
     let server = Server::start().await;
     let admin = server.token("admin", "system/admin", ISSUER).await;
@@ -307,6 +327,10 @@ async fn withdrawing_a_consent_forgets_it_and_revokes_the_client_s_grants() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn ending_a_person_s_sessions_ends_their_online_access_alone() {
     let server = Server::start().await;
     let admin = server.token("admin", "system/admin", ISSUER).await;

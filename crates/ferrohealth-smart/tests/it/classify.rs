@@ -5,6 +5,11 @@
 //! signed token in, a `Caller` with its `CallerKind` out, every refusal a
 //! typed `Rejection::Unclassified`.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the tests' fixtures and wire assertions are JSON"
+)]
+
 use std::error::Error as StdError;
 
 use ferrohealth_smart::jws::algorithm::Algorithm;
@@ -58,6 +63,10 @@ impl Harness {
 
     /// Returns the caller `claims` authenticate as, under the profile as
     /// `tweak` leaves it.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn admit(
         &self,
         tweak: impl FnOnce(&mut Profile),
@@ -80,6 +89,10 @@ impl Harness {
 }
 
 /// The claims of a user's token through [`APP`] granting `scope`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn user(scope: &str) -> Value {
     json!({
         "iss": ISSUER, "aud": AUDIENCE, "sub": "pairwise-person-1",
@@ -89,6 +102,10 @@ fn user(scope: &str) -> Value {
 }
 
 /// Returns `claims` with `name` set to `value`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn with(mut claims: Value, name: &str, value: Value) -> Value {
     if let Some(object) = claims.as_object_mut() {
         object.insert(name.to_owned(), value);
@@ -98,6 +115,10 @@ fn with(mut claims: Value, name: &str, value: Value) -> Value {
 
 /// The claims of a user's token whose `fhirUser` is `fhir_user`, with the
 /// patient in context.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn with_fhir_user(fhir_user: &str, scope: &str) -> Value {
     with(
         with(user(scope), "fhirUser", json!(fhir_user)),
@@ -120,6 +141,10 @@ fn keep(_: &mut Profile) {}
 // NOTE: RFC 9068 §2.2 and §5: a client credentials token's `sub` names its
 // client; SMART App Launch 2.2.0, Backend Services.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_client_credentials_token_is_a_system() -> Outcome {
     let claims = json!({
         "iss": ISSUER, "aud": AUDIENCE, "sub": MACHINE, "client_id": MACHINE,
@@ -226,6 +251,10 @@ async fn a_related_person_represents_the_patient_in_context() -> Outcome {
 // NOTE: RFC 8693 §4.1: `act` names "the acting party to whom authority has
 // been delegated" by `iss` and `sub`; prior actors are informational only.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_rfc_8693_actor_is_read_as_asserted() -> Outcome {
     let h = Harness::new();
     let own = with_fhir_user(&format!("Patient/{PATIENT}"), "patient/Observation.rs");

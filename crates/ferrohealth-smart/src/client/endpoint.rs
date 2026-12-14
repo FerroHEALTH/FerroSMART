@@ -4,6 +4,11 @@
 //! The calls to the authorization server: the metadata read that finds
 //! the token endpoint, and the token requests of every grant.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "client authentication writes and reads JWT claim sets, key sets and token responses whose members take any JSON type (RFC 7523, RFC 7517, RFC 6749 section 5.1)"
+)]
+
 use http::HeaderValue;
 use http::StatusCode;
 use secrecy::ExposeSecret;

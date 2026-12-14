@@ -44,6 +44,10 @@ async fn start(settings: &str) -> Smart {
 }
 
 /// Pushes `pairs` and returns the status and the answer.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn push(smart: &Smart, pairs: &[(&str, &str)]) -> (StatusCode, http::HeaderMap, Value) {
     let (status, headers, body) = smart.post("/par", pairs, None).await;
     (
@@ -202,6 +206,10 @@ async fn a_client_that_requires_par_is_refused_a_plain_request() {
 // NOTE: RFC 9126 §5, the metadata names the endpoint and whether every request
 // arrives through it.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_metadata_names_the_endpoint_and_the_servers_requirement() {
     for (settings, required) in [
         ("", false),
@@ -240,6 +248,10 @@ async fn the_metadata_names_the_endpoint_and_the_servers_requirement() {
 // NOTE: RFC 9207 §3, a server whose authorization responses carry `iss` says so
 // in its metadata.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_metadata_says_every_authorization_response_carries_iss() {
     let smart = start("").await;
     let path = smart.settings.metadata_path();

@@ -347,6 +347,10 @@ pub const SWEEP_INTERVAL: Duration = Duration::from_secs(60);
 /// Deletes the expired rows, and the recent patients older than
 /// `retention`, every [`SWEEP_INTERVAL`]; a failed sweep is logged and the
 /// next one tries again.
+#[expect(
+    clippy::infinite_loop,
+    reason = "the task runs until it is dropped, and an async fn cannot return `!`"
+)]
 async fn sweep(store: Store, retention: Duration) {
     let mut interval = tokio::time::interval(SWEEP_INTERVAL);
     loop {

@@ -31,6 +31,10 @@ fn public(mut form: Vec<(String, String)>, client: &str) -> Vec<(String, String)
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn revoking_a_refresh_token_revokes_its_whole_grant() {
     let server = Server::start().await;
     let grant = server
@@ -70,6 +74,10 @@ async fn revoking_a_refresh_token_revokes_its_whole_grant() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn revoking_an_access_token_revokes_it_alone() {
     let server = Server::start().await;
     let grant = server
@@ -99,6 +107,10 @@ async fn revoking_an_access_token_revokes_it_alone() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_revocation_whose_record_cannot_be_committed_revokes_nothing() {
     let server = Server::start().await;
     let grant = server
@@ -147,6 +159,10 @@ async fn a_backend_service_revokes_its_own_access_token() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_unknown_or_already_revoked_token_answers_200() {
     let server = Server::start().await;
     // NOTE: RFC 7009 §2.2, an invalid token answers 200.
@@ -168,6 +184,10 @@ async fn an_unknown_or_already_revoked_token_answers_200() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_token_of_another_client_is_refused_and_stays_active() {
     let server = Server::start().await;
     let token = server.token("export", "system/Patient.rs", RESOURCE).await;

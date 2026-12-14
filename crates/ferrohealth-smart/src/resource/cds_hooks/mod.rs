@@ -17,6 +17,11 @@
 //! The bound on a JWT's lifetime, the replay key and the lazy read of each
 //! key set are our own design.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a CDS Hooks client's JWT carries a claim set whose members take any JSON type (CDS Hooks 2.0.1, Trusting CDS Clients)"
+)]
+
 pub mod config;
 
 use std::fmt;
@@ -347,7 +352,7 @@ impl CdsHooks {
             jwks_max_age: section.jwks_max_age.get(),
             jwks_refresh_interval: section.jwks_refresh_interval.get(),
             replay: Replay {
-                store: memory.clone(),
+                store: Arc::<MemoryReplayStore>::clone(&memory),
                 memory: Some(memory),
             },
         })

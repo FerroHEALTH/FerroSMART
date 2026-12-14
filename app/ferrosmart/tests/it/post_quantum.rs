@@ -388,6 +388,10 @@ mod platform_root {
     }
 
     #[tokio::test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the parent test names the stand-in's port through the child process's environment"
+    )]
     async fn a_child_reaches_the_stand_in() {
         use ferrohealth_smart::config::TlsBuilder as _;
         let Some(port) = std::env::var(PORT).ok() else {

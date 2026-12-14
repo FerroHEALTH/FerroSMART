@@ -35,6 +35,10 @@ async fn smart_holding(acr: Option<&str>) -> Smart {
 /// Sends the authorization request `overrides`, logs in upstream with an ID
 /// Token whose `acr` is `acr`, when set, and returns the upstream request
 /// and where the callback sends the browser.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn log_in(smart: &Smart, overrides: &[(&str, &str)], acr: Option<&str>) -> (Url, Url) {
     let (status, headers, page) = smart.get(&authorize_path(overrides), None).await;
     assert_eq!(StatusCode::SEE_OTHER, status, "{page}");
@@ -58,6 +62,10 @@ async fn log_in(smart: &Smart, overrides: &[(&str, &str)], acr: Option<&str>) ->
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_login_carries_its_eidas_level_and_auth_time_into_both_tokens() {
     let smart = Smart::start().await;
     let before = jiff::Timestamp::now().as_second();
@@ -194,6 +202,10 @@ async fn a_refresh_keeps_the_login_s_level_and_time() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn both_documents_name_the_eidas_levels_the_providers_map() {
     let smart = Smart::start().await;
     for path in [

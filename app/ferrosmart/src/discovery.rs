@@ -10,6 +10,11 @@
 //! ([`ferrohealth_smart::resource::configuration`]), from the metadata, so
 //! the two never disagree.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an OAuth 2.0, OpenID Connect or SMART document is a JSON object whose members take any JSON type"
+)]
+
 use ferrohealth_smart::metadata::ServerMetadata;
 use ferrohealth_smart::resource::configuration::{
     self, OpenIdConnect, PermissionCapability, Purpose, SmartOptions,

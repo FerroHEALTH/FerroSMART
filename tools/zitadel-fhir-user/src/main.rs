@@ -28,7 +28,6 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use aws_lc_rs::hmac;
 use axum::Router;
@@ -38,7 +37,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use base64::Engine as _;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
 
 /// The header ZITADEL signs each call in.
 const SIGNATURE_HEADER: &str = "zitadel-signature";
@@ -49,6 +48,40 @@ const METADATA_KEY: &str = "fhir_user";
 /// The claim the target appends.
 const CLAIM: &str = "fhirUser";
 
+/// The part of a `preuserinfo` call the target reads: the user's metadata
+/// (ZITADEL's `actions/usage.mdx`, `PreUserinfo`).
+#[derive(Debug, Deserialize)]
+struct Payload {
+    /// The user's metadata, each value base64-encoded.
+    #[serde(default)]
+    user_metadata: Vec<Metadata>,
+}
+
+/// One metadata entry of the user.
+#[derive(Debug, Deserialize)]
+struct Metadata {
+    /// The metadata key.
+    key: String,
+    /// The value, base64-encoded.
+    value: String,
+}
+
+/// The answer to a `preuserinfo` call: the claims to append.
+#[derive(Debug, Serialize)]
+struct Answer {
+    /// The claims, each a key and its value.
+    append_claims: Vec<Claim>,
+}
+
+/// One appended claim.
+#[derive(Debug, Serialize)]
+struct Claim {
+    /// The claim name.
+    key: &'static str,
+    /// The claim value.
+    value: String,
+}
+
 /// What every call reads.
 #[derive(Debug)]
 struct Target {
@@ -57,6 +90,10 @@ struct Target {
 }
 
 #[tokio::main(flavor = "current_thread")]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the example's deployment names its address and key file in the environment, as its module documentation says"
+)]
 async fn main() -> ExitCode {
     let Some(signing_key_file) = std::env::var_os("ZITADEL_FHIR_USER_SIGNING_KEY_FILE") else {
         eprintln!("zitadel-fhir-user: ZITADEL_FHIR_USER_SIGNING_KEY_FILE names no file");
@@ -97,20 +134,18 @@ async fn answer(State(target): State<Arc<Target>>, headers: HeaderMap, body: Byt
         .get(SIGNATURE_HEADER)
         .and_then(|value| value.to_str().ok())
         .unwrap_or_default();
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs());
+    let now = u64::try_from(jiff::Timestamp::now().as_second()).unwrap_or_default();
     if !verified(key.trim_ascii(), signature, &body, now) {
         return StatusCode::UNAUTHORIZED.into_response();
     }
-    let Ok(payload) = serde_json::from_slice::<Value>(&body) else {
+    let Ok(payload) = serde_json::from_slice::<Payload>(&body) else {
         return StatusCode::BAD_REQUEST.into_response();
     };
-    let claims: Vec<Value> = fhir_user(&payload)
-        .map(|value| json!({ "key": CLAIM, "value": value }))
+    let append_claims = fhir_user(&payload)
+        .map(|value| Claim { key: CLAIM, value })
         .into_iter()
         .collect();
-    axum::Json(json!({ "append_claims": claims })).into_response()
+    axum::Json(Answer { append_claims }).into_response()
 }
 
 /// Returns whether `header` signs `payload` with `key` at most
@@ -159,14 +194,12 @@ fn decode_hex(text: &str) -> Option<Vec<u8>> {
 
 /// Returns the user's `fhirUser`: the value of the metadata key
 /// [`METADATA_KEY`], which the payload carries base64-encoded, as text.
-fn fhir_user(payload: &Value) -> Option<String> {
-    let encoded = payload
-        .get("user_metadata")?
-        .as_array()?
+fn fhir_user(payload: &Payload) -> Option<String> {
+    let encoded = &payload
+        .user_metadata
         .iter()
-        .find(|entry| entry.get("key").and_then(Value::as_str) == Some(METADATA_KEY))?
-        .get("value")?
-        .as_str()?;
+        .find(|entry| entry.key == METADATA_KEY)?
+        .value;
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(encoded)
         .ok()?;
@@ -213,21 +246,27 @@ mod tests {
 
     #[test]
     fn the_fhir_user_metadata_becomes_the_claim() {
-        let payload = json!({
-            "user_metadata": [
-                { "key": "department", "value": "Y2FyZGlvbG9neQ==" },
-                { "key": "fhir_user", "value": "aHR0cHM6Ly9laHIuZXhhbXBsZS5vcmcvZmhpci9QcmFjdGl0aW9uZXIvMQ==" }
-            ]
-        });
+        let payload: Payload = serde_json::from_str(
+            r#"{
+                "user_metadata": [
+                    { "key": "department", "value": "Y2FyZGlvbG9neQ==" },
+                    { "key": "fhir_user", "value": "aHR0cHM6Ly9laHIuZXhhbXBsZS5vcmcvZmhpci9QcmFjdGl0aW9uZXIvMQ==" }
+                ]
+            }"#,
+        )
+        .expect("a payload");
         assert_eq!(
             Some(String::from("https://ehr.example.org/fhir/Practitioner/1")),
             fhir_user(&payload)
         );
-        assert_eq!(None, fhir_user(&json!({ "user_metadata": [] })));
-        assert_eq!(None, fhir_user(&json!({})));
+        let read = |text: &str| serde_json::from_str::<Payload>(text).expect("a payload");
+        assert_eq!(None, fhir_user(&read(r#"{ "user_metadata": [] }"#)));
+        assert_eq!(None, fhir_user(&read("{}")));
         assert_eq!(
             None,
-            fhir_user(&json!({ "user_metadata": [{ "key": "fhir_user", "value": "%%" }] })),
+            fhir_user(&read(
+                r#"{ "user_metadata": [{ "key": "fhir_user", "value": "%%" }] }"#
+            )),
             "a value that is no base64"
         );
     }

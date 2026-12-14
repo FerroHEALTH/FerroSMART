@@ -26,6 +26,14 @@
 //! token exchange (RFC 8693 §2.1) or the JWT bearer grant (RFC 7523 §2.1),
 //! and refuses one that fails the onward check.
 
+#![cfg_attr(
+    feature = "schema",
+    expect(
+        clippy::disallowed_types,
+        reason = "the `schema` feature's schemars derive expands to serde_json::Map"
+    )
+)]
+
 pub mod assertion;
 pub mod authorization_details;
 pub mod binding;
@@ -883,6 +891,10 @@ mod tests {
 
     #[cfg(feature = "fetch")]
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn the_assertion_audience_and_type_follow_the_security_profile() {
         use super::{CLIENT_AUTHENTICATION_TYP, SecurityProfile, endpoint, fapi2};
         use url::Url;

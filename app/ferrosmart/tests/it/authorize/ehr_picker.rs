@@ -19,6 +19,10 @@ pub(super) const SCOPE: &str = "openid fhirUser launch/patient patient/compositi
 /// An openEHR server that holds the EHR [`EHR_ID`] of one subject, which
 /// only the person whose `fhirUser` is `Practitioner/synthetic-1` may see,
 /// and keeps the claims of every token it was shown.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(super) struct OpenEhr {
     /// The subject id of the EHR, in [`NAMESPACE`].
     pub(super) subject: &'static str,
@@ -27,6 +31,10 @@ pub(super) struct OpenEhr {
 }
 
 impl wiremock::Respond for OpenEhr {
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn respond(&self, request: &wiremock::Request) -> ResponseTemplate {
         let token = request
             .headers
@@ -60,6 +68,10 @@ impl wiremock::Respond for OpenEhr {
 
 /// Starts FerroSMART over an openEHR server whose subjects are named in
 /// [`NAMESPACE`], and returns them with the claims the server sees.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(super) async fn ehr_launch() -> (Smart, String, Arc<std::sync::Mutex<Vec<Value>>>, MockServer) {
     let openehr = MockServer::start().await;
     let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
@@ -91,6 +103,10 @@ async fn over(base: &str) -> Smart {
 }
 
 /// Returns the access records of `stored` that look an EHR up by subject.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(super) fn lookups(stored: &[Value]) -> Vec<&Value> {
     stored
         .iter()
@@ -110,6 +126,10 @@ pub(super) fn lookups(stored: &[Value]) -> Vec<&Value> {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_standalone_launch_at_an_openehr_server_picks_the_ehr_the_person_may_see() {
     let (smart, base, seen, _openehr) = ehr_launch().await;
     let cookie = to_picker_asking(

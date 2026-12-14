@@ -6,6 +6,11 @@
 //! entry in, an `ExternalPerson` or `ExternalOrganisation` out, every
 //! refusal a typed `Rejection::Unclassified`.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the tests' fixtures and wire assertions are JSON"
+)]
+
 use std::collections::BTreeMap;
 use std::error::Error as StdError;
 
@@ -89,6 +94,10 @@ fn assurance() -> AssuranceSection {
 
 /// The claims of an IUA token naming a professional, shaped as the IHE IUA
 /// §3.71.4.2.2.1.3 example with the required claims of §3.71.4.2.2.1.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) fn professional() -> Value {
     json!({
         "iss": ISSUER, "sub": "b3ca1045-aa8b-42f9-9fd9-e0cbf5cb90a7",
@@ -132,6 +141,10 @@ impl Harness {
     }
 
     /// Returns the settings of the issuer under `section`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn settings(&self, section: FederationSection) -> Settings {
         let set = json!({ "keys": [self.key.jwk.clone()] }).to_string();
         let mut settings = Settings::new(ISSUER, AUDIENCE, IssuerKind::Federation);
@@ -145,6 +158,10 @@ impl Harness {
     }
 
     /// Returns the caller `claims` authenticate under `section`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(crate) async fn admit(
         &self,
         section: FederationSection,
@@ -225,6 +242,10 @@ async fn an_iua_token_is_an_external_person_as_asserted() -> Outcome {
 // carry the professional's identifier and role in the same generic fields, each
 // value with its own code system (2026/2099 Annex Table 1).
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_uzi_token_and_another_token_share_the_generic_fields() -> Outcome {
     let section = FederationSection {
         fields: {
@@ -317,6 +338,10 @@ fn no_field_names_a_country() -> Outcome {
 // NOTE: 2026/2099 Annex Table 1 makes every professional field mandatory, so a
 // partial professional is refused naming each missing field, never an organisation.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_partial_professional_is_refused_naming_the_missing_fields() -> Outcome {
     let mut claims = professional();
     let iua = claims
@@ -341,6 +366,10 @@ async fn a_partial_professional_is_refused_naming_the_missing_fields() -> Outcom
 // NOTE: IHE IUA §3.71.4.2.2.1: `sub` is the client_id when no user is known; with
 // no professional field, only an explicit organisation statement makes an organisation.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_organisation_needs_an_attested_statement() -> Outcome {
     let organisation = json!({
         "iss": ISSUER, "sub": "partner-app", "client_id": "partner-app",
@@ -663,6 +692,10 @@ mod nuts {
 
     /// Returns the active response of a Nuts token whose presentation holds
     /// a credential of `types`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn response(issuer: &str, types: &[&str]) -> Value {
         json!({
             "active": true,

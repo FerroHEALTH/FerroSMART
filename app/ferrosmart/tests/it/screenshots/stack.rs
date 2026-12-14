@@ -51,6 +51,10 @@ const PATIENTS: [(&str, &str, &str, &str, &str); 3] = [
 struct Patients;
 
 impl wiremock::Respond for Patients {
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn respond(&self, request: &wiremock::Request) -> ResponseTemplate {
         let resource = |(id, given, family, born, record): (&str, &str, &str, &str, &str)| {
             json!({
@@ -442,7 +446,7 @@ impl Stack {
     /// Stops the server and drops the database.
     pub(crate) async fn stop(self) {
         self.served.abort();
-        self.database.drop(self.store).await;
+        self.database.drop_schema(self.store).await;
     }
 }
 
@@ -479,6 +483,10 @@ impl Stack {
     /// Returns the nonce of the request the wallet page of `cookie` hands the
     /// Digital Credentials API, and the answer a wallet gives it: the PID
     /// bound to the page's origin, encrypted to the request's key.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(crate) async fn wallet_answer(&self, cookie: &str) -> (String, Value) {
         let (status, _, page) = self.get("/wallet", Some(cookie)).await;
         assert_eq!(StatusCode::OK, status, "{page}");

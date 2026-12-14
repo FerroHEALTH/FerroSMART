@@ -37,6 +37,10 @@ const TOKEN_URL: &str = "https://smart.example.org/token";
 const JWT_BEARER: &str = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
 
 /// The answer of one request: the status, the headers and the JSON body.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) type Answer = (StatusCode, http::HeaderMap, Value);
 
 /// A running server over a fresh database with seven clients: `export`, a
@@ -70,6 +74,10 @@ impl Server {
     /// Starts the server with `extra` appended to its configuration, such
     /// as its own `[[ferrosmart.resource]]` tables, logging people in at
     /// the providers it configures.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(crate) async fn start_with(extra: &str) -> Self {
         let keys = Keys::new();
         let pem = std::fs::read(ec_key(keys.dir.path(), "client.pem")).expect("the key reads");
@@ -165,6 +173,10 @@ impl Server {
     }
 
     /// Returns a fresh assertion of the confidential client `client`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(crate) fn assertion(&self, client: &str) -> String {
         let now = jiff::Timestamp::now().as_second();
         let claims = json!({"iss": client, "sub": client, "aud": TOKEN_URL, "exp": now + 120, "jti": unique()});
@@ -234,6 +246,10 @@ impl Server {
 
     /// Sends `method` to `path` with the JSON `body`, and `bearer` as the
     /// access token.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(crate) async fn call(
         &self,
         method: http::Method,
@@ -275,6 +291,10 @@ impl Server {
 
     /// Returns an access token the client credentials grant issues to
     /// `client` for `scope` at `resource`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(crate) async fn token(&self, client: &str, scope: &str, resource: &str) -> String {
         let mut form = self.credentials(client);
         form.extend([
@@ -294,6 +314,10 @@ impl Server {
     }
 
     /// Returns what `rs`, authenticated by its assertion, learns of `token`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(crate) async fn introspect(&self, token: &str) -> Value {
         let mut form = self.credentials("rs");
         form.push((String::from("token"), token.to_owned()));
@@ -311,6 +335,10 @@ impl Server {
 
     /// Records a grant of `client` about the person `alice`, with the
     /// launch context `context`, and returns its id.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(crate) async fn grant(
         &self,
         client: &str,
@@ -358,6 +386,10 @@ impl Server {
     /// Signs and records an access token of `client` under the grant
     /// `grant_id`, as the code flow issues one, lapsing `lifetime` seconds
     /// from now.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(crate) async fn access(
         &self,
         client: &str,
@@ -403,7 +435,7 @@ impl Server {
     /// Drops the database.
     pub(crate) async fn stop(mut self) {
         if let Some(database) = self.database.take() {
-            database.drop(self.store).await;
+            database.drop_schema(self.store).await;
         }
     }
 }
@@ -433,6 +465,10 @@ pub(crate) fn unique() -> String {
 /// The answer RFC 7662 §2.2 fixes for a token that is not active: "the
 /// authorization server MUST return an introspection response with the
 /// 'active' field set to 'false'", and nothing else here.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) fn inactive() -> Value {
     json!({ "active": false })
 }
@@ -457,6 +493,10 @@ async fn an_active_backend_services_token_answers_what_smart_requires() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_token_issued_under_a_grant_carries_its_launch_context() {
     let server = Server::start().await;
     let context = json!({"patient": "123", "need_patient_banner": true, "smart_style_url": "https://smart.example.org/style.json"});
@@ -485,6 +525,10 @@ async fn a_token_issued_under_a_grant_carries_its_launch_context() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_active_refresh_token_answers_its_grant() {
     let server = Server::start().await;
     let grant = server
@@ -509,6 +553,10 @@ async fn an_active_refresh_token_answers_its_grant() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_unknown_or_forged_token_is_inactive() {
     let server = Server::start().await;
     assert_eq!(inactive(), server.introspect("not-a-token").await);
@@ -533,6 +581,10 @@ async fn an_unknown_or_forged_token_is_inactive() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_expired_token_is_inactive() {
     let server = Server::start().await;
     let grant = server
@@ -546,6 +598,10 @@ async fn an_expired_token_is_inactive() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_revoked_grant_s_tokens_are_inactive() {
     let server = Server::start().await;
     let grant = server
@@ -562,6 +618,10 @@ async fn a_revoked_grant_s_tokens_are_inactive() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_online_refresh_token_ends_with_its_upstream_session() {
     let server = Server::start().await;
     let session = unique();
@@ -590,6 +650,10 @@ async fn an_online_refresh_token_ends_with_its_upstream_session() {
 
 // NOTE: RFC 9068 §2.2.3.1, roles are a person's; a Backend Services token has none.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_backend_services_token_carries_no_roles() {
     let server = Server::start().await;
     let token = server.token("export", "system/Patient.rs", RESOURCE).await;
@@ -601,6 +665,10 @@ async fn a_backend_services_token_carries_no_roles() {
 
 // NOTE: RFC 9068 §2.2.3.1; the introspection answer carries what the JWT does.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_person_s_token_answers_their_mapped_roles() {
     let server = Server::start().await;
     let id = unique();

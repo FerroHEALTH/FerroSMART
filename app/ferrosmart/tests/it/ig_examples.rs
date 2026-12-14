@@ -121,6 +121,10 @@ impl Server {
 
     /// Posts the form `pairs` to `path` with `authorization`, if any, and
     /// returns the status and the JSON body.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn post(
         &self,
         path: &str,
@@ -158,7 +162,7 @@ impl Server {
 
     /// Drops the database.
     async fn stop(self) {
-        self.database.drop(self.store).await;
+        self.database.drop_schema(self.store).await;
     }
 }
 
@@ -246,6 +250,10 @@ async fn holds_but_expired(server: &Server, assertion: &str, case: &str) {
 // NOTE: SMART App Launch 2.2.0, Client Authentication: Asymmetric, Worked example,
 // and the notebook's RS384 and ES384 signatures over the same claims.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_worked_example_s_rs384_and_es384_assertions_verify() {
     let rs384: Value = serde_json::from_str(RS384_KEYS).expect("JSON");
     let es384: Value = serde_json::from_str(ES384_KEYS).expect("JSON");
@@ -275,6 +283,10 @@ async fn the_worked_example_s_rs384_and_es384_assertions_verify() {
 // NOTE: SMART App Launch 2.2.0, Example App Launch for Asymmetric Client Auth and
 // Example Backend Services: the app's ES384 key registered as the page shows it.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_app_launch_and_backend_examples_assertions_verify() {
     let jwk = json!({
         "kty": "EC",

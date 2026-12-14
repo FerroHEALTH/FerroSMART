@@ -135,6 +135,10 @@ async fn a_token_outliving_its_subject_is_used_only_until_the_subjects_exp() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_cache_hit_that_no_longer_passes_the_check_is_refused_and_dropped() {
     let harness = Harness::start(Flavor::Generic).await;
     let now = harness.now();

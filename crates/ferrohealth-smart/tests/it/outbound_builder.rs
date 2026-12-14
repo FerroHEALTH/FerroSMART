@@ -72,6 +72,10 @@ impl Clock for ManualClock {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_moved_clock_renews_the_token_exactly_once_past_its_margin() {
     let server = MockServer::start().await;
     for (token, priority, times) in [("Qz7-first", 1, Some(1)), ("Qz7-second", 2, None)] {
@@ -103,7 +107,7 @@ async fn a_moved_clock_renews_the_token_exactly_once_past_its_margin() {
     );
     let clock = Arc::new(ManualClock(Mutex::new(Instant::now())));
     let client = OutboundClient::builder(&endpoint, KEY, &PemTls)
-        .clock(clock.clone())
+        .clock(Arc::<ManualClock>::clone(&clock))
         .build()
         .expect("a client");
     let url = client.url().join("Patient").expect("a URL");
@@ -223,7 +227,7 @@ async fn every_request_carries_the_headers_of_its_method_and_url() {
         .mount(&server)
         .await;
     let authorizer = Arc::new(Bound::default());
-    let client = plain_with(&server, authorizer.clone());
+    let client = plain_with(&server, Arc::clone(&authorizer));
     assert!(matches!(
         client.authorization(),
         Some(Authorization::Product(_))
@@ -270,7 +274,7 @@ async fn a_401_is_told_and_renewed_once_and_a_second_401_is_answered() {
         .mount(&server)
         .await;
     let authorizer = Arc::new(Bound::default());
-    let client = plain_with(&server, authorizer.clone());
+    let client = plain_with(&server, Arc::clone(&authorizer));
     let url = client.url().join("Patient").expect("a URL");
     let renewed = client
         .send(&Method::GET, &url, |request| request)
@@ -341,7 +345,7 @@ async fn every_retry_asks_the_authorization_again() {
         .mount(&server)
         .await;
     let authorizer = Arc::new(Bound::default());
-    let client = plain_with(&server, authorizer.clone());
+    let client = plain_with(&server, Arc::clone(&authorizer));
     let url = client.url().join("Patient").expect("a URL");
     let answer = client
         .send(&Method::GET, &url, |request| request)

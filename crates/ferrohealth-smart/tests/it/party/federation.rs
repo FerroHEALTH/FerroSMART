@@ -5,6 +5,11 @@
 //! naming another party's professional, and an attested organisation
 //! statement, each classified through the public API.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the tests' fixtures and wire assertions are JSON"
+)]
+
 use std::collections::BTreeMap;
 use std::error::Error as StdError;
 
@@ -68,6 +73,10 @@ fn section() -> FederationSection {
 
 /// Returns the claims of an IUA token naming a professional, as the IHE IUA
 /// §3.71.4.2.2.1.3 example shapes them.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn professional() -> Value {
     json!({
         "iss": ISSUER, "sub": REMOTE, "client_id": "partner-app", "aud": AUDIENCE,
@@ -91,6 +100,10 @@ fn professional() -> Value {
 }
 
 /// Returns the claims of an attested organisation statement (RFC 9396).
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn organisation() -> Value {
     json!({
         "iss": ISSUER, "sub": "partner-app", "client_id": "partner-app",
@@ -106,6 +119,10 @@ fn organisation() -> Value {
 
 /// Returns an external professional and an external organisation, each
 /// classified from a signed token.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(super) async fn externals() -> Result<Vec<Caller>, Box<dyn StdError>> {
     let key = ec_key("fed", Algorithm::Es256);
     let set = json!({ "keys": [key.jwk.clone()] }).to_string();

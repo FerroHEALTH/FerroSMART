@@ -11,6 +11,11 @@
 //! the route the issuer's kind decides. No specification governs the check:
 //! our own design over RFC 8693 §2.1 and §4.1 and RFC 8707 §2.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "token exchange reads the issued token's claim set, a JSON object whose members take any JSON type (RFC 8693, RFC 7519)"
+)]
+
 use serde_json::Map;
 use serde_json::Value;
 

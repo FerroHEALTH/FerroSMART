@@ -16,12 +16,20 @@ pub(super) const ALLOWED: &str = "Practitioner/synthetic-1";
 /// A FHIR server that holds the patient `p-1` with the encounters `e-1` and
 /// `e-2`, and `e-9` of another patient, all of which only [`ALLOWED`] may
 /// see; it keeps the claims of every token it was shown.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(super) struct Fhir {
     /// The claims of the tokens it was shown.
     pub(super) seen: Arc<std::sync::Mutex<Vec<Value>>>,
 }
 
 impl wiremock::Respond for Fhir {
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn respond(&self, request: &wiremock::Request) -> ResponseTemplate {
         let token = request
             .headers
@@ -100,6 +108,10 @@ impl wiremock::Respond for Fhir {
 /// `launch/patient` and `launch/encounter`, runs it to the picker as the
 /// person with `fhir_user`, and returns them with the cookie and the claims
 /// the server sees.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn to_encounter_picker(
     fhir_user: &str,
 ) -> (Smart, MockServer, String, Arc<std::sync::Mutex<Vec<Value>>>) {
@@ -145,6 +157,10 @@ async fn choose_patient(smart: &Smart, cookie: &str) -> Url {
 
 /// Approves every scope offered on the consent page of `cookie`, redeems
 /// the code and returns the token response.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn approve_all(smart: &Smart, cookie: &str) -> Value {
     let (_, _, page) = smart.get("/consent", Some(cookie)).await;
     let token = form_token(&page);
@@ -176,6 +192,10 @@ async fn approve_all(smart: &Smart, cookie: &str) -> Value {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_standalone_launch_picks_an_encounter_of_the_chosen_patient() {
     let (smart, _fhir, cookie, seen) = to_encounter_picker(ALLOWED).await;
     let next = choose_patient(&smart, &cookie).await;

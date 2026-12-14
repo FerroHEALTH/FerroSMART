@@ -73,6 +73,10 @@ fn persons(issuer: &Issuer, auth: IntrospectionAuth) -> IntrospectionSettings {
 }
 
 /// Returns an active response for `issuer`, expiring in `seconds`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn active(issuer: &Issuer, seconds: i64) -> serde_json::Value {
     serde_json::json!({
         "active": true,
@@ -99,8 +103,16 @@ async fn answer(issuer: &Issuer, response: ResponseTemplate, times: u64) {
 }
 
 /// Changes one member of a response.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 type Change = fn(&mut serde_json::Value);
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn json(body: &serde_json::Value) -> ResponseTemplate {
     ResponseTemplate::new(200).set_body_json(body)
 }
@@ -231,6 +243,10 @@ async fn a_zero_cache_age_asks_the_endpoint_every_time() -> Result<(), Box<dyn S
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_inactive_token_is_refused_and_never_held() -> Result<(), Box<dyn StdError>> {
     let issuer = issuer().await;
     answer(&issuer, json(&serde_json::json!({ "active": false })), 2).await;
@@ -325,6 +341,10 @@ async fn a_response_without_aud_iss_or_sub_is_the_clients() -> Result<(), Box<dy
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_endpoint_that_cannot_answer_is_an_upstream_failure() -> Result<(), Box<dyn StdError>> {
     let bodies: [(&str, ResponseTemplate, Option<StatusCode>); 5] = [
         (
@@ -378,6 +398,10 @@ async fn an_endpoint_that_cannot_answer_is_an_upstream_failure() -> Result<(), B
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_bearer_token_from_the_grant_authorizes_the_call() -> Result<(), Box<dyn StdError>> {
     let issuer = issuer().await;
     Mock::given(method("POST"))

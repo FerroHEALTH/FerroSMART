@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! The external party a downstream crate builds for its own tests (feature
-//! `test-support`), and the two caller kinds that carry it.
+//! `test-values`), and the two caller kinds that carry it.
 
 use std::collections::BTreeMap;
 

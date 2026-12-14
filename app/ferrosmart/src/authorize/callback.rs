@@ -4,6 +4,11 @@
 //! The upstream provider's redirect back: the login completed, the person's
 //! scopes offered, and on to the consent page or the app.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an OAuth 2.0, OpenID Connect or SMART document is a JSON object whose members take any JSON type"
+)]
+
 use std::net::IpAddr;
 use std::sync::Arc;
 

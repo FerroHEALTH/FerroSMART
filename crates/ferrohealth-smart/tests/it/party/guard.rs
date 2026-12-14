@@ -90,6 +90,10 @@ impl Case {
 
     /// Sends a token of `claims` through the guarded router and returns the
     /// status, the body and the audit line.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn call(
         &self,
         claims: &serde_json::Value,

@@ -13,6 +13,11 @@
 //! refused on the next request at every replica, with no cache between.
 //! No specification governs the admin API's guard: our own design.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the admin API reads and writes JSON documents whose members take any JSON type"
+)]
+
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;

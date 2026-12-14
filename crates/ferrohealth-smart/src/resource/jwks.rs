@@ -26,6 +26,11 @@
 //! ([`super::verdict`]), so no token is admitted on a key the set no longer
 //! publishes.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an access token's claim set is a JSON object whose members take any JSON type (RFC 7519, RFC 9068)"
+)]
+
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -283,7 +288,11 @@ async fn fetch(
                     body: String::new(),
                 });
             }
-            let freshness = super::freshness::remaining(&headers, std::time::SystemTime::now());
+            // NOTE: no specification governs this: our own design; a clock outside
+            // SystemTime's range gives no freshness, so the keys are read again.
+            let freshness = std::time::SystemTime::try_from(jiff::Timestamp::now())
+                .ok()
+                .and_then(|now| super::freshness::remaining(&headers, now));
             (body, freshness)
         }
         KeySource::File(path) => {
@@ -357,6 +366,10 @@ mod tests {
     const N: &str = "sXchDaQebHnPiGvyDOAT4saGEUetSyo9MKLOoWFsueri23bOdgWp4Dy1WlUzewbgBHod5pcM9H95GQRV3JDXboIRROSBigeC5yjU1hGzHHyXss8UDprecbAYxknTcQkhslANGRUZmdTOQ5qTRsLAt6BTYuyvVRdhS8exSZEy_c4gs_7svlJJQ4H9_NxsiIoLwAEk7-Q3UXERGYw_75IDrGA84-lA_-Ct4eTlXHBIY2EaV7t7LjJaynVJCpkv4LKjTTAumiGUIuQhrNhZLuF_RJLqHpM2kgWFLU7-VTdL1VbC2tejvcI2BlMkEpk1BzBZI0KQB0GaDWFLN-aEAw3vRw";
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn a_key_for_another_use_or_operation_and_a_symmetric_key_verify_nothing() {
         let encryption =
             serde_json::json!({ "kty": "RSA", "use": "enc", "kid": "e", "n": N, "e": "AQAB" });

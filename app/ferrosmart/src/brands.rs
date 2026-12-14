@@ -14,6 +14,11 @@
 //! Which URL each resource server names in its own
 //! `user_access_brand_bundle` is that server's choice.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a user-access brands bundle is FHIR JSON (SMART App Launch 2.2.0, User-access Brands and Endpoints)"
+)]
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use axum::extract::State;

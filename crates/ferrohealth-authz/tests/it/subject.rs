@@ -15,6 +15,10 @@ use ferrohealth_smart::resource::Caller;
 use serde_json::json;
 
 /// Returns a caller of `kind` holding a role and a claim.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn caller(kind: CallerKind) -> Caller {
     let claims = json!({ "org": { "unit": "ward-7" } });
     Caller::new(

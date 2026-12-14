@@ -59,6 +59,10 @@ fn appendix_a() -> ClientCertificate {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn the_figure_4_key_has_the_figure_9_thumbprint() -> Result<(), Box<dyn StdError>> {
     // NOTE: RFC 9449 §6.1, Figure 9's `jkt` "is the hash of the public key
     // from the DPoP proofs in the examples", the Figure 4 `jwk`.
@@ -138,6 +142,10 @@ fn the_figure_13_proof_passes_every_check_but_its_2019_iat() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn the_figure_13_request_resigned_now_is_accepted() -> Result<(), Box<dyn StdError>> {
     // NOTE: RFC 9449 Figure 14, re-signed with a test key and an `iat` of now,
     // since the figure's private key is not published and its `iat` is 2019.
@@ -162,6 +170,10 @@ fn the_figure_13_request_resigned_now_is_accepted() -> Result<(), Box<dyn StdErr
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_figure_9_claims_set_resigned_is_bound_to_its_key() -> Result<(), Box<dyn StdError>> {
     // NOTE: RFC 9449 Figure 9, re-signed by a test issuer with `exp` and `nbf`
     // moved to now and `aud`, `client_id`, `iat`, `jti` and `scope` added for RFC
@@ -213,6 +225,10 @@ fn the_appendix_a_certificate_has_the_figure_5_thumbprint() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_figure_2_claims_set_is_accepted_with_the_appendix_a_certificate()
 -> Result<(), Box<dyn StdError>> {
     // NOTE: RFC 8705 Figure 2 with Figure 5's `x5t#S256`, re-signed by a test
@@ -240,6 +256,10 @@ async fn the_figure_2_claims_set_is_accepted_with_the_appendix_a_certificate()
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_figure_2_thumbprint_as_published_names_no_appendix_a_certificate() {
     // NOTE: RFC 8705 Figure 2's `x5t#S256` is not Figure 5's: it is the hash of
     // no certificate the RFC publishes, so the Appendix A one does not match it.

@@ -7,6 +7,11 @@
 //! ephemeral key, its content under A128GCM or A256GCM (OpenID4VP 1.0 §8.3,
 //! HAIP 1.0 §5, RFC 7516, RFC 7518 §4.6, §5.3).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a wallet request or presentation is JSON whose members take any JSON type (OpenID for Verifiable Presentations 1.0)"
+)]
+
 use aws_lc_rs::aead::{AES_128_GCM, AES_256_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
 use aws_lc_rs::agreement::{self, ECDH_P256, PrivateKey, UnparsedPublicKey};
 use aws_lc_rs::encoding::{AsBigEndian, EcPrivateKeyBin};

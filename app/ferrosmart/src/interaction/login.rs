@@ -14,6 +14,11 @@
 //! the person is (OpenID Connect Core 1.0 §3.1.2.1). No specification
 //! governs the chooser: our own design.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an OAuth 2.0, OpenID Connect or SMART document is a JSON object whose members take any JSON type"
+)]
+
 use axum::Json;
 use axum::extract::rejection::JsonRejection;
 use axum::response::{IntoResponse, Response};

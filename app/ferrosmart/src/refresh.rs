@@ -21,6 +21,11 @@
 //! audience or the FHIR base paired with it, with the scopes its kind
 //! takes (RFC 8707 §2.2, `docs/architecture.md` §13.6 item 11).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an OAuth 2.0, OpenID Connect or SMART document is a JSON object whose members take any JSON type"
+)]
+
 use serde_json::{Map, Value};
 
 use crate::audit::{Event, Happening};

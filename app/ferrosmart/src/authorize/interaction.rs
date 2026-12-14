@@ -12,6 +12,11 @@
 //! the code itself. No specification governs the hand-over: our own design,
 //! the challenge, accept and reject pattern of a login and consent provider.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an OAuth 2.0, OpenID Connect or SMART document is a JSON object whose members take any JSON type"
+)]
+
 use std::sync::Arc;
 
 use axum::extract::{RawQuery, State};

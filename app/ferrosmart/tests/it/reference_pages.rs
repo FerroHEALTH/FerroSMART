@@ -13,6 +13,11 @@
 //! reference_pages`) writes every page again. No specification governs the
 //! pages: our own design.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the tests' fixtures and wire assertions are JSON"
+)]
+
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
@@ -89,6 +94,10 @@ fn cli_page() -> String {
 }
 
 /// Returns who may call an operation, from its OpenAPI `security`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn callers(operation: &Value) -> String {
     let Some(requirements) = operation.get("security").and_then(Value::as_array) else {
         return String::from("a token of `system/admin`");
@@ -128,6 +137,10 @@ fn callers(operation: &Value) -> String {
 }
 
 /// The administration API page the committed OpenAPI document renders.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn admin_page() -> String {
     let text = std::fs::read_to_string(path("app/ferrosmart/openapi.json"))
         .expect("the OpenAPI document reads");

@@ -104,6 +104,10 @@ async fn a_programmatic_token_endpoint_with_userinfo_or_a_fragment_sends_nothing
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_discovered_token_endpoint_with_userinfo_or_a_fragment_is_refused() -> TestResult {
     for part in ["userinfo", "fragment"] {
         let server = MockServer::start().await;

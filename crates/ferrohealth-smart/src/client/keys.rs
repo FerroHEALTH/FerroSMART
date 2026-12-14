@@ -15,6 +15,11 @@
 //! by every grant and by a product's own signer. No specification governs
 //! the rotation: our own design.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "client authentication writes and reads JWT claim sets, key sets and token responses whose members take any JSON type (RFC 7523, RFC 7517, RFC 6749 section 5.1)"
+)]
+
 use std::time::Duration;
 use std::time::Instant;
 

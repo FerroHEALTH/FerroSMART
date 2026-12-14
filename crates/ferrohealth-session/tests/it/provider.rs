@@ -72,6 +72,10 @@ impl Provider {
 
     /// Starts the provider whose key set holds `jwk`, the public key of
     /// `signer`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn serving(signer: Signer, mut jwk: serde_json::Value) -> Self {
         let server = MockServer::start().await;
         if let Some(members) = jwk.as_object_mut() {
@@ -108,6 +112,10 @@ impl Provider {
     }
 
     /// An ID Token for the console carrying `nonce`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(crate) fn id_token(&self, nonce: &str) -> String {
         let now = jiff::Timestamp::now().as_second();
         let claims = serde_json::json!({
@@ -135,6 +143,10 @@ impl Provider {
 
     /// Mounts the code exchange: `synthetic-code` with the verifier whose
     /// `S256` challenge is `challenge` answers `tokens`, once.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(crate) async fn mount_exchange(&self, challenge: &str, tokens: serde_json::Value) {
         Mock::given(matchers::method("POST"))
             .and(matchers::path(TOKEN))
@@ -151,6 +163,10 @@ impl Provider {
 
     /// Mounts the refresh grant of `refresh_token`, answering `status` and
     /// `body`, once.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(crate) async fn mount_refresh(
         &self,
         refresh_token: &str,
@@ -171,6 +187,10 @@ impl Provider {
 
     /// Mounts the refresh grant of `refresh_token` naming the resource
     /// `resource`, answering `status` and `body`, once.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(crate) async fn mount_refresh_for(
         &self,
         refresh_token: &str,

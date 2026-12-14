@@ -18,6 +18,11 @@
 //! takes `launch/encounter` out of the offer. No specification governs
 //! these: our own design.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the picker reads FHIR and openEHR resources as JSON from the record it picks from"
+)]
+
 use std::net::IpAddr;
 
 use serde_json::{Value, json};

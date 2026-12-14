@@ -106,6 +106,10 @@ async fn a_front_channel_logout_without_both_parameters_or_from_another_issuer_e
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn discovery_names_the_end_session_endpoint() {
     let smart = Smart::start().await;
     // NOTE: RP-Initiated Logout 1.0 §2.1, end_session_endpoint in discovery; §7.1

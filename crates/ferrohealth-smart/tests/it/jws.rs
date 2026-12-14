@@ -143,6 +143,10 @@ fn an_akp_key_with_a_private_member_or_another_parameter_set_is_refused() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn the_rfc_8037_example_verifies() -> Result<(), Box<dyn StdError>> {
     let public = Jwk::try_from(&json!({ "kty": "OKP", "crv": "Ed25519", "x": ED25519_X }))?;
     assert_eq!(
@@ -158,6 +162,10 @@ fn the_rfc_8037_example_verifies() -> Result<(), Box<dyn StdError>> {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn the_rfc_7515_es256_example_verifies() -> Result<(), Box<dyn StdError>> {
     let public = Jwk::try_from(&json!({
         "kty": "EC",
@@ -177,6 +185,10 @@ fn the_rfc_7515_es256_example_verifies() -> Result<(), Box<dyn StdError>> {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn every_algorithm_signs_and_verifies_in_a_round_trip() -> Result<(), Box<dyn StdError>> {
     let keys = [
         rsa_key("rs256", Algorithm::Rs256),
@@ -219,6 +231,10 @@ fn every_algorithm_signs_and_verifies_in_a_round_trip() -> Result<(), Box<dyn St
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn none_a_symmetric_algorithm_and_a_critical_extension_are_refused() {
     let encode_json = |value: serde_json::Value| URL_SAFE_NO_PAD.encode(value.to_string());
     let claims = encode_json(json!({ "sub": "synthetic" }));
@@ -257,6 +273,10 @@ fn none_a_symmetric_algorithm_and_a_critical_extension_are_refused() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn a_key_verifies_and_signs_its_own_algorithm_alone() -> Result<(), Box<dyn StdError>> {
     let rsa = rsa_key("rsa", Algorithm::Rs256);
     let mut header = Header::new(Algorithm::Ps256);
@@ -319,6 +339,10 @@ fn a_key_verifies_and_signs_its_own_algorithm_alone() -> Result<(), Box<dyn StdE
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn a_key_is_selected_by_kid_or_as_the_one_that_fits() -> Result<(), Box<dyn StdError>> {
     let keys = [
         Jwk::try_from(&ec_key("a", Algorithm::Es256).jwk)?,
@@ -378,6 +402,10 @@ fn on_a_small_stack<T: Send + 'static>(read: impl FnOnce() -> T + Send + 'static
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn a_segment_over_the_limit_is_refused_before_it_is_decoded() {
     // Not base64url at all: a decode would answer Malformed, so TooLong shows
     // the length is checked first.
@@ -407,6 +435,10 @@ fn a_segment_over_the_limit_is_refused_before_it_is_decoded() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn the_largest_header_and_signature_the_family_writes_fit_the_limit()
 -> Result<(), Box<dyn StdError>> {
     let key = ml_dsa_key("ml-dsa-87", Algorithm::MlDsa87);

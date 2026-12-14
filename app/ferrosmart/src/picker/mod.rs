@@ -31,6 +31,11 @@
 //! patient there and the `paired` module looks their EHR up, so the context
 //! carries both `patient` and `ehrId`.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the picker reads FHIR and openEHR resources as JSON from the record it picks from"
+)]
+
 use std::net::IpAddr;
 use std::sync::Arc;
 

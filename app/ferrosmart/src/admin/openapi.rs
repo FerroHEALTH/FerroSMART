@@ -10,6 +10,11 @@
 //! and the discovery documents) are described by their RFCs and are not in
 //! the document.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the admin API reads and writes JSON documents whose members take any JSON type"
+)]
+
 use std::sync::Arc;
 
 use axum::Router;

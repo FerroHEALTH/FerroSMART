@@ -27,6 +27,10 @@ fn certificate() -> ClientCertificate {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_certificate_bound_token_is_admitted_with_its_certificate_alone()
 -> Result<(), Box<dyn StdError>> {
     // NOTE: RFC 8705 §3, the resource "MUST verify that the certificate
@@ -60,6 +64,10 @@ async fn a_certificate_bound_token_is_admitted_with_its_certificate_alone()
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_dpop_bound_token_presented_as_bearer_is_refused() {
     // NOTE: RFC 9449 §7.2, a resource "MUST reject a DPoP-bound access token
     // received as a bearer token", whatever the issuer's setting.
@@ -82,6 +90,10 @@ async fn a_dpop_bound_token_presented_as_bearer_is_refused() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_cnf_naming_an_unknown_method_is_refused() {
     // NOTE: no specification governs a `cnf` method this crate cannot check:
     // our own design, refused rather than ignored.
@@ -96,6 +108,10 @@ async fn a_cnf_naming_an_unknown_method_is_refused() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_required_constraint_refuses_a_token_without_cnf() -> Result<(), Box<dyn StdError>> {
     // NOTE: no specification governs this: our own design; an issuer with
     // `sender_constraint = "required"` admits a bound token alone.

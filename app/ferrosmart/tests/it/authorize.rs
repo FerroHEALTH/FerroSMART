@@ -57,11 +57,19 @@ pub(crate) struct Provider {
 
 impl Provider {
     /// Starts a provider serving its metadata and its key set.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(crate) async fn start() -> Self {
         Self::start_naming(&json!({})).await
     }
 
     /// Starts a provider whose metadata also carries `members`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(crate) async fn start_naming(members: &Value) -> Self {
         let server = MockServer::start().await;
         let pkcs8 =
@@ -117,6 +125,10 @@ impl Provider {
 
     /// Answers the next code exchange with an ID Token for the person
     /// `subject` whose `fhir_user` is `fhir_user`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(crate) async fn answer_as(
         &self,
         nonce: &str,
@@ -133,6 +145,10 @@ impl Provider {
 
     /// Answers the next code exchange with an ID Token carrying `claims`
     /// beside its `iss`, `aud`, `iat` and `exp`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(crate) async fn answer_claims(&self, claims: &Value) {
         let now = jiff::Timestamp::now().as_second();
         let mut body = json!({
@@ -161,6 +177,10 @@ impl Provider {
     /// Returns a Logout Token for FerroSMART's client naming the person
     /// `subject`, with `claims` over the valid set (OpenID Connect
     /// Back-Channel Logout 1.0 §2.4).
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn logout_token(&self, claims: &Value) -> String {
         let now = jiff::Timestamp::now().as_second();
         let mut body = json!({
@@ -179,6 +199,10 @@ impl Provider {
 }
 
 /// FerroSMART with a login upstream, over a fresh database.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 struct Smart {
     /// The application.
     app: Router,
@@ -389,7 +413,7 @@ impl Smart {
 
     /// Drops the database.
     async fn stop(self) {
-        self.database.drop(self.store).await;
+        self.database.drop_schema(self.store).await;
     }
 }
 
@@ -460,6 +484,10 @@ pub(crate) fn set_cookie(headers: &http::HeaderMap) -> String {
 
 /// Checks that the store of `smart` holds the login and the token of the
 /// person `claims` names, under their pairwise subject.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn login_and_token_recorded(smart: &Smart, claims: &Value, access: &Value) {
     // NOTE: DICOM PS3.15 A.5.3.12 and IHE IUA ITI TF-2 3.71.5.1, the login and
     // the token, each recorded for the person under their pairwise subject.
@@ -564,6 +592,10 @@ async fn to_consent_at(smart: &Smart, roles: &[&str], path: &str) -> (String, St
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_standalone_launch_logs_in_upstream_asks_consent_and_issues_tokens() {
     let smart = Smart::start().await;
     let (cookie, token) = to_consent(&smart, &["clinician"]).await;
@@ -790,6 +822,10 @@ async fn the_consent_page_draws_identity_scopes_as_fixed_lines_and_the_app_s_lin
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_consent_form_without_its_fixed_scopes_still_grants_them() {
     let smart = Smart::start().await;
     let (cookie, token) = to_consent(&smart, &["clinician"]).await;
@@ -821,6 +857,10 @@ async fn a_consent_form_without_its_fixed_scopes_still_grants_them() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_consent_form_cannot_add_a_scope_that_was_not_offered() {
     let smart = Smart::start().await;
     let (cookie, token) = to_consent(&smart, &["clinician"]).await;
@@ -852,6 +892,10 @@ async fn a_consent_form_cannot_add_a_scope_that_was_not_offered() {
 
 /// Runs a login asking `scope` whose upstream ID Token carries `extra`, then
 /// approves, and returns the token response.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn with_claims(smart: &Smart, scope: &str, extra: &Value) -> Value {
     let (_, headers, _) = smart.get(&authorize_path(&[("scope", scope)]), None).await;
     let upstream = location(&headers);
@@ -893,6 +937,10 @@ async fn with_claims(smart: &Smart, scope: &str, extra: &Value) -> Value {
 }
 
 /// Returns the claims of the JWT `name` of the token response `body`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn jwt_claims(body: &Value, name: &str) -> Value {
     let token = body.get(name).and_then(Value::as_str).expect("a token");
     jsonwebtoken::dangerous::insecure_decode_claims(token).expect("claims")
@@ -901,6 +949,10 @@ fn jwt_claims(body: &Value, name: &str) -> Value {
 // NOTE: OpenID Connect Core 1.0 §5.4, profile asks for name and
 // preferred_username, email for email and email_verified (#676).
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn profile_and_email_pass_the_upstream_claims_into_the_id_token() {
     let smart = Smart::start_with(
         "[\"authorization_code\"]",
@@ -954,6 +1006,10 @@ async fn profile_and_email_pass_the_upstream_claims_into_the_id_token() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn profile_and_email_are_offered_within_the_ceiling_and_listed_in_discovery() {
     let smart = Smart::start().await;
     let (_, _, document) = smart.get("/.well-known/openid-configuration", None).await;
@@ -1168,6 +1224,10 @@ async fn a_callback_from_another_browser_is_refused() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_code_exchange_that_does_not_hold_is_refused_and_burns_nothing() {
     let smart = Smart::start().await;
     let (cookie, token) = to_consent(&smart, &["clinician"]).await;
@@ -1230,6 +1290,10 @@ async fn a_code_exchange_that_does_not_hold_is_refused_and_burns_nothing() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_documents_describe_the_login_once_it_is_configured() {
     let smart = Smart::start().await;
     let (_, _, body) = smart.get("/.well-known/smart-configuration", None).await;
@@ -1270,6 +1334,10 @@ async fn the_documents_describe_the_login_once_it_is_configured() {
 // NOTE: SMART App Launch 2.2.0, Scopes and Launch Context, Extensibility; the
 // owner's decision on #647: the request, the ceiling and a held role together.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_person_is_granted_an_extension_scope_that_the_ceiling_and_a_role_list() {
     let smart = Smart::start_with(
         "[\"authorization_code\"]",
@@ -1642,11 +1710,19 @@ async fn the_management_page_lists_an_app_with_offline_access_and_withdraws_it()
 }
 /// Starts FerroSMART whose app may refresh, and runs a launch asking for
 /// `access` (`offline_access` or `online_access`) to its token response.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn launch_with(access: &str) -> (Smart, Value) {
     launch_holding(access, &["clinician"]).await
 }
 
 /// Runs the launch of [`launch_with`] as a person holding `roles`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn launch_holding(access: &str, roles: &[&str]) -> (Smart, Value) {
     let smart = Smart::start_with(
         "[\"authorization_code\", \"refresh_token\"]",
@@ -1690,6 +1766,10 @@ async fn launch_holding(access: &str, roles: &[&str]) -> (Smart, Value) {
 
 /// Refreshes with `token` as the public app and returns the status and
 /// the JSON body.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn refresh(smart: &Smart, token: &str) -> (StatusCode, Value) {
     let form = [
         ("grant_type", "refresh_token"),
@@ -1703,6 +1783,10 @@ async fn refresh(smart: &Smart, token: &str) -> (StatusCode, Value) {
 // NOTE: RFC 9068 §2.2.3.1, the roles attribute; the owner's decision on #649: the
 // roles FerroSMART maps, in a user flow, and through every refresh.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_access_token_carries_the_person_s_mapped_roles_through_a_refresh() {
     let (smart, body) = launch_holding("offline_access", &["reception", "clinician"]).await;
     let roles = |body: &Value| -> Value {
@@ -1728,6 +1812,10 @@ async fn the_access_token_carries_the_person_s_mapped_roles_through_a_refresh() 
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_offline_access_launch_issues_a_refresh_token_that_rotates() {
     let (smart, body) = launch_with("offline_access").await;
     // NOTE: SMART App Launch 2.2.0, Obtain access token, Response: refresh_token.
@@ -1801,6 +1889,10 @@ async fn an_online_access_launch_ends_with_its_upstream_login() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn withdrawing_a_consent_revokes_the_grants_it_covered() {
     let (smart, body) = launch_with("offline_access").await;
     let token = body["refresh_token"].as_str().expect("a refresh token");
@@ -1860,6 +1952,10 @@ async fn log_out(smart: &Smart, token: &str) -> (StatusCode, http::HeaderMap, St
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_back_channel_logout_ends_the_online_access_grants_of_the_login() {
     let (smart, body) = launch_with("online_access").await;
     let token = body["refresh_token"].as_str().expect("a refresh token");
@@ -1912,6 +2008,10 @@ async fn a_back_channel_logout_ends_the_online_access_grants_of_the_login() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_back_channel_logout_leaves_an_offline_access_grant() {
     let (smart, body) = launch_with("offline_access").await;
     let token = body["refresh_token"].as_str().expect("a refresh token");
@@ -1925,6 +2025,10 @@ async fn a_back_channel_logout_leaves_an_offline_access_grant() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_logout_token_that_does_not_check_is_a_400() {
     let (smart, body) = launch_with("online_access").await;
     let token = body["refresh_token"].as_str().expect("a refresh token");
@@ -1959,12 +2063,20 @@ async fn a_logout_token_that_does_not_check_is_a_400() {
 /// A FHIR server that holds the patient `p-1`, which only the person whose
 /// `fhirUser` is `Practitioner/synthetic-1` may see, and keeps the claims
 /// of every token it was shown.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 struct Fhir {
     /// The claims of the tokens it was shown.
     seen: Arc<std::sync::Mutex<Vec<Value>>>,
 }
 
 impl wiremock::Respond for Fhir {
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn respond(&self, request: &wiremock::Request) -> ResponseTemplate {
         let token = request
             .headers
@@ -2010,6 +2122,10 @@ impl wiremock::Respond for Fhir {
 
 /// Starts FerroSMART over a FHIR server for a standalone launch with
 /// `launch/patient`, and returns them with the claims the server sees.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn picker_launch() -> (Smart, MockServer, Arc<std::sync::Mutex<Vec<Value>>>) {
     let fhir = MockServer::start().await;
     let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
@@ -2124,6 +2240,10 @@ async fn as_patient(
 
 /// Asserts that each of the `reads` Backend Services reads of the own-record
 /// case was acquired at the token endpoint and recorded for the patient `person`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn backend_reads_recorded(smart: &Smart, reads: usize, person: &Value) {
     // NOTE: IHE IUA §3.71.5.1, each Backend Services token's acquisition is the
     // token endpoint's record, and the access record names the patient it was for.
@@ -2168,6 +2288,10 @@ async fn backend_reads_recorded(smart: &Smart, reads: usize, person: &Value) {
 // NOTE: SMART App Launch 2.2.0, Obtain authorization code: the server acquires
 // the context it needs; a patient's own record needs no picker (#673).
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_patient_gets_their_own_record_in_context_with_no_picker_and_no_role() {
     let (smart, fhir, seen) = picker_launch().await;
     let base = format!("{}/fhir", fhir.uri());
@@ -2296,6 +2420,10 @@ async fn a_patient_at_another_server_s_record_still_picks() {
 // NOTE: SMART App Launch 2.2.0, Scopes and Launch Context, Standalone apps: the
 // server may infer launch/patient for a patient/ scope (#669).
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_standalone_patient_scope_without_launch_patient_goes_to_the_picker() {
     let (smart, fhir, _) = picker_launch().await;
     let base = format!("{}/fhir", fhir.uri());
@@ -2355,6 +2483,10 @@ async fn a_standalone_patient_scope_without_launch_patient_goes_to_the_picker() 
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_standalone_launch_picks_a_patient_the_person_may_see() {
     let (smart, fhir, seen) = picker_launch().await;
     let base = format!("{}/fhir", fhir.uri());
@@ -2737,6 +2869,10 @@ const SUPPORTED: [(&str, &str); 19] = [
 // NOTE: RFC 8414 §2, `grant_types_supported` lists the grant types the
 // server supports, and RFC 6749 §5.2 refuses any other as unsupported.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn with_a_login_every_listed_grant_is_served_and_every_served_one_listed() {
     let smart = Smart::start().await;
     let read = |body: String| -> Vec<String> {
@@ -2784,6 +2920,10 @@ async fn with_a_login_every_listed_grant_is_served_and_every_served_one_listed()
 // NOTE: SMART App Launch 2.2.0, Conformance, Metadata: `capabilities` lists the
 // SMART capabilities "that the server supports", and nothing else.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_document_lists_exactly_the_capabilities_the_server_supports() {
     let fhir = MockServer::start().await;
     let smart = Smart::start_on(
@@ -2866,6 +3006,10 @@ async fn the_document_lists_exactly_the_capabilities_the_server_supports() {
 // NOTE: SMART App Launch 2.2.0, Conformance, Capabilities, the capabilities the
 // server does not support stay unlisted and their requests are refused.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn what_the_document_leaves_out_the_server_refuses() {
     let smart = Smart::start().await;
     let (_, _, body) = smart.get("/.well-known/smart-configuration", None).await;

@@ -12,6 +12,11 @@
 //! [`SEGMENT_LIMIT`](crate::jws::SEGMENT_LIMIT) before it is decoded, and the
 //! header is read only for the members [`Header`] names.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a JOSE header, a JWK and a JWT claim set are JSON objects whose members take any JSON type (RFC 7515, RFC 7517, RFC 7519)"
+)]
+
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::Serialize;

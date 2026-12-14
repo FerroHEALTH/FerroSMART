@@ -18,6 +18,11 @@
 //! RFC 10070 §4). The product serves the matching public keys as a JWK Set
 //! (RFC 7517 §5) at a route of its own.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "client authentication writes and reads JWT claim sets, key sets and token responses whose members take any JSON type (RFC 7523, RFC 7517, RFC 6749 section 5.1)"
+)]
+
 use base64::Engine as _;
 use serde::Serialize;
 

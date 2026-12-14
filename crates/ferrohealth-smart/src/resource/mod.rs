@@ -21,6 +21,11 @@
 //! §4), and an upstream is reached with the product's own credential
 //! ([`crate::client`]).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an access token's claim set is a JSON object whose members take any JSON type (RFC 7519, RFC 9068)"
+)]
+
 mod caller;
 #[cfg(feature = "fetch")]
 pub mod cds_hooks;

@@ -275,6 +275,10 @@ async fn a_revoked_or_uncleared_chain_does_not_connect() {
 // NOTE: RFC 8414 §2, `jwks_uri` may name another host than the issuer; under the same
 // trust_roots_file policy its chain is cleared before the key set is read.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_key_set_on_another_host_is_read_only_once_cleared() {
     for revoked in [false, true] {
         let root = Root::new(revoked).await;

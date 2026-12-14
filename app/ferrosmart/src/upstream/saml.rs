@@ -14,6 +14,11 @@
 //! consumer service at `{issuer}/saml/acs` (saml-metadata-2.0-os §2.4.4;
 //! one entity for every partner is our own design).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an OAuth 2.0, OpenID Connect or SMART document is a JSON object whose members take any JSON type"
+)]
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
@@ -975,6 +980,10 @@ pub struct MetadataRead {
 /// Reads the metadata of `upstream` again every `metadata_refresh` into
 /// `current`, keeping the last good document when a read fails, and records
 /// each outcome in `last_read`.
+#[expect(
+    clippy::infinite_loop,
+    reason = "the task runs until it is dropped, and an async fn cannot return `!`"
+)]
 async fn refresh(
     upstream: SamlUpstream,
     sp: Arc<ServiceProviderSettings>,

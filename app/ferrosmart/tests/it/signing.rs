@@ -4,6 +4,11 @@
 //! The scheduled rotation of the token signing keys against a real
 //! PostgreSQL, with the clock moved (`docs/architecture.md` §13.11).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the tests' fixtures and wire assertions are JSON"
+)]
+
 use std::time::Duration;
 
 use ferrosmart::config::error::Error;
@@ -45,6 +50,10 @@ fn three(keys: &Keys) -> (SigningKeys, [String; 3]) {
 }
 
 /// Returns the `kid`s of the JWK Set `published`, in order.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn kids(published: &Value) -> Vec<String> {
     published["keys"]
         .as_array()
@@ -60,6 +69,10 @@ fn seconds(span: Duration) -> i64 {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_keys_rotate_on_the_schedule_with_the_clock_moved() {
     let database = Database::create().await;
     let store = Store::connect(&database.url, 2).await.expect("connects");
@@ -139,7 +152,7 @@ async fn the_keys_rotate_on_the_schedule_with_the_clock_moved() {
         "the retired key is no longer published"
     );
     drop(signing);
-    database.drop(store).await;
+    database.drop_schema(store).await;
 }
 
 #[tokio::test]
@@ -216,7 +229,7 @@ async fn replicas_agree_on_the_signing_key_through_the_store() {
         "the rotation one replica made holds on the other"
     );
     drop((first, second));
-    database.drop(store).await;
+    database.drop_schema(store).await;
 }
 
 #[tokio::test]
@@ -251,7 +264,7 @@ async fn a_single_key_keeps_signing_past_its_period() {
         .len()
     );
     drop(settings);
-    database.drop(store).await;
+    database.drop_schema(store).await;
 }
 
 #[test]

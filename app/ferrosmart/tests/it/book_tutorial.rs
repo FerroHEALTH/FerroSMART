@@ -46,6 +46,10 @@ const REQUESTS: usize = 6;
 
 /// One marked request of the page.
 #[derive(Debug)]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 struct Step {
     /// The marker's name.
     name: String,
@@ -88,6 +92,10 @@ fn marker(line: &str) -> Option<&str> {
 }
 
 /// Returns the page's client document and its marked requests, in order.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn read_page() -> (Value, Vec<Step>) {
     let text = std::fs::read_to_string(
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -143,6 +151,10 @@ fn read_page() -> (Value, Vec<Step>) {
 
 /// Returns `request` with each `$VAR` of `values` and every `$ASSERTION`
 /// replaced, an assertion of `key` drawn fresh for each.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn filled(request: &str, values: &BTreeMap<String, String>, key: &AssertionKey) -> String {
     let mut text = request.to_owned();
     for (var, value) in values {
@@ -194,6 +206,10 @@ fn request_of(text: &str) -> Request<Body> {
 }
 
 /// Returns the JSON text of `value` at `pointer` for a capture.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn captured(value: &Value, pointer: &str) -> String {
     match value
         .pointer(pointer)
@@ -205,6 +221,10 @@ fn captured(value: &Value, pointer: &str) -> String {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_tutorial_runs_as_the_book_shows_it() {
     let (mut client, steps) = read_page();
     assert!(
@@ -274,5 +294,5 @@ async fn the_tutorial_runs_as_the_book_shows_it() {
             values.insert(var.clone(), captured(&body, pointer));
         }
     }
-    database.drop(store).await;
+    database.drop_schema(store).await;
 }

@@ -7,6 +7,11 @@
 //! holds them to ([`crate::federation::contact`]), so an assertion and the
 //! token it is exchanged for are refused with the same §1.25 code.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a federated caller's assertion carries claims whose members take any JSON type (RFC 7519)"
+)]
+
 use std::fmt;
 
 use serde_json::Map;

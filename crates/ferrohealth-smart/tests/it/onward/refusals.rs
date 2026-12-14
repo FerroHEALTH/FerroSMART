@@ -5,6 +5,11 @@
 //! run under the standards-only profile first and then the `entra` and
 //! `keycloak` presets, every refusal an asserted typed error.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the tests' fixtures and wire assertions are JSON"
+)]
+
 use ferrohealth_smart::client::TokenError;
 use ferrohealth_smart::client::onward::ActorToken;
 use ferrohealth_smart::client::onward::OnwardError;
@@ -28,6 +33,10 @@ use super::sign;
 
 /// Returns the refusal `flavor` answers an issued token whose claims
 /// `change` alters, with how many calls it made.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn refused(flavor: Flavor, change: impl Fn(&mut Value)) -> (OnwardError, usize) {
     let harness = Harness::start(flavor).await;
     let (subject, claims) = harness.person();
@@ -116,6 +125,10 @@ async fn another_client_as_the_actor_is_refused() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_act_naming_another_actor_is_refused() {
     // NOTE: RFC 8693 §4.1, `act` names the current actor, which must be the
     // requesting client.
@@ -280,6 +293,10 @@ async fn token_exchange_exchanges_a_system_subject() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_delegated_exchange_sends_the_actor_token_and_checks_act() {
     let harness = Harness::start(Flavor::Generic).await;
     let (subject, claims) = harness.person();
@@ -298,6 +315,10 @@ async fn a_delegated_exchange_sends_the_actor_token_and_checks_act() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_actor_token_without_an_act_in_the_issued_token_is_refused() {
     let harness = Harness::start(Flavor::Generic).await;
     let (subject, claims) = harness.person();
@@ -422,6 +443,10 @@ async fn a_jwt_whose_claims_are_not_the_callers_is_refused() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_refused_exchange_is_a_typed_error_with_the_upstream_status() {
     for flavor in FLAVORS {
         let harness = Harness::start(flavor).await;

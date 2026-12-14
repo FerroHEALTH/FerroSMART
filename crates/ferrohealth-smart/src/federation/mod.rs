@@ -18,6 +18,14 @@
 //! additional transformation or normalization is to be done"). How the
 //! fields are mapped and bounded is our own design over those sources.
 
+#![cfg_attr(
+    feature = "schema",
+    expect(
+        clippy::disallowed_types,
+        reason = "the `schema` feature's schemars derive expands to serde_json::Map"
+    )
+)]
+
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -745,12 +753,12 @@ impl fmt::Debug for External {
 impl External {
     /// Returns the external party asserting `fields` for the remote subject
     /// `remote_subject`, for a test of a downstream crate (feature
-    /// `test-support`).
+    /// `test-values`).
     ///
     /// The fields are taken as given: none of the checks a `federation`
     /// token's classification applies runs here, so a product never builds
     /// the value it admits a caller under this way.
-    #[cfg(feature = "test-support")]
+    #[cfg(feature = "test-values")]
     #[must_use]
     pub fn new(remote_subject: impl Into<String>, fields: BTreeMap<Field, Attribute>) -> Self {
         Self {

@@ -9,13 +9,18 @@
 //! Every token the cases exchange is signed when the case runs, with the
 //! times of the case: a published example's past times are moved to now.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the tests' fixtures and wire assertions are JSON"
+)]
+
 mod asserted;
 mod bound;
 mod cache;
 mod config;
-#[cfg(feature = "test-support")]
+#[cfg(feature = "test-values")]
 mod consent;
-#[cfg(feature = "test-support")]
+#[cfg(feature = "test-values")]
 mod correlation;
 mod examples;
 mod federation;
@@ -23,7 +28,7 @@ mod harness;
 mod lanes;
 mod patients;
 mod refusals;
-#[cfg(feature = "test-support")]
+#[cfg(feature = "test-values")]
 mod windows;
 
 use std::sync::Arc;
@@ -62,7 +67,7 @@ pub(crate) struct TestClock(AtomicI64);
 
 impl TestClock {
     /// Returns a clock reading the current time.
-    pub(crate) fn now() -> Arc<Self> {
+    pub(crate) fn starting_now() -> Arc<Self> {
         Arc::new(Self(AtomicI64::new(now())))
     }
 
@@ -79,6 +84,10 @@ impl WallClock for TestClock {
 }
 
 /// Returns `value` as a claims object.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) fn object(value: &Value) -> Map<String, Value> {
     value
         .as_object()
@@ -87,6 +96,10 @@ pub(crate) fn object(value: &Value) -> Map<String, Value> {
 }
 
 /// Returns `claims` signed by `key` with `typ` of `JWT`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) fn sign(key: &SigningKey, claims: &Value) -> String {
     let mut header = Header::new(key.alg);
     header.kid = Some(key.kid.clone());
@@ -96,6 +109,10 @@ pub(crate) fn sign(key: &SigningKey, claims: &Value) -> String {
 
 /// Returns the caller a resource server admits with `claims`, a caller of
 /// `kind`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) fn caller(claims: &Value, kind: CallerKind) -> Caller {
     let claims = object(claims);
     let text = |name: &str| claims.get(name).and_then(Value::as_str).map(str::to_owned);
@@ -112,6 +129,10 @@ pub(crate) fn caller(claims: &Value, kind: CallerKind) -> Caller {
 
 /// Returns the subject token `token` of a caller of `kind` admitted with
 /// `claims`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) fn subject_of(token: &str, claims: &Value, kind: CallerKind) -> SubjectToken {
     SubjectToken::from_caller(&caller(claims, kind), SecretString::from(token))
         .expect("the caller holds a verified token")
@@ -186,6 +207,10 @@ impl ClientKey {
 
     /// Checks that `form` authenticates `client_id` with a `private_key_jwt`
     /// assertion this key signed for `audience` (RFC 7523 §2.2 and §3).
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(crate) fn verify(&self, form: &[(String, String)], client_id: &str, audience: &str) {
         assert_eq!(
             Some(ASSERTION_TYPE),

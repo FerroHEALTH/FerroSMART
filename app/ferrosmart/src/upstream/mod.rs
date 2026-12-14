@@ -17,6 +17,11 @@
 //! the user's roles. The user's FerroSMART `sub` is pairwise per upstream
 //! issuer (13.6 item 9).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an OAuth 2.0, OpenID Connect or SMART document is a JSON object whose members take any JSON type"
+)]
+
 pub mod preset;
 pub mod registration;
 pub mod saml;

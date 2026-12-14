@@ -82,6 +82,10 @@ async fn platform() -> Platform {
 /// Logs the person whose `fhirUser` is `fhir_user` in at the FHIR base,
 /// asking `scope`, approves every scope offered, and returns the token
 /// response.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn token_at_fhir(platform: &Platform, scope: &str, fhir_user: &str) -> Value {
     let smart = &platform.smart;
     let path = authorize_path(&[("aud", &platform.fhir_base), ("scope", scope)]);
@@ -129,6 +133,10 @@ async fn token_at_fhir(platform: &Platform, scope: &str, fhir_user: &str) -> Val
 
 /// Exchanges `subject_token` as `bridge` with `extra` parameters, and
 /// returns the status and the JSON body.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn exchange(
     smart: &Smart,
     subject_token: &str,
@@ -253,6 +261,10 @@ async fn a_professional_s_token_is_exchanged_as_them_with_user_scopes() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_machine_s_token_is_never_exchanged_and_is_recorded() {
     let platform = platform().await;
     let smart = &platform.smart;
@@ -298,6 +310,10 @@ async fn a_machine_s_token_is_never_exchanged_and_is_recorded() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_expired_revoked_or_foreign_subject_token_is_refused() {
     let platform = platform().await;
     let smart = &platform.smart;

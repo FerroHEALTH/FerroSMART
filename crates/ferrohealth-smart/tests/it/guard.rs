@@ -1378,6 +1378,10 @@ async fn an_issuers_extension_reaches_the_handlers_access() -> Result<(), Box<dy
 /// request is answered.
 #[tokio::test(flavor = "current_thread")]
 #[ignore = "a measurement, run by hand: cargo nextest run --release --run-ignored only guard_cost"]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn guard_cost_per_request_with_a_cached_token() -> Result<(), Box<dyn StdError>> {
     let case = Case::bearer().await;
     let small = case.token("system/Condition.r");

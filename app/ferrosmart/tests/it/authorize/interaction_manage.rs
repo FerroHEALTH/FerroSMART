@@ -14,6 +14,10 @@ use super::interaction_context::holds_answer;
 use super::*;
 
 /// Remembers the person's consent to `app` through the UI.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn remember(case: &Case, ui: &str) {
     let path = authorize_path(&[("scope", "openid fhirUser user/Observation.rs")]);
     let (_, headers, _) = case.smart.get(&path, None).await;
@@ -72,6 +76,10 @@ async fn to_manage(case: &Case) -> String {
 }
 
 /// Returns the client ids the `manage` challenge `shown` lists.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn listed(shown: &Value) -> Vec<String> {
     shown["apps"]
         .as_array()
@@ -82,6 +90,10 @@ fn listed(shown: &Value) -> Vec<String> {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_ui_lists_and_disconnects_the_person_s_own_apps_alone() {
     let case = Case::start().await;
     let ui = case.token("ui", "system/interaction").await;
@@ -147,6 +159,10 @@ async fn the_ui_lists_and_disconnects_the_person_s_own_apps_alone() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_management_challenge_takes_only_the_ui_client_s_token() {
     let case = Case::start().await;
     let challenge = to_manage(&case).await;

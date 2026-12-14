@@ -74,6 +74,10 @@ impl Case {
     }
 
     /// Starts the case over `over`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(super) async fn start_over(over: &Over<'_>) -> Self {
         let base = over.base;
         let dir = tempfile::tempdir().expect("a directory");
@@ -115,6 +119,10 @@ impl Case {
 
     /// Returns an access token for FerroSMART itself that `client` holds
     /// with `scope`, from the client credentials grant.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(super) async fn token(&self, client: &str, scope: &str) -> String {
         let now = jiff::Timestamp::now().as_second();
         let mut jti = [0_u8; 16];
@@ -145,6 +153,10 @@ impl Case {
 
     /// Calls the interaction API at `path` with `token`, posting `body` when
     /// it is one, and returns the status, the headers and the JSON answer.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(super) async fn api(
         &self,
         path: &str,
@@ -243,6 +255,10 @@ impl Case {
     }
 
     /// Follows `redirect_to` with the request cookie `cookie`, if any.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(super) async fn back(
         &self,
         redirect_to: &Value,
@@ -262,6 +278,10 @@ pub(super) fn route(challenge: &str, suffix: &str) -> String {
 }
 
 /// Returns the `AuditEvent` records of `smart` whose own event is `code`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(super) async fn recorded(smart: &Smart, code: &str) -> Vec<Value> {
     records(&smart.store)
         .await
@@ -275,6 +295,10 @@ pub(super) async fn recorded(smart: &Smart, code: &str) -> Vec<Value> {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_challenge_shows_the_request_and_each_answer_holds_to_its_schema() {
     let case = Case::start().await;
     let ui = case.token("ui", "system/interaction").await;
@@ -354,6 +378,10 @@ async fn the_challenge_shows_the_request_and_each_answer_holds_to_its_schema() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_consent_step_runs_through_the_ui_and_the_code_names_it() {
     let case = Case::start().await;
     let ui = case.token("ui", "system/interaction").await;
@@ -432,6 +460,10 @@ async fn a_rejected_challenge_sends_access_denied_back_and_is_recorded() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_unknown_expired_or_used_challenge_is_one_404() {
     let case = Case::start().await;
     let ui = case.token("ui", "system/interaction").await;
@@ -467,6 +499,10 @@ async fn an_unknown_expired_or_used_challenge_is_one_404() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_scope_outside_the_offer_is_refused_recorded_and_leaves_the_challenge_live() {
     let case = Case::start().await;
     let ui = case.token("ui", "system/interaction").await;
@@ -505,6 +541,10 @@ async fn a_scope_outside_the_offer_is_refused_recorded_and_leaves_the_challenge_
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn remember_is_refused_for_an_app_that_registered_itself() {
     let case = Case::start().await;
     registers_itself(&case.smart).await;
@@ -527,6 +567,10 @@ async fn remember_is_refused_for_an_app_that_registered_itself() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn another_browser_is_refused_at_the_return_and_a_replayed_verifier_lapses() {
     let case = Case::start().await;
     let ui = case.token("ui", "system/interaction").await;
@@ -580,6 +624,10 @@ async fn only_the_ui_client_with_its_scope_reaches_the_api() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn prompt_none_never_reaches_the_ui_and_prompt_consent_always_does() {
     let case = Case::start().await;
     let (status, headers, _) = case

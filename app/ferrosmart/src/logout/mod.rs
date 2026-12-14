@@ -18,6 +18,11 @@
 //! again is answered as the first was: the optional `jti` check of §2.6 is
 //! not made.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an OAuth 2.0, OpenID Connect or SMART document is a JSON object whose members take any JSON type"
+)]
+
 pub mod end_session;
 pub mod front;
 

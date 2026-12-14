@@ -14,6 +14,11 @@
 //! as them, and enters the context only when its `subject` is the chosen
 //! patient. The search, the step and the page are our own design.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the picker reads FHIR and openEHR resources as JSON from the record it picks from"
+)]
+
 use std::net::IpAddr;
 
 use axum::response::Response;

@@ -7,6 +7,11 @@
 //! type (§5), and the certificate binding of RFC 8705 §3 checked before a
 //! token is kept.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the tests' fixtures and wire assertions are JSON"
+)]
+
 use std::error::Error as StdError;
 use std::sync::Arc;
 use std::time::Duration;
@@ -67,6 +72,10 @@ fn grant(server: &MockServer, key: &Arc<DpopKey>) -> Result<ClientCredentials, B
 }
 
 /// Returns the token response issuing `token` of `token_type`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn issued(token: &str, token_type: &str) -> ResponseTemplate {
     ResponseTemplate::new(200).set_body_json(json!({
         "access_token": token, "token_type": token_type, "expires_in": 300
@@ -75,6 +84,10 @@ fn issued(token: &str, token_type: &str) -> ResponseTemplate {
 
 /// Returns the verified header and claims of the `DPoP` proof `request`
 /// carries, its signature checked with the key its header names.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn proof_of(request: &Request) -> (ferrohealth_smart::jws::compact::Header, Value) {
     let proof = request
         .headers
@@ -143,6 +156,10 @@ async fn every_token_request_carries_a_proof_and_takes_a_dpop_token() -> TestRes
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_resource_proof_carries_the_token_hash_and_no_query() -> TestResult {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
@@ -182,6 +199,10 @@ async fn a_resource_proof_carries_the_token_hash_and_no_query() -> TestResult {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_token_endpoint_nonce_demand_is_answered_once_with_a_fresh_assertion() -> TestResult {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
@@ -244,6 +265,10 @@ async fn a_token_endpoint_nonce_demand_is_answered_once_with_a_fresh_assertion()
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_second_nonce_demand_is_the_refusal_it_is() -> TestResult {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
@@ -380,6 +405,10 @@ fn identity() -> (String, String) {
 
 /// Returns a JWT access token carrying `claims`, unsigned for the client,
 /// which reads but never verifies it.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn jwt(claims: &Value) -> String {
     let encode =
         |value: &Value| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(value.to_string());
@@ -391,6 +420,10 @@ fn jwt(claims: &Value) -> String {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_certificate_bound_grant_refuses_a_token_bound_to_another_certificate() -> TestResult {
     let (identity, ours) = identity();
     let theirs = "47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU";

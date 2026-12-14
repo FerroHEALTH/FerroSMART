@@ -1040,6 +1040,10 @@ fn debug_carries_no_assertion_content() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn the_claims_carry_the_contact_point_field_set() {
     let case = Case::new();
     let identity = case.valid_identity();

@@ -11,6 +11,11 @@
 //! request at any replica sees it. No specification governs the admin API:
 //! our own design, since RFC 6749 §2 leaves registration to the server.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the admin API reads and writes JSON documents whose members take any JSON type"
+)]
+
 pub mod document;
 pub mod guard;
 pub mod openapi;

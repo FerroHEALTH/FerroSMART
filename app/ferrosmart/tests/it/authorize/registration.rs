@@ -51,6 +51,10 @@ async fn login(smart: &Smart, scope: &str, fhir_user: &str) -> (String, Url) {
 }
 
 /// Exchanges the code `back` carries and returns the token response.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn exchange(smart: &Smart, back: &Url) -> Value {
     let code = param(back, "code").expect("a code");
     let form = [

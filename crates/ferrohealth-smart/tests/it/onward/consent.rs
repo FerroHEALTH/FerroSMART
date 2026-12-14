@@ -6,6 +6,11 @@
 //! carry the same reference (IHE BALP 1.1.4 3:5.7.6, the consent decision
 //! record), read under that issuer's own table.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the tests' fixtures and wire assertions are JSON"
+)]
+
 use std::collections::BTreeMap;
 
 use ferrohealth_smart::client::onward::OnwardError;
@@ -52,6 +57,10 @@ fn carrying(reference: Option<&str>) -> CallerKind {
 }
 
 /// Returns the issued token carrying `reference` in `consent_ref`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn issued_with(reference: &str) -> Value {
     let mut token = issued();
     token

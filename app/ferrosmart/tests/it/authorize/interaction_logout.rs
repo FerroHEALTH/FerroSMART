@@ -15,6 +15,10 @@ use super::interaction_context::holds_answer;
 use super::*;
 
 /// Runs an authorization through the UI and returns the ID Token issued.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn id_token(case: &Case, ui: &str) -> String {
     let path = authorize_path(&[("scope", "openid fhirUser user/Observation.rs")]);
     let (_, headers, _) = case.smart.get(&path, None).await;
@@ -93,6 +97,10 @@ async fn to_logout(case: &Case, hint: &str) -> (String, String) {
 }
 
 /// Follows `redirect_to` with the logout cookie `cookie`, if any.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn back(
     case: &Case,
     redirect_to: &Value,
@@ -112,6 +120,10 @@ async fn back(
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_accepted_logout_goes_on_to_the_upstream_logout() {
     let case = Case::start().await;
     let ui = case.token("ui", "system/interaction").await;

@@ -47,7 +47,7 @@ mod described;
 #[cfg(feature = "ehdsi-assertion")]
 mod ehdsi_assertion;
 mod endpoint;
-#[cfg(feature = "test-support")]
+#[cfg(feature = "test-values")]
 mod external;
 mod federation;
 #[cfg(all(feature = "axum", feature = "fetch"))]

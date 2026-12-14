@@ -16,6 +16,11 @@
 //! `Patient` names its EHR's subject: the identifier system is our own
 //! design, set per base.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the picker reads FHIR and openEHR resources as JSON from the record it picks from"
+)]
+
 use std::net::IpAddr;
 
 use axum::response::Response;
@@ -204,6 +209,10 @@ mod tests {
     const SYSTEM: &str = "urn:example:mrn";
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn the_subject_is_the_one_current_identifier_of_the_system() {
         let patient = json!({ "identifier": [
             { "system": "urn:example:other", "value": "X-1" },
@@ -218,6 +227,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn a_patient_without_an_identifier_of_the_system_has_no_subject() {
         for patient in [
             json!({}),
@@ -235,6 +248,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn two_current_identifiers_of_the_system_name_no_one_subject() {
         let patient = json!({ "identifier": [
             { "system": SYSTEM, "value": "MRN-1" },

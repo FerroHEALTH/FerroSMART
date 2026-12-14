@@ -13,6 +13,11 @@
 //! does not define for a member is dropped rather than copied from the
 //! issuer.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the SMART configuration document is a JSON object whose members take any JSON type (SMART App Launch 2.2.0, Conformance)"
+)]
+
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 
@@ -690,6 +695,10 @@ mod tests {
     // "Required if the server's capabilities include `sso-openid-connect`;
     // otherwise, omitted".
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn the_issuer_is_written_only_with_sso_openid_connect() {
         let sso = |document: &serde_json::Value| {
             document["capabilities"]
@@ -761,6 +770,10 @@ mod tests {
     // `.well-known/smart-configuration`, and Client Authentication: Asymmetric,
     // §Advertising server support for this profile.
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn the_backend_services_document_advertises_no_app_launch() {
         let metadata = ServerMetadata {
             authorization_endpoint: Some(String::from("https://as.example.org/authorize")),

@@ -24,6 +24,10 @@ use crate::support::from_client;
 /// A self-signed certificate with the subject `O=Example, CN=<common>` and
 /// the `dNSName` `dns`, in DER form, and the JWK of its key carrying it in
 /// `x5c` (RFC 7517 §4.7).
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn certificate(common: &str, dns: &str) -> (Vec<u8>, Value) {
     let pair = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).expect("a key");
     let mut params = rcgen::CertificateParams::new(vec![dns.to_owned()]).expect("params");
@@ -49,6 +53,10 @@ fn certificate(common: &str, dns: &str) -> (Vec<u8>, Value) {
 
 /// The client tables of the case: a PKI client matched by its `dNSName`,
 /// one by its subject DN, and a self-signed one that registers `registered`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn clients(registered: &Value) -> String {
     let set = crate::support::inline(&json!({ "keys": [registered] }));
     format!(
@@ -109,6 +117,10 @@ async fn post(
 
 /// Refreshes a fresh grant of `client` over a connection that presented
 /// `certificate`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn refresh(server: &Server, client: &str, certificate: Option<&[u8]>) -> Answer {
     let grant = server
         .grant(
@@ -169,6 +181,10 @@ async fn a_self_signed_client_authenticates_by_the_certificate_it_registers() {
 // NOTE: RFC 7009 §2.1, the revocation endpoint authenticates the client as the
 // token endpoint does, its certificate included (RFC 8705 §2).
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_mutual_tls_client_revokes_over_its_certificate() {
     let (own, jwk) = certificate("mtls client", "mtls.example.org");
     let server = Server::start_with(&clients(&jwk)).await;

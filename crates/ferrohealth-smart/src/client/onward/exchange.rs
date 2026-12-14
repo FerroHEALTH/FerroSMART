@@ -15,6 +15,11 @@
 //! and the onward check runs again on every hit. Concurrent misses each
 //! fetch; no token is ever logged.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "token exchange reads the issued token's claim set, a JSON object whose members take any JSON type (RFC 8693, RFC 7519)"
+)]
+
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;

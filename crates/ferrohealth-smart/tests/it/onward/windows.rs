@@ -55,6 +55,10 @@ async fn exchange_for(ida: Option<i64>, trc: Option<i64>) -> Result<(), OnwardEr
 }
 
 /// Returns the outcome of exchanging for `kind`, answered with `token`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn exchange(kind: CallerKind, token: &serde_json::Value) -> Result<(), OnwardError> {
     let case = Case::start(section()).await;
     case.exchange(&professional(), kind, token, &partner())

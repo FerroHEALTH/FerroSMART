@@ -10,6 +10,11 @@
 //! is defined in ISO/IEC 18013-5, whose text was not available: it is read
 //! as the reference libraries build it (`docs/specs/mdoc-references/`).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a wallet request or presentation is JSON whose members take any JSON type (OpenID for Verifiable Presentations 1.0)"
+)]
+
 use std::io::Read as _;
 
 use ciborium::value::Value;

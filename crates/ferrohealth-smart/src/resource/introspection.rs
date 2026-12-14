@@ -18,6 +18,11 @@
 //! longer than the configured age (§4); an inactive one is never cached,
 //! and a held one is classified again on every request it answers.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an introspection response is a JSON object whose members take any JSON type (RFC 7662 section 2.2)"
+)]
+
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::Mutex;

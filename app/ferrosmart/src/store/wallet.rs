@@ -11,6 +11,11 @@
 //! cannot be answered again. No specification governs the storage: our own
 //! design.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an OAuth 2.0, OpenID Connect or SMART document is a JSON object whose members take any JSON type"
+)]
+
 use sqlx::Row as _;
 use sqlx::types::Json;
 

@@ -329,6 +329,10 @@ async fn begin(smart: &Smart) -> Begun {
 }
 
 /// Returns the `110122` Login records of `store`, oldest first.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn logins(store: &Store) -> Vec<String> {
     records(store)
         .await

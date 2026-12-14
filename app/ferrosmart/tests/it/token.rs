@@ -61,6 +61,10 @@ impl Server {
 
     /// Starts the server of [`Server::start`] with `extra` under
     /// `[ferrosmart]`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn start_with(jwks_uri: Option<&str>, algorithm: Algorithm, extra: &str) -> Self {
         let keys = Keys::new();
         let pem_path = if algorithm == Algorithm::ES384 {
@@ -118,6 +122,10 @@ impl Server {
 
     /// Posts `form` to the token endpoint and returns the status, the
     /// headers and the JSON body.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn post(&self, form: &[(&str, &str)]) -> (StatusCode, http::HeaderMap, Value) {
         let body: String = url::form_urlencoded::Serializer::new(String::new())
             .extend_pairs(form)
@@ -127,6 +135,10 @@ impl Server {
     }
 
     /// Posts `body` as `content_type` to the token endpoint.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn post_raw(
         &self,
         content_type: &str,
@@ -140,6 +152,10 @@ impl Server {
     }
 
     /// Reads the audit records `query` names, with `token` as the bearer.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn read_audit(
         &self,
         query: &str,
@@ -155,6 +171,10 @@ impl Server {
 
     /// Sends `request` from the test client and returns the status, the
     /// headers and the JSON body.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn send(&self, request: Request<Body>) -> (StatusCode, http::HeaderMap, Value) {
         let response = self
             .app
@@ -178,6 +198,10 @@ impl Server {
     }
 
     /// Returns an assertion signed by the client's key over `claims`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn assertion(&self, typ: &str, claims: &Value) -> String {
         self.key.sign(typ, claims).expect("signs")
     }
@@ -185,12 +209,16 @@ impl Server {
     /// Drops the database.
     async fn stop(mut self) {
         if let Some(database) = self.database.take() {
-            database.drop(self.store).await;
+            database.drop_schema(self.store).await;
         }
     }
 }
 
 /// Returns the claims of a valid assertion of `export`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn valid_claims() -> Value {
     let now = jiff::Timestamp::now().as_second();
     json!({"iss": "export", "sub": "export", "aud": TOKEN_URL, "exp": now + 120, "jti": unique()})
@@ -219,6 +247,10 @@ fn form<'a>(assertion: &'a str, scope: &'a str) -> Vec<(&'a str, &'a str)> {
 
 /// Returns the `error` of a refusal, asserting the status and the headers
 /// every token response carries.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn refused(answer: &(StatusCode, http::HeaderMap, Value)) -> String {
     assert_eq!(StatusCode::BAD_REQUEST, answer.0, "{:?}", answer.2);
     assert_eq!(
@@ -245,6 +277,10 @@ fn refused(answer: &(StatusCode, http::HeaderMap, Value)) -> String {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_backend_services_client_gets_an_rfc_9068_token() {
     let server = Server::start(None, Algorithm::ES384).await;
     let assertion = server.assertion("JWT", &valid_claims());
@@ -311,6 +347,10 @@ async fn a_backend_services_client_gets_an_rfc_9068_token() {
 
 impl Server {
     /// Returns the published JWK Set.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn post_get_jwks(&self) -> Value {
         let request = Request::get("/jwks")
             .body(Body::empty())
@@ -449,6 +489,10 @@ async fn the_assertion_s_audience_is_one_string_naming_this_server() {
 // NOTE: SMART App Launch 2.2.0, Backend Services, Issue Access Token: short-lived,
 // `expires_in` no more than 300, and no refresh token.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_backend_services_token_lives_five_minutes_at_most() {
     let server =
         Server::start_with(None, Algorithm::ES384, "access_token_lifetime = \"30min\"").await;
@@ -666,6 +710,10 @@ async fn a_request_outside_the_grant_is_refused_with_its_own_error() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_jwk_set_url_is_read_and_cached_as_the_client_allows() {
     let jwks = MockServer::start().await;
     let server_url = format!("{}/jwks.json", jwks.uri());
@@ -799,6 +847,10 @@ async fn a_token_whose_record_cannot_be_stored_is_neither_kept_nor_answered() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_operator_reads_the_records_with_its_own_token_by_time() {
     let server = Server::start(None, Algorithm::ES384).await;
     let assertion = server.assertion("JWT", &valid_claims());

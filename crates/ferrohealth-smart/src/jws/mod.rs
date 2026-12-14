@@ -17,6 +17,11 @@
 //! [`SEGMENT_LIMIT`] is decoded, and a segment is read only for the members
 //! the reader names, never into a `serde_json::Value`.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a JOSE header, a JWK and a JWT claim set are JSON objects whose members take any JSON type (RFC 7515, RFC 7517, RFC 7519)"
+)]
+
 pub mod algorithm;
 pub mod claims;
 pub mod compact;
@@ -249,6 +254,10 @@ mod tests {
 
     #[cfg(feature = "axum")]
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn a_refused_token_names_its_issuer_client_and_key_only() {
         use base64::Engine as _;
         let encode = |value: serde_json::Value| {
@@ -281,6 +290,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn a_segment_reads_as_the_object_it_encodes() {
         // `{"iss":"https://as.example.org"}`, base64url without padding.
         let read = object("eyJpc3MiOiJodHRwczovL2FzLmV4YW1wbGUub3JnIn0").expect("an object");

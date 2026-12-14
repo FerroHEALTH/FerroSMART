@@ -229,9 +229,12 @@ impl ReplayStore for MemoryReplayStore {
         proof: &'a ProofId,
         until: SystemTime,
     ) -> Pin<Box<dyn Future<Output = Result<bool, ReplayStoreError>> + Send + 'a>> {
-        let outcome = self
-            .record(proof, until, SystemTime::now())
-            .map_err(ReplayStoreError::new);
+        let outcome = SystemTime::try_from(jiff::Timestamp::now())
+            .map_err(ReplayStoreError::new)
+            .and_then(|now| {
+                self.record(proof, until, now)
+                    .map_err(ReplayStoreError::new)
+            });
         Box::pin(std::future::ready(outcome))
     }
 }
@@ -244,7 +247,7 @@ mod tests {
     #[test]
     fn a_proof_is_recorded_once_within_its_window() {
         let store = MemoryReplayStore::new();
-        let now = SystemTime::now();
+        let now = SystemTime::try_from(jiff::Timestamp::now()).expect("now fits a SystemTime");
         let until = now + Duration::from_secs(60);
         let proof = ProofId::of("e1j3V_bKic8-LAEB");
         assert_eq!(Ok(true), store.record(&proof, until, now));
@@ -259,7 +262,7 @@ mod tests {
     #[test]
     fn a_record_ends_with_its_window_and_a_full_store_refuses() {
         let store = MemoryReplayStore::with_capacity(1);
-        let now = SystemTime::now();
+        let now = SystemTime::try_from(jiff::Timestamp::now()).expect("now fits a SystemTime");
         let first = ProofId::of("first");
         assert_eq!(Ok(true), store.record(&first, now, now));
         assert_eq!(
@@ -280,7 +283,7 @@ mod tests {
             store.cache_usage(),
             "an empty store of two"
         );
-        let now = SystemTime::now();
+        let now = SystemTime::try_from(jiff::Timestamp::now()).expect("now fits a SystemTime");
         let until = now + Duration::from_secs(60);
         let (first, second) = (ProofId::of("first"), ProofId::of("second"));
         assert_eq!(Ok(true), store.record(&first, until, now));

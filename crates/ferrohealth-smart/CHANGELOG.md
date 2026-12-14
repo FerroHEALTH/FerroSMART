@@ -11,6 +11,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.45.0] - Unreleased
+
 ## [0.44.0] - 2026-12-14
 
 The crate builds on `ferrohealth-server` 0.17, so a product and the crate

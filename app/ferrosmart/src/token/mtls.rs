@@ -7,6 +7,11 @@
 //! holds (§2.1), a `self_signed_tls_client_auth` client by the certificate
 //! its JWK Set registers (§2.2).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an OAuth 2.0, OpenID Connect or SMART document is a JSON object whose members take any JSON type"
+)]
+
 use base64::Engine as _;
 use serde_json::Value;
 use x509_parser::certificate::X509Certificate;

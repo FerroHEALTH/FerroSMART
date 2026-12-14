@@ -5,6 +5,11 @@
 //! official example: the RFC 9068 Figure 2 header and claims set re-signed
 //! with a test key.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the tests' fixtures and wire assertions are JSON"
+)]
+
 use std::error::Error as StdError;
 
 use ferrohealth_smart::jws::algorithm::Algorithm;
@@ -30,6 +35,10 @@ type Outcome = Result<(), Box<dyn StdError>>;
 
 /// Returns the caller `claims`, signed by `key` under `typ`, authenticate at
 /// the `persons` issuer and for the audience they name, under `profile`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn admit(
     key: &SigningKey,
     typ: &str,
@@ -66,6 +75,10 @@ fn profile() -> Profile {
 
 /// The RFC 9068 Figure 2 claims set, its `exp` and `iat` moved to the
 /// present: the figure's lie in 2021, which every check would refuse.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn figure_2() -> Value {
     json!({
         "iss": "https://authorization-server.example.com/",

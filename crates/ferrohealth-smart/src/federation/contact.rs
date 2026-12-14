@@ -17,6 +17,11 @@
 //! the authentication class is only checked to be one of the seven, and
 //! recorded.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a federated caller's assertion carries claims whose members take any JSON type (RFC 7519)"
+)]
+
 use std::fmt;
 use std::str::FromStr;
 

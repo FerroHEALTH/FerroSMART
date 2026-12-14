@@ -61,7 +61,7 @@ async fn a_client_is_registered_once_and_replaced() {
         "replaced"
     );
 
-    database.drop(store).await;
+    database.drop_schema(store).await;
 }
 
 #[tokio::test]
@@ -71,6 +71,10 @@ async fn an_unreachable_database_is_an_error() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_sweep_deletes_lapsed_refresh_tokens_and_keeps_a_fresh_grant() {
     use ferrosmart::store::grant::{Access, NewGrant};
     let database = Database::create().await;
@@ -113,5 +117,5 @@ async fn the_sweep_deletes_lapsed_refresh_tokens_and_keeps_a_fresh_grant() {
         live.is_some_and(|record| record.active),
         "kept with its grant"
     );
-    database.drop(store).await;
+    database.drop_schema(store).await;
 }

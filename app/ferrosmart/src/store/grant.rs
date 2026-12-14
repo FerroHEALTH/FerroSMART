@@ -8,6 +8,11 @@
 //! names it, so revoking the grant revokes them all in one transaction
 //! (RFC 7009 §2.1). A refresh token is stored as its SHA-256.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an OAuth 2.0, OpenID Connect or SMART document is a JSON object whose members take any JSON type"
+)]
+
 use ferrohealth_smart::assurance::AssuranceLevel;
 use serde_json::Value;
 use sqlx::Row as _;

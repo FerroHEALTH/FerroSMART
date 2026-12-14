@@ -13,6 +13,11 @@
 //! way are able to introspect tokens issued to any client"). A token that is not active, for any
 //! reason, answers `{"active": false}` and nothing else (RFC 7662 §2.2).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an OAuth 2.0, OpenID Connect or SMART document is a JSON object whose members take any JSON type"
+)]
+
 use std::sync::Arc;
 
 use axum::Json;

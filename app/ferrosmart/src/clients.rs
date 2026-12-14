@@ -8,6 +8,11 @@
 //! with EHR) asks only for what a registration holds, which this module
 //! checks (`docs/architecture.md` §13.9).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an OAuth 2.0, OpenID Connect or SMART document is a JSON object whose members take any JSON type"
+)]
+
 use std::collections::BTreeSet;
 
 use ferrohealth_smart::jws::algorithm::Algorithm;

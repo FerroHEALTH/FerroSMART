@@ -23,6 +23,10 @@ use crate::support::temp_file;
 const ISSUER: &str = "https://as.example.org";
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_key_set_file_verifies_without_reading_the_issuer() -> Result<(), Box<dyn StdError>> {
     let key = ec_key("k1", Algorithm::Es256);
     let set = serde_json::json!({ "keys": [key.jwk.clone()] }).to_string();
@@ -71,6 +75,10 @@ async fn a_missing_key_set_file_refuses_the_start() {
 }
 
 /// Returns the resource server of a key set file holding a fresh key.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn offline_server(
     name: &str,
 ) -> Result<(ResourceServer, std::path::PathBuf), Box<dyn StdError>> {
