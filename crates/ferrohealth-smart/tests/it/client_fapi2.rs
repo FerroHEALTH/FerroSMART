@@ -133,14 +133,11 @@ fn the_ring_publishes_the_current_previous_and_next_keys_and_signs_with_one() ->
         .with_previous_for(previous.clone(), Duration::from_secs(60))?
         .with_next(next.clone())?;
     let kids = |set: &Value| -> Vec<String> {
-        set["keys"]
-            .as_array()
-            .map(|keys| {
-                keys.iter()
-                    .filter_map(|key| key["kid"].as_str().map(str::to_owned))
-                    .collect()
-            })
-            .unwrap_or_default()
+        set["keys"].as_array().map_or_default(|keys| {
+            keys.iter()
+                .filter_map(|key| key["kid"].as_str().map(str::to_owned))
+                .collect()
+        })
     };
     // NOTE: RFC 7638 §3, each kid is the key's SHA-256 thumbprint by default.
     assert_eq!(

@@ -170,16 +170,15 @@ pub(crate) async fn key_of(
             .await
             .map_err(|_unread| Refusal::client("the client's JWK Set cannot be read"))?;
         // NOTE: RFC 7517 §5, a member that is no supported key is ignored.
-        let candidates: Vec<Jwk> = set
-            .get("keys")
-            .and_then(Value::as_array)
-            .map(|keys| {
-                keys.iter()
-                    .filter_map(|key| Jwk::try_from(key).ok())
-                    .filter(|key| key.kid() == Some(kid) && key.verifies(algorithm))
-                    .collect()
-            })
-            .unwrap_or_default();
+        let candidates: Vec<Jwk> =
+            set.get("keys")
+                .and_then(Value::as_array)
+                .map_or_default(|keys| {
+                    keys.iter()
+                        .filter_map(|key| Jwk::try_from(key).ok())
+                        .filter(|key| key.kid() == Some(kid) && key.verifies(algorithm))
+                        .collect()
+                });
         match candidates.as_slice() {
             [key] => return Ok(key.clone()),
             [] => {}

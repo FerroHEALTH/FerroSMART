@@ -223,14 +223,13 @@ fn matches(client: &Client, wanted: &Value) -> bool {
         wanted
             .get(name)
             .and_then(Value::as_array)
-            .map(|values| {
+            .map_or_default(|values| {
                 values
                     .iter()
                     .filter_map(Value::as_str)
                     .map(str::to_owned)
                     .collect()
             })
-            .unwrap_or_default()
     };
     client.auth_method == AuthMethod::PrivateKeyJwt
         && client.keys == wanted.get("jwks").cloned().map(ClientKeys::Set)

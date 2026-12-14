@@ -199,13 +199,12 @@ fn canonicalization<'a>(node: Node<'a, '_>) -> Result<Vec<&'a str>, Refusal> {
     let mut parameters = Children::of(node, "canonicalization")?;
     let prefixes = parameters
         .optional(EXC_C14N, "InclusiveNamespaces")
-        .map(|list| {
+        .map_or_default(|list| {
             list.attribute("PrefixList")
                 .unwrap_or_default()
                 .split_ascii_whitespace()
                 .collect()
-        })
-        .unwrap_or_default();
+        });
     parameters
         .end()
         .map_err(|_more| Refusal::Algorithm("canonicalization"))?;

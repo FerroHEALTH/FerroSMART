@@ -26,10 +26,7 @@ pub fn normalized(uri: &str) -> Option<String> {
         return None;
     }
     let host = url.host_str()?;
-    let port = url
-        .port()
-        .map(|port| format!(":{port}"))
-        .unwrap_or_default();
+    let port = url.port().map_or_default(|port| format!(":{port}"));
     Some(format!(
         "{}://{host}{port}{}",
         url.scheme(),

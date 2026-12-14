@@ -396,7 +396,7 @@ impl Mapping {
         mapping: Option<Self>,
         fields: &BTreeMap<Field, Vec<Source>>,
     ) -> BTreeMap<Field, Vec<Source>> {
-        let mut sources = mapping.map(Self::sources).unwrap_or_default();
+        let mut sources = mapping.map_or_default(Self::sources);
         sources.extend(fields.clone());
         sources
     }

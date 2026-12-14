@@ -277,7 +277,7 @@ impl Store {
                 .bind(grant_id)
                 .fetch_optional(&self.pool)
                 .await?;
-        Ok(claims.flatten().map(|claims| claims.0).unwrap_or_default())
+        Ok(claims.flatten().map_or_default(|claims| claims.0))
     }
 
     /// Returns the grants of `subject` that still hold live access, newest

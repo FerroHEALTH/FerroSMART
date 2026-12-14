@@ -194,9 +194,9 @@ fn registration(args: &ConfigArgs, name: &str) -> Result<ExitCode, Failure> {
     reason = "the job's one answer goes to standard output"
 )]
 fn config_check(loaded: &Loaded<Config>) -> Result<ExitCode, Failure> {
-    ferrohealth_server::run::config_check(loaded)?;
+    let code = ferrohealth_server::run::config_check(loaded)?;
     println!("ferrosmart: the configuration is valid");
-    Ok(ExitCode::SUCCESS)
+    Ok(code)
 }
 
 /// Runs `healthcheck` against the server this configuration describes.

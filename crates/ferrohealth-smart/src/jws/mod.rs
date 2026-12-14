@@ -220,8 +220,7 @@ impl Named {
         let header = segment(header)
             .ok()
             .and_then(|octets| serde_json::from_slice::<member::Object<NamedHeader>>(&octets).ok())
-            .map(|object| object.0)
-            .unwrap_or_default();
+            .map_or_default(|object| object.0);
         let payload = segment(payload)
             .ok()
             .and_then(|octets| read_payload::<NamedClaims>(&octets).ok())

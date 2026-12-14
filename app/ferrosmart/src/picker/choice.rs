@@ -138,14 +138,13 @@ pub async fn shown(
         .settings()
         .purposes
         .get(&pending.audience)
-        .map(|purposes| {
+        .map_or_default(|purposes| {
             purposes
                 .codes
                 .iter()
                 .map(|purpose| json!({ "code": purpose.code, "display": purpose.display }))
                 .collect()
-        })
-        .unwrap_or_default();
+        });
     let patients = if needed.patient {
         offered(state, pending, from).await?
     } else {

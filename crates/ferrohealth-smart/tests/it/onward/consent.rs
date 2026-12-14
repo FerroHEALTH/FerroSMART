@@ -42,14 +42,12 @@ fn mapped() -> FederationSection {
 /// Returns a professional of another party whose token carried `reference`
 /// as its consent decision reference.
 fn carrying(reference: Option<&str>) -> CallerKind {
-    let fields = reference
-        .map(|value| {
-            BTreeMap::from([(
-                Field::ConsentReference,
-                Attribute::Text(String::from(value)),
-            )])
-        })
-        .unwrap_or_default();
+    let fields = reference.map_or_default(|value| {
+        BTreeMap::from([(
+            Field::ConsentReference,
+            Attribute::Text(String::from(value)),
+        )])
+    });
     CallerKind::ExternalPerson(Box::new(External::new("remote-person-1", fields)))
 }
 

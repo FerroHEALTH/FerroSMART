@@ -56,8 +56,7 @@ async fn router(bound: &Bound, constraint: SenderConstraint) -> Router {
             get(|access: axum::Extension<Access>| async move {
                 access
                     .caller()
-                    .map(|caller| caller.subject().to_owned())
-                    .unwrap_or_default()
+                    .map_or_default(|caller| caller.subject().to_owned())
             }),
         )
         .layer(AuthLayer::new(gate, classify))

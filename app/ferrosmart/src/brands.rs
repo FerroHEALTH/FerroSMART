@@ -215,8 +215,7 @@ impl Brands {
             bases
                 .iter()
                 .position(|known| known == base)
-                .map(|index| format!("endpoint-{}", index + 1))
-                .unwrap_or_default()
+                .map_or_default(|index| format!("endpoint-{}", index + 1))
         };
         let mut entries = vec![organization(section, "brand", None, &bases, &endpoint_id)];
         for (index, affiliate) in section.affiliate.iter().enumerate() {

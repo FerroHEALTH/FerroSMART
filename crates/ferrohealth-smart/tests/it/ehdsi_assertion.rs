@@ -286,8 +286,7 @@ impl Parts {
         let session = self
             .session
             .as_ref()
-            .map(|end| format!(r#" SessionNotOnOrAfter="{end}""#))
-            .unwrap_or_default();
+            .map_or_default(|end| format!(r#" SessionNotOnOrAfter="{end}""#));
         format!(
             concat!(
                 r#"<saml:Assertion xmlns:saml="{saml}" ID="{id}" IssueInstant="{issued}" Version="{version}">"#,
