@@ -371,7 +371,7 @@ labels() {
       failures=$((failures + 1))
     fi
   done < <(jq -r '[input_filename, .label] | map(tostring) | join("\u001f")' "$tree"/conformance/badges/*.json)
-  if grep -E 'conformance/badges/' "$tree/README.md" | grep -qiE "$REFUSED"; then
+  if grep -qiE "$REFUSED" < <(grep -E 'conformance/badges/' "$tree/README.md"); then
     echo "conformance: a README badge claims more than a self-test" >&2
     failures=$((failures + 1))
   fi

@@ -244,7 +244,7 @@ assemble() {
   # [Unreleased]; the cut of its version takes its entries.
   pending=""
   pend_end="$end"
-  if [[ "$end" -lt "$total" ]] && sed -n "$((end + 1))p" "$CHANGELOG" | grep -qE '^## \[[^]]+\] - Unreleased[[:space:]]*$'; then
+  if [[ "$end" -lt "$total" ]] && grep -qE '^## \[[^]]+\] - Unreleased[[:space:]]*$' < <(sed -n "$((end + 1))p" "$CHANGELOG"); then
     pending="$(sed -n "$((end + 1))p" "$CHANGELOG" | sed -E 's/^## \[([^]]+)\].*/\1/')"
     pend_end="$(awk -v s="$((end + 1))" 'NR > s && (/^## \[/ || /^\[[^]]+\]: /) { print NR - 1; exit }' "$CHANGELOG")"
     [[ -n "$pend_end" ]] || pend_end="$total"
@@ -286,7 +286,7 @@ assemble() {
   for section in "${SECTIONS[@]}"; do
     {
       if [[ "$section" == security && -n "$reason" ]]; then
-        if cat "$work"/pending.security "$work"/unreleased.security 2> /dev/null | grep -qF "$REASON_PREFIX"; then
+        if grep -qF "$REASON_PREFIX" < <(cat "$work"/pending.security "$work"/unreleased.security 2> /dev/null); then
           die "$CHANGELOG already opens its Security section with a reason, and $reason gives another; keep one"
         fi
         tracked "$reason" "$mode"
