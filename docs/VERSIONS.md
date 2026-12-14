@@ -274,9 +274,9 @@ product's latest release and the digest of its image index by
 
 | Item | Pin | Repeated in |
 |---|---|---|
-| zizmor | 1.32.0 | `.github/workflows/ci.yml` |
+| zizmor | 1.33.1 | `.github/workflows/ci.yml` |
 | actionlint | 1.7.12, image digest `sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667` | `.github/workflows/ci.yml` |
-| shellcheck | 0.11.0 | `.github/workflows/ci.yml` |
+| shellcheck | 0.12.0 | `.github/workflows/ci.yml` |
 | ferrohealth-perf | 0.30.0, installed from crates.io with `cargo install --locked` | `.github/workflows/perf.yml` (`FERROHEALTH_PERF_VERSION`, the performance gate) |
 | hadolint | 2.16.1, image digest `sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d` | `.github/workflows/ci.yml` |
 | cargo-semver-checks | 0.51.0, installed through `taiki-e/install-action`, which verifies the archive against its manifest checksum | read from this row by `scripts/checks/semver.sh --pin` for `.github/workflows/ci.yml` and `.github/workflows/release.yml` |
@@ -294,7 +294,7 @@ product's latest release and the digest of its image index by
 | Stub OpenID Provider image | `ghcr.io/navikt/mock-oauth2-server:6.1.5@sha256:d88e445d55c4ff6eed59b02d86adfece47d985233b1616fb712669b98328c8a2`, the upstream login of the performance gate, which the authorization code grant needs | `scripts/perf/gate.sh` |
 | FerroEHR resource server image | `ghcr.io/ferrohealth/ferroehr:5.7.0@sha256:44c9268cb8a154df118a10ffe84329633f22923ea2cc54261ff0cea57a2ee7e7`, the FerroHEALTH/FerroEHR release that is the CDR behind FerroBRIDGE in the Inferno lane (#520), holding the PERSON the facade serves as the person's Practitioner | read from this row by `scripts/inferno/lane.sh`, `app/ferrosmart/inferno/ferroehr.toml` |
 | FerroBRIDGE FHIR server image | `ghcr.io/ferrohealth/ferrobridge:0.0.36@sha256:5381a4b7e8f536a657906139512db33f06581c1688cf731bd0dcde4f22c74392`, the FerroHEALTH/FerroBRIDGE release whose FHIR R4 facade is the `url` the Inferno lane gives the kit (#520): its SMART document describes FerroSMART and it serves the person's Practitioner | read from this row by `scripts/inferno/lane.sh`, `app/ferrosmart/inferno/ferrobridge.toml` |
-| FerroPIX identity source image | `ghcr.io/ferrohealth/ferropix:0.0.61@sha256:d5bddff4e7a50b56a94d80910b8c188f52b33d6bba089ce6541f6589dffb96c4`, the FerroHEALTH/FerroPIX release that is the IHE PIXm 3.1.0 Manager the Inferno lane's FerroBRIDGE asks for the patient's pseudonym over ITI-83 (#1050), fed the lane's patient over ITI-104 | read from this row by `scripts/inferno/lane.sh`, `app/ferrosmart/inferno/ferropix.toml` |
+| FerroPIX identity source image | `ghcr.io/ferrohealth/ferropix:0.0.62@sha256:32fdd4329693a462f28c1c8ab6c77de5507af5b5c9b5708c54a0870dfc1b6716`, the FerroHEALTH/FerroPIX release that is the IHE PIXm 3.1.0 Manager the Inferno lane's FerroBRIDGE asks for the patient's pseudonym over ITI-83 (#1050), fed the lane's patient over ITI-104 | read from this row by `scripts/inferno/lane.sh`, `app/ferrosmart/inferno/ferropix.toml` |
 | Inferno runtime | `ruby:3.3.6-bookworm@sha256:347edd0c70ee08d87de9f01b99de2f14a64cedb5d1bfb38457dfe8cd0bf113c5`, the Ruby of the kit's own `.ruby-version` at the commit the test kit row pins, running the gems its `Gemfile.lock` locks (`inferno_core` 1.4.3, `tls_test_kit` 1.0.2) | read from this row by `scripts/inferno/lane.sh` |
 | HAPI FHIR server image | `hapiproject/hapi:v8.12.0-2@sha256:0ff86aac4c7bd13a1ee226444a70263bb46ed1c28ef543c30a44f865b80ca04e`, the HAPI FHIR JPA server starter (Apache-2.0), run unmodified as the FHIR server that is no FerroHEALTH product in the third-party lane (#598) | read from this row by `scripts/idp/third-party-fhir.sh` |
 | Envoy token validator image | `envoyproxy/envoy:distroless-v1.40.2@sha256:09ca6f2140a61ad8df11779a4a30d52b48433d444466328494f9188c9c35eded`, Envoy (Apache-2.0), run unmodified with its JWT authentication filter as the token validator in front of that server (#598) | read from this row by `scripts/idp/third-party-fhir.sh`, configured by `app/ferrosmart/third-party/envoy.yaml` |
@@ -307,7 +307,7 @@ product's latest release and the digest of its image index by
 | Trivy | 0.73.0 (the Linux x86_64 release tarball, checked by the sha256 `scripts/release/install-trivy.sh` pins) | `.github/workflows/release-ferrosmart.yml`, `.github/workflows/release-ferrosmart-scan.yml`, `.github/workflows/image-scan.yml`, `scripts/release/install-trivy.sh` |
 | cloudflared | 2026.10.7 (the Linux x86_64 release binary, checked by the sha256 `scripts/oidf/install-cloudflared.sh` pins), the quick tunnel through which the OpenID Foundation's hosted suite reaches FerroSMART | `.github/workflows/oidf-verifier.yml` |
 | syft | 1.57.2, installed through `taiki-e/install-action` | `.github/workflows/release-ferrosmart-build.yml`, `.github/workflows/release-ferrosmart-image.yml` |
-| cargo-auditable | 0.7.7, installed through `taiki-e/install-action` | `.github/workflows/release-ferrosmart-build.yml` |
+| cargo-auditable | 0.7.8, installed through `taiki-e/install-action` | `.github/workflows/release-ferrosmart-build.yml` |
 | cargo-cyclonedx | 0.5.10, installed through `taiki-e/install-action` | `.github/workflows/release-ferrosmart-build.yml` |
 | ZITADEL image | `ghcr.io/zitadel/zitadel:v4.20.3@sha256:1b30fea7ed88826dc0a98dacee4e2f2c8b05201fd26f5e4cb5386615b29f7638`, the release the ZITADEL documentation pin names and FerroHEALTH/FerroEHR runs, run unmodified (AGPL-3.0-only) by FerroSMART's ZITADEL example and its CI launch (#523) | `compose.zitadel.yaml` (run by `scripts/idp/compose-zitadel-tls.sh` in CI's `quickstart` job), `scripts/idp/zitadel-launch.sh` (read from this row) |
 | ZITADEL Login image | `ghcr.io/zitadel/zitadel-login:v4.20.3@sha256:8f730428dfd65cd8979d07ef4e34a59d44978e956692b7dbbc3bba4e4abb4f92`, ZITADEL's Login v2 UI at the same release (MIT), for a person signing in through the example (#523) | `compose.zitadel.yaml` |
