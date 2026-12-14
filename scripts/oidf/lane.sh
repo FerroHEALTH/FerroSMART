@@ -233,7 +233,7 @@ check() {
   fi
   for plan in "${plans[@]}"; do
     plan=$(plan_key "${plan%% *}")
-    rows | cut -f1 | grep -qxF "$plan" || {
+    grep -qxF "$plan" < <(rows | cut -f1) || {
       echo "oidf-lane: expected.tsv has no row of $plan" >&2
       failures=$((failures + 1))
     }

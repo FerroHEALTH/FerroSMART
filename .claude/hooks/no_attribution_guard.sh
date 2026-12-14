@@ -64,7 +64,7 @@ readonly REFUSED='co-authored-by:.*(claude|anthropic|\[bot\])|generated[[:space:
 guard() {
   local text
   text="$(carried_text)"
-  if printf '%s' "$text" | grep -qiE "$REFUSED"; then
+  if grep -qiE "$REFUSED" <<< "$text"; then
     echo "BLOCKED: this commit or pull request carries AI attribution (Co-authored-by, 'Generated with …', 🤖, etc.). Remove all such lines from the message or description and retry. Commit and PR text describe only the change. This is a hard project rule." >&2
     return 2
   fi

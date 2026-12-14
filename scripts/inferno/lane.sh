@@ -57,7 +57,7 @@ all_closed() {
 check() {
   local expected="$lane/smart_stu2_2_expected.json" failures=0 id result
   while IFS=$'\t' read -r id result; do
-    if rows exceptions.tsv | cut -f1 | grep -qxF "$id"; then
+    if grep -qxF "$id" < <(rows exceptions.tsv | cut -f1); then
       continue
     fi
     if [[ "$result" != pass ]]; then

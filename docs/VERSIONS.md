@@ -274,9 +274,9 @@ product's latest release and the digest of its image index by
 
 | Item | Pin | Repeated in |
 |---|---|---|
-| zizmor | 1.32.0 | `.github/workflows/ci.yml` |
+| zizmor | 1.33.1 | `.github/workflows/ci.yml` |
 | actionlint | 1.7.12, image digest `sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667` | `.github/workflows/ci.yml` |
-| shellcheck | 0.11.0 | `.github/workflows/ci.yml` |
+| shellcheck | 0.12.0 | `.github/workflows/ci.yml` |
 | ferrohealth-perf | 0.30.0, installed from crates.io with `cargo install --locked` | `.github/workflows/perf.yml` (`FERROHEALTH_PERF_VERSION`, the performance gate) |
 | hadolint | 2.16.1, image digest `sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d` | `.github/workflows/ci.yml` |
 | cargo-semver-checks | 0.51.0, installed through `taiki-e/install-action`, which verifies the archive against its manifest checksum | read from this row by `scripts/checks/semver.sh --pin` for `.github/workflows/ci.yml` and `.github/workflows/release.yml` |
@@ -307,7 +307,7 @@ product's latest release and the digest of its image index by
 | Trivy | 0.73.0 (the Linux x86_64 release tarball, checked by the sha256 `scripts/release/install-trivy.sh` pins) | `.github/workflows/release-ferrosmart.yml`, `.github/workflows/release-ferrosmart-scan.yml`, `.github/workflows/image-scan.yml`, `scripts/release/install-trivy.sh` |
 | cloudflared | 2026.10.7 (the Linux x86_64 release binary, checked by the sha256 `scripts/oidf/install-cloudflared.sh` pins), the quick tunnel through which the OpenID Foundation's hosted suite reaches FerroSMART | `.github/workflows/oidf-verifier.yml` |
 | syft | 1.57.2, installed through `taiki-e/install-action` | `.github/workflows/release-ferrosmart-build.yml`, `.github/workflows/release-ferrosmart-image.yml` |
-| cargo-auditable | 0.7.7, installed through `taiki-e/install-action` | `.github/workflows/release-ferrosmart-build.yml` |
+| cargo-auditable | 0.7.8, installed through `taiki-e/install-action` | `.github/workflows/release-ferrosmart-build.yml` |
 | cargo-cyclonedx | 0.5.10, installed through `taiki-e/install-action` | `.github/workflows/release-ferrosmart-build.yml` |
 | ZITADEL image | `ghcr.io/zitadel/zitadel:v4.20.3@sha256:1b30fea7ed88826dc0a98dacee4e2f2c8b05201fd26f5e4cb5386615b29f7638`, the release the ZITADEL documentation pin names and FerroHEALTH/FerroEHR runs, run unmodified (AGPL-3.0-only) by FerroSMART's ZITADEL example and its CI launch (#523) | `compose.zitadel.yaml` (run by `scripts/idp/compose-zitadel-tls.sh` in CI's `quickstart` job), `scripts/idp/zitadel-launch.sh` (read from this row) |
 | ZITADEL Login image | `ghcr.io/zitadel/zitadel-login:v4.20.3@sha256:8f730428dfd65cd8979d07ef4e34a59d44978e956692b7dbbc3bba4e4abb4f92`, ZITADEL's Login v2 UI at the same release (MIT), for a person signing in through the example (#523) | `compose.zitadel.yaml` |
