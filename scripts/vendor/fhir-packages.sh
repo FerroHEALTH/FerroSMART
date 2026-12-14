@@ -201,7 +201,7 @@ check() {
   for dir in "$dest"/*/; do
     [[ -d "$dir" ]] || continue
     ref="$(basename "$dir")"
-    awk '{ print $1 }' <<< "$rows" | grep -qxF "$ref" || die "$dest/$ref is no pinned package"
+    grep -qxF "$ref" < <(awk '{ print $1 }' <<< "$rows") || die "$dest/$ref is no pinned package"
   done
 }
 

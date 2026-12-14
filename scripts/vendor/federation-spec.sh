@@ -52,7 +52,7 @@ grep -qF "spec-version: '$version'" "$dest/antora.yml" ||
 status="$(sed -n "s/^ *spec-status: '\(.*\)'$/\1/p" "$dest/antora.yml")"
 dated="$(sed -n "s/^ *spec-date: '\(.*\)'$/\1/p" "$dest/antora.yml")"
 [[ -n "$status" ]] && [[ -n "$dated" ]] || die "antora.yml at $commit names no status or date"
-head -n 3 "$dest/LICENSE" | grep -qF "CC0 1.0 Universal" ||
+grep -qF "CC0 1.0 Universal" < <(head -n 3 "$dest/LICENSE") ||
   die "the LICENSE at $commit is no longer CC0 1.0 Universal"
 
 rows=""

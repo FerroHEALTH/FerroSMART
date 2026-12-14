@@ -86,8 +86,8 @@ since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 refused=false
 for _ in $(seq 1 60); do
   # NOTE: Go crypto/x509, UnknownAuthorityError: a chain to no root in the pool.
-  if docker logs --since "$since" ferrosmart-zitadel 2>&1 |
-    grep -q 'x509: certificate signed by unknown authority'; then
+  if grep -q 'x509: certificate signed by unknown authority' \
+    < <(docker logs --since "$since" ferrosmart-zitadel 2>&1); then
     refused=true
     break
   fi

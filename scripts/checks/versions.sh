@@ -187,7 +187,7 @@ while IFS= read -r item; do
   fi
   got="$(corpus_sha256 "$rfc/rfc$number.txt")"
   [[ "$got" = "$want" ]] || fail "$rfc/rfc$number.txt hashes to $got, docs/VERSIONS.md pins $want"
-  if ! grep -F "| RFC $number |" "$rfc/PROVENANCE.md" | grep -qF "\`$want\`"; then
+  if ! grep -qF "\`$want\`" < <(grep -F "| RFC $number |" "$rfc/PROVENANCE.md"); then
     fail "$rfc/PROVENANCE.md does not record RFC $number at $want"
   fi
   count=$((count + 1))
