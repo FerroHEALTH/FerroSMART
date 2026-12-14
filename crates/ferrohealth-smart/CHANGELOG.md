@@ -11,6 +11,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.44.0] - Unreleased
+
 ## [0.43.0] - 2026-12-12
 
 A product registers SMART on openEHR resource families of its own beside

@@ -6,7 +6,7 @@ resolver = "3"
 members = ["crates/*", "app/*", "tools/*"]
 
 [workspace.package]
-version = "0.43.0"
+version = "0.44.0"
 edition = "2024"
 rust-version = "1.98"
 license = "BUSL-1.1"
@@ -49,13 +49,14 @@ ferrohealth-secret = "0.2.0"
 # refusal, the outbound TLS section and the PostgreSQL transport rule.
 # Verified against crates.io on 2026-12-06.
 ferrohealth-config = "0.5.1"
-# The TLS reader of every FerroHEALTH product, behind `server-tls`.
-ferrohealth-server = { version = "0.16.5", default-features = false, features = ["platform-verifier"] }
+# The TLS reader of every FerroHEALTH product, behind `server-tls`; 0.17
+# adds `[server] compression_level`. Verified against crates.io on 2026-12-14.
+ferrohealth-server = { version = "0.17.0", default-features = false, features = ["platform-verifier"] }
 # The JSON Schema of the configuration sections, behind `schema`.
 schemars = { version = "1.2.2", default-features = false, features = ["derive", "std"] }
 # ferrohealth-authz reads the subject ferrohealth-smart authenticates; the
 # path is the workspace member, the version the one it publishes.
-ferrohealth-smart = { path = "crates/ferrohealth-smart", version = "0.43.0", default-features = false }
+ferrohealth-smart = { path = "crates/ferrohealth-smart", version = "0.44.0", default-features = false }
 # ferrohealth-authz: the engine seam, the embedded Cedar engine and its
 # hot-swapped policy set. Verified against crates.io on 2026-10-25.
 async-trait = "0.1.92"

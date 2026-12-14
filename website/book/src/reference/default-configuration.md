@@ -29,6 +29,7 @@ trusted_proxies = []
 forwarded_header = "forwarded"
 compression = true
 compression_min_size = "1KiB"
+compression_level = 3
 request_decompression = false
 
 [telemetry]
