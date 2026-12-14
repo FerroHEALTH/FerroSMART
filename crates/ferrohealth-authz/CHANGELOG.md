@@ -14,7 +14,16 @@ and this project adheres to
 
 ## [Unreleased]
 
-## [0.37.0] - Unreleased
+## [0.37.0] - 2026-12-14
+
+### Changed
+
+- The crate builds with Rust 1.100.1 and declares Rust 1.99 as its minimum
+  supported version (`rust-version`), the toolchain minus one minor release
+  as every FerroHEALTH crate does; it was 1.98. The manifest no longer sets
+  `homepage`, which repeated the `repository` URL (#1241).
+- Breaking: the crate builds on `ferrohealth-smart` 0.44 and
+  `ferrohealth-server` 0.17; a consumer moves to all three together (#1242).
 
 ## [0.36.0] - 2026-12-12
 
@@ -535,7 +544,8 @@ point behind `remote`. Products pin `=0.1.0` beside `ferrohealth-smart`
   `200` a permit, a `4xx` a deny and every other answer no decision,
   authorized with the client credentials token of `ferrohealth-smart`.
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-authz-v0.36.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-authz-v0.37.0...HEAD
+[0.37.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-authz-v0.36.0...ferrohealth-authz-v0.37.0
 [0.36.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-authz-v0.35.0...ferrohealth-authz-v0.36.0
 [0.35.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-authz-v0.34.0...ferrohealth-authz-v0.35.0
 [0.34.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-authz-v0.33.0...ferrohealth-authz-v0.34.0
