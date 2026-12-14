@@ -96,6 +96,10 @@ async fn a_basic_credential_authorizes_every_call() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_client_credentials_grant_carries_its_token_and_renews_it_once_on_a_401() {
     let server = MockServer::start().await;
     for (token, priority, times) in [("Qz7-first", 1, Some(1)), ("Qz7-second", 2, None)] {

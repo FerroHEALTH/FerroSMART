@@ -52,6 +52,10 @@ struct Wallet {
 }
 
 /// A request the wallet fetched.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 struct Begun {
     /// The browser's cookie.
     cookie: String,
@@ -65,6 +69,10 @@ struct Begun {
 
 impl Begun {
     /// Returns the claim `name` of the request object as text.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn text(&self, name: &str) -> String {
         self.object
             .get(name)
@@ -74,6 +82,10 @@ impl Begun {
     }
 
     /// Returns the request's ephemeral encryption key.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn jwk(&self) -> Value {
         self.object
             .pointer("/client_metadata/jwks/keys/0")
@@ -95,6 +107,10 @@ fn attribute(page: &str, name: &str, starts: &str) -> String {
 }
 
 /// Returns the header and claims of the compact JWS `token`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn read_jws(token: &str) -> (Value, Value) {
     let mut parts = token.split('.');
     let mut segment = || {
@@ -138,6 +154,10 @@ impl Wallet {
 
     /// Starts FerroSMART as [`Wallet::start_at`] does, over the certificates
     /// `pki` and the holder's key `holder`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn start_keyed(
         pki: Pki,
         holder: Holder,
@@ -272,12 +292,20 @@ impl Wallet {
     }
 
     /// Posts the form `pairs` to the response URI, as the wallet does.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn post(&self, pairs: &[(&str, &str)]) -> (StatusCode, Value) {
         let (status, _, body) = self.smart.post("/wallet/response", pairs, None).await;
         (status, serde_json::from_str(&body).unwrap_or(Value::Null))
     }
 
     /// Posts the encrypted answer carrying `presentation` to `begun`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn answer(&self, begun: &Begun, presentation: &str) -> (StatusCode, Value) {
         let payload = json!({"vp_token": {"pid": [presentation]}, "state": begun.text("state")});
         let sealed = kit::sealed(&payload, &begun.jwk());
@@ -286,6 +314,10 @@ impl Wallet {
 
     /// Follows the `redirect_uri` of the response URI's answer `body` in the
     /// browser of `cookie`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn come_back(
         &self,
         body: &Value,
@@ -304,6 +336,10 @@ impl Wallet {
 }
 
 /// Returns the `110122` Login records of `store`, oldest first.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn logins(store: &Store) -> Vec<String> {
     records(store)
         .await
@@ -357,6 +393,10 @@ async fn a_pid_presented_from_the_wallet_logs_the_person_in_and_finds_their_fhir
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_request_object_follows_haip_and_the_eu_profile() {
     let wallet = Wallet::start().await;
     let begun = wallet.begin().await;
@@ -452,6 +492,10 @@ async fn the_request_object_is_served_again_and_echoes_a_posted_wallet_nonce() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_credential_with_a_valid_status_is_accepted() {
     let wallet = Wallet::start().await;
     let uri = format!("{}/status/1", wallet.status.uri());
@@ -477,6 +521,10 @@ async fn a_credential_with_a_valid_status_is_accepted() {
 // NOTE: RFC 9964 and RFC 9881, the anchor, the PID provider's certificate and
 // signatures, the status list's and the holder's key are all ML-DSA-65.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_pid_whose_every_key_is_ml_dsa_65_logs_the_person_in() {
     let wallet = Wallet::start_keyed(
         Pki::ml_dsa(),
@@ -545,6 +593,10 @@ async fn an_answer_brought_back_in_another_browser_is_refused() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_declined_presentation_sends_the_app_access_denied() {
     let wallet = Wallet::start().await;
     let begun = wallet.begin().await;
@@ -701,6 +753,10 @@ async fn a_wallet_entry_never_asks_for_the_portrait() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_portrait_is_never_asked_for_kept_or_forwarded() {
     let wallet = Wallet::start().await;
     let begun = wallet.begin().await;

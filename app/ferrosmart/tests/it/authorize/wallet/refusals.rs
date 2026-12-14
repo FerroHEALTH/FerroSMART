@@ -15,6 +15,10 @@ async fn refused_as(wallet: &Wallet, begun: &Begun, presentation: &str, reason: 
 }
 
 /// Checks the answer `status` and `body` refuse as `reason`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(super) async fn assert_refused(
     wallet: &Wallet,
     begun: &Begun,
@@ -67,6 +71,10 @@ async fn a_pid_from_an_issuer_under_another_anchor_is_untrusted() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_pid_whose_signature_does_not_verify_is_invalid() {
     let wallet = Wallet::start().await;
     let begun = wallet.begin().await;
@@ -129,6 +137,10 @@ async fn a_pid_past_its_exp_is_expired() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_pid_the_status_list_names_invalid_is_revoked() {
     let wallet = Wallet::start().await;
     let uri = format!("{}/status/1", wallet.status.uri());
@@ -151,6 +163,10 @@ async fn a_pid_the_status_list_names_invalid_is_revoked() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_status_list_that_cannot_be_read_or_trusted_leaves_the_status_unavailable() {
     let wallet = Wallet::start().await;
     let trusted = format!("{}/status/stranger", wallet.status.uri());
@@ -312,6 +328,10 @@ async fn a_pid_leaving_out_a_claim_asked_for_is_refused() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_vp_token_in_the_clear_is_refused_as_unencrypted() {
     let wallet = Wallet::start().await;
     let begun = wallet.begin().await;
@@ -325,6 +345,10 @@ async fn a_vp_token_in_the_clear_is_refused_as_unencrypted() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_answer_that_does_not_open_or_answers_nothing_is_malformed() {
     let wallet = Wallet::start().await;
     let begun = wallet.begin().await;

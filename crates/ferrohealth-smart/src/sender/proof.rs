@@ -11,6 +11,11 @@
 //! [`ReplayStore`] for the window the proof is accepted in, so a replay is
 //! refused (RFC 9449 §11.1).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a DPoP proof is a JWT whose header and claims take any JSON type (RFC 9449); the `schema` feature's schemars derive expands to serde_json::Map"
+)]
+
 use std::sync::Arc;
 use std::time::Duration;
 use std::time::SystemTime;
@@ -469,10 +474,7 @@ impl ProofCheck {
     /// Returns the end of the window a proof issued at `iat` is accepted
     /// in, or the refusal of a proof outside it.
     fn window(&self, iat: i64) -> Result<SystemTime, Rejection> {
-        let now = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .map_err(|_before| sender(Check::ProofStale))?;
-        let now = i64::try_from(now.as_secs()).unwrap_or(i64::MAX);
+        let now = jiff::Timestamp::now().as_second();
         let skew = i64::try_from(self.settings.clock_skew.as_secs()).unwrap_or(i64::MAX);
         let age = i64::try_from(self.settings.max_age.as_secs()).unwrap_or(i64::MAX);
         if iat > now.saturating_add(skew) {

@@ -8,6 +8,10 @@
 //! there, and this cfg leaves out the modules that use them (no specification
 //! governs this: our own design).
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a build script reads the target Cargo names in its environment"
+)]
 fn main() {
     println!("cargo::rustc-check-cfg=cfg(resource_server)");
     let browser = matches!(

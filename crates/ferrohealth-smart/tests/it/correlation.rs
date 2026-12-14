@@ -6,6 +6,11 @@
 //! the attested `authorization_details` entry (RFC 9396 §2), read onto the
 //! caller as a typed value.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the tests' fixtures and wire assertions are JSON"
+)]
+
 use std::collections::BTreeMap;
 use std::error::Error as StdError;
 
@@ -46,6 +51,10 @@ fn chained() -> FederationSection {
 }
 
 /// Returns an organisation's token whose access statement carries `id`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn organisation(id: Option<Value>) -> Value {
     let mut entry = json!({ "type": "nl_organisation_access", "locations": [AUDIENCE] });
     if let (Some(id), Some(members)) = (id, entry.as_object_mut()) {

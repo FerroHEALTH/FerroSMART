@@ -19,6 +19,10 @@ const SECRET: &str = "/admin/clients/{client_id}/secret";
 
 /// Returns the search `query` answers, with the auditor's `token`, a found
 /// page held to its schema.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn search(server: &Server, query: &str, token: &str) -> (StatusCode, Value) {
     let described = crate::openapi::served(server).await;
     let answer = server
@@ -37,6 +41,10 @@ async fn search(server: &Server, query: &str, token: &str) -> (StatusCode, Value
 }
 
 /// Returns the `url` of the link `relation` of `bundle`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn link<'a>(bundle: &'a Value, relation: &str) -> Option<&'a str> {
     bundle["link"]
         .as_array()?
@@ -46,6 +54,10 @@ fn link<'a>(bundle: &'a Value, relation: &str) -> Option<&'a str> {
 }
 
 /// Returns the `AuditEvent`s of `bundle`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn ids(bundle: &Value) -> Vec<Value> {
     bundle["entry"]
         .as_array()
@@ -57,6 +69,10 @@ fn ids(bundle: &Value) -> Vec<Value> {
 
 /// Returns a server with an `auditor` client registered through the admin
 /// API, and its token.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn audited() -> (Server, String, String) {
     let server = Server::start().await;
     let admin = server.token("admin", "system/admin", ISSUER).await;

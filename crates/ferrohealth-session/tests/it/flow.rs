@@ -68,6 +68,10 @@ async fn begin(app: &Router, browser: &mut Browser, provider: &Provider) -> Begu
     }
 }
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn signed_in(
     provider: &Provider,
     tokens: impl Fn(&str) -> serde_json::Value,
@@ -105,6 +109,10 @@ async fn signed_in(
     (app, browser)
 }
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn tokens(id_token: &str) -> serde_json::Value {
     serde_json::json!({
         "access_token": "synthetic-access-1",
@@ -115,6 +123,10 @@ fn tokens(id_token: &str) -> serde_json::Value {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_operator_signs_in_is_watched_and_signs_out() {
     let provider = Provider::start().await;
     let (app, mut browser) = signed_in(&provider, tokens).await;
@@ -274,6 +286,10 @@ async fn a_provider_that_fails_is_a_sign_in_not_completed() {
     );
 }
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn refreshable(id_token: &str) -> serde_json::Value {
     serde_json::json!({
         "access_token": "synthetic-access-1",
@@ -285,6 +301,10 @@ fn refreshable(id_token: &str) -> serde_json::Value {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_access_token_due_is_refreshed_and_its_rotated_refresh_token_kept() {
     let provider = Provider::start().await;
     let (app, mut browser) = signed_in(&provider, refreshable).await;
@@ -318,6 +338,10 @@ async fn an_access_token_due_is_refreshed_and_its_rotated_refresh_token_kept() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_refused_refresh_ends_the_session() {
     let provider = Provider::start().await;
     let (app, mut browser) = signed_in(&provider, refreshable).await;
@@ -430,6 +454,10 @@ async fn a_return_path_off_the_console_leads_home() {
 }
 
 /// A sign-in whose access token lasts an hour, with a refresh token.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn lasting(id_token: &str) -> serde_json::Value {
     serde_json::json!({
         "access_token": "synthetic-access-1",
@@ -441,6 +469,10 @@ fn lasting(id_token: &str) -> serde_json::Value {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_token_for_another_resource_is_refreshed_once_and_its_rotated_refresh_token_kept() {
     let provider = Provider::start().await;
     let (app, mut browser) = signed_in(&provider, lasting).await;
@@ -479,6 +511,10 @@ async fn a_token_for_another_resource_is_refreshed_once_and_its_rotated_refresh_
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_refused_resource_leaves_the_session_and_a_refused_grant_ends_it() {
     let provider = Provider::start().await;
     let (app, mut browser) = signed_in(&provider, lasting).await;

@@ -5,6 +5,11 @@
 //! client posts its authorization request and receives a `request_uri`
 //! that the authorization endpoint takes once in its place.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an OAuth 2.0, OpenID Connect or SMART document is a JSON object whose members take any JSON type"
+)]
+
 use std::sync::Arc;
 
 use axum::Json;

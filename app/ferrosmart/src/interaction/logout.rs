@@ -11,6 +11,11 @@
 //! a one-use verifier and the logout cookie. No specification governs the
 //! API: our own design.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an OAuth 2.0, OpenID Connect or SMART document is a JSON object whose members take any JSON type"
+)]
+
 use std::net::IpAddr;
 use std::sync::Arc;
 

@@ -18,6 +18,10 @@ const OPEN: &str = "[ferrosmart.registration]\nopen = true\n\
 
 /// Returns the document the server answers, asserting it answers without
 /// a token.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) async fn served(server: &Server) -> Value {
     let (status, headers, body) = server
         .call(Method::GET, "/admin/openapi.json", None, None)
@@ -38,6 +42,10 @@ pub(crate) async fn served(server: &Server) -> Value {
 }
 
 /// Returns every operation `document` names, as method and path.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn documented(document: &Value) -> BTreeSet<(String, String)> {
     let paths = document["paths"].as_object().expect("paths");
     paths
@@ -58,6 +66,10 @@ fn filled(template: &str) -> String {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_document_answers_for_the_deployment_without_a_token() {
     let server = Server::start().await;
     let document = served(&server).await;
@@ -113,6 +125,10 @@ async fn the_document_names_exactly_the_operations_the_router_serves() {
 
 /// Asserts `answer` holds to the schema `document` gives `method` `path`
 /// for its status and `media` type.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) fn holds(document: &Value, method: &str, path: &str, media: &str, answer: &Answer) {
     let status = answer.0.as_str();
     let escaped = path.replace('~', "~0").replace('/', "~1");
@@ -156,6 +172,10 @@ pub(crate) fn holds(document: &Value, method: &str, path: &str, media: &str, ans
 const JSON: &str = "application/json";
 
 /// Returns an app's own registration request.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn own_app() -> Value {
     json!({
         "client_name": "My health app",
@@ -167,6 +187,10 @@ fn own_app() -> Value {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn each_registration_answer_holds_to_its_schema() {
     let server = Server::start_with(OPEN).await;
     let document = served(&server).await;
@@ -303,6 +327,10 @@ async fn each_registry_answer_holds_to_its_schema() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_audit_answer_holds_to_its_schema() {
     let server = Server::start().await;
     let document = served(&server).await;

@@ -7,6 +7,11 @@
 //! request is reproduced parameter for parameter and each response parsed;
 //! a figure's past times are moved to now and the token signed again.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the tests' fixtures and wire assertions are JSON"
+)]
+
 use ferrohealth_smart::client::ClientCredentials;
 use ferrohealth_smart::client::TokenError;
 use ferrohealth_smart::client::onward::ActorToken;
@@ -84,11 +89,15 @@ fn rs08(server: &MockServer, settings: Settings) -> Onward {
         String::from("rs08"),
         SecretString::from("long-secure-random-secret"),
     );
-    Onward::with_clock(settings, credentials, TestClock::now()).expect("the client builds")
+    Onward::with_clock(settings, credentials, TestClock::starting_now()).expect("the client builds")
 }
 
 /// Returns the subject of RFC 8693 Figure 1, whose opaque token the
 /// resource server admitted with claims of its issuer.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn figure_1_subject() -> ferrohealth_smart::client::onward::SubjectToken {
     let now = crate::support::now();
     let claims = json!({
@@ -108,6 +117,10 @@ fn backend() -> Target {
 }
 
 /// Returns the Figure 3 response carrying `access_token`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn figure_3(access_token: &str) -> ResponseTemplate {
     ResponseTemplate::new(200)
         .insert_header("Cache-Control", "no-cache, no-store")
@@ -144,6 +157,10 @@ async fn rfc8693_figure_2_is_reproduced_byte_for_byte() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn rfc8693_figure_3_signed_again_now_names_no_actor_and_is_refused() {
     // NOTE: RFC 8693 §2.3 Figure 3's claims carry no `client_id` and no `act`,
     // so the requesting client is named nowhere and the check refuses them.
@@ -164,6 +181,10 @@ async fn rfc8693_figure_3_signed_again_now_names_no_actor_and_is_refused() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn rfc8693_figure_3_with_the_rfc9068_client_id_is_accepted() {
     // NOTE: RFC 9068 §2.2 makes `client_id` REQUIRED in a JWT access token;
     // with it, Figure 3 signed again now passes every check.
@@ -190,6 +211,10 @@ async fn rfc8693_figure_3_with_the_rfc9068_client_id_is_accepted() {
 }
 
 /// Returns the claims of RFC 8693 Figure 11 with current times.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn figure_11(now: i64) -> Value {
     json!({
         "aud": AS, "iss": "https://original-issuer.example.net",
@@ -199,6 +224,10 @@ fn figure_11(now: i64) -> Value {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn rfc8693_figure_10_is_reproduced_and_figure_13_refused_for_its_missing_iat() {
     // NOTE: RFC 8693 Appendix A.1, impersonation: `audience` names the target
     // and the subject token is a JWT; Figure 13 carries no `iat`.
@@ -254,6 +283,10 @@ async fn rfc8693_figure_10_is_reproduced_and_figure_13_refused_for_its_missing_i
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn rfc8693_figure_13_with_an_iat_is_refused_for_naming_another_issuers_person() {
     // NOTE: RFC 8693 Appendix A.1: the subject token is of
     // original-issuer.example.net and Figure 13 of as.example.com, so `iss`
@@ -301,6 +334,10 @@ async fn rfc8693_figure_13_with_an_iat_is_refused_for_naming_another_issuers_per
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn rfc8693_figure_14_is_reproduced_and_the_figure_17_n_a_token_refused() {
     // NOTE: RFC 8693 Appendix A.2, delegation: both tokens are JWTs, and
     // Figure 17 issues a JWT with `token_type` N_A, which no bearer request
@@ -371,6 +408,10 @@ async fn rfc8693_figure_14_is_reproduced_and_the_figure_17_n_a_token_refused() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn rfc7523_section_4_is_reproduced_with_the_section_2_2_client_assertion() {
     // NOTE: RFC 7523 §4: `grant_type` jwt-bearer and the JWT as `assertion`;
     // §2.2 adds the client assertion, and the target is named in `scope`.
@@ -412,7 +453,7 @@ async fn rfc7523_section_4_is_reproduced_with_the_section_2_2_client_assertion()
     let onward = Onward::with_clock(
         settings,
         client.credentials(endpoint(&server, "/token.oauth2"), "s6BhdRkqt3"),
-        TestClock::now(),
+        TestClock::starting_now(),
     )
     .expect("the client builds");
     let subject = subject_of(&assertion, &assertion_claims, CallerKind::Person);

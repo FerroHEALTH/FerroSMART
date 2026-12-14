@@ -20,6 +20,10 @@ impl Wallet {
     /// mock, asked by `transaction`, the wallet table ending with
     /// `wallet_extra`, and the FHIR server finding `h-7` of the hospital
     /// alone.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn start_indexed(transaction: &str, wallet_extra: &str) -> Self {
         let pix = MockServer::start().await;
         let resource = format!(
@@ -72,6 +76,10 @@ impl Wallet {
 
     /// Comes back from the wallet's accepted answer `answered` and returns
     /// where the browser is sent.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn log_in_with(&self, begun: &Begun, answered: (StatusCode, Value)) -> Url {
         let (status, body) = answered;
         assert_eq!(StatusCode::OK, status, "{body}");
@@ -92,6 +100,10 @@ impl Wallet {
 }
 
 /// Returns the claims of the bearer token the index received at `path`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn token_at(pix: &MockServer, path: &str) -> Value {
     let received = pix.received_requests().await.expect("recorded");
     let request = received
@@ -108,6 +120,10 @@ async fn token_at(pix: &MockServer, path: &str) -> Value {
 }
 
 /// Mounts the ITI-83 answer `status` with `body` at the index.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn pixm_answers(pix: &MockServer, status: u16, body: Value) {
     Mock::given(matchers::method("GET"))
         .and(matchers::path("/pix/Patient/$ihe-pix"))
@@ -122,6 +138,10 @@ async fn pixm_answers(pix: &MockServer, status: u16, body: Value) {
 }
 
 /// Returns the ITI-83 answer naming the hospital identifiers `values`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn cross_reference(values: &[&str]) -> Value {
     let mut parameter: Vec<Value> = values
         .iter()
@@ -169,6 +189,10 @@ async fn pixm_resolves_an_sd_jwt_vc_login_to_the_patient_of_the_fhir_server() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn pdqm_resolves_an_mdoc_login_to_the_same_patient() {
     let elements = "mdoc_claims = [\"family_name\", \"given_name\", \"birth_date\", \
                     \"nationality\", \"personal_administrative_number\", \"issuing_country\"]\n";
@@ -218,6 +242,10 @@ async fn pdqm_resolves_an_mdoc_login_to_the_same_patient() {
 
 /// Logs in through an index whose ITI-83 answers `status` with `body` and
 /// checks the app is sent `error` with no code.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn refused(status: u16, body: Value, error: &str) {
     let wallet = Box::pin(Wallet::start_indexed("pixm", "")).await;
     pixm_answers(wallet.pix(), status, body).await;
@@ -237,6 +265,10 @@ async fn refused(status: u16, body: Value, error: &str) {
 }
 
 /// Returns an `OperationOutcome` with one error issue of `code`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn outcome(code: &str) -> Value {
     json!({"resourceType": "OperationOutcome", "issue": [{"severity": "error", "code": code}]})
 }
@@ -263,6 +295,10 @@ async fn a_cross_reference_into_no_patient_of_the_fhir_server_refuses_the_launch
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_index_that_fails_refuses_the_launch_as_the_server_error() {
     Box::pin(refused(500, json!({}), "server_error")).await;
 }

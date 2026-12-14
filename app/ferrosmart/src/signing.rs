@@ -10,6 +10,11 @@
 //! ([`crate::store::signing`]); each replica reads that decision every
 //! [`REFRESH_INTERVAL`] and swaps the rings it signs with.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an OAuth 2.0, OpenID Connect or SMART document is a JSON object whose members take any JSON type"
+)]
+
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -181,6 +186,10 @@ impl SigningKeys {
 
     /// Moves the keys on every [`REFRESH_INTERVAL`]; a failed refresh is
     /// logged and the rings stay until the next one succeeds.
+    #[expect(
+        clippy::infinite_loop,
+        reason = "the task runs until it is dropped, and an async fn cannot return `!`"
+    )]
     pub async fn run(self: Arc<Self>, store: Store) {
         let mut interval = tokio::time::interval(REFRESH_INTERVAL);
         loop {

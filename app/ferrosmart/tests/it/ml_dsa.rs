@@ -114,6 +114,10 @@ impl Server {
 
     /// Starts the server of [`Server::build`], `export` signing PS256 when
     /// `ps256`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn build_signing(
         algorithm: &str,
         write: fn(&std::path::Path, &str) -> std::path::PathBuf,
@@ -197,6 +201,10 @@ impl Server {
     }
 
     /// Returns the access token the client credentials grant issues.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn token(&self) -> String {
         let (status, body) = self.grant(&Self::assertion(&self.client)).await;
         assert_eq!(StatusCode::OK, status, "{body}");
@@ -207,6 +215,10 @@ impl Server {
     }
 
     /// Returns a client assertion of `export` signed by `key`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn assertion(key: &AssertionKey) -> String {
         let now = jiff::Timestamp::now().as_second();
         key.sign(
@@ -218,6 +230,10 @@ impl Server {
 
     /// Posts the client credentials grant with `assertion` and returns the
     /// status and the body.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn grant(&self, assertion: &str) -> (StatusCode, Value) {
         let body: String = url::form_urlencoded::Serializer::new(String::new())
             .extend_pairs([
@@ -242,6 +258,10 @@ impl Server {
     }
 
     /// Returns the JWK Set FerroSMART publishes.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn jwks(&self) -> Value {
         let (status, bytes) = self
             .send(
@@ -255,7 +275,7 @@ impl Server {
     }
 
     async fn stop(self) {
-        self.database.drop(self.store).await;
+        self.database.drop_schema(self.store).await;
     }
 }
 
@@ -296,6 +316,10 @@ async fn an_ml_dsa_client_assertion_authenticates_and_a_disagreeing_alg_is_refus
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_ml_dsa_signed_launch_is_redeemed() {
     let server = Server::start("RS256").await;
     let now = jiff::Timestamp::now().as_second();
@@ -399,6 +423,10 @@ async fn an_rs256_client_beside_ml_dsa_keys_still_gets_rs256_tokens() {
 
 /// Returns the caller a resource server that accepts ML-DSA-65 beside the
 /// defaults reads `token` as.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn read_with_ml_dsa(
     jwks: &Value,
     token: &str,
@@ -505,7 +533,7 @@ async fn a_registration_naming_an_unknown_or_unheld_algorithm_is_refused() {
         let outcome = ferrosmart::admin::apply(&state, document).await;
         assert!(outcome.is_err(), "{refused}");
     }
-    database.drop(store).await;
+    database.drop_schema(store).await;
 }
 
 // NOTE: FAPI 2.0 Security Profile §5.4.1 admits PS256, ES256 and EdDSA client
@@ -563,6 +591,10 @@ async fn a_resource_server_takes_tokens_in_each_algorithm_the_pool_signs() {
 // NOTE: RFC 10070 §3.2, it is NOT RECOMMENDED for servers to reject a client
 // assertion that carries no explicit typ.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_client_assertion_without_typ_authenticates() {
     use ferrohealth_smart::jws::compact::Header;
     use ferrohealth_smart::jws::key::{PrivateKey, SigningKey};

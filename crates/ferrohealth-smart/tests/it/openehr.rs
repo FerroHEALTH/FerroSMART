@@ -362,6 +362,10 @@ async fn both_grammars_coexist_in_one_claim_and_the_ehr_id_is_read() -> Result<(
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_discovery_document_of_a_platform_names_its_services() -> Result<(), Box<dyn StdError>>
 {
     // NOTE: master04 §Services, `org.openehr.rest` is required and

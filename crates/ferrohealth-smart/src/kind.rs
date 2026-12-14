@@ -14,6 +14,11 @@
 //! system's: a machine authenticates with the client credentials grant
 //! (RFC 6749 §4.4).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a caller's kind is read from an access token's claim set, whose members take any JSON type (RFC 7519); the `schema` feature's schemars derive expands to serde_json::Map"
+)]
+
 use std::fmt;
 
 use serde::Deserialize;

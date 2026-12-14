@@ -82,6 +82,10 @@ fn validity(params: &mut CertificateParams) {
 /// Starts a token endpoint on loopback that requires a client certificate
 /// chaining to a fresh certificate authority, and answers every request
 /// with the access token `token`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) async fn start(token: &str) -> MutualTls {
     let ca_key = KeyPair::generate().expect("a key pair");
     let mut ca_params = CertificateParams::new(Vec::<String>::new()).expect("parameters");
@@ -231,12 +235,20 @@ pub(crate) struct PrivateIssuer {
 
 /// Starts an authorization server answering its RFC 8414 metadata and the
 /// key set holding `jwk`, with no client certificate asked.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) async fn start_issuer(jwk: serde_json::Value) -> PrivateIssuer {
     start_issuer_at(jwk, "localhost", rustls::DEFAULT_VERSIONS).await
 }
 
 /// Starts the authorization server of [`start_issuer`] under the host name
 /// `host`, on loopback, speaking only the TLS `versions`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) async fn start_issuer_at(
     jwk: serde_json::Value,
     host: &str,

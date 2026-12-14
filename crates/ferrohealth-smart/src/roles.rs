@@ -25,6 +25,11 @@
 //! it without regard to ASCII case (no specification governs the matching:
 //! our own design).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "roles are read from an access token's claim set, whose members take any JSON type (RFC 7519)"
+)]
+
 use serde_json::Map;
 use serde_json::Value;
 
@@ -123,6 +128,10 @@ pub(crate) fn well_formed(path: &str) -> bool {
 /// longest run of the remaining steps, joined by `.`, is taken first; a
 /// shorter run reaches into an object only when no longer one leads to a
 /// value.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) fn lookup<'a>(claims: &'a Map<String, Value>, path: &str) -> Option<&'a Value> {
     if let Some(value) = claims.get(path) {
         return Some(value);
@@ -142,11 +151,19 @@ mod tests {
 
     use super::*;
 
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn claims(value: &Value) -> Map<String, Value> {
         value.as_object().cloned().expect("an object")
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn the_default_claims_are_read_in_order_and_once() {
         let claims = claims(&json!({
             "roles": ["clinician", "admin"],
@@ -160,6 +177,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn a_scim_complex_value_names_its_role() {
         let claims = claims(&json!({
             "groups": [
@@ -174,6 +195,10 @@ mod tests {
     // NOTE: docs/specs/zitadel/apps/docs/content/guides/integrate/retrieve-user-roles.mdx,
     // the sample response of the project role claim, member names and values as published.
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn an_object_names_its_roles_by_its_member_names() {
         let claims = claims(&json!({
             "urn:zitadel:iam:org:project:223281986649719041:roles": {
@@ -199,6 +224,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn a_dotted_path_reaches_into_an_object() {
         let claims = claims(&json!({ "realm_access": { "roles": ["auditor"] } }));
         assert_eq!(from_claims(&claims, &["realm_access.roles"]), ["auditor"]);
@@ -208,6 +237,10 @@ mod tests {
     // NOTE: OpenID Connect Core 1.0 §5.1.2: a claim name is any case-sensitive string,
     // a dot included.
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn a_claim_name_may_hold_a_dot() {
         let claims = claims(&json!({
             "extn.fhirUser": "Practitioner/1",
@@ -224,6 +257,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn the_longest_member_name_is_taken_first() {
         let claims = claims(&json!({
             "a.b": { "c": "longer" },
@@ -238,6 +275,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn absent_and_other_values_carry_no_role() {
         let claims = claims(&json!({ "roles": 3, "groups": [1, " ", "x"], "nested": "a" }));
         assert_eq!(
@@ -247,6 +288,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn claim_text_trims_and_refuses_blank() {
         let claims = claims(&json!({ "acr": " substantial ", "blank": "  ", "n": 1 }));
         assert_eq!(claim_text(&claims, "acr"), Some("substantial"));

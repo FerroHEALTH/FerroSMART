@@ -6,6 +6,11 @@
 //! error out. Every source is a fake that records each call, so a case
 //! asserts how often the library asked.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the tests' fixtures and wire assertions are JSON"
+)]
+
 use std::error::Error as StdError;
 use std::future::Future;
 use std::pin::Pin;
@@ -161,6 +166,10 @@ fn binding_of(source: &Arc<FakeSource>, table: PartySection) -> PartyBinding {
 
 /// Returns a caller of the issuer of `kind`, whose `sub` is `key` (blank
 /// for none) and whose token carries `claims`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn caller(kind: CallerKind, key: Option<&str>, claims: &Value) -> Caller {
     let claims = claims.as_object().cloned().unwrap_or_default();
     Caller::new(
@@ -175,6 +184,10 @@ fn caller(kind: CallerKind, key: Option<&str>, claims: &Value) -> Caller {
 }
 
 /// Returns a practitioner caller carrying [`LOGIN`] and `claims`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn person(claims: &Value) -> Caller {
     caller(CallerKind::Practitioner, Some(LOGIN), claims)
 }
@@ -210,6 +223,10 @@ pub(crate) fn bound(outcome: Option<Outcome>) -> Result<Bound, Box<dyn StdError>
 // NOTE: no specification governs the binding: our own design, which reads the source on
 // every request and holds no cache, so a change in the store binds the next request.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn one_match_binds_its_party_and_every_request_reads_the_source() -> Outcome2 {
     let source = FakeSource::answering(one_professional());
     let binding = binding(&source);
@@ -240,6 +257,10 @@ async fn one_match_binds_its_party_and_every_request_reads_the_source() -> Outco
 // NOTE: no specification governs the duplicate rule: our own design, in which two
 // parties carrying one login are refused and never resolved to either.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn two_matching_parties_are_ambiguous() -> Outcome2 {
     let source = FakeSource::answering(Lookup::Parties(vec![
         record("p-1", Markers::PROFESSIONAL),
@@ -265,6 +286,10 @@ async fn two_matching_parties_are_ambiguous() -> Outcome2 {
 // NOTE: no specification governs the binding: our own design; no party is Unbound and a
 // key that is the tombstone of a deleted party is Deprovisioned, never a new party.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn no_party_is_unbound_and_a_tombstone_is_deprovisioned() -> Outcome2 {
     let none = FakeSource::answering(Lookup::Parties(Vec::new()));
     let outcome = binding(&none).resolve(&person(&json!({}))).await?;
@@ -282,6 +307,10 @@ async fn no_party_is_unbound_and_a_tombstone_is_deprovisioned() -> Outcome2 {
 // under docs/specs/openehr-rm/development/) names `800|inactive|` and `801|abandoned|`;
 // the product reports the state and the outcome keeps the party.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_inactive_or_abandoned_party_is_refused_with_its_reference_and_incomplete_binds()
 -> Outcome2 {
     for (state, name) in [
@@ -317,6 +346,10 @@ async fn an_inactive_or_abandoned_party_is_refused_with_its_reference_and_incomp
 // NOTE: RFC 7519 §4.1.2: `sub` identifies the principal, so a blank one is refused
 // before any lookup.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_token_without_the_key_claim_is_key_claim_missing() -> Outcome2 {
     let source = FakeSource::answering(one_professional());
     let binding = binding(&source);
@@ -334,6 +367,10 @@ async fn a_token_without_the_key_claim_is_key_claim_missing() -> Outcome2 {
 }
 
 /// Returns a `RelatedPerson` caller with `represented` in context.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn representative(represented: &str) -> Caller {
     let claims = json!({}).as_object().cloned().unwrap_or_default();
     Caller::new(
@@ -380,6 +417,10 @@ async fn a_representative_is_looked_up_by_its_own_login() -> Outcome2 {
 // NOTE: no specification governs the markers: our own design; a RelatedPerson needs
 // `representative`, a Practitioner or a Person `professional`, and both bind either.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_caller_on_a_party_without_its_marker_is_wrong_marker_and_both_bind_either() -> Outcome2 {
     let professional =
         FakeSource::answering(Lookup::Parties(vec![record("p-1", Markers::PROFESSIONAL)]));
@@ -432,6 +473,10 @@ async fn a_caller_on_a_party_without_its_marker_is_wrong_marker_and_both_bind_ei
 // NOTE: RFC 7519 §4.1.2: `sub` is "locally unique in the context of the issuer", so a
 // federation token's subject is never matched here; patients and systems are never looked up.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn callers_that_are_never_looked_up_never_reach_the_source() -> Outcome2 {
     let source = FakeSource::answering(one_professional());
     let binding = binding(&source);
@@ -452,6 +497,10 @@ async fn callers_that_are_never_looked_up_never_reach_the_source() -> Outcome2 {
 // NOTE: no vendored specification governs GUID case: our own design, in which a GUID key
 // is put in lower case before the match, as its `identifier_type` declares.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_upper_case_guid_claim_matches_its_lower_case_stored_form() -> Outcome2 {
     let source = FakeSource::with(|query| {
         Ok(if query.value == LOGIN {
@@ -487,6 +536,10 @@ struct StoreDown;
 // NOTE: no specification governs the binding: our own design, in which a source that
 // fails is a typed error and never read as no match.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_failing_source_is_an_error_and_never_unbound() -> Outcome2 {
     let source = FakeSource::with(|_query| Err(SourceError::new(StoreDown)));
     let outcome = binding(&source).resolve(&person(&json!({}))).await;
@@ -557,6 +610,10 @@ fn every_basic_user_maps_to_a_key_and_only_under_a_bound_table() -> Outcome2 {
 // NOTE: no specification governs the binding: our own design; the Debug of an outcome
 // carries no key value, no group and no represented subject.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn no_debug_rendering_carries_the_key_a_group_or_a_represented_subject() -> Outcome2 {
     let source = FakeSource::answering(Lookup::Parties(vec![
         record("p-1", Markers::BOTH)

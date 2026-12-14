@@ -11,6 +11,11 @@
 //! §3). A key whose `alg`, `use` or `key_ops` rule out an algorithm never
 //! verifies under it ([`Jwk::verifies`]).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a JOSE header, a JWK and a JWT claim set are JSON objects whose members take any JSON type (RFC 7515, RFC 7517, RFC 7519)"
+)]
+
 use std::fmt;
 
 use base64::Engine as _;
@@ -686,6 +691,10 @@ mod tests {
     use super::JwkError;
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn the_thumbprint_is_the_rfc_7638_example() {
         // NOTE: RFC 7638 §3.1, the example key and its thumbprint
         // `NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs`.
@@ -704,6 +713,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn a_symmetric_key_or_an_unsupported_curve_reads_as_no_key() {
         let symmetric = serde_json::json!({ "kty": "oct", "k": "c2VjcmV0" });
         assert_eq!(Err(JwkError::Private), Jwk::try_from(&symmetric));

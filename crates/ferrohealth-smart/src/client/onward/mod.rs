@@ -34,6 +34,11 @@
 //! falls back to its own credentials. The rules beyond the two RFCs are our
 //! own design.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "token exchange reads the issued token's claim set, a JSON object whose members take any JSON type (RFC 8693, RFC 7519)"
+)]
+
 pub(crate) mod check;
 pub mod exchange;
 

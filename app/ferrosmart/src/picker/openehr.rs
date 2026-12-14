@@ -14,6 +14,11 @@
 //! picker. The chosen EHR is looked up again as them before its `ehrId`
 //! enters the launch context. The form is our own design.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the picker reads FHIR and openEHR resources as JSON from the record it picks from"
+)]
+
 use std::net::IpAddr;
 
 use ehds_logging::record::{Action, DataSubject, EhrAt, PatientIdentifier, PatientLookup, Request};
@@ -278,6 +283,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn the_found_ehr_is_read_from_the_its_rest_resource() {
         let ehr = serde_json::json!({
             "ehr_id": {"value": "7d44b88c-4199-4bad-97dc-d78268e01398"},

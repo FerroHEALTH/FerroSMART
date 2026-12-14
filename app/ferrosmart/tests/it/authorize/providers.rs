@@ -190,6 +190,10 @@ async fn a_choice_the_client_does_not_allow_or_with_another_form_token_is_refuse
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_callback_answered_with_another_provider_s_token_is_refused() {
     let two = Two::start().await;
     let smart = &two.smart;
@@ -281,6 +285,10 @@ fn a_provider_table_is_checked_at_load() {
 
 /// Logs in at the `patients` provider for `online_access` and returns the
 /// token response.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn online_at_patients(two: &Two) -> Value {
     let smart = &two.smart;
     let scope = "openid fhirUser user/Observation.rs online_access";
@@ -314,6 +322,10 @@ async fn online_at_patients(two: &Two) -> Value {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_back_channel_logout_ends_only_the_sessions_of_its_own_provider() {
     let two = Two::start().await;
     let body = online_at_patients(&two).await;

@@ -114,6 +114,10 @@ impl Server {
 
     /// Posts `form` to the launch API and returns the status, the headers
     /// and the JSON body.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn post(&self, form: &[(&str, &str)]) -> (StatusCode, http::HeaderMap, Value) {
         let body: String = url::form_urlencoded::Serializer::new(String::new())
             .extend_pairs(form)
@@ -123,6 +127,10 @@ impl Server {
     }
 
     /// Posts `body` as `content_type` to the launch API.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn post_raw(
         &self,
         content_type: &str,
@@ -154,6 +162,10 @@ impl Server {
     }
 
     /// Returns a fresh client assertion of `client_id` signed by `key`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn assertion(key: &AssertionKey, client_id: &str) -> String {
         let now = jiff::Timestamp::now().as_second();
         let claims = json!({"iss": client_id, "sub": client_id, "aud": TOKEN_URL, "exp": now + 120, "jti": unique()});
@@ -162,6 +174,10 @@ impl Server {
 
     /// Registers a launch of `ehr` for `app` at `resource` with `context`
     /// and returns the answer.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn register(
         &self,
         app: &str,
@@ -180,6 +196,10 @@ impl Server {
     }
 
     /// Returns a launch JWT of the EHR over `claims`, typed `typ`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn launch_jwt(&self, typ: &str, claims: &Value) -> String {
         self.ehr.sign(typ, claims).expect("signs")
     }
@@ -199,7 +219,7 @@ impl Server {
     /// Drops the database.
     async fn stop(mut self) {
         if let Some(database) = self.database.take() {
-            database.drop(self.store).await;
+            database.drop_schema(self.store).await;
         }
     }
 }
@@ -222,6 +242,10 @@ fn client_key(keys: &Keys, client_id: &str, algorithm: Algorithm) -> AssertionKe
 }
 
 /// Writes the JWK Set of `key` and returns its path.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn jwks(key: &AssertionKey) -> String {
     crate::support::inline(&json!({"keys": [key.public_jwk()]}))
 }
@@ -239,6 +263,10 @@ fn unique() -> String {
 
 /// Returns the claims of a valid launch JWT of the EHR for `app` at
 /// [`RESOURCE`], in the context of patient `123`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn launch_claims(app: &str) -> Value {
     let now = jiff::Timestamp::now().as_second();
     json!({
@@ -250,6 +278,10 @@ fn launch_claims(app: &str) -> Value {
 
 /// Returns the `error` of a refusal, asserting the status and that the
 /// answer is never cached.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn refused(answer: &(StatusCode, http::HeaderMap, Value)) -> String {
     assert_eq!(StatusCode::BAD_REQUEST, answer.0, "{:?}", answer.2);
     assert_eq!(
@@ -277,6 +309,10 @@ fn refused(answer: &(StatusCode, http::HeaderMap, Value)) -> String {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_ehr_registers_a_launch_the_app_redeems_once() {
     let server = Server::start().await;
     let fhir_context = r#"[{"reference":"DiagnosticReport/7"},{"reference":"List/1","role":"https://example.org/med-list-at-home"}]"#;
@@ -541,6 +577,10 @@ async fn an_ehr_signed_launch_jwt_is_redeemed_once() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_launch_jwt_breaking_a_rule_is_refused() {
     let server = Server::start().await;
     let now = jiff::Timestamp::now().as_second();
@@ -695,6 +735,10 @@ const APP_CONTEXT: &str = r#"{"field1":"value"}"#;
 // Task names the app by its launch URL and may carry appContext; naming the app
 // by it and carrying appContext as context are our own design (#659, #660).
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_ehr_names_the_app_by_its_launch_url_and_passes_its_app_context() {
     let server = Server::start().await;
     let assertion = Server::assertion(&server.ehr, "ehr");

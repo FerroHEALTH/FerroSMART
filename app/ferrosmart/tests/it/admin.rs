@@ -26,6 +26,10 @@ async fn admin_token(server: &Server) -> String {
 
 /// Returns a public app an administrator registered, first party when
 /// `first_party`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn staff_app(first_party: bool) -> Value {
     json!({
         "client_id": "staff-app",
@@ -40,6 +44,10 @@ fn staff_app(first_party: bool) -> Value {
 }
 
 /// Returns the `error` of `answer`, asserting its status.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn refused(answer: &Answer, status: StatusCode) -> String {
     assert_eq!(status, answer.0, "{:?}", answer.2);
     answer
@@ -53,6 +61,10 @@ fn refused(answer: &Answer, status: StatusCode) -> String {
 /// Records an `offline_access` grant of `client` for `alice`, issued on
 /// `basis`, with a refresh token and an access token; returns the grant id
 /// and both tokens.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn granted(server: &Server, client: &str, basis: &str) -> (String, String, String) {
     let id = unique();
     server
@@ -375,6 +387,10 @@ async fn a_body_that_is_no_bounded_json_client_document_is_refused_unread() {
 // NOTE: RFC 7591 §3.2.1, the server issues client_secret, answers it once with
 // client_secret_expires_at, and the document never carries a hash.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_symmetric_client_is_issued_its_secret_once_and_keeps_its_hash() {
     let server = Server::start().await;
     let token = admin_token(&server).await;
@@ -639,6 +655,10 @@ async fn clearing_first_party_revokes_what_was_issued_on_it_at_every_replica() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn client_apply_creates_then_replaces_a_client_and_records_the_command() {
     let server = Server::start().await;
     let settings = server.settings();

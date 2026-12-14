@@ -22,6 +22,10 @@ pub(crate) const PID: &str = "urn:eudi:pid:1";
 /// Returns the compact JWS of `claims` under `header`, its `alg` set to
 /// ML-DSA-65, signed by the ML-DSA-65 `key` (RFC 9964 §5: the pure
 /// signature with the empty context).
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn ml_dsa_jws(header: Value, claims: &Value, key: &KeyPair) -> String {
     let mut header = header;
     if let Some(members) = header.as_object_mut() {
@@ -104,6 +108,10 @@ impl Authority {
 
     /// Signs `claims` under `header` with this certificate's key, ML-DSA-65
     /// in place of the header's `alg` for an ML-DSA key.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(crate) fn sign(&self, header: &Header, claims: &Value) -> String {
         if is_ml_dsa(&self.key) {
             let header = serde_json::to_value(header).expect("serializes");
@@ -206,6 +214,10 @@ impl Holder {
     }
 
     /// Returns the public JWK.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(crate) fn jwk(&self) -> Value {
         if is_ml_dsa(&self.key) {
             return json!({
@@ -225,6 +237,10 @@ impl Holder {
 
     /// Returns the Key Binding JWT over `hashed` for `aud` and `nonce`,
     /// issued at `iat`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(crate) fn bind(&self, hashed: &str, aud: &str, nonce: &str, iat: i64) -> String {
         let mut header = Header::new(Algorithm::ES256);
         header.typ = Some(String::from("kb+jwt"));
@@ -251,6 +267,10 @@ pub(crate) fn now() -> i64 {
 }
 
 /// A PID as its provider issues it.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) struct Credential {
     /// The type.
     pub(crate) vct: String,
@@ -303,6 +323,10 @@ impl Credential {
 
     /// Returns the SD-JWT `signer` issued for `holder`, with the disclosures
     /// the holder presents and the closing `~`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(crate) fn issued(&self, signer: &Authority, holder: &Holder) -> String {
         let mut digests = Vec::new();
         let mut disclosed = Vec::new();
@@ -341,6 +365,10 @@ impl Credential {
 
 /// Returns a Status List Token for `uri` that `signer` signs, in which
 /// each index of `revoked` is invalid among `size` credentials, one bit each.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) fn status_list(signer: &Authority, uri: &str, size: usize, revoked: &[usize]) -> String {
     let mut bytes = vec![0_u8; size.div_ceil(8)];
     for index in revoked {
@@ -360,6 +388,10 @@ pub(crate) fn status_list(signer: &Authority, uri: &str, size: usize, revoked: &
 
 /// Returns the encrypted answer a wallet posts: `payload` sealed to the
 /// request's `jwk` with A256GCM.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) fn sealed(payload: &Value, jwk: &Value) -> String {
     ferrosmart::wallet::jwe::encrypt(payload.to_string().as_bytes(), jwk, "A256GCM").expect("seals")
 }
@@ -410,6 +442,10 @@ impl Authority {
 /// Returns the list of PID providers `signer` signs, listing the issuance
 /// certificate of each of `listed`, next updated at `next_update` (ETSI TS
 /// 119 602 Annex D).
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) fn providers_list(
     signer: &Authority,
     listed: &[&Authority],

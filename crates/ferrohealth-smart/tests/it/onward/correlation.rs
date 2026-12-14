@@ -7,6 +7,11 @@
 //! issuer's own table, and a chained route refuses a subject without its
 //! correlation claim before anything is sent.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the tests' fixtures and wire assertions are JSON"
+)]
+
 use std::collections::BTreeMap;
 
 use ferrohealth_smart::client::onward::OnwardError;
@@ -51,6 +56,10 @@ fn organisation(id: Option<&str>) -> CallerKind {
 
 /// Returns the claims of the organisation's own token, with `txn` when
 /// `id` is given.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn subject(id: Option<&str>) -> Value {
     let mut claims = professional();
     if let Some(members) = claims.as_object_mut() {
@@ -64,6 +73,10 @@ fn subject(id: Option<&str>) -> Value {
 }
 
 /// Returns the issued organisation token carrying `id` in `txn`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn issued(id: Option<&str>) -> Value {
     let mut token = organisation_token();
     if let (Some(id), Some(members)) = (id, token.as_object_mut()) {

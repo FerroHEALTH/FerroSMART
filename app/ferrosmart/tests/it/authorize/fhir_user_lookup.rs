@@ -12,6 +12,10 @@ const STAFF: &str = "urn:example:staff";
 
 /// A FHIR server whose `Practitioner` search answers `found` ids, and the
 /// claims of the tokens it was shown.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 struct Directory {
     /// The ids each search answers.
     found: Vec<&'static str>,
@@ -22,6 +26,10 @@ struct Directory {
 }
 
 impl wiremock::Respond for Directory {
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn respond(&self, request: &wiremock::Request) -> ResponseTemplate {
         let token = request
             .headers
@@ -51,6 +59,10 @@ impl wiremock::Respond for Directory {
 
 /// Starts FerroSMART over a FHIR server answering as `directory`, with one
 /// `Practitioner` lookup by the claim `staff_id`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn directory(
     found: Vec<&'static str>,
     status: u16,
@@ -86,6 +98,10 @@ async fn directory(
 
 /// Logs in with `claims` asking `openid fhirUser user/Observation.rs` at
 /// `base`, and returns the consent page with the cookie and form token.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn consent_with(smart: &Smart, base: &str, claims: Value) -> (String, String, String) {
     // NOTE: OpenID Connect Core 1.0 §3.1.2.1, prompt=consent drives the page that a
     // professional's administered app would spare, where the cases read the fhirUser.
@@ -120,6 +136,10 @@ async fn consent_with(smart: &Smart, base: &str, claims: Value) -> (String, Stri
 }
 
 /// Approves every offered scope and returns the ID Token's claims.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn id_token(smart: &Smart, cookie: &str, token: &str) -> Value {
     let (_, headers, _) = smart
         .post(
@@ -151,6 +171,10 @@ async fn id_token(smart: &Smart, cookie: &str, token: &str) -> Value {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn one_match_is_the_person_s_fhir_user() {
     let (smart, fhir, seen) = directory(vec!["pr-7"], 200).await;
     let base = format!("{}/fhir", fhir.uri());
@@ -177,6 +201,10 @@ async fn one_match_is_the_person_s_fhir_user() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_claim_wins_over_the_lookup() {
     let (smart, fhir, seen) = directory(vec!["pr-7"], 200).await;
     let base = format!("{}/fhir", fhir.uri());
@@ -193,6 +221,10 @@ async fn a_claim_wins_over_the_lookup() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn no_match_several_matches_or_a_refusal_leave_fhir_user_out_and_say_so() {
     for (found, status) in [
         (vec![], 200),
@@ -216,6 +248,10 @@ async fn no_match_several_matches_or_a_refusal_leave_fhir_user_out_and_say_so() 
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_person_without_the_claim_is_not_searched() {
     let (smart, fhir, seen) = directory(vec!["pr-7"], 200).await;
     let base = format!("{}/fhir", fhir.uri());

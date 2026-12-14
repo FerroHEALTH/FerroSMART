@@ -17,6 +17,10 @@ const OPEN: &str = "[ferrosmart.registration]\nopen = true\n\
                     scope = \"openid fhirUser launch/patient patient/Observation.rs offline_access\"\n";
 
 /// Returns an app's own registration request.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn own_app() -> Value {
     json!({
         "client_name": "My health app",
@@ -29,6 +33,10 @@ fn own_app() -> Value {
 }
 
 /// Returns the `error` of `answer`, asserting its status.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn refused(answer: &crate::introspection::Answer, status: StatusCode) -> String {
     assert_eq!(status, answer.0, "{:?}", answer.2);
     answer
@@ -208,6 +216,10 @@ async fn an_app_is_refused_a_wider_scope_or_an_administrator_s_member() {
 // NOTE: RFC 7591 §2, an omitted token_endpoint_auth_method is client_secret_basic
 // and §3.2.1, the secret is answered once with client_secret_expires_at.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_administrator_registers_with_the_rfc_7591_defaults() {
     let server = Server::start().await;
     let token = server.token("admin", "system/admin", ISSUER).await;

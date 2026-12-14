@@ -10,6 +10,11 @@
 //! required claims of a federation issuer, and the onward grants
 //! (`client::onward`) read their keys here too.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a profile reads an access token's claim set, whose members take any JSON type (RFC 7519); the `schema` feature's schemars derive expands to serde_json::Map"
+)]
+
 use std::collections::BTreeMap;
 
 use serde::Deserialize;

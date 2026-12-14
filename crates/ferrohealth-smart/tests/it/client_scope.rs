@@ -5,6 +5,11 @@
 //! a narrowed response, an omitted `scope`, a renewal that changes it, and a
 //! granted scope outside the RFC 6749 character set.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the tests' fixtures and wire assertions are JSON"
+)]
+
 use std::error::Error as StdError;
 use std::time::Duration;
 
@@ -47,6 +52,10 @@ fn grant(server: &MockServer, scope: Option<&str>) -> Result<ClientCredentials, 
 }
 
 /// Returns an access token response for `token`, stating `scope` when given.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn issued(token: &str, scope: Option<&str>) -> ResponseTemplate {
     let mut body = json!({
         "access_token": token,

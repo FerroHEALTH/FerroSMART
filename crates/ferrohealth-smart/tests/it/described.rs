@@ -233,6 +233,10 @@ fn a_section_without_the_key_names_no_issuer() -> Result<(), Box<dyn StdError>> 
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_key_set_file_issuer_has_metadata_only_once_supplied() -> Result<(), Box<dyn StdError>> {
     let key = ec_key("k1", Algorithm::Es256);
     let set = serde_json::json!({ "keys": [key.jwk.clone()] }).to_string();

@@ -9,6 +9,11 @@
 //! caller: [`Presentation::issuer_key`] names where the issuer's key comes
 //! from, and [`Presentation::verify`] checks the rest against that key.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a wallet request or presentation is JSON whose members take any JSON type (OpenID for Verifiable Presentations 1.0)"
+)]
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};
@@ -417,6 +422,10 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn disclosure(parts: &Value) -> (String, String) {
         let encoded = super::super::encode(parts.to_string().as_bytes());
         let digest = super::super::encode(&sha256(encoded.as_bytes()));
@@ -424,6 +433,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn disclosures_fill_objects_and_arrays_and_undisclosed_digests_stay_hidden() {
         let (name, name_digest) = disclosure(&json!(["s1", "family_name", "Jansen"]));
         let (_hidden, hidden_digest) = disclosure(&json!(["s2", "given_name", "Eva"]));
@@ -443,6 +456,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn an_unreferenced_or_repeated_disclosure_is_refused() {
         let (name, name_digest) = disclosure(&json!(["s1", "family_name", "Jansen"]));
         let (stray, _) = disclosure(&json!(["s9", "given_name", "Eva"]));
@@ -453,6 +470,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn a_disclosure_of_a_reserved_or_present_name_is_refused() {
         let (reserved, reserved_digest) = disclosure(&json!(["s1", "_sd", "x"]));
         let payload = json!({"_sd": [reserved_digest]});
@@ -463,12 +484,20 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn another_hash_algorithm_is_refused() {
         let payload = json!({"_sd_alg": "sha-512"});
         assert!(disclose(payload.as_object().expect("an object"), &[]).is_err());
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn a_digest_met_twice_is_refused() {
         let (name, digest) = disclosure(&json!(["s1", "family_name", "Jansen"]));
         let payload = json!({"_sd": [digest], "address": {"_sd": [digest]}});
@@ -476,6 +505,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn a_status_claim_names_its_list_and_index() {
         let status = json!({"status_list": {"uri": "https://status.example/1", "idx": 7}});
         assert_eq!(

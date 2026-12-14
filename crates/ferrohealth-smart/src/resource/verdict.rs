@@ -14,6 +14,11 @@
 //! included. The map is bounded in entries and in bytes. No specification
 //! asks for the signature to be recomputed per request: our own design.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an access token's claim set is a JSON object whose members take any JSON type (RFC 7519, RFC 9068)"
+)]
+
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -232,6 +237,10 @@ mod tests {
 
     const NOW: i64 = 1_000_000;
 
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn verified(generation: u64, padding: usize) -> Verified {
         let mut claims = Map::new();
         claims.insert(String::from("sub"), json!("s"));

@@ -14,6 +14,10 @@ fn admit(section: &ClientMetadata) -> Result<Client, ClientError> {
 }
 
 /// Returns the client `section` registers with the JWK Set `set` by value.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn admit_with(section: &ClientMetadata, set: &Value) -> Result<Client, ClientError> {
     resolve(
         section,
@@ -55,6 +59,10 @@ fn a_backend_services_client_registers_its_jwk_set_by_url() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn a_jwk_set_by_value_holds_bare_public_keys_with_kty_and_kid() {
     let set = json!({"keys": [
         {"kty": "RSA", "kid": "r1", "n": "AQAB", "e": "AQAB", "alg": "RS384"},
@@ -98,6 +106,10 @@ fn a_jwk_set_by_value_holds_bare_public_keys_with_kty_and_kid() {
 // NOTE: RFC 7591 §2 has `jwks` carry the client's public keys, and RFC 7517 §8.1.1 keeps a
 // private key undisclosed: a key holding any private member is refused, naming the member alone.
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn a_jwk_set_holding_a_private_member_is_refused_naming_the_member_never_its_value() {
     let secret = "c2VjcmV0LWtleS1tYXRlcmlhbC1ub3QtdG8tYmUtc2hvd24";
     for (key, member) in [
@@ -156,6 +168,10 @@ fn a_jwk_set_holding_a_private_member_is_refused_naming_the_member_never_its_val
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn a_confidential_asymmetric_client_registers_exactly_one_jwk_set() {
     let neither = ClientMetadata {
         jwks_uri: String::new(),

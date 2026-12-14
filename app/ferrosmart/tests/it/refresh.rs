@@ -31,6 +31,10 @@ fn public(token: &str, scope: Option<&str>) -> Vec<(String, String)> {
 }
 
 /// Returns the `error` of a refusal, asserting its status.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn refused(answer: &Answer) -> Value {
     assert_eq!(StatusCode::BAD_REQUEST, answer.0, "{:?}", answer.2);
     answer.2.get("error").cloned().unwrap_or(Value::Null)
@@ -38,6 +42,10 @@ fn refused(answer: &Answer) -> Value {
 
 /// Starts a server with one `offline_access` grant of `app` and its refresh
 /// token.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn offline() -> (Server, String, String) {
     let server = Server::start().await;
     let grant = server
@@ -279,6 +287,10 @@ async fn a_refresh_token_is_bound_to_its_client() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_confidential_client_authenticates_to_refresh() {
     let server = Server::start().await;
     let grant = server
@@ -310,6 +322,10 @@ async fn a_confidential_client_authenticates_to_refresh() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_online_refresh_token_lasts_the_online_idle_time_and_the_upstream_login() {
     let server = Server::start().await;
     let session = unique();
@@ -363,6 +379,10 @@ async fn an_offline_refresh_token_lasts_the_refresh_idle_time() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_lapsed_revoked_or_unknown_refresh_token_is_refused() {
     let server = Server::start().await;
     let grant = server
@@ -425,6 +445,10 @@ fn targeted(token: &str, resource: &str, scope: Option<&str>) -> Vec<(String, St
 /// Starts a server whose openEHR base [`OPENEHR`] is paired with the FHIR
 /// base [`RESOURCE`] (#574), with one `offline_access` grant of `app` at
 /// the openEHR base and its refresh token.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn paired() -> (Server, String) {
     let server = Server::start_with(&format!(
         "[[ferrosmart.resource]]\nbase = {RESOURCE:?}\n\

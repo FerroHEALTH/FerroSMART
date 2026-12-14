@@ -86,6 +86,10 @@ fn request(authorization: &str, dpop: &[&str]) -> Request<Body> {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_dpop_request_with_a_valid_proof_is_admitted() -> Result<(), Box<dyn StdError>> {
     // NOTE: RFC 9449 §7.1, the `DPoP` scheme with the proof in the `DPoP`
     // header, checked against the external URL plus the request path.
@@ -110,6 +114,10 @@ async fn a_dpop_request_with_a_valid_proof_is_admitted() -> Result<(), Box<dyn S
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_dpop_key_mismatch_is_challenged_as_an_invalid_dpop_token()
 -> Result<(), Box<dyn StdError>> {
     // NOTE: RFC 9449 §7.1 Figure 16, a failed key binding is `invalid_token`
@@ -134,6 +142,10 @@ async fn a_dpop_key_mismatch_is_challenged_as_an_invalid_dpop_token()
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_dpop_bound_token_under_the_bearer_scheme_is_refused() -> Result<(), Box<dyn StdError>> {
     // NOTE: RFC 9449 §7.2, a DPoP-bound token "received as a bearer token" is
     // rejected, with the `Bearer` challenge of the scheme it used.
@@ -167,6 +179,10 @@ async fn a_missing_credential_is_challenged_with_both_schemes() -> Result<(), Bo
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_certificate_bound_token_reads_the_certificate_of_the_request()
 -> Result<(), Box<dyn StdError>> {
     // NOTE: RFC 8705 §3, the resource reads the client certificate "from its
@@ -193,6 +209,10 @@ async fn a_certificate_bound_token_reads_the_certificate_of_the_request()
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_gate_without_a_proof_check_admits_no_dpop_scheme() -> Result<(), Box<dyn StdError>> {
     // NOTE: no specification governs this: our own design; a surface that
     // names no proof check challenges with `Bearer` alone.
@@ -263,6 +283,10 @@ fn the_certificate_of_a_connection_is_the_leaf_of_its_chain() {
 
 #[cfg(feature = "server-tls")]
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_certificate_bound_token_reads_the_listener_s_client_certificate()
 -> Result<(), Box<dyn StdError>> {
     // NOTE: RFC 8705 §3, the resource reads the client certificate "from its
@@ -295,6 +319,10 @@ async fn a_certificate_bound_token_reads_the_listener_s_client_certificate()
 
 #[cfg(feature = "server-tls")]
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_inserted_client_certificate_wins_over_the_listener_s() -> Result<(), Box<dyn StdError>>
 {
     // NOTE: RFC 8705 §6.5, behind a TLS-terminating proxy the product hands

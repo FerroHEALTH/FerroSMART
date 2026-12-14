@@ -5,6 +5,11 @@
 //! the attribute checks, the bounds, and the professional or organisation
 //! it names.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a federated caller's assertion carries claims whose members take any JSON type (RFC 7519)"
+)]
+
 use std::collections::BTreeMap;
 
 use serde_json::Map;

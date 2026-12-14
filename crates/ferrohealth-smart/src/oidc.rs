@@ -19,6 +19,11 @@
 //! code are held in a [`Secret`] or never kept, and none reaches a log line,
 //! a `Debug` rendering or an error message.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an ID token and a logout token are JWT claim sets whose members take any JSON type (OpenID Connect Core 1.0, Back-Channel Logout 1.0)"
+)]
+
 pub mod logout;
 
 use std::fmt;

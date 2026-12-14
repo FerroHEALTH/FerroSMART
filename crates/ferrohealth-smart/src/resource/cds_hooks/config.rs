@@ -9,6 +9,14 @@
 //! CDS Clients). No specification governs the configuration model: our own
 //! design.
 
+#![cfg_attr(
+    feature = "schema",
+    expect(
+        clippy::disallowed_types,
+        reason = "the `schema` feature's schemars derive expands to serde_json::Map"
+    )
+)]
+
 use std::collections::BTreeMap;
 
 use ferrohealth_config::units::Duration;

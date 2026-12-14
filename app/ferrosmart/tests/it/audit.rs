@@ -3,6 +3,11 @@
 
 //! The audit store as the outbox of the ITI-20 FHIR Feed.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the tests' fixtures and wire assertions are JSON"
+)]
+
 use std::time::Duration;
 
 use ferrosmart::audit::Audit;
@@ -28,6 +33,10 @@ fn row(n: u32) -> AuditRow {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_feed_sends_the_oldest_record_first_and_keeps_a_refused_one() {
     let database = Database::create().await;
     let store = Store::connect(&database.url, 2).await.expect("connects");
@@ -72,5 +81,5 @@ async fn the_feed_sends_the_oldest_record_first_and_keeps_a_refused_one() {
         crate::support::records(&store).await.len(),
         "every record stays readable"
     );
-    database.drop(store).await;
+    database.drop_schema(store).await;
 }

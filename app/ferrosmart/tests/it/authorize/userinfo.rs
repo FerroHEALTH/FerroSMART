@@ -11,6 +11,10 @@ use super::*;
 const CEILING: &str = "[\"openid\", \"fhirUser\", \"profile\", \"email\", \"user/Observation.rs\"]";
 
 /// The upstream claims the person's login carries.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn upstream_claims() -> Value {
     json!({
         "name": "Synthetic Clinician", "preferred_username": "sclinician",
@@ -54,6 +58,10 @@ fn challenge(headers: &http::HeaderMap) -> Option<&str> {
 // NOTE: OpenID Connect Core 1.0 §5.3.1 and §5.3.2, GET and POST with a bearer
 // token answer `sub` and the claims the ID Token carries.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn userinfo_answers_the_id_token_s_subject_and_claims_by_get_and_post() {
     let smart = started().await;
     let body = with_claims(&smart, "openid fhirUser profile email", &upstream_claims()).await;
@@ -86,6 +94,10 @@ async fn userinfo_answers_the_id_token_s_subject_and_claims_by_get_and_post() {
 
 // NOTE: OpenID Connect Core 1.0 §5.4, the claims the granted scope passes on.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn userinfo_answers_only_what_the_granted_scope_passes_on() {
     let smart = started().await;
     let body = with_claims(&smart, "openid profile", &upstream_claims()).await;
@@ -131,6 +143,10 @@ async fn userinfo_without_a_valid_token_is_refused_with_a_401() {
 // NOTE: RFC 6750 §3.1, a token whose grant holds no `openid` is
 // insufficient_scope, answered 403.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn userinfo_refuses_a_token_without_openid_with_a_403() {
     let smart = started().await;
     let (_, headers, _) = smart
@@ -199,6 +215,10 @@ async fn userinfo_refuses_a_revoked_token() {
 
 /// Starts FerroSMART for an app with [`CEILING`] whose upstream provider
 /// names a UserInfo Endpoint answering `userinfo`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn started_with_upstream_userinfo(userinfo: ResponseTemplate) -> Smart {
     let provider = Provider::start_naming(&json!({ "userinfo_endpoint": "/userinfo" })).await;
     Mock::given(matchers::method("GET"))
@@ -225,6 +245,10 @@ async fn started_with_upstream_userinfo(userinfo: ResponseTemplate) -> Smart {
 // NOTE: OpenID Connect Core 1.0 §5.3, the relying party asks the provider's
 // UserInfo Endpoint, and its claims complete the ID Token's.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_upstream_userinfo_response_completes_the_login() {
     let smart = started_with_upstream_userinfo(ResponseTemplate::new(200).set_body_json(json!({
         "sub": "synthetic-person", "email": "clinician@example.org", "email_verified": true
@@ -240,6 +264,10 @@ async fn the_upstream_userinfo_response_completes_the_login() {
 // NOTE: OpenID Connect Core 1.0 §5.3.2, a UserInfo Response about another
 // subject is not used, and the login fails.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_upstream_userinfo_response_about_another_subject_ends_the_login() {
     let smart = started_with_upstream_userinfo(ResponseTemplate::new(200).set_body_json(json!({
         "sub": "synthetic-other", "email": "other@example.org"
@@ -272,6 +300,10 @@ async fn an_upstream_userinfo_response_about_another_subject_ends_the_login() {
 // NOTE: OpenID Connect Discovery 1.0 §3, userinfo_endpoint is RECOMMENDED; RFC
 // 8414 §2 lets the same member stand in the authorization server's metadata.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn discovery_names_the_userinfo_endpoint() {
     let smart = started().await;
     for path in [

@@ -9,6 +9,11 @@
 //! with its record naming the admin client and the person. No
 //! specification governs the routes: our own design.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the admin API reads and writes JSON documents whose members take any JSON type"
+)]
+
 use std::net::IpAddr;
 use std::sync::Arc;
 

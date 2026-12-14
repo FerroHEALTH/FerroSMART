@@ -6,6 +6,11 @@
 //! `jku` or its out-of-band key set, and every check of the profile refuses
 //! with its own typed error.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the tests' fixtures and wire assertions are JSON"
+)]
+
 use std::collections::BTreeMap;
 
 use ferrohealth_smart::jws::algorithm::Algorithm;
@@ -48,6 +53,10 @@ fn service() -> Endpoint {
 }
 
 /// A client JWT with its header and claims, signed by `key`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn jwt(key: &SigningKey, jku: Option<&str>, claims: &Value) -> String {
     let mut header = Header::new(key.alg);
     header.kid = Some(key.kid.clone());
@@ -57,6 +66,10 @@ fn jwt(key: &SigningKey, jku: Option<&str>, claims: &Value) -> String {
 }
 
 /// The claims of a JWT of `iss` for `aud`, issued now for a minute.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn claims(iss: &str, aud: &str, jti: &str) -> Value {
     let issued = now();
     json!({
@@ -77,6 +90,10 @@ fn audience() -> String {
 /// The stub that serves `key`'s set at `/jwks`, and the client table of
 /// the two clients: one whose `jku` is the stub, one whose set is a file
 /// holding `offline`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn section(key: &SigningKey, offline: &SigningKey) -> (MockServer, CdsHooksSection) {
     let stub = MockServer::start().await;
     Mock::given(matchers::method("GET"))

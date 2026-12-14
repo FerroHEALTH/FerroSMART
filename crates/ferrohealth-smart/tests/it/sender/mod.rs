@@ -9,6 +9,11 @@
 //! examples' own keys sign nothing here, since their private halves are
 //! not published.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the tests' fixtures and wire assertions are JSON"
+)]
+
 mod config;
 mod dpop;
 #[cfg(feature = "axum")]
@@ -81,6 +86,10 @@ pub(crate) fn dpop_key() -> DpopKey {
 
 /// Returns `header` and `claims` signed by `encoding` under `alg`, the
 /// compact JWS assembled by hand so a case controls every header member.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) fn signed(header: &Value, claims: &Value, encoding: &JwsKey, alg: Algorithm) -> String {
     assert_eq!(
         alg,
@@ -100,11 +109,19 @@ pub(crate) fn signed(header: &Value, claims: &Value, encoding: &JwsKey, alg: Alg
 }
 
 /// Returns the proof header RFC 9449 §4.2 requires, for `key`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) fn proof_header(key: &DpopKey) -> Value {
     json!({ "typ": "dpop+jwt", "alg": "ES256", "jwk": key.jwk })
 }
 
 /// Returns `claims` signed by `key` as a `DPoP` proof.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) fn proof(key: &DpopKey, claims: &Value) -> String {
     signed(&proof_header(key), claims, &key.encoding, Algorithm::Es256)
 }
@@ -126,6 +143,10 @@ pub(crate) fn ath(token: &str) -> String {
 }
 
 /// Returns the claims of a fresh proof of `method` on `htu` for `token`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) fn proof_claims(method: &str, htu: &str, token: &str) -> Value {
     json!({
         "jti": jti(),
@@ -173,6 +194,10 @@ impl Bound {
     }
 
     /// Returns a token of this issuer whose claims carry `cnf`, when given.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(crate) fn token(&self, cnf: Option<Value>) -> String {
         let mut claims = self.issuer.claims("system/Observation.rs");
         if let Some(cnf) = cnf

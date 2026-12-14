@@ -19,6 +19,10 @@ const RECORD: &str = "MRN-1";
 
 /// A platform: its FHIR server, its openEHR server, and the claims each
 /// was shown.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 struct Platform {
     /// FerroSMART over both.
     smart: Smart,
@@ -127,6 +131,10 @@ async fn choose(platform: &Platform) -> (String, StatusCode, http::HeaderMap, St
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_standalone_launch_at_a_paired_openehr_base_picks_the_patient_and_their_ehr() {
     let platform = platform_holding(RECORD, SYSTEM).await;
     let smart = &platform.smart;
@@ -324,6 +332,10 @@ async fn a_patient_the_person_may_not_see_is_never_looked_up() {
 // NOTE: SMART on openEHR draft, Context Selection; a patient's own record and
 // their EHR are the context with no picker (owner, 2026-11-19, #673).
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_patient_at_a_paired_base_gets_their_own_record_and_ehr_with_no_picker() {
     let platform = platform_holding(RECORD, SYSTEM).await;
     let smart = &platform.smart;

@@ -8,6 +8,11 @@
 //! `act_represents_patient` (RFC 8693 §4.1). Every key is generated when the
 //! case runs and published in a key set file, so nothing is fetched.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the tests' fixtures and wire assertions are JSON"
+)]
+
 use std::collections::BTreeMap;
 use std::error::Error as StdError;
 
@@ -47,6 +52,10 @@ type Outcome = Result<(), Box<dyn StdError>>;
 
 /// Returns the caller `claims` authenticate on an issuer of `kind` whose
 /// settings `tweak` leaves.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn admit(
     kind: IssuerKind,
     tweak: impl FnOnce(&mut Settings),
@@ -68,6 +77,10 @@ async fn admit(
 
 /// The claims of a person's token through the first-party client, with
 /// `extra` members.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn person(extra: &Value) -> Value {
     let mut claims = json!({
         "iss": ISSUER, "aud": AUDIENCE, "sub": "user-5ba552d67",
@@ -81,6 +94,10 @@ fn person(extra: &Value) -> Value {
 }
 
 /// The IUA extension of a professional, as §3.71.4.2.2.1.1 shows it.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn iua() -> Value {
     json!({ "extensions": { "ihe_iua": {
         "subject_name": "Dr. John Smith",
@@ -151,6 +168,10 @@ async fn the_iua_mapping_reads_the_professional_of_a_persons_token() -> Outcome 
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_claim_source_of_the_table_reads_its_own_path() -> Outcome {
     let fields = BTreeMap::from([(
         Field::ProfessionalHpIdentifier,
@@ -179,6 +200,10 @@ async fn a_claim_source_of_the_table_reads_its_own_path() -> Outcome {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_constant_source_states_its_value_for_every_token() -> Outcome {
     let fields = BTreeMap::from([(
         Field::ProfessionalCountryCode,
@@ -206,6 +231,10 @@ async fn a_constant_source_states_its_value_for_every_token() -> Outcome {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_authorization_details_purposes_join_the_iua_ones() -> Outcome {
     let mut claims = person(&iua());
     claims["authorization_details"] = json!([
@@ -246,6 +275,10 @@ async fn the_authorization_details_purposes_join_the_iua_ones() -> Outcome {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_claim_in_the_wrong_shape_is_refused() -> Outcome {
     let shapes = [
         (
@@ -321,6 +354,10 @@ async fn a_machine_token_carries_its_purposes_and_no_professional() -> Outcome {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_coding_with_an_empty_code_names_no_code() -> Outcome {
     let claims = person(&json!({ "extensions": { "ihe_iua": {
         "subject_role": [{ "system": "", "code": "158965000" }],
@@ -378,6 +415,10 @@ async fn an_attributes_table_on_a_federation_issuer_or_with_another_source_is_re
 }
 
 /// The claims of a patient's own token.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn patient(extra: &Value) -> Value {
     let mut members = json!({
         "sub": "patient-sub-1",
@@ -394,6 +435,10 @@ fn patient(extra: &Value) -> Value {
 // NOTE: RFC 8693 §4.1, only the top-level `act` is the current actor; the
 // nested one is informational.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_patients_token_with_act_names_its_actor_and_is_not_the_persons_own() -> Outcome {
     let act = json!({ "act": {
         "iss": "https://idp.example.org", "sub": "representative-7",
@@ -429,6 +474,10 @@ async fn a_patients_token_with_act_names_its_actor_and_is_not_the_persons_own() 
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_patient_and_their_representative_carry_their_purposes_and_no_professional() -> Outcome {
     let reason = "http://terminology.hl7.org/CodeSystem/v3-ActReason";
     let tables = |settings: &mut Settings| {

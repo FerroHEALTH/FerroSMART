@@ -90,6 +90,10 @@ pub(crate) mod leak {
 
     /// The reader's own error over a key set whose `keys` member holds
     /// [`SECRET`], which quotes it.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "a JWK Set's keys take any JSON members (RFC 7517 section 5)"
+    )]
     pub(crate) fn quoting() -> serde_json::Error {
         /// A JWK Set, by its one required member (RFC 7517 §5).
         #[derive(serde::Deserialize)]

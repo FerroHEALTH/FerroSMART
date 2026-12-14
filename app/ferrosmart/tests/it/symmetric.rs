@@ -38,6 +38,10 @@ fn refresh(token: &str) -> Vec<(String, String)> {
 }
 
 /// Starts a server with one offline grant of `vault` and its refresh token.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn vault() -> (Server, String) {
     let server = Server::start().await;
     let grant = server
@@ -48,6 +52,10 @@ async fn vault() -> (Server, String) {
 }
 
 /// Returns the `error` of `answer`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn error(answer: &Answer) -> Value {
     answer.2.get("error").cloned().unwrap_or(Value::Null)
 }

@@ -48,6 +48,10 @@ pub(crate) const JWKS_PATH: &str = "/jwks";
 pub(crate) const TOKEN_PATH: &str = "/token";
 
 /// One signing key, generated for the case.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) struct SigningKey {
     /// The `kid` the key is published and used under.
     pub(crate) kid: String,
@@ -148,6 +152,10 @@ pub(crate) fn header(token: &str) -> Header {
 
 /// Returns the claims of the compact JWS `token` once its signature
 /// verifies with the public JWK `jwk` under the header's algorithm.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) fn verified(
     token: &str,
     jwk: &serde_json::Value,
@@ -190,6 +198,10 @@ impl Issuer {
     }
 
     /// Returns the metadata document this issuer answers with.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(crate) fn metadata(&self) -> serde_json::Value {
         let uri = self.uri();
         serde_json::json!({
@@ -211,6 +223,10 @@ impl Issuer {
     }
 
     /// Mounts `document` as the JSON answer of `path`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(crate) async fn mount_document(&self, path: &str, document: serde_json::Value) {
         Mock::given(matchers::method("GET"))
             .and(matchers::path(path))
@@ -226,6 +242,10 @@ impl Issuer {
 
     /// Mounts the key set holding `keys` as [`Issuer::mount_keys`] does,
     /// its answer carrying the header fields `fields`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(crate) async fn mount_keys_with(
         &self,
         keys: &[&SigningKey],
@@ -277,6 +297,10 @@ impl Issuer {
     }
 
     /// Returns the claims of a valid token granting `scope`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(crate) fn claims(&self, scope: &str) -> serde_json::Value {
         let now = now();
         serde_json::json!({
@@ -304,6 +328,10 @@ pub(crate) fn now() -> i64 {
 }
 
 /// Returns `claims` signed by `key` with `typ` of `at+jwt`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) fn mint(key: &SigningKey, claims: &serde_json::Value) -> String {
     let mut header = Header::new(key.alg);
     header.kid = Some(key.kid.clone());
@@ -312,6 +340,10 @@ pub(crate) fn mint(key: &SigningKey, claims: &serde_json::Value) -> String {
 }
 
 /// Returns `claims` signed by `key` under `header`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) fn mint_with(key: &SigningKey, header: &Header, claims: &serde_json::Value) -> String {
     ferrohealth_smart::jws::compact::encode(header, claims, &key.signing).expect("the token signs")
 }

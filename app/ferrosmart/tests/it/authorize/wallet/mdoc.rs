@@ -335,6 +335,10 @@ fn identifier_list(signer: &Authority, uri: &str, identifiers: &[&[u8]]) -> Vec<
 }
 
 /// Returns the SHA-256 JWK Thumbprint of the public JWK `jwk` (RFC 7638 §3).
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(super) fn thumbprint(jwk: &Value) -> Vec<u8> {
     let members = json!({"crv": jwk["crv"], "kty": jwk["kty"], "x": jwk["x"], "y": jwk["y"]});
     sha256(members.to_string().as_bytes())
@@ -368,6 +372,10 @@ impl Wallet {
 
     /// Posts the encrypted answer carrying the mdoc `presentation` to
     /// `begun`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(super) async fn answer_mdoc(
         &self,
         begun: &Begun,
@@ -402,6 +410,10 @@ impl Wallet {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_request_asks_for_the_pid_in_both_formats_of_which_the_wallet_presents_one() {
     let wallet = Wallet::start().await;
     let begun = wallet.begin().await;
@@ -813,6 +825,10 @@ async fn an_mdoc_without_the_identifier_or_a_claim_asked_for_is_refused() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_answer_in_both_formats_is_malformed() {
     let wallet = Wallet::start().await;
     let begun = wallet.begin().await;

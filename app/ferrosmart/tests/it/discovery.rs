@@ -17,6 +17,10 @@ use crate::support::{Keys, audit, config, rsa_key};
 
 /// Answers `GET path` on the server `text` configures over `keys`, with the
 /// status, the headers and the JSON body.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn get(text: &str, keys: &Keys, path: &str) -> (StatusCode, http::HeaderMap, Value) {
     let settings = config(text, keys).resolve().expect("resolves");
     let store = Store::connect_lazy(&settings.database_url, 1).expect("the URL parses");

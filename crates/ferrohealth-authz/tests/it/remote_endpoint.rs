@@ -367,6 +367,10 @@ async fn a_point_from_the_outbound_client_sends_its_basic_credential_and_retries
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_point_from_the_outbound_client_carries_its_token() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))

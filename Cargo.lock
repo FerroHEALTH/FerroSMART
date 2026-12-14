@@ -1277,7 +1277,7 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-authz"
-version = "0.36.0"
+version = "0.37.0"
 dependencies = [
  "arc-swap",
  "async-trait",
@@ -1381,7 +1381,7 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-session"
-version = "0.41.0"
+version = "0.42.0"
 dependencies = [
  "aws-lc-rs",
  "axum",
@@ -1412,7 +1412,7 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-smart"
-version = "0.43.0"
+version = "0.44.0"
 dependencies = [
  "argon2",
  "aws-lc-rs",
@@ -5565,6 +5565,8 @@ dependencies = [
  "aws-lc-rs",
  "axum",
  "base64 0.23.1",
+ "jiff 1.1.1",
+ "serde",
  "serde_json",
  "tokio",
 ]

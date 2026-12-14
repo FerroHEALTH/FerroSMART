@@ -5,6 +5,11 @@
 //! the transaction of the action they record, read back by subject and time,
 //! and the outbox the ITI-20 FHIR Feed delivers from.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an OAuth 2.0, OpenID Connect or SMART document is a JSON object whose members take any JSON type"
+)]
+
 use serde_json::Value;
 use sqlx::Row as _;
 

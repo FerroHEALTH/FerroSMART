@@ -11,6 +11,11 @@
 //! claims its scope passes on, the claims of the ID Token issued with it
 //! (§5.3.2, §5.4). A refusal is the RFC 6750 §3 challenge (§5.3.3).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an OAuth 2.0, OpenID Connect or SMART document is a JSON object whose members take any JSON type"
+)]
+
 use std::sync::Arc;
 
 use axum::Json;

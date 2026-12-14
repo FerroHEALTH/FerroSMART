@@ -9,6 +9,10 @@ use super::*;
 // NOTE: OpenID Connect Core 1.0 §5.6.2: `_claim_names` names a claim the token
 // carries in another source, so its groups cannot be read from it.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_group_claim_carried_elsewhere_is_groups_unavailable() -> Outcome2 {
     let source = FakeSource::answering(one_professional());
     let binding = binding(&source);
@@ -33,6 +37,10 @@ async fn a_group_claim_carried_elsewhere_is_groups_unavailable() -> Outcome2 {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_group_claim_that_is_no_set_of_strings_is_groups_unavailable() -> Outcome2 {
     let source = FakeSource::answering(one_professional());
     let binding = binding(&source);
@@ -54,6 +62,10 @@ async fn a_group_claim_that_is_no_set_of_strings_is_groups_unavailable() -> Outc
 // NOTE: no specification governs the groups: our own design, in which an absent group
 // claim is the empty set and binds with no groups.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_token_with_no_group_claim_binds_with_no_groups() -> Outcome2 {
     let source = FakeSource::answering(Lookup::Parties(vec![
         record("p-1", Markers::PROFESSIONAL)
@@ -75,6 +87,10 @@ async fn a_token_with_no_group_claim_binds_with_no_groups() -> Outcome2 {
 // NOTE: no specification governs the groups: our own design, in which the memberships are
 // intersected with the group claim on each request, so a person in two groups has two.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_party_in_three_groups_whose_token_names_two_lists_exactly_those_two() -> Outcome2 {
     let source = FakeSource::answering(Lookup::Parties(vec![
         record("p-1", Markers::PROFESSIONAL).with_memberships(vec![

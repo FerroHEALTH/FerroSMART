@@ -5,6 +5,11 @@
 //! RFC 8725 §3.8, §3.9): `iss`, `aud`, `exp` and `nbf` within a leeway, and
 //! the claims a profile requires.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a JOSE header, a JWK and a JWT claim set are JSON objects whose members take any JSON type (RFC 7515, RFC 7517, RFC 7519)"
+)]
+
 use std::time::Duration;
 
 use serde_json::Map;
@@ -218,11 +223,19 @@ mod tests {
 
     const NOW: f64 = 1_000_000.0;
 
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn check(validation: &Validation, claims: &serde_json::Value) -> Result<(), ClaimError> {
         validation.check_at(claims.as_object().expect("an object"), NOW)
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn the_times_hold_within_the_leeway() {
         let strict = Validation::default();
         let lenient = Validation::default().with_leeway(Duration::from_secs(60));
@@ -244,6 +257,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn the_issuer_and_one_audience_must_match() {
         let validation = Validation::default()
             .with_issuer("https://as.example.org")
@@ -289,6 +306,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn a_required_claim_must_be_present() {
         let validation = Validation::default().with_required(&["sub", "exp"]);
         assert_eq!(

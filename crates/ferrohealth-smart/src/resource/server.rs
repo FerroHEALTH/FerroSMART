@@ -5,6 +5,11 @@
 //! key set, the product's extensions, and the check of a token, also as
 //! the crate's own [`Verifier`].
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the SMART configuration document is a JSON object whose members take any JSON type (SMART App Launch 2.2.0, Conformance)"
+)]
+
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;

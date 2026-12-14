@@ -29,6 +29,11 @@
 //! `Cache-Control: no-store`. The console draws every stopped sign-in through
 //! its [`Pages`], in its own locale.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an ID token and the provider's metadata are JSON objects whose members take any JSON type (OpenID Connect Core 1.0, Discovery 1.0)"
+)]
+
 use std::future::Future;
 
 use axum::Router;

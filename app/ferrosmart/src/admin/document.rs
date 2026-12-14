@@ -9,6 +9,11 @@
 //! own. The server issues a symmetric client's `client_secret` and keeps
 //! only its hash (RFC 7591 §3.2.1); no document or answer carries the hash.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the admin API reads and writes JSON documents whose members take any JSON type"
+)]
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use url::Url;

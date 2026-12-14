@@ -72,6 +72,10 @@ async fn backend(server: &Server, resource: Option<&str>) -> Answer {
 }
 
 /// Returns the `error` of a token endpoint answer.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn error(answer: &Answer) -> Value {
     answer.2.get("error").cloned().unwrap_or(Value::Null)
 }
@@ -145,6 +149,10 @@ async fn an_authorization_request_names_only_a_base_the_client_lists() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_refresh_names_only_a_base_the_client_still_lists() {
     let server = two_servers().await;
     let grant = server
@@ -163,6 +171,10 @@ async fn a_refresh_names_only_a_base_the_client_still_lists() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn client_apply_refuses_a_base_or_a_provider_the_configuration_lacks() {
     let server = Server::start().await;
     let settings = server.settings();
@@ -199,6 +211,10 @@ async fn client_apply_refuses_a_base_or_a_provider_the_configuration_lacks() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_admin_api_refuses_a_base_no_resource_table_configures() {
     let server = Server::start().await;
     let token = server.token("admin", "system/admin", ISSUER).await;

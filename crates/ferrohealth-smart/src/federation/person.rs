@@ -15,6 +15,11 @@
 //! on an issuer of the deployment's own. Which claims are read and how they
 //! are bounded is our own design over IUA and RFC 9396.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a federated caller's assertion carries claims whose members take any JSON type (RFC 7519); the `schema` feature's schemars derive expands to serde_json::Map"
+)]
+
 use std::collections::BTreeMap;
 use std::fmt;
 

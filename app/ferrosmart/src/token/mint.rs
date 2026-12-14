@@ -4,6 +4,11 @@
 //! The RFC 9068 access token and the OpenID Connect ID Token, signed,
 //! recorded and answered.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an OAuth 2.0, OpenID Connect or SMART document is a JSON object whose members take any JSON type"
+)]
+
 use ferrohealth_smart::assurance::AssuranceLevel;
 use serde::Serialize;
 use serde_json::{Map, Value};

@@ -5,6 +5,11 @@
 //! response's `cnf.jkt` held to the proof, `token_type = DPoP` admitted
 //! with it, and a held response checked again on every request.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the tests' fixtures and wire assertions are JSON"
+)]
+
 use std::error::Error as StdError;
 
 use ferrohealth_smart::client::ClientCredentials;
@@ -44,6 +49,10 @@ const TOKEN: &str = "Kz~8mXK1EalYznwH-LC-1fBAo.4Ljp~zsPE_NeO.gxU";
 
 /// Returns an issuer whose introspection endpoint answers the response
 /// `build` makes for it.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn answering(build: impl FnOnce(&Issuer) -> Value) -> Issuer {
     let issuer = Issuer::bare().await;
     issuer
@@ -76,6 +85,10 @@ async fn introspector(
 /// Returns the RFC 9449 Figure 11 response with its times moved to now,
 /// the members SMART App Launch 2.2.0 requires added, and `cnf.jkt` the
 /// test key's, since the figure's key is not published.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn figure_11(issuer: &Issuer, jkt: &str, token_type: Option<&str>) -> Value {
     let mut response = json!({
         "active": true,

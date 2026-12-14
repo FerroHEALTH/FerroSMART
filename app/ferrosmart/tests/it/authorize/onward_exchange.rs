@@ -74,6 +74,10 @@ impl Bridge {
 /// Answers one FHIR request: a Backend Services token reads under the
 /// server's own credential, any other token is exchanged first and a
 /// refused exchange is refused.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn answer(
     axum::extract::State(bridge): axum::extract::State<Bridge>,
     request: Request<Body>,
@@ -122,6 +126,10 @@ async fn answer(
 
 /// Returns whether the resource server's guard admits `token` under the
 /// `ferrosmart` preset, as FerroBRIDGE's does (`docs/architecture.md` §3.13).
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn admitted(bridge: &Bridge, token: &str) -> bool {
     let smart = bridge.smart.get().expect("FerroSMART runs").clone();
     let request = Request::get("/jwks")
@@ -151,6 +159,10 @@ async fn admitted(bridge: &Bridge, token: &str) -> bool {
 }
 
 /// Exchanges `token` at FerroSMART as the resource server's client.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn exchanged(bridge: &Bridge, token: &str) -> Route {
     let smart = bridge.smart.get().expect("FerroSMART runs").clone();
     let form = url::form_urlencoded::Serializer::new(String::new())
@@ -196,6 +208,10 @@ async fn exchanged(bridge: &Bridge, token: &str) -> Route {
 
 /// FerroSMART over the resource server and the openEHR base paired with
 /// it, and what each was shown.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 struct Platform {
     /// FerroSMART.
     smart: Smart,
@@ -256,6 +272,10 @@ async fn platform() -> Platform {
 
 /// Returns whether every token the openEHR server was shown names `sub`
 /// and was issued under a grant of that person, as an exchange requires.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn granted_to(platform: &Platform, sub: &str) -> bool {
     let seen = platform.openehr_seen.lock().expect("held").clone();
     let mut all = !seen.is_empty();
@@ -328,6 +348,10 @@ async fn a_professional_s_picker_search_and_ehr_lookup_run_as_them_through_the_e
 // NOTE: SMART App Launch 2.2.0, Backend Services, the patient's own record is
 // read by FerroSMART's client, which the resource server never exchanges.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_patient_launch_reads_their_record_as_a_backend_service_with_no_exchange() {
     let platform = platform().await;
     let smart = &platform.smart;

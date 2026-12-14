@@ -54,6 +54,11 @@
 //! built on `OpenSAML` often list `xs` as well, and such an assertion is
 //! refused as [`Integrity::Canonicalization`]; the issuer fixes its signer.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a federated caller's assertion carries claims whose members take any JSON type (RFC 7519)"
+)]
+
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;

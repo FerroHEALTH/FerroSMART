@@ -6,6 +6,11 @@
 //! token must name a `Patient` as its `fhirUser` and keep the patient
 //! context.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the tests' fixtures and wire assertions are JSON"
+)]
+
 use ferrohealth_smart::client::onward::OnwardError;
 use ferrohealth_smart::client::onward::Rejected;
 use ferrohealth_smart::client::onward::SubjectToken;
@@ -36,6 +41,10 @@ async fn start(flavor: Flavor) -> Harness {
 }
 
 /// Returns `claims` with `claim` set to `value`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn with(mut claims: Value, claim: &str, value: Value) -> Value {
     if let Some(object) = claims.as_object_mut() {
         object.insert(claim.to_owned(), value);
@@ -45,6 +54,10 @@ fn with(mut claims: Value, claim: &str, value: Value) -> Value {
 
 /// Returns the claims of a patient's token under `flavor`, naming the
 /// patient in its `patient` launch context.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn patient_claims(flavor: Flavor, now: i64) -> Value {
     let claims = with(flavor.subject_claims(now), "scope", json!("patient/*.rs"));
     let claims = with(claims, "fhirUser", json!(format!("Patient/{PATIENT}")));
@@ -52,6 +65,10 @@ fn patient_claims(flavor: Flavor, now: i64) -> Value {
 }
 
 /// Returns the claims of the patient token an exchange of `subject` issues.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn issued_claims(flavor: Flavor, subject: &Value, now: i64) -> Value {
     let issued = with(
         flavor.issued_claims(subject, now),
@@ -63,6 +80,10 @@ fn issued_claims(flavor: Flavor, subject: &Value, now: i64) -> Value {
 }
 
 /// Returns the patient's subject token and its claims.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn patient(harness: &Harness) -> (SubjectToken, Value) {
     let claims = patient_claims(harness.flavor, harness.now());
     (harness.subject(&claims, CallerKind::Patient), claims)
@@ -70,6 +91,10 @@ fn patient(harness: &Harness) -> (SubjectToken, Value) {
 
 /// Returns the refusal of an exchange whose issued token `change` alters,
 /// and the requests the token endpoint received.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn refused(flavor: Flavor, change: impl Fn(&mut Value)) -> (OnwardError, usize) {
     let harness = start(flavor).await;
     let (subject, claims) = patient(&harness);
@@ -186,6 +211,10 @@ async fn a_patient_token_without_a_patient_context_is_refused_before_sending() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_deployments_patient_claim_is_kept_too() {
     for flavor in FORMS {
         let harness = start(flavor).await;

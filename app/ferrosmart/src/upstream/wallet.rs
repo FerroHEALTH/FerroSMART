@@ -11,6 +11,11 @@
 //! turns a verified PID into the [`Identity`] every login yields; the
 //! protocol machinery is `crate::wallet`.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a wallet request or presentation is JSON whose members take any JSON type (OpenID for Verifiable Presentations 1.0)"
+)]
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

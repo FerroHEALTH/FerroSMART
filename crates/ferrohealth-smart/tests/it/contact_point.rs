@@ -7,6 +7,11 @@
 //! Relationship Confirmation; every refusal carries its MyHealth@EU
 //! Requirements Catalogue 10.0.0 §1.25 code name.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the tests' fixtures and wire assertions are JSON"
+)]
+
 use std::collections::BTreeMap;
 use std::error::Error as StdError;
 
@@ -79,6 +84,10 @@ const PURPOSE_OF_USE_SYSTEM: &str = "urn:uuid:3bc18518-d305-46c2-a8d6-94bd59856e
 /// The claims of a contact-point token: eHDSI SAML Profile 10.0.0 §2.3's
 /// mandatory attributes, the §2.1 assertion window and the TRC's, each
 /// attribute IHE IUA §3.71.4.2.2.1.1 names as its `extensions.ihe_iua` claim.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn token() -> Value {
     let now = now();
     json!({
@@ -131,6 +140,10 @@ impl Harness {
     }
 
     /// Returns the settings of the issuer under `section`, sender-constrained.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn settings(&self, section: FederationSection) -> Settings {
         let set = json!({ "keys": [self.key.jwk.clone()] }).to_string();
         let mut settings = Settings::new(ISSUER, AUDIENCE, IssuerKind::Federation);
@@ -141,12 +154,20 @@ impl Harness {
     }
 
     /// Returns the caller `claims` authenticate over the bound connection.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn admit(&self, claims: &Value) -> Result<Caller, Rejection> {
         self.admit_under(table(), claims).await
     }
 
     /// Returns the caller `claims` authenticate over the bound connection,
     /// the issuer under `section`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn admit_under(
         &self,
         section: FederationSection,
@@ -176,6 +197,10 @@ fn code(outcome: Result<Caller, Rejection>) -> Option<(EhdsiCode, Vec<&'static s
 }
 
 /// Returns the token's claims with the member at `pointer` removed.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn without(pointer: &str) -> Value {
     let mut claims = token();
     let (parent, member) = pointer.rsplit_once('/').expect("a member");
@@ -286,6 +311,10 @@ async fn each_missing_attribute_is_refused_with_its_code_name() -> Outcome {
 }
 
 /// Returns the token with no TRC and no patient: a discovery-phase token.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn discovery() -> Value {
     let mut claims = token();
     let ehdsi = claims
@@ -330,6 +359,10 @@ async fn a_discovery_phase_token_is_held_to_the_identity_assertion_window() -> O
 // NOTE: eHDSI SAML Profile 10.0.0 §4: a care role is part of the treatment
 // relationship, so a token that carries one carries the whole TRC (#751).
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_attested_care_role_comes_with_the_treatment_confirmation() -> Outcome {
     let h = Harness::new();
     let mut section = table();
@@ -358,6 +391,10 @@ async fn an_attested_care_role_comes_with_the_treatment_confirmation() -> Outcom
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_partial_treatment_confirmation_is_refused() -> Outcome {
     let h = Harness::new();
     let integrity = EhdsiCode::SecDataIntegrityNotEnsured;
@@ -484,6 +521,10 @@ const MESSAGE_ID: &str = "urn:uuid:98f4bf0c-f21a-48bc-8518-958c9d9dc4c1";
 
 /// Returns the contact-point token relaying `message_id` under the `ehdsi`
 /// mapping's default claim.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn relaying(message_id: &str) -> Value {
     let mut claims = token();
     claims
@@ -604,6 +645,10 @@ fn the_format_field_loads_from_toml_by_its_name() -> Outcome {
 // NOTE: eHDSI SAML Profile 10.0.0 §2.3: purpose of use is TREATMENT or EMERGENCY,
 // and "If a HP requests claims for another purpose of use, the request must be rejected".
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_purpose_other_than_treatment_or_emergency_is_refused() -> Outcome {
     let h = Harness::new();
     let mut claims = token();
@@ -625,6 +670,10 @@ async fn a_purpose_other_than_treatment_or_emergency_is_refused() -> Outcome {
 // NOTE: eHDSI SAML Profile 10.0.0 §2.3: `on-behalf-of` is mandatory for the
 // structural role "44 - Other Clerical Support Workers".
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn role_44_without_on_behalf_of_is_refused() -> Outcome {
     let h = Harness::new();
     let mut claims = token();
@@ -645,6 +694,10 @@ async fn role_44_without_on_behalf_of_is_refused() -> Outcome {
 // NOTE: Requirements Catalogue 10.0.0 requirements 01 and 01.02: country A must not
 // deny access on the description of the HP, the role or the point of care.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_unusual_role_or_point_of_care_is_not_refused() -> Outcome {
     let mut claims = token();
     claims["extensions"]["ihe_iua"]["subject_role"] =
@@ -657,6 +710,10 @@ async fn an_unusual_role_or_point_of_care_is_not_refused() -> Outcome {
 // NOTE: Requirements Catalogue 10.0.0 requirement 01 has country B send the HP's
 // information, so a token without a professional is ERROR_HPI_NO_INFORMATION.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_token_without_a_professional_is_refused_never_an_organisation() -> Outcome {
     let mut claims = token();
     if let Some(ehdsi) = claims.get_mut("ehdsi").and_then(Value::as_object_mut) {
@@ -833,6 +890,10 @@ mod gate {
     }
 
     /// Returns `claims` signed by the contact point's key.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn signed(h: &Harness, claims: &Value) -> String {
         let mut header = Header::new(Algorithm::Es256);
         header.kid = Some(String::from("cp"));

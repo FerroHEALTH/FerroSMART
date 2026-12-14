@@ -13,6 +13,11 @@
 //! page (FHIR R4 Bundle.link). No specification governs the endpoint's
 //! parameters: our own design.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an OAuth 2.0, OpenID Connect or SMART document is a JSON object whose members take any JSON type"
+)]
+
 use std::sync::Arc;
 
 use axum::extract::{RawQuery, State};

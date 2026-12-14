@@ -4,6 +4,14 @@
 //! The resolution of the `[<lane>.credentials]` tables: HTTP Basic or the
 //! client credentials grant, every rule checked and every secret read.
 
+#![cfg_attr(
+    feature = "schema",
+    expect(
+        clippy::disallowed_types,
+        reason = "the `schema` feature's schemars derive expands to serde_json::Map"
+    )
+)]
+
 use std::path::Path;
 use std::path::PathBuf;
 

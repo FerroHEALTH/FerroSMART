@@ -82,6 +82,10 @@ async fn over_openehr() -> (Case, MockServer) {
 }
 
 /// Returns the token response the code in `back` redeems for.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn redeemed(case: &Case, back: &Url) -> Value {
     let code = param(back, "code").expect("a code");
     let exchange = [
@@ -98,6 +102,10 @@ async fn redeemed(case: &Case, back: &Url) -> Value {
 
 /// Accepts `challenge` with `body` as the UI and follows the browser back,
 /// returning where it lands.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn accepted(case: &Case, ui: &str, (cookie, challenge): (&str, &str), body: &Value) -> Url {
     let (status, _, decided) = case
         .api(&route(challenge, "/accept"), Some(ui), Some(body))
@@ -115,6 +123,10 @@ async fn accepted(case: &Case, ui: &str, (cookie, challenge): (&str, &str), body
 
 /// Asserts the JSON `answer` holds to the schema the served OpenAPI
 /// document gives the operation `method` `template`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(super) async fn holds_answer(
     case: &Case,
     (method, template): (&str, &str),
@@ -128,6 +140,10 @@ pub(super) async fn holds_answer(
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_fhir_launch_chooses_its_patient_and_encounter_through_the_ui() {
     let (case, _fhir) = over_fhir().await;
     let ui = case.token("ui", "system/interaction").await;
@@ -212,6 +228,10 @@ async fn a_fhir_launch_chooses_its_patient_and_encounter_through_the_ui() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_accept_without_an_encounter_narrows_the_offer() {
     let (case, _fhir) = over_fhir().await;
     let ui = case.token("ui", "system/interaction").await;
@@ -232,6 +252,10 @@ async fn an_accept_without_an_encounter_narrows_the_offer() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_choice_the_request_does_not_allow_is_refused_and_recorded() {
     let (case, _fhir) = over_fhir().await;
     let ui = case.token("ui", "system/interaction").await;
@@ -277,6 +301,10 @@ async fn a_choice_the_request_does_not_allow_is_refused_and_recorded() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_patient_the_person_cannot_read_is_refused() {
     let (case, _fhir) = over_fhir().await;
     let ui = case.token("ui", "system/interaction").await;
@@ -295,6 +323,10 @@ async fn a_patient_the_person_cannot_read_is_refused() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_openehr_launch_chooses_its_ehr_and_purpose_through_the_ui() {
     let (case, _openehr) = over_openehr().await;
     let ui = case.token("ui", "system/interaction").await;

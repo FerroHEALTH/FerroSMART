@@ -4,6 +4,11 @@
 //! The identity one valid credential carries, and what it reaches: the
 //! behaviour of [`Caller`], [`Compartment`] and [`Access`].
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an access token's claim set is a JSON object whose members take any JSON type (RFC 7519, RFC 9068)"
+)]
+
 use std::sync::{Arc, LazyLock};
 
 use crate::assurance::Assessment;
@@ -660,6 +665,10 @@ mod tests {
     use crate::scope::Permission;
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn callers_built_without_claims_share_one_map() {
         let basic = Caller::basic(String::from("etl"), "");
         let token = Caller::new(String::from("svc"), None, "", None, CallerKind::System);
@@ -780,6 +789,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn acr_and_auth_time_are_read_from_the_claims() {
         let mut claims = serde_json::Map::new();
         claims.insert(String::from("acr"), serde_json::json!("urn:acr:high"));
@@ -804,6 +817,10 @@ mod tests {
 
     /// A bearer caller of `kind` under a deployment whose patient claim is
     /// `patient_id`, carrying that claim when `claimed` names a value.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn bearer(kind: CallerKind, claimed: Option<&str>) -> Caller {
         let mut claims = serde_json::Map::new();
         if let Some(value) = claimed {
@@ -823,6 +840,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn only_a_patient_caller_is_the_person_whatever_its_scopes() {
         assert!(bearer(CallerKind::Patient, None).is_the_person());
         for kind in [

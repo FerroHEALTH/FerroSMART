@@ -41,6 +41,10 @@ impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for Buffer {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn a_flattened_json_line_keeps_the_tracing_target_and_what_was_addressed()
 -> Result<(), Box<dyn StdError>> {
     let buffer = Buffer::default();
@@ -69,6 +73,10 @@ fn a_flattened_json_line_keeps_the_tracing_target_and_what_was_addressed()
 // NOTE: RFC 3339 §5.6, a UTC date-time; the line keeps three fraction digits, a trailing
 // zero among them, as it did when strftime wrote it.
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn the_time_of_a_line_is_utc_with_three_fraction_digits() -> Result<(), Box<dyn StdError>> {
     for (at, written) in [
         ("2026-11-30T19:04:05.12Z", "2026-11-30T19:04:05.120Z"),
@@ -94,6 +102,10 @@ fn the_time_of_a_line_is_utc_with_three_fraction_digits() -> Result<(), Box<dyn 
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn the_line_carries_the_caller_kind_and_the_client_and_never_a_claim()
 -> Result<(), Box<dyn StdError>> {
     use ferrohealth_smart::audit::Actor;

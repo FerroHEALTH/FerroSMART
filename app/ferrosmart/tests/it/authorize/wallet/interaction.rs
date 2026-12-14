@@ -32,6 +32,10 @@ struct Case {
 
 impl Case {
     /// Starts the case.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn start() -> Self {
         let staff = Provider::start().await;
         let dir = tempfile::tempdir().expect("a directory");
@@ -73,6 +77,10 @@ impl Case {
     }
 
     /// Returns the UI client's access token for FerroSMART itself.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn token(&self) -> String {
         let now = jiff::Timestamp::now().as_second();
         let mut jti = [0_u8; 16];
@@ -103,6 +111,10 @@ impl Case {
 
     /// Calls the interaction API at `path` with `token`, posting `body` when
     /// it names one.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn api(&self, path: &str, token: &str, body: Option<&Value>) -> (StatusCode, Value) {
         let request = match body {
             Some(body) => Request::post(path)
@@ -157,6 +169,10 @@ fn route(challenge: &str, suffix: &str) -> String {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_ui_starts_the_wallet_on_the_same_device_and_the_cookie_ends_it() {
     let case = Case::start().await;
     let ui = case.token().await;
@@ -242,6 +258,10 @@ async fn the_ui_starts_the_wallet_on_the_same_device_and_the_cookie_ends_it() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_presentation_brought_back_in_another_browser_is_refused() {
     let case = Case::start().await;
     let ui = case.token().await;

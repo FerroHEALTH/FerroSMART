@@ -55,6 +55,10 @@ const CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 const KID: &str = "synthetic-key-1";
 
 /// What one provider publishes, at paths under its issuer's path.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 struct Contract {
     /// The example configuration.
     example: &'static str,
@@ -84,6 +88,10 @@ struct Contract {
 /// Token, with the app roles and the `extn.` optional claim. Entra serves its
 /// UserInfo Endpoint at `https://graph.microsoft.com/oidc/userinfo`; the stub
 /// serves it under the tenant, since no case reaches the network.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn entra() -> Contract {
     Contract {
         example: ENTRA,
@@ -136,6 +144,10 @@ fn entra() -> Contract {
 /// `profile` claims, the groups claim and the custom `fhir_user` claim
 /// (Overview, ID token claims; Customize tokens returned from Okta, Add a
 /// custom claim to a token). OpenID Connect Core 1.0 §2 has `nonce` in it.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn okta() -> Contract {
     Contract {
         example: OKTA,
@@ -205,6 +217,10 @@ impl Provider {
     /// Starts the provider `contract` describes, at the path of
     /// `example_issuer`, signing RS256 or, when `ml_dsa`, ML-DSA-65 with the
     /// one key of its JWK Set.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn start(contract: &Contract, example_issuer: &str, keys: &Keys, ml_dsa: bool) -> Self {
         let server = MockServer::start().await;
         let path = Url::parse(example_issuer).expect("a URL").path().to_owned();
@@ -264,6 +280,10 @@ impl Provider {
     /// Mounts the code exchange of FerroSMART's client `client_id`: a client
     /// assertion (OpenID Connect Core 1.0 §9), the PKCE verifier, and an
     /// answer whose ID Token carries `claims` and `nonce`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn answer(&self, contract: &Contract, client_id: &str, nonce: &str) {
         let now = jiff::Timestamp::now().as_second();
         let mut claims = json!({
@@ -391,6 +411,10 @@ fn example_config(example: &str, keys: &Keys, database: Option<&Database>) -> Co
 impl Smart {
     /// Starts FerroSMART with the example of `contract` against its stub,
     /// which signs ML-DSA-65 when `ml_dsa`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn start(contract: &Contract, ml_dsa: bool) -> Self {
         let keys = Keys::new();
         let database = Database::create().await;
@@ -479,7 +503,7 @@ impl Smart {
 
     /// Drops the database.
     async fn stop(self) {
-        self.database.drop(self.store).await;
+        self.database.drop_schema(self.store).await;
     }
 }
 
@@ -504,6 +528,10 @@ fn param(url: &Url, name: &str) -> Option<String> {
 
 /// Sends the examples' app's authorization request and returns where
 /// FerroSMART sends the browser at the provider, and the cookie it set.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn to_provider(smart: &Smart, contract: &Contract) -> (Url, String) {
     let query = url::form_urlencoded::Serializer::new(String::new())
         .extend_pairs([
@@ -596,6 +624,10 @@ async fn to_consent(smart: &Smart, contract: &Contract, upstream: &Url, cookie: 
 
 /// Approves the consent and redeems the code, returning the token response
 /// and the claims of its ID Token.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn to_token(smart: &Smart, cookie: &str, form_token: &str) -> (Value, Value) {
     let (status, headers, body) = smart
         .post(
@@ -637,12 +669,20 @@ async fn to_token(smart: &Smart, cookie: &str, form_token: &str) -> (Value, Valu
 
 /// Runs a standalone launch of the examples' app through `contract`'s
 /// provider and returns the token response and the claims of its ID Token.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn launch(contract: &Contract) -> (Smart, Value, Value) {
     launch_signed(contract, false).await
 }
 
 /// Runs the launch of [`launch`] through a provider that signs its ID Token
 /// ML-DSA-65 when `ml_dsa`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn launch_signed(contract: &Contract, ml_dsa: bool) -> (Smart, Value, Value) {
     let smart = Smart::start(contract, ml_dsa).await;
     let (upstream, cookie) = to_provider(&smart, contract).await;
@@ -652,6 +692,10 @@ async fn launch_signed(contract: &Contract, ml_dsa: bool) -> (Smart, Value, Valu
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_entra_id_login_maps_its_app_role_and_extension_attribute() {
     let contract = entra();
     let (smart, token, claims) = launch(&contract).await;
@@ -717,6 +761,10 @@ async fn an_entra_id_login_maps_its_app_role_and_extension_attribute() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_okta_login_maps_its_groups_and_custom_claim() {
     let contract = okta();
     let (smart, token, claims) = launch(&contract).await;
@@ -784,6 +832,10 @@ async fn a_login_through_a_provider_signing_ml_dsa_65_id_tokens_completes() {
 // NOTE: OpenID Connect Discovery 1.0 §4.3: the metadata's issuer must be the
 // URL it was read under; howto-convert-app-to-be-multi-tenant.md: /organizations is no issuer.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_entra_id_multitenant_authority_is_refused() {
     let keys = Keys::new();
     let mut config = example_config(ENTRA, &keys, None);
@@ -830,6 +882,10 @@ async fn the_entra_id_multitenant_authority_is_refused() {
 // NOTE: RFC 8414 §2, token_endpoint_auth_signing_alg_values_supported: an entry
 // whose assertion algorithm the provider does not list is refused at start.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_assertion_algorithm_the_provider_does_not_list_is_refused() {
     for (listed, refused) in [
         (json!(["ML-DSA-65"]), true),
@@ -900,6 +956,10 @@ fn x509_der(pem: &str) -> Vec<u8> {
 /// (RFC 10070 §4, where certificate-credentials.md and Okta's Client
 /// authentication name the token endpoint URL; §6 has the issuer work with
 /// both).
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn assertion_sent(smart: &Smart, contract: &Contract) -> (Header, Value) {
     let path = Url::parse(&smart.provider.issuer)
         .expect("a URL")

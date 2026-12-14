@@ -171,6 +171,10 @@ fn the_rings_current_key_signs_a_products_own_claims_under_its_type()
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn a_client_assertion_lives_sixty_seconds() -> Result<(), Box<dyn StdError>> {
     let key = AssertionKey::from_pem(&ec_key("unused", Algorithm::Es256).pem, None, None)?;
     let assertion = key.assertion("synthetic-client", "https://as.example.org/token", "JWT")?;

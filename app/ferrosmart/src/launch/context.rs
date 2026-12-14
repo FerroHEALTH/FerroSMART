@@ -5,6 +5,11 @@
 //! carries to the app (SMART App Launch 2.2.0, Scopes and Launch Context,
 //! Launch context arrives with your `access_token`).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an OAuth 2.0, OpenID Connect or SMART document is a JSON object whose members take any JSON type"
+)]
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use url::Url;
@@ -148,6 +153,10 @@ mod tests {
     use super::Context;
     use serde_json::json;
 
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn with_items(items: serde_json::Value) -> Context {
         Context {
             fhir_context: serde_json::from_value(items).expect("an array"),
@@ -156,6 +165,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn a_fhir_context_item_follows_smart() {
         let good = with_items(json!([
             {"reference": "DiagnosticReport/123"},

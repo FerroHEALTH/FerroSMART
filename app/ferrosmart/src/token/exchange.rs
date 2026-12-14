@@ -14,6 +14,11 @@
 //! `auth_time`, and the exchanging client as `client_id`, with no `act`: the
 //! product acts for the person, never as someone else (3.14).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an OAuth 2.0, OpenID Connect or SMART document is a JSON object whose members take any JSON type"
+)]
+
 use std::net::IpAddr;
 use std::time::Duration;
 
@@ -402,6 +407,10 @@ mod tests {
 
     const BASE: &str = "https://ehr.example.org/fhir";
 
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn grant(fhir_user: &str, patient: &str, scope: &str) -> GrantRecord {
         GrantRecord {
             id: String::from("g-1"),

@@ -95,6 +95,10 @@ async fn at(
 }
 
 /// Returns a bound token of `bound` and one proof for it.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn token_and_proof(bound: &Bound) -> (String, HeaderMap) {
     let key = dpop_key();
     let token = bound.token(Some(json!({ "jkt": key.jkt })));

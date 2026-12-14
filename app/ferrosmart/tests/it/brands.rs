@@ -115,6 +115,10 @@ fn package_set() -> PackageSet<R4> {
 
 /// Holds `bundle` to the Brands Bundle profile and returns what the
 /// validator found wrong, empty when it conforms.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn findings(validator: &Validator<'_, R4>, bundle: &Value) -> Vec<String> {
     let instance: FhirValue =
         serde_json::from_value(bundle.clone()).expect("the Bundle reads as a FHIR document");
@@ -148,6 +152,10 @@ fn changed(brands: &Brands) -> Changed {
 
 /// Returns the Bundle of `brands`, every resource last changed at
 /// [`CHANGED`].
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn bundle(brands: &Brands) -> Value {
     brands.bundle(&changed(brands))
 }
@@ -161,6 +169,10 @@ fn brands(text: &str) -> Result<Option<Brands>, Box<Error>> {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn the_ig_example_bundles_hold_to_their_profile() {
     // NOTE: SMART App Launch 2.2.0, User-Access Brand Examples: the four examples
     // are the test vectors the package set and the validator are read against.
@@ -193,6 +205,10 @@ fn the_bundle_built_from_configuration_holds_to_the_smart_profiles() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn the_primary_brand_references_every_endpoint_and_the_affiliate_is_part_of_it() {
     // NOTE: SMART App Launch 2.2.0, Brands, Conformance Overview: a primary brand
     // SHALL reference each FHIR endpoint; the hierarchy is a SHOULD.
@@ -232,6 +248,10 @@ fn the_primary_brand_references_every_endpoint_and_the_affiliate_is_part_of_it()
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn the_national_lab_example_is_written_by_configuration() {
     // NOTE: SMART App Launch 2.2.0, User-Access Brand Examples, example1: the
     // configuration writes the national lab's brand and endpoint as published.
@@ -299,6 +319,10 @@ contact = ["https://dev-portal.labs.example.com"]
 }
 
 /// Removes the `display` of every reference in `value`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn without_display(value: &mut Value) {
     match value {
         Value::Object(members) => {
@@ -450,6 +474,10 @@ fn header_text<'h>(headers: &'h http::HeaderMap, name: &header::HeaderName) -> O
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_bundle_is_served_as_fhir_json_to_any_origin_with_a_weak_etag() {
     let brands = brands(BRAND).expect("resolves").expect("a brand");
     let (status, headers, body) = get_brands(Some(&brands), None).await;
@@ -560,10 +588,14 @@ async fn the_last_change_moves_only_for_what_changed() {
         "a removal changes the contents"
     );
     assert_eq!(first["Endpoint/endpoint-1"], third["Endpoint/endpoint-1"]);
-    database.drop(store).await;
+    database.drop_schema(store).await;
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn each_resource_is_served_with_its_own_last_change() {
     let database = Database::create().await;
     let store = Store::connect(&database.url, 2).await.expect("connects");
@@ -603,7 +635,7 @@ async fn each_resource_is_served_with_its_own_last_change() {
         Vec::<String>::new(),
         findings(&Validator::new(&set), &bundle)
     );
-    database.drop(store).await;
+    database.drop_schema(store).await;
 }
 
 #[test]

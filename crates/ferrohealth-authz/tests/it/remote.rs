@@ -70,6 +70,10 @@ async fn answering(status: u16) -> MockServer {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn ok_permits_and_the_object_carries_the_bound_parameters() {
     let server = MockServer::start().await;
     for patient in ["p-1", "p-2"] {
@@ -99,6 +103,10 @@ async fn ok_permits_and_the_object_carries_the_bound_parameters() {
 // NOTE: no specification governs the wire contract: our own design, in which a bound `kind`
 // parameter carries the subject's caller kind ahead of any subject attribute of that name (#262).
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_bound_kind_parameter_carries_the_caller_kind() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
@@ -191,6 +199,10 @@ fn settings_without_a_trailing_slash_are_refused() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_refused_token_is_renewed_once() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))

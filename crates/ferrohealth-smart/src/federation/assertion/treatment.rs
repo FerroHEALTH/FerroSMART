@@ -4,6 +4,11 @@
 //! The Treatment Relationship Confirmation assertion (eHDSI SAML Profile
 //! 10.0.0 §4), linked to the HP Identity Assertion it names.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a federated caller's assertion carries claims whose members take any JSON type (RFC 7519)"
+)]
+
 use std::fmt;
 
 use serde_json::Value;

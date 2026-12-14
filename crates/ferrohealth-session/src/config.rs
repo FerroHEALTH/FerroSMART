@@ -11,6 +11,14 @@
 //! [`SessionSection::check`] refuse a section the console cannot run with,
 //! naming the key and never the secret.
 
+#![cfg_attr(
+    feature = "schema",
+    expect(
+        clippy::disallowed_types,
+        reason = "the `schema` feature's schemars derive expands to serde_json::Map"
+    )
+)]
+
 use std::fmt;
 use std::net::SocketAddr;
 use std::path::PathBuf;

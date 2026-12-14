@@ -7,6 +7,11 @@
 //! §B.4a.3 are the cases' tokens, re-signed with a test key and bound to a
 //! client certificate.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the tests' fixtures and wire assertions are JSON"
+)]
+
 use std::error::Error as StdError;
 
 use ferrohealth_smart::config::AuthSection;
@@ -57,6 +62,10 @@ const PURPOSE: &str = "http://terminology.hl7.org/CodeSystem/v3-ActReason|TREAT"
 const ORGANISATION_TYPE: &str = "https://www.cbs.nl/standaard-bedrijfsindeling|8610";
 
 /// The first §B.4a.3 example entry, directed sending.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn directed() -> Value {
     json!({
         "type": "nl-gis-v1",
@@ -67,6 +76,10 @@ fn directed() -> Value {
 }
 
 /// The second §B.4a.3 example entry, the query use case of §B.4a.4.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn query() -> Value {
     json!({
         "type": "nl-gis-v1",
@@ -79,6 +92,10 @@ fn query() -> Value {
 
 /// The claims of a client credentials token carrying `entry`, bound to the
 /// client certificate.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn token(entry: &Value) -> Value {
     json!({
         "iss": ISSUER, "sub": CLIENT, "client_id": CLIENT, "aud": AUDIENCE,
@@ -124,6 +141,10 @@ struct Harness {
 }
 
 impl Harness {
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn new() -> Self {
         let key = ec_key("nl", Algorithm::Es256);
         let set = json!({ "keys": [key.jwk.clone()] }).to_string();
@@ -175,6 +196,10 @@ impl Harness {
 
     /// Returns the caller `claims` authenticate as under `config`, over the
     /// bound connection.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn admit(&self, config: &str, claims: &Value) -> Result<Caller, Box<dyn StdError>> {
         let section: AuthSection = toml::from_str(config)?;
         let settings = section

@@ -5,6 +5,11 @@
 //! `[auth.issuer.introspection]` table, and the rules one table is checked
 //! against when `[auth]` resolves.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an issuer's key set file is a JWK Set whose keys take any JSON members (RFC 7517 section 5)"
+)]
+
 use crate::jws::algorithm::Algorithm;
 
 use crate::config::AuthMode;

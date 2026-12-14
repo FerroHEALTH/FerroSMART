@@ -29,6 +29,11 @@
 //! [`Rejection::Invalid`]: crate::resource::Rejection::Invalid
 //! [`Reason::Sender`]: crate::refusal::Reason::Sender
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a sender-constraint proof is a JWT whose header and claims take any JSON type (RFC 9449); the `schema` feature's schemars derive expands to serde_json::Map"
+)]
+
 pub mod proof;
 pub mod replay;
 

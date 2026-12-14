@@ -20,6 +20,11 @@
 //! - A launch JWT ([`signed`]) the EHR signs and hands the app as the
 //!   `launch` value, which needs no call to FerroSMART first.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an OAuth 2.0, OpenID Connect or SMART document is a JSON object whose members take any JSON type"
+)]
+
 pub mod context;
 pub mod signed;
 

@@ -6,6 +6,11 @@
 //! `person_mapping` of its `[auth.issuer.<name>.federation]` table, the field set of
 //! 2026/2099 Annex Table 1 and, on a chained route, the correlation claim.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the tests' fixtures and wire assertions are JSON"
+)]
+
 use std::collections::BTreeMap;
 
 use ferrohealth_smart::assurance::AssuranceLevel;
@@ -106,7 +111,7 @@ impl Case {
         let onward = Onward::with_clock(
             settings(section),
             client.credentials(endpoint(&server, ROUTE), "bridge"),
-            TestClock::now(),
+            TestClock::starting_now(),
         )
         .expect("the client builds");
         Self {
@@ -118,6 +123,10 @@ impl Case {
 
     /// Returns the outcome of exchanging the claims `subject` of a caller
     /// of `kind`, answered with `issued`, for `target`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     pub(crate) async fn exchange(
         &self,
         subject: &Value,
@@ -151,6 +160,10 @@ impl Case {
 }
 
 /// Returns the claims of a professional's token of the home issuer.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) fn professional() -> Value {
     json!({
         "iss": HOME, "sub": "local-person-1", "aud": "bridge", "client_id": "portal",
@@ -161,6 +174,10 @@ pub(crate) fn professional() -> Value {
 
 /// Returns the claims of the IHE IUA token the federation issuer issues
 /// for the professional, shaped as IHE IUA §3.71.4.2.2.1.3.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) fn issued() -> Value {
     json!({
         "iss": FEDERATION, "sub": "b3ca1045-aa8b-42f9-9fd9-e0cbf5cb90a7",
@@ -328,6 +345,10 @@ pub(crate) fn organisations() -> FederationSection {
 
 /// Returns the claims of an organisation's token, its access stated in an
 /// `authorization_details` entry naming the partner (RFC 9396 §2).
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(crate) fn organisation_token() -> Value {
     json!({
         "iss": FEDERATION, "sub": "bridge", "client_id": "bridge", "aud": PARTNER,

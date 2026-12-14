@@ -61,6 +61,10 @@ fn providers(dir: &std::path::Path, issuer: &str, metadata: &str) -> String {
 }
 
 /// Returns the entry of the provider `name` in `body`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn entry<'a>(body: &'a Value, name: &str) -> &'a Value {
     body["upstreams"]
         .as_array()
@@ -69,6 +73,10 @@ fn entry<'a>(body: &'a Value, name: &str) -> &'a Value {
 }
 
 /// Returns the document `kind` of `entry`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn document<'a>(entry: &'a Value, kind: &str) -> &'a Value {
     entry["documents"]
         .as_array()
@@ -82,6 +90,10 @@ fn document<'a>(entry: &'a Value, kind: &str) -> &'a Value {
 
 /// Returns the answer once the SAML metadata's read is reported failed,
 /// asking every 200 ms for ten seconds; `Value::Null` when it never is.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn until_metadata_fails(server: &Server, admin: &str) -> Value {
     for _ in 0..50 {
         tokio::time::sleep(Duration::from_millis(200)).await;
@@ -96,6 +108,10 @@ async fn until_metadata_fails(server: &Server, admin: &str) -> Value {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn each_provider_is_reported_with_its_documents_and_a_failed_read_as_failed() {
     let provider = Provider::start().await;
     let dir = tempfile::tempdir().expect("a directory");

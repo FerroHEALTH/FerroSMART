@@ -15,6 +15,11 @@
 //! and its refusals are our own design: no specification says how a PID
 //! becomes a SMART patient context.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the picker reads FHIR and openEHR resources as JSON from the record it picks from"
+)]
+
 use std::net::IpAddr;
 
 use ehds_logging::record::{Action, DataSubject, Request};
@@ -327,6 +332,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn the_target_identifiers_in_the_system_are_read() {
         let answer = json!({
             "resourceType": "Parameters",
@@ -361,6 +370,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn a_patient_identifiers_in_the_system_are_read() {
         let patient = json!({"identifier": [
             {"system": LOCAL, "value": "h-7"},

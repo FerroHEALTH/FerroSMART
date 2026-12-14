@@ -4,6 +4,11 @@
 //! A `DPoP`-bound token with a valid proof is admitted, and each check of
 //! RFC 9449 §4.3 and §7.1 refuses the proof or the token that fails it.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the tests' fixtures and wire assertions are JSON"
+)]
+
 use std::error::Error as StdError;
 use std::future::Future;
 use std::sync::Arc;
@@ -50,6 +55,10 @@ struct Case {
 
 impl Case {
     /// Starts an issuer and mints a token bound to a fresh key.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn start() -> Self {
         let bound = Bound::start().await;
         let key = dpop_key();
@@ -58,6 +67,10 @@ impl Case {
     }
 
     /// Returns the claims of a fresh proof of `GET` on the case's path.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn claims(&self) -> Value {
         proof_claims("GET", &format!("{EXTERNAL}{PATH}"), &self.token)
     }
@@ -81,6 +94,10 @@ impl Case {
     }
 
     /// Returns the outcome of the proof `claims` signed by the case's key.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn with_claims(&self, claims: &Value) -> Result<Caller, Rejection> {
         self.send(&check(), &proofs(&[&proof(&self.key, claims)]))
             .await
@@ -473,6 +490,10 @@ async fn a_proof_at_the_token_endpoint_carries_no_token_hash() -> Result<(), Box
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_ml_dsa_proof_is_admitted_when_the_settings_name_its_algorithm()
 -> Result<(), Box<dyn StdError>> {
     // NOTE: RFC 9449 §4.3 check 5 and RFC 9964 §5, an `AKP` key in the `jwk`

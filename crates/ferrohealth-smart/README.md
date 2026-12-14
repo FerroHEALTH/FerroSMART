@@ -93,7 +93,7 @@ ferrohealth-smart = { version = "=0.43.0", features = ["axum", "openehr"] }
   refusal's `code()` is its §1.25 code name. The caller authenticates the
   presenting party as acting for the issuer, since sender-vouches names no
   presenter (eHDSI Messaging Profile 10.0.0 §5.5.2).
-- **Feature `test-support`**, for a downstream crate's tests only:
+- **Feature `test-values`**, for a downstream crate's tests only:
   `federation::External::new` builds the party the two external caller
   kinds carry, which otherwise only a `federation` token yields.
 - **The person's own access**: `Caller::is_the_person`, a `Patient` caller

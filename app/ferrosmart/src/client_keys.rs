@@ -10,6 +10,11 @@
 //! header", SMART App Launch 2.2.0, Client Authentication: Asymmetric,
 //! Signature Verification).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an OAuth 2.0, OpenID Connect or SMART document is a JSON object whose members take any JSON type"
+)]
+
 use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};

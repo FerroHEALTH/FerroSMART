@@ -76,6 +76,10 @@ async fn a_provider_s_token_request_carries_the_secret_as_http_basic() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_provider_that_does_not_list_the_method_is_refused_at_start() {
     let server = MockServer::start().await;
     let uri = server.uri();

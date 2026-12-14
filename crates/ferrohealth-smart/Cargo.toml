@@ -56,7 +56,7 @@ ehdsi-assertion = ["xml", "dep:x509-parser"]
 # Constructors a downstream crate's tests build values with that only a
 # token would otherwise carry, such as `federation::External::new` for the
 # two external caller kinds. A product never enables it outside its tests.
-test-support = []
+test-values = []
 # `config::TlsBuilder` over `ferrohealth-server`'s `tls_client::TlsClient`, the
 # reader of every product's outbound TLS tables, so a product hands it to
 # `resolve` and writes no glue.

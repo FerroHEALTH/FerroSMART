@@ -40,6 +40,10 @@ const CLIENT: &str = "first-party-app";
 // NOTE: OpenID Connect Core 1.0 §5.7: `sub` is the stable identifier of the
 // End-User; the table's `guid` type compares it in lower case.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_token_is_looked_up_by_its_sub_in_lower_case() -> Result<(), Box<dyn StdError>> {
     let key = ec_key("k1", Algorithm::Es256);
     let set = json!({ "keys": [key.jwk.clone()] }).to_string();

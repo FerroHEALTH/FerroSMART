@@ -12,6 +12,11 @@
 //! secrets included, stays in the file. No specification governs the
 //! endpoint: our own design.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the admin API reads and writes JSON documents whose members take any JSON type"
+)]
+
 use std::sync::Arc;
 
 use axum::Json;

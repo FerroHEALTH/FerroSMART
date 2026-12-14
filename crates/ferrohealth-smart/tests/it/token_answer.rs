@@ -63,6 +63,10 @@ async fn an_answer_past_the_ceiling_is_refused_and_quotes_nothing() -> TestResul
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_refusal_keeps_a_bounded_oauth_error_and_nothing_else() -> TestResult {
     let description = "d".repeat(MAX_ERROR_TEXT * 4);
     let (_server, source) = source(ResponseTemplate::new(400).set_body_json(serde_json::json!({

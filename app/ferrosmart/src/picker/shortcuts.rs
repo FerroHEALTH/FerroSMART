@@ -9,6 +9,11 @@
 //! as the person before the page shows them. No specification governs the
 //! lists: our own design.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the picker reads FHIR and openEHR resources as JSON from the record it picks from"
+)]
+
 use std::net::IpAddr;
 
 use ehds_logging::record::{Action, DataSubject};

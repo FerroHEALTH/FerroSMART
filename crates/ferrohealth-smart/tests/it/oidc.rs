@@ -44,6 +44,10 @@ async fn provider(key: &SigningKey) -> (Issuer, RelyingParty) {
 
 /// The provider of [`provider`] and a client at it that has not yet named
 /// how it authenticates.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn unauthenticated(key: &SigningKey) -> (Issuer, RelyingParty) {
     let issuer = Issuer::bare().await;
     let uri = issuer.uri();
@@ -86,6 +90,10 @@ fn query(url: &Url) -> BTreeMap<String, String> {
 }
 
 /// An ID Token for this client carrying `nonce`, signed by `key`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn id_token(issuer: &Issuer, key: &SigningKey, nonce: &str) -> String {
     let now = now();
     let mut header = Header::new(key.alg);
@@ -110,6 +118,10 @@ fn id_token(issuer: &Issuer, key: &SigningKey, nonce: &str) -> String {
 
 /// Mounts the token endpoint answering the code exchange for `verifier`
 /// with `id_token`, and `invalid_grant` for any other request.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn mount_exchange(issuer: &Issuer, verifier: &str, id_token: &str) {
     Mock::given(matchers::method("POST"))
         .and(matchers::path(TOKEN_PATH))
@@ -138,6 +150,10 @@ async fn mount_exchange(issuer: &Issuer, verifier: &str, id_token: &str) {
 }
 
 /// Mounts the token endpoint's `invalid_grant` refusal (RFC 6749 §5.2).
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn mount_invalid_grant(issuer: &Issuer) {
     Mock::given(matchers::method("POST"))
         .and(matchers::path(TOKEN_PATH))
@@ -368,6 +384,10 @@ async fn a_refused_authorization_carries_the_error_code() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_id_token_with_another_nonce_audience_or_key_is_refused() {
     let key = ec_key("op-1", Algorithm::Es256);
     let (issuer, client) = provider(&key).await;
@@ -407,6 +427,10 @@ async fn an_id_token_with_another_nonce_audience_or_key_is_refused() {
 
 /// An ID Token for this client carrying `nonce` and `iat` (none when
 /// `None`), signed by `key` with `kid` in its header.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn id_token_with(
     issuer: &Issuer,
     key: &SigningKey,
@@ -538,6 +562,10 @@ async fn without_a_kid_the_one_key_that_fits_the_algorithm_verifies() {
 // NOTE: OpenID Connect Core 1.0 §3.1.3.7 items 3 and 4: an audience the client trusts
 // beside itself is accepted, and several audiences need an `azp` naming the client.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_trusted_audience_is_accepted_with_an_azp_naming_the_client() {
     let key = ec_key("op-1", Algorithm::Es256);
     let (issuer, client) = provider(&key).await;
@@ -579,6 +607,10 @@ async fn a_trusted_audience_is_accepted_with_an_azp_naming_the_client() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_refresh_grant_rotates_the_tokens_and_a_refusal_carries_its_code() {
     let key = ec_key("op-1", Algorithm::Es256);
     let (issuer, client) = provider(&key).await;
@@ -626,6 +658,10 @@ async fn the_refresh_grant_rotates_the_tokens_and_a_refusal_carries_its_code() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_refresh_for_a_resource_names_it_and_a_refused_target_carries_its_code() {
     let key = ec_key("op-1", Algorithm::Es256);
     let (issuer, client) = provider(&key).await;
@@ -788,6 +824,10 @@ async fn a_provider_without_an_end_session_endpoint_has_no_logout_url() {
 
 /// A Logout Token for this client, with `claims` over the valid set, signed
 /// by `key` and typed `logout+jwt`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn logout_token(issuer: &Issuer, key: &SigningKey, claims: &serde_json::Value) -> String {
     let now = now();
     let mut body = serde_json::json!({
@@ -816,6 +856,10 @@ fn logout_token(issuer: &Issuer, key: &SigningKey, claims: &serde_json::Value) -
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_logout_token_is_checked_and_its_session_returned() {
     let key = ec_key("op-1", Algorithm::Es256);
     let (issuer, client) = provider(&key).await;
@@ -833,6 +877,10 @@ async fn a_logout_token_is_checked_and_its_session_returned() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_logout_token_breaking_section_2_6_is_refused() {
     let key = ec_key("op-1", Algorithm::Es256);
     let (issuer, client) = provider(&key).await;
@@ -912,6 +960,10 @@ async fn forms(issuer: &Issuer, path: &str) -> Vec<BTreeMap<String, String>> {
 // NOTE: OpenID Connect Core 1.0 §9, private_key_jwt; RFC 10070 §4; RFC 7515 §4.1.8.
 /// Returns the P-256 public JWK of the uncompressed point `point` (SEC 1
 /// §2.3.3, RFC 7518 §6.2.1).
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn p256_jwk(point: &[u8]) -> serde_json::Value {
     let coordinate = |range: std::ops::Range<usize>| {
         base64::Engine::encode(
@@ -925,6 +977,10 @@ fn p256_jwk(point: &[u8]) -> serde_json::Value {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_private_key_jwt_client_sends_a_fresh_assertion_at_every_call() {
     let key = ec_key("op-1", Algorithm::Es256);
     let (issuer, client) = unauthenticated(&key).await;
@@ -1057,6 +1113,10 @@ async fn mount_userinfo(issuer: &Issuer, response: ResponseTemplate) {
 // NOTE: OpenID Connect Core 1.0 §5.3.1, the access token as a bearer token in
 // the Authorization header; §5.3.2, the claims of the ID Token's subject.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn userinfo_answers_the_claims_about_the_id_token_s_subject() {
     let key = ec_key("op-1", Algorithm::Es256);
     let (issuer, client) = provider(&key).await;
@@ -1082,6 +1142,10 @@ async fn userinfo_answers_the_claims_about_the_id_token_s_subject() {
 // NOTE: OpenID Connect Core 1.0 §5.3.2, a sub that is not the ID Token's means
 // the response values MUST NOT be used.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_userinfo_response_about_another_subject_or_none_is_refused() {
     let key = ec_key("op-1", Algorithm::Es256);
     for body in [
@@ -1149,6 +1213,10 @@ async fn a_userinfo_body_that_is_no_json_object_is_refused() {
 // NOTE: OpenID Connect Core 1.0 §5.3.2, a signed response is a JWT with the
 // provider as iss and the client in aud, checked against the provider's keys.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_signed_userinfo_response_is_checked_against_the_provider_s_keys() {
     let key = ec_key("op-1", Algorithm::Es256);
     let (issuer, client) = provider(&key).await;

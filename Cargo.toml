@@ -6,7 +6,7 @@ resolver = "3"
 members = ["crates/*", "app/*", "tools/*"]
 
 [workspace.package]
-version = "0.43.0"
+version = "0.44.0"
 edition = "2024"
 rust-version = "1.99"
 license = "BUSL-1.1"
@@ -54,7 +54,7 @@ ferrohealth-server = { version = "0.16.5", default-features = false, features = 
 schemars = { version = "1.2.2", default-features = false, features = ["derive", "std"] }
 # ferrohealth-authz reads the subject ferrohealth-smart authenticates; the
 # path is the workspace member, the version the one it publishes.
-ferrohealth-smart = { path = "crates/ferrohealth-smart", version = "0.43.0", default-features = false }
+ferrohealth-smart = { path = "crates/ferrohealth-smart", version = "0.44.0", default-features = false }
 # ferrohealth-authz: the engine seam, the embedded Cedar engine and its
 # hot-swapped policy set. Verified against crates.io on 2026-10-25.
 async-trait = "0.1.92"
@@ -155,6 +155,7 @@ unused_lifetimes = "warn"
 redundant_lifetimes = "warn"
 trivial_casts = "warn"
 trivial_numeric_casts = "warn"
+let_underscore_lock = "deny"
 
 [workspace.lints.rustdoc]
 broken_intra_doc_links = "deny"
@@ -228,6 +229,18 @@ mem_forget = "deny"
 pointer_format = "deny"
 empty_drop = "warn"
 deref_by_slicing = "warn"
+# Intent made visible: pointer clones, divergent loops, Err returns.
+clone_on_ref_ptr = "warn"
+infinite_loop = "warn"
+try_err = "warn"
+same_name_method = "warn"
+mixed_read_write_in_expression = "warn"
+debug_assert_with_mut_call = "warn"
+cfg_not_test = "warn"
+# Manifest hygiene (C-FEATURE): pinned versions, additive feature names.
+wildcard_dependencies = "deny"
+redundant_feature_names = "deny"
+negative_feature_names = "deny"
 
 # A clean 500 relies on catch_unwind, which only catches unwinding panics, and
 # tests ignore the panic setting, so abort would be untestable

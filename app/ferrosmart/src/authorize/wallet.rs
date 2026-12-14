@@ -13,6 +13,11 @@
 //! recorded with its reason and answered with a `400`, and the request
 //! stays open until it lapses or a valid answer completes it.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a wallet request or presentation is JSON whose members take any JSON type (OpenID for Verifiable Presentations 1.0)"
+)]
+
 use std::sync::Arc;
 
 use axum::body::Bytes;

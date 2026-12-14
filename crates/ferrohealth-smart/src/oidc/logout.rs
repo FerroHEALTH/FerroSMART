@@ -13,6 +13,11 @@
 //! before, the `iss`, `sub` and `sid` of a current session) are the
 //! caller's, which holds the sessions; the claims carry what they need.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an ID token and a logout token are JWT claim sets whose members take any JSON type (OpenID Connect Core 1.0, Back-Channel Logout 1.0)"
+)]
+
 use std::fmt;
 
 use serde::Deserialize;

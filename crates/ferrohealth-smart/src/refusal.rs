@@ -959,6 +959,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn a_step_up_requirement_reads_acr_and_auth_time() {
         let caller = |acr: Option<&str>, auth_time: Option<i64>| {
             let mut claims = serde_json::Map::new();

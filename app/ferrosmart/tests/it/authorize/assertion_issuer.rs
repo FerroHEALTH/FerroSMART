@@ -61,6 +61,10 @@ impl Server {
     /// Starts a server as [`Server::start`] does, with `user` as the key file
     /// and algorithm of the user assertions, registered as `user-1` beside
     /// the client assertion key, when it is named.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn start_signing(issuer: &str, user: Option<UserKey>) -> Self {
         let keys = Keys::new();
         let pem = std::fs::read(ec_key(keys.dir.path(), "client.pem")).expect("the key reads");
@@ -146,6 +150,10 @@ impl Server {
     }
 
     /// Returns the client assertion of `client`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn client_assertion(&self, client: &str) -> String {
         let now = jiff::Timestamp::now().as_second();
         self.key
@@ -158,6 +166,10 @@ impl Server {
 
     /// Returns the assertion of `sub` by `ferrotask`, with `change` applied
     /// to its claims, typed `typ`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn assertion(&self, sub: &str, typ: &str, change: impl FnOnce(&mut Value)) -> String {
         let now = jiff::Timestamp::now().as_second();
         let mut claims = json!({
@@ -174,6 +186,10 @@ impl Server {
 
     /// Posts a token exchange of `subject_token` by `client`, with `extra`
     /// parameters, and returns the status and the JSON body.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn exchange(
         &self,
         client: &str,
@@ -216,6 +232,10 @@ fn unique() -> String {
 }
 
 /// Returns the claims of the JWT `token`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn claims_of(token: &str) -> Value {
     let payload = token.split('.').nth(1).expect("a payload");
     let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
@@ -226,6 +246,10 @@ fn claims_of(token: &str) -> Value {
 
 /// Asserts that `answer` is the refusal `expected`, its `error` and its
 /// `error_description` joined by `: `.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn assert_refused(answer: &(StatusCode, Value), expected: &str, case: &str) {
     assert_eq!(StatusCode::BAD_REQUEST, answer.0, "{case}: {}", answer.1);
     let found = format!(
@@ -245,6 +269,10 @@ fn assert_refused(answer: &(StatusCode, Value), expected: &str, case: &str) {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_trusted_issuer_s_assertion_of_a_professional_is_exchanged() {
     let server = Server::start(&issuer_table()).await;
     server
@@ -293,6 +321,10 @@ type Case = (
 );
 
 /// Returns the refusal cases of an assertion's claims.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn claim_cases(server: &Server) -> Vec<Case> {
     let typed =
         |sub: &str, change: fn(&mut Value)| server.assertion(sub, "user-assertion+jwt", change);
@@ -371,6 +403,10 @@ fn claim_cases(server: &Server) -> Vec<Case> {
 }
 
 /// Returns the refusal cases of a request's shape around a valid assertion.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn request_cases(server: &Server) -> Vec<Case> {
     let typed =
         |sub: &str, change: fn(&mut Value)| server.assertion(sub, "user-assertion+jwt", change);
@@ -414,6 +450,10 @@ fn request_cases(server: &Server) -> Vec<Case> {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_assertion_breaking_a_rule_is_refused() {
     let server = Server::start(&issuer_table()).await;
     server
@@ -494,6 +534,10 @@ async fn without_a_trusted_issuer_the_exchange_takes_no_assertion() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_ml_dsa_65_assertion_of_a_professional_is_exchanged() {
     let server =
         Server::start_signing(&issuer_table(), Some((ml_dsa_key, JwsAlgorithm::MlDsa65))).await;

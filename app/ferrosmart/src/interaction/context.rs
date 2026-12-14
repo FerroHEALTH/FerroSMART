@@ -9,6 +9,11 @@
 //! App Launch 2.2.0, Obtain authorization code, the patient selection
 //! widget). No specification governs the endpoints: our own design.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an OAuth 2.0, OpenID Connect or SMART document is a JSON object whose members take any JSON type"
+)]
+
 use axum::Json;
 use axum::extract::{Path, RawQuery};
 use axum::response::{IntoResponse, Response};

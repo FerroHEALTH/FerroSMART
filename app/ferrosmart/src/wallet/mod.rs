@@ -14,6 +14,11 @@
 //! (`crate::upstream::wallet`) fetches what they read and the routes
 //! (`crate::authorize::wallet`) answer the wallet.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a wallet request or presentation is JSON whose members take any JSON type (OpenID for Verifiable Presentations 1.0)"
+)]
+
 mod cose;
 pub mod jwe;
 pub mod lote;
@@ -370,6 +375,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn only_a_public_p256_jwk_gives_a_point() {
         let coordinate = encode(&[7; 32]);
         let public =

@@ -13,6 +13,11 @@
 //! across the lookups is the `fhirUser`. None or several leave it out: never
 //! a guess. The lookup tables and the one-match rule are our own design.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the picker reads FHIR and openEHR resources as JSON from the record it picks from"
+)]
+
 use std::net::IpAddr;
 
 use ehds_logging::record::{Action, DataSubject};

@@ -6,6 +6,11 @@
 //! each with its token's record, its access record and its revocation
 //! (`docs/architecture.md` §13.6 item 4, §13.33).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the picker reads FHIR and openEHR resources as JSON from the record it picks from"
+)]
+
 use std::net::IpAddr;
 
 use ehds_logging::classify::Evidence;

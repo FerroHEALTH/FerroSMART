@@ -13,6 +13,10 @@ use super::*;
 // NOTE: RFC 9068 §4 and RFC 8707: a token whose `aud` names the resource server was
 // issued for it, so the resource server reads the signed-in person through any app.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_person_s_token_is_read_at_a_resource_server() {
     let (smart, body) = launch_with("offline_access").await;
     let token = body["access_token"].as_str().expect("a token");

@@ -11,6 +11,11 @@
 //! 602 V1.1.1 Annex D, in its JSON binding (Annex A.1) under a compact JAdES
 //! baseline B signature (Annex D.4).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a wallet request or presentation is JSON whose members take any JSON type (OpenID for Verifiable Presentations 1.0)"
+)]
+
 use std::str::FromStr as _;
 
 use base64::Engine as _;

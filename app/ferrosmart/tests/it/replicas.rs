@@ -21,6 +21,10 @@ fn refresh(token: &str) -> Vec<(String, String)> {
 }
 
 /// Returns `name` of the JSON object `body` as a string.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn text(body: &Value, name: &str) -> String {
     body.get(name)
         .and_then(Value::as_str)
@@ -29,6 +33,10 @@ fn text(body: &Value, name: &str) -> String {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_refresh_on_one_replica_is_seen_by_the_other() {
     let first = Server::start().await;
     let second = first.replica().await;
@@ -70,6 +78,10 @@ async fn a_refresh_on_one_replica_is_seen_by_the_other() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_revocation_on_one_replica_holds_on_the_other() {
     let first = Server::start().await;
     let second = first.replica().await;

@@ -75,6 +75,10 @@ impl Smart {
 
     /// Starts FerroSMART whose app's table ends with `approval`, TOML that
     /// may give it an organisation approval.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn start_approved(approval: &str) -> Self {
         let provider = MockServer::start().await;
         let pkcs8 =
@@ -162,6 +166,10 @@ impl Smart {
 
     /// Has the provider answer the next code with an ID Token for the
     /// sign-in `nonce` of the person whose `fhirUser` is `fhir_user`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn answer_as(&self, nonce: &str, fhir_user: &str) {
         let now = jiff::Timestamp::now().as_second();
         let mut header = Header::new(Algorithm::ES256);
@@ -248,6 +256,10 @@ impl Smart {
 
     /// Registers the launch of [`Smart::launch`] with the further
     /// parameters `more`, and returns its value.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn launch_with(&self, more: &[(&str, &str)]) -> String {
         let now = jiff::Timestamp::now().as_second();
         let mut bytes = [0_u8; 12];
@@ -293,7 +305,7 @@ impl Smart {
 
     /// Drops the database.
     async fn stop(self) {
-        self.database.drop(self.store).await;
+        self.database.drop_schema(self.store).await;
     }
 }
 
@@ -374,6 +386,10 @@ async fn to_consent(smart: &Smart, launch: &str) -> (String, String, String) {
 
 /// Approves `scopes` on the consent page and exchanges the code, returning
 /// the token response.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn approve_and_exchange(smart: &Smart, cookie: &str, token: &str, scopes: &[&str]) -> Value {
     let mut form = vec![("form_token", token), ("decision", "approve")];
     form.extend(scopes.iter().map(|scope| ("scope", *scope)));
@@ -393,6 +409,10 @@ async fn approve_and_exchange(smart: &Smart, cookie: &str, token: &str, scopes: 
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_ehr_launch_carries_its_context_to_the_token_response() {
     let smart = Smart::start().await;
     let (_, _, document) = smart.get("/.well-known/smart-configuration", None).await;
@@ -538,6 +558,10 @@ async fn a_launch_s_app_context_reaches_the_token_response() {
 // NOTE: SMART App Launch 2.2.0, Conformance, Metadata, and RFC 8414 §2, additional
 // metadata; docs/architecture.md §13.17 names the member, our own design.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn both_documents_name_the_launch_registration_endpoint() {
     let smart = Smart::start().await;
     for path in [
@@ -560,6 +584,10 @@ async fn both_documents_name_the_launch_registration_endpoint() {
 // authorization code, Response: the server's local policy may stand in for the
 // end-user's input, here the administrator's registration of the app.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_administered_app_s_ehr_launch_by_a_professional_skips_the_consent_page() {
     let smart = Smart::start_approved("").await;
     let launch = smart.launch().await;
@@ -688,6 +716,10 @@ async fn launched_as(smart: &Smart, scope: &str, fhir_user: &str) -> Url {
 // NOTE: OpenID Connect Core 1.0 §3.1.2.4: the registration is administrative consent,
 // and it covers a professional's patient/ scopes in an EHR launch.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_administered_app_s_ehr_launch_covers_a_professional_s_patient_scopes() {
     let smart = Smart::start_approved("").await;
     let scope = "openid fhirUser launch patient/Observation.rs";
@@ -726,6 +758,10 @@ async fn an_administered_app_s_ehr_launch_covers_a_professional_s_patient_scopes
 // NOTE: RFC 9126 §2 as RFC 10070 §5 replaces it, a client assertion at the PAR
 // endpoint names the issuer as its sole audience; the token URL authenticates nobody there.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_pushed_request_s_assertion_names_the_issuer_alone() {
     let smart = Smart::start().await;
     let token_url = format!("{ISSUER}/token");

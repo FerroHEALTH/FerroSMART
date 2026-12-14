@@ -118,6 +118,10 @@ async fn a_configuration_without_a_certificate_carries_no_mutual_tls() -> TestRe
 /// keeps a token bound to the certificate it presents and refuses one bound
 /// to another.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_bound_grant_compares_the_token_with_the_presented_certificate() -> TestResult {
     let endpoint = crate::tls::start("unused").await;
     let ours = thumbprint(&endpoint)?;

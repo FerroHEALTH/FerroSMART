@@ -5,6 +5,11 @@
 //! `trc.care_role` a `federation` issuer's table maps, one coded value with
 //! its code system (FerroHEALTH/FerroSMART#751).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the tests' fixtures and wire assertions are JSON"
+)]
+
 use std::error::Error as StdError;
 
 use ferrohealth_smart::federation::Attribute;
@@ -39,6 +44,10 @@ fn mapped() -> FederationSection {
 }
 
 /// Returns a professional's claims carrying `role` as `care_role`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn with_role(role: Value) -> Value {
     let mut claims = professional();
     if let Some(members) = claims.as_object_mut() {
@@ -48,6 +57,10 @@ fn with_role(role: Value) -> Value {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_mapped_care_role_reaches_the_caller_with_its_system() -> Outcome {
     let claims = with_role(json!([{ "system": SYSTEM, "code": "treating" }]));
     let caller = Harness::new().admit(mapped(), &claims).await?;
@@ -97,6 +110,10 @@ async fn a_configured_care_role_is_a_coded_constant() -> Outcome {
 // NOTE: no specification governs the form: our own design, in which the care role
 // is one code with its system, so no consumer matches a code of another system.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_care_role_other_than_one_systemed_code_is_refused_naming_the_field() -> Outcome {
     for role in [
         json!("treating"),

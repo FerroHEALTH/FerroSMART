@@ -25,6 +25,10 @@ fn error_challenge(status: StatusCode, headers: &http::HeaderMap) -> String {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_person_without_a_granting_role_gets_the_no_scope_challenge() {
     let case = Case::start().await;
     let ui = case.token("ui", "system/interaction").await;

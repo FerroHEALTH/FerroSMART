@@ -200,6 +200,10 @@ async fn the_recent_list_keeps_a_choice_for_the_retention_and_the_person_forgets
 struct CareTeams;
 
 impl wiremock::Respond for CareTeams {
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn respond(&self, request: &wiremock::Request) -> ResponseTemplate {
         let token = request
             .headers

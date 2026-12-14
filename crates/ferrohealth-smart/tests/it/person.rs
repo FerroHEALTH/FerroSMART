@@ -23,6 +23,10 @@ use crate::support::mint;
     clippy::indexing_slicing,
     reason = "test code: the claims are an object the issuer built"
 )]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn own(issuer: &Issuer) -> serde_json::Value {
     let mut claims = issuer.claims("patient/Observation.rs");
     claims["patient"] = serde_json::json!("p-7");
@@ -31,6 +35,10 @@ fn own(issuer: &Issuer) -> serde_json::Value {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_patients_token_carries_the_attached_patient_claim() -> Result<(), Box<dyn StdError>> {
     let key = ec_key("k1", Algorithm::Es256);
     let issuer = Issuer::start(&[&key]).await;

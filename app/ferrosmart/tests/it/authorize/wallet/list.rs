@@ -24,6 +24,10 @@ fn list_table(dir: &std::path::Path, signer: &Authority, list: &str, refresh: &s
 }
 
 /// Begins a login and posts the PID `issuer` issued, returning the answer.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn present(wallet: &Wallet, issuer: &Authority) -> (StatusCode, Value) {
     let begun = wallet.begin().await;
     let presentation = Credential::pid().present(

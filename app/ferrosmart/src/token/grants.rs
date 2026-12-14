@@ -7,6 +7,11 @@
 //! code grant (RFC 6749 §4.1.3, §4.4), with the client they identify and the
 //! scope and audience they grant.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an OAuth 2.0, OpenID Connect or SMART document is a JSON object whose members take any JSON type"
+)]
+
 use serde_json::Map;
 
 use crate::audit::{self};

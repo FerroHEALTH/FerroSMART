@@ -20,6 +20,10 @@ const PLANTED: &str = "PLANTED-CLAIM-VALUE";
 
 /// Returns a caller whose every claim beyond `sub`, `client_id` and `iss`
 /// holds [`PLANTED`].
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn planted(kind: CallerKind) -> Caller {
     let claims = serde_json::json!({
         "sub": "synthetic-sub",

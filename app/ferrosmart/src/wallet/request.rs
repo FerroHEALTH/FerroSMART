@@ -8,6 +8,11 @@
 //! §6.4.2, as Implementing Regulation (EU) 2024/2979 Annex II, amended by
 //! 2026/1731, applies them).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a wallet request or presentation is JSON whose members take any JSON type (OpenID for Verifiable Presentations 1.0)"
+)]
+
 use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPair as _};
 use base64::Engine as _;
 use serde_json::{Value, json};
@@ -375,6 +380,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn the_query_offers_the_pid_in_both_formats_as_one_choice() {
         let vct = [String::from("urn:eudi:pid:1")];
         let claims = [vec![String::from("family_name")]];

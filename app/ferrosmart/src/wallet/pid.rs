@@ -10,6 +10,11 @@
 //! the claims of an ID Token or the identifier a patient index resolves:
 //! that mapping is FerroSMART's own design.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a wallet request or presentation is JSON whose members take any JSON type (OpenID for Verifiable Presentations 1.0)"
+)]
+
 use std::collections::BTreeMap;
 
 use serde_json::{Map, Value};
@@ -391,6 +396,10 @@ pub enum IdentifierError {
 /// # Errors
 /// Returns [`IdentifierError`] when the PID discloses either value not, or
 /// no system is configured for the country.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub fn identifier(
     claims: &Map<String, Value>,
     identifier_claim: &str,
@@ -426,6 +435,10 @@ mod tests {
 
     const BSN: &str = "http://fhir.nl/fhir/NamingSystem/bsn";
 
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn object(value: Value) -> Map<String, Value> {
         match value {
             Value::Object(object) => object,
@@ -433,6 +446,10 @@ mod tests {
         }
     }
 
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn sd_jwt_pid() -> Map<String, Value> {
         object(json!({
             "family_name": "Jansen",
@@ -446,6 +463,10 @@ mod tests {
         }))
     }
 
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn mdoc_pid() -> Map<String, Value> {
         object(json!({
             "family_name": "Jansen",
@@ -527,6 +548,10 @@ mod tests {
 
     /// Returns the presented claims of `format` holding every attribute
     /// FerroSMART does not ask for, each with a well-formed text value.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn unused(format: Format) -> Map<String, Value> {
         ATTRIBUTES
             .iter()
@@ -570,6 +595,10 @@ mod tests {
     // NOTE: PID Rulebook 1.7 §4.1.1, email_address is OpenID Connect Core 1.0 §5.1's
     // email in an SD-JWT VC; an mdoc names it email_address (§3.1.2).
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn the_email_address_reaches_the_email_claim_from_either_format() {
         let sd_jwt = object(json!({"email": "eva@example.org"}));
         let mdoc = object(json!({"email_address": "eva@example.org"}));
@@ -580,6 +609,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn every_mapped_attribute_reaches_its_claim_from_an_sd_jwt_vc() {
         let mapped = person_claims(&sd_jwt_pid(), Format::SdJwtVc);
         assert_eq!(
@@ -595,6 +628,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn every_mapped_attribute_reaches_its_claim_from_an_mdoc() {
         let mapped = person_claims(&mdoc_pid(), Format::Mdoc);
         assert_eq!(
@@ -610,6 +647,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn a_value_of_another_shape_maps_to_no_claim() {
         let claims = object(json!({
             "family_name": "",
@@ -624,6 +665,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn the_administrative_number_is_named_in_its_member_state_system() {
         let systems = BTreeMap::from([(String::from("NL"), String::from(BSN))]);
         let found = identifier(

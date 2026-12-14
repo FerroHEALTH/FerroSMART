@@ -5,6 +5,11 @@
 //! 2.0 Security Profile on a client grant (build-time and metadata rules),
 //! and RFC 9396 `authorization_details` sent and read back.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the tests' fixtures and wire assertions are JSON"
+)]
+
 use std::error::Error as StdError;
 use std::sync::Arc;
 use std::time::Duration;
@@ -76,6 +81,10 @@ fn fapi2(issuer: &str) -> ClientCredentials {
 
 /// Returns the metadata of `server` as an issuer that admits the grant
 /// [`fapi2`] builds.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn metadata(server: &MockServer) -> Value {
     json!({
         "issuer": server.uri(),
@@ -91,6 +100,10 @@ fn metadata(server: &MockServer) -> Value {
 
 /// Mounts `document` as the RFC 8414 metadata of `server`, answered as
 /// `media_type`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn serve_metadata(server: &MockServer, document: &Value, media_type: &str) {
     Mock::given(method("GET"))
         .and(path("/.well-known/oauth-authorization-server"))
@@ -100,6 +113,10 @@ async fn serve_metadata(server: &MockServer, document: &Value, media_type: &str)
 }
 
 /// Mounts the token endpoint of `server`, answering `response`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn serve_token(server: &MockServer, response: Value) {
     Mock::given(method("POST"))
         .and(path(TOKEN_PATH))
@@ -116,6 +133,10 @@ fn param(request: &Request, name: &str) -> Option<String> {
 }
 
 /// Returns the claims of the JWT `token`, unverified.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn claims(token: &str) -> Result<Value, Box<dyn StdError>> {
     use base64::Engine as _;
     let payload = token.split('.').nth(1).ok_or("a JWS")?;
@@ -125,6 +146,10 @@ fn claims(token: &str) -> Result<Value, Box<dyn StdError>> {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn the_ring_publishes_the_current_previous_and_next_keys_and_signs_with_one() -> TestResult {
     let current = assertion_key("current", Algorithm::Es256);
     let previous = assertion_key("previous", Algorithm::Es384);
@@ -232,6 +257,10 @@ fn a_fapi2_grant_that_breaks_a_build_rule_is_refused() -> TestResult {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_fapi2_grant_discovers_its_endpoint_and_sends_the_issuer_as_aud() -> TestResult {
     let server = MockServer::start().await;
     serve_metadata(
@@ -286,6 +315,10 @@ async fn a_fapi2_grant_discovers_its_endpoint_and_sends_the_issuer_as_aud() -> T
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn metadata_that_does_not_admit_the_fapi2_grant_is_refused_before_a_token_request()
 -> TestResult {
     type Edit = fn(&mut Value, &str);
@@ -383,6 +416,10 @@ async fn an_authorization_details_type_the_metadata_does_not_list_is_never_sent(
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_token_response_that_states_no_granted_details_is_refused() -> TestResult {
     for (response, why) in [
         (
@@ -415,6 +452,10 @@ async fn a_token_response_that_states_no_granted_details_is_refused() -> TestRes
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_mutual_tls_alias_on_an_unnamed_host_is_refused() -> TestResult {
     let server = MockServer::start().await;
     let identity = {

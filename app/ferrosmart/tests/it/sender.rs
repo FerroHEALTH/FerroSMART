@@ -109,6 +109,10 @@ fn backend(server: &Server) -> Vec<(String, String)> {
 }
 
 /// Returns the claims of the JWT `token`, unverified.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn claims(token: &str) -> Value {
     let payload = token.split('.').nth(1).expect("a JWT");
     serde_json::from_slice(
@@ -133,6 +137,10 @@ async fn execute(server: &Server, statement: &str) {
 // NOTE: RFC 9449 §5, a valid proof gets a token of type DPoP whose `cnf.jkt` is
 // the proof key's thumbprint (§6.1), and introspection carries it (§6.2).
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_dpop_proof_binds_the_token_to_its_key() {
     let server = Server::start().await;
     let key = dpop_key();
@@ -199,6 +207,10 @@ async fn a_client_bound_to_dpop_is_refused_a_request_without_a_proof() {
 // NOTE: RFC 9449 §5, a public client's refresh token is bound to the key of the
 // proof it was issued with, and used only with a proof of that key.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_public_clients_refresh_token_is_used_with_its_key_alone() {
     let server = Server::start().await;
     let key = dpop_key();
@@ -251,6 +263,10 @@ fn confidential_refresh(server: &Server, token: &str) -> Vec<(String, String)> {
 // NOTE: FAPI 2.0 Security Profile §5.3.2.1 and its Note 1: a confidential client whose
 // tokens are sender-constrained keeps its refresh token, by DPoP or by certificate.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_confidential_clients_sender_constrained_refresh_keeps_its_token() {
     let server = Server::start().await;
     let der = certificate();
@@ -310,6 +326,10 @@ async fn a_confidential_clients_sender_constrained_refresh_keeps_its_token() {
 // NOTE: RFC 9700 §2.2.2 and §4.14.2: a public client's refresh token rotates even when
 // it is DPoP-bound, and so does a confidential client's that binds nothing.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_public_or_unbound_confidential_clients_refresh_rotates() {
     let server = Server::start().await;
     let key = dpop_key();
@@ -351,6 +371,10 @@ async fn a_public_or_unbound_confidential_clients_refresh_rotates() {
 // NOTE: RFC 8705 §3.1, a certificate-bound token carries the client certificate's
 // `x5t#S256`; §3.4 leaves a connection without one to the server, which refuses.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_client_bound_to_its_certificate_gets_a_certificate_bound_token() {
     let server = Server::start().await;
     execute(
@@ -514,6 +538,10 @@ async fn a_certificate_bound_token_reaches_userinfo_only_with_its_certificate() 
 
 /// Returns a `DPoP` proof for a token request signed by a fresh ML-DSA-65
 /// key carried as its `AKP` `jwk` (RFC 9964 §3), and the key's thumbprint.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn ml_dsa_proof() -> (String, String) {
     use ferrohealth_smart::jws::algorithm::Algorithm;
     use ferrohealth_smart::jws::compact::Header;
@@ -539,6 +567,10 @@ fn ml_dsa_proof() -> (String, String) {
 // NOTE: RFC 9449 §4.3 check 5 and RFC 9964, a proof signed with ML-DSA-65 by its AKP
 // key binds the token to that key (§6.1).
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_ml_dsa_proof_binds_the_token_to_its_key() {
     let server = Server::start().await;
     let (proof, jkt) = ml_dsa_proof();

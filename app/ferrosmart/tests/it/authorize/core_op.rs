@@ -24,6 +24,10 @@ async fn begin(smart: &Smart, overrides: &[(&str, &str)]) -> (String, Url) {
 
 /// Answers the upstream login `upstream` began with an ID Token carrying
 /// `extra` and returns where the callback sends the browser.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn log_in(smart: &Smart, cookie: &str, upstream: &Url, extra: &Value) -> Url {
     let mut claims = json!({
         "sub": "synthetic-person", "name": "Synthetic Clinician", "roles": ["clinician"],
@@ -44,6 +48,10 @@ async fn log_in(smart: &Smart, cookie: &str, upstream: &Url, extra: &Value) -> U
 }
 
 /// Approves the consent page of `cookie` and returns the token response.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn approve_and_redeem(smart: &Smart, cookie: &str) -> Value {
     let (status, _, page) = smart.get("/consent", Some(cookie)).await;
     assert_eq!(StatusCode::OK, status, "{page}");
@@ -85,6 +93,10 @@ async fn approve_and_redeem(smart: &Smart, cookie: &str) -> Value {
 }
 
 /// The claims of the ID Token of the token response `body`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn id_claims(body: &Value) -> Value {
     let id_token = body["id_token"].as_str().expect("an ID Token");
     jsonwebtoken::dangerous::insecure_decode_claims(id_token).expect("claims")
@@ -98,6 +110,10 @@ fn now() -> i64 {
 // NOTE: OpenID Connect Core 1.0 §15.1 Signing ID Tokens with RSA SHA-256, and
 // Authentication Time: the auth_time is the upstream login's.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_id_token_is_rs256_and_carries_the_upstream_login_s_auth_time() {
     let smart = Smart::start().await;
     let (cookie, upstream) = begin(&smart, &[]).await;
@@ -121,6 +137,10 @@ async fn the_id_token_is_rs256_and_carries_the_upstream_login_s_auth_time() {
 // NOTE: OpenID Connect Discovery 1.0 §3: id_token_signing_alg_values_supported names
 // RS256, display_values_supported and ui_locales_supported what the OP supports.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_document_names_rs256_the_display_values_and_the_page_languages() {
     let smart = Smart::start().await;
     let (status, _, body) = smart.get("/.well-known/openid-configuration", None).await;
@@ -192,6 +212,10 @@ async fn prompt_login_and_select_account_reach_the_upstream_login() {
 // NOTE: OpenID Connect Core 1.0 §3.1.2.1: prompt=consent asks the person for consent,
 // so an organisation approval that would skip the page does not answer for them.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn prompt_consent_shows_the_page_the_registration_would_skip() {
     let smart = Smart::start().await;
     let professional = json!({ "fhir_user": "Practitioner/synthetic-1" });
@@ -211,6 +235,10 @@ async fn prompt_consent_shows_the_page_the_registration_would_skip() {
 // NOTE: OpenID Connect Core 1.0 §15.1: display, ui_locales, claims_locales and
 // acr_values cause no error; ui_locales reaches the upstream login and the pages.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn display_locales_and_acr_values_are_taken() {
     let smart = Smart::start().await;
     for display in ["page", "popup", "touch", "wap"] {
@@ -246,6 +274,10 @@ async fn display_locales_and_acr_values_are_taken() {
 // NOTE: OpenID Connect Core 1.0 §3.1.2.1: past max_age the OP actively
 // re-authenticates, and the ID Token carries auth_time.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_upstream_login_older_than_max_age_is_begun_again_with_prompt_login() {
     let smart = Smart::start().await;
     let (cookie, upstream) = begin(&smart, &[("max_age", "60")]).await;

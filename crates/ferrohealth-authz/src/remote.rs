@@ -21,6 +21,11 @@
 //! point could not be reached or answered a `5xx`. The wire contract and the
 //! retry rule are our own design; no specification governs them.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a remote decision point's request and answer are JSON whose members take any JSON type"
+)]
+
 use std::collections::BTreeMap;
 use std::time::Duration;
 

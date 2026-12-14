@@ -11,6 +11,11 @@
 //! member only an administrator sets is refused. A registered client manages
 //! itself with the registration access token its registration answered.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the admin API reads and writes JSON documents whose members take any JSON type"
+)]
+
 use std::sync::Arc;
 
 use axum::Json;

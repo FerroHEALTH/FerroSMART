@@ -13,6 +13,11 @@
 //! SD-JWT VC, [`Presentation::issuer_chain`] names the issuer's certificate
 //! path and [`Presentation::verify`] checks the rest against its key.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a wallet request or presentation is JSON whose members take any JSON type (OpenID for Verifiable Presentations 1.0)"
+)]
+
 use ciborium::value::Value;
 use serde_json::Map;
 
@@ -588,6 +593,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn an_element_value_reads_as_json() {
         let date = Value::Tag(FULL_DATE, Box::new(Value::Text(String::from("1980-04-02"))));
         assert_eq!(Some(serde_json::json!("1980-04-02")), json(&date));

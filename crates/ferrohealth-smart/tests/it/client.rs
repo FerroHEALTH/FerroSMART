@@ -65,6 +65,10 @@ fn grant(server: &MockServer) -> Result<ClientCredentials, Box<dyn StdError>> {
 }
 
 /// Returns an access token response for `token` living `expires_in` seconds.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn issued(token: &str, expires_in: u64) -> ResponseTemplate {
     ResponseTemplate::new(200).set_body_json(serde_json::json!({
         "access_token": token,
@@ -131,6 +135,10 @@ impl Clock for ManualClock {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_token_endpoint_is_discovered_from_rfc_8414_metadata() -> Result<(), Box<dyn StdError>>
 {
     // NOTE: RFC 8414 §3.1 inserts the well-known suffix before the issuer's
@@ -165,6 +173,10 @@ async fn the_token_endpoint_is_discovered_from_rfc_8414_metadata() -> Result<(),
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn discovery_falls_back_to_the_openid_connect_location() -> Result<(), Box<dyn StdError>> {
     // NOTE: OpenID Connect Discovery 1.0 §4 appends the suffix to the issuer;
     // it is read only after the RFC 8414 location answers 404.
@@ -195,6 +207,10 @@ async fn discovery_falls_back_to_the_openid_connect_location() -> Result<(), Box
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn metadata_naming_another_issuer_or_no_token_endpoint_is_refused()
 -> Result<(), Box<dyn StdError>> {
     let server = MockServer::start().await;
@@ -320,6 +336,10 @@ async fn client_secret_post_carries_the_id_and_the_secret_in_the_body()
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn private_key_jwt_sends_a_signed_assertion_per_request() -> Result<(), Box<dyn StdError>> {
     // NOTE: RFC 7523 §2.2 and §3, and SMART App Launch 2.2.0 Client
     // Authentication: Asymmetric, fix the assertion's header and claims.
@@ -486,7 +506,7 @@ async fn a_token_is_renewed_the_margin_before_it_expires() -> Result<(), Box<dyn
         .await;
 
     let clock = Arc::new(ManualClock(Mutex::new(Instant::now())));
-    let source = TokenSource::with_clock(grant(&server)?, clock.clone())?;
+    let source = TokenSource::with_clock(grant(&server)?, Arc::<ManualClock>::clone(&clock))?;
     let first = source.token().await.map_err(|error| error.to_string())?;
     assert_eq!("Bearer synthetic-token-1", header_of(&first)?);
 
@@ -529,6 +549,10 @@ async fn concurrent_callers_share_one_fetch() -> Result<(), Box<dyn StdError>> {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_refused_grant_is_a_typed_error_with_the_oauth_error() -> Result<(), Box<dyn StdError>> {
     // NOTE: RFC 6749 §5.2, a refused client answers `invalid_client`.
     let server = MockServer::start().await;
@@ -593,6 +617,10 @@ async fn a_failing_token_endpoint_keeps_its_status_and_is_not_cached()
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_malformed_or_non_bearer_token_response_is_a_typed_error() -> Result<(), Box<dyn StdError>>
 {
     let server = MockServer::start().await;
@@ -645,6 +673,10 @@ async fn a_malformed_or_non_bearer_token_response_is_a_typed_error() -> Result<(
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_token_type_is_compared_case_insensitively() -> Result<(), Box<dyn StdError>> {
     // NOTE: RFC 6749 §5.1, the `token_type` value is case insensitive.
     let server = MockServer::start().await;
@@ -757,6 +789,10 @@ async fn a_second_refusal_reaches_the_caller_and_renews_only_once() -> Result<()
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_renewal_that_fails_after_a_refusal_carries_the_token_error()
 -> Result<(), Box<dyn StdError>> {
     // NOTE: RFC 6749 §5.2, `invalid_grant` is final for the grant, so the call
@@ -804,6 +840,10 @@ async fn a_renewal_that_fails_after_a_refusal_carries_the_token_error()
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_call_without_a_token_never_reaches_the_upstream() -> Result<(), Box<dyn StdError>> {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
@@ -951,6 +991,10 @@ async fn a_mutual_tls_endpoint_refuses_a_client_without_a_certificate_or_roots()
 // NOTE: RFC 8705 §5, a client doing mutual TLS "MUST use the alias URL of the
 // endpoint within the `mtls_endpoint_aliases`, when present".
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_client_with_a_certificate_uses_the_mutual_tls_alias() -> Result<(), Box<dyn StdError>> {
     let endpoint = crate::tls::start("unused").await;
     let server = MockServer::start().await;
@@ -1006,6 +1050,10 @@ async fn a_client_with_a_certificate_uses_the_mutual_tls_alias() -> Result<(), B
 // NOTE: SMART App Launch 2.2.0, Client Authentication: Asymmetric, fixes the
 // token URL as `aud` and `JWT` as `typ`, whether the grant names it or discovers it.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_grant_configured_by_its_issuer_names_the_discovered_token_endpoint()
 -> Result<(), Box<dyn StdError>> {
     let server = MockServer::start().await;

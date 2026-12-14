@@ -10,6 +10,11 @@
 //! Client Authentication: Asymmetric, Signature Verification, checks a
 //! client assertion.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an OAuth 2.0, OpenID Connect or SMART document is a JSON object whose members take any JSON type"
+)]
+
 use ferrohealth_smart::jws::claims::Validation;
 use serde_json::{Map, Value};
 

@@ -64,6 +64,10 @@ fn user(subject: &str) -> AssertedUser {
 
 /// The claims of the token an exchange for `sub` issues at `now`: a minute,
 /// the assertion's lifetime, naming the client `bridge` as its actor.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn issued(sub: &str, now: i64) -> serde_json::Value {
     let mut issued = Flavor::Generic.issued_claims(&json!({ "sub": sub }), now);
     let object = issued.as_object_mut().expect("an object");
@@ -73,6 +77,10 @@ fn issued(sub: &str, now: i64) -> serde_json::Value {
 }
 
 /// A harness whose token endpoint issues `issued`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn harness_issuing(issued: impl Fn(i64) -> serde_json::Value) -> (Harness, i64) {
     let harness = Harness::start(Flavor::Generic).await;
     let now = harness.now();
@@ -177,6 +185,10 @@ async fn an_issued_token_naming_another_user_is_refused() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_issued_token_without_act_or_outliving_the_assertion_is_refused() {
     let (harness, _now) = harness_issuing(|now| {
         let mut token = issued(USER, now);
@@ -253,6 +265,10 @@ async fn an_issued_token_without_act_or_outliving_the_assertion_is_refused() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_refused_exchange_fails_closed_with_its_status() {
     let harness = Harness::start(Flavor::Generic).await;
     harness

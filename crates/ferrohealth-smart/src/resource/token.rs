@@ -15,6 +15,11 @@
 //! again while the key that verified it is still in the issuer's set; its
 //! binding, its `iat` and its classification are checked on every request.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an access token's claim set is a JSON object whose members take any JSON type (RFC 7519, RFC 9068)"
+)]
+
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -363,12 +368,20 @@ mod tests {
         Key { kid, signing, jwk }
     }
 
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn publish(path: &std::path::Path, keys: &[&Key]) {
         let set: Vec<_> = keys.iter().map(|key| key.jwk.clone()).collect();
         std::fs::write(path, serde_json::json!({ "keys": set }).to_string())
             .expect("the key set file is written");
     }
 
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn mint(key: &Key, jti: &str) -> String {
         let now = jiff::Timestamp::now().as_second();
         let mut header = Header::new(Algorithm::Es256);

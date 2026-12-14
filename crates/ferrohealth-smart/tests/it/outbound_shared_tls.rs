@@ -140,6 +140,10 @@ async fn build_keeps_the_grant_s_tls_to_its_own_table() {
 
 /// Mounts a token endpoint at `/token` of `server` issuing `Qz7-bound`,
 /// bound to the certificate of thumbprint `bound_to` (RFC 8705 §3.2).
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn bound_token_endpoint(server: &MockServer, bound_to: &str) {
     Mock::given(method("POST"))
         .and(path("/token"))

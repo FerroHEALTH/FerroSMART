@@ -12,6 +12,10 @@ use super::*;
 const ORIGIN: &str = "https://smart.example.org";
 
 /// The wallet page of a request, with what its module reads.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 struct Offered {
     /// The browser's cookie.
     cookie: String,
@@ -25,6 +29,10 @@ struct Offered {
 
 impl Offered {
     /// Returns the request's ephemeral encryption key.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn jwk(&self) -> Value {
         self.request
             .pointer("/client_metadata/jwks/keys/0")
@@ -33,6 +41,10 @@ impl Offered {
     }
 
     /// Returns the claim `name` of the request as text.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn text(&self, name: &str) -> String {
         self.request
             .get(name)
@@ -67,6 +79,10 @@ async fn offered(wallet: &Wallet) -> Offered {
 
 /// Posts the page's form with `data` as the API's answer, in the browser of
 /// `offered`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn post_data(
     wallet: &Wallet,
     offered: &Offered,
@@ -85,6 +101,10 @@ async fn post_data(
 
 /// Returns the answer `data` the API hands the page for `credential`,
 /// bound to `aud`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn answered(wallet: &Wallet, offered: &Offered, credential: &Credential, aud: &str) -> Value {
     let presentation = credential.present(
         &wallet.pki.issuer,
@@ -178,6 +198,10 @@ async fn a_pid_through_the_api_logs_the_person_in() {
 
 /// Returns the answer `data` the API hands the page for the PID as an
 /// mdoc, its device signature over the handover of `origin`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn answered_mdoc(wallet: &Wallet, offered: &Offered, origin: &str) -> Value {
     use ferrosmart::wallet::mdoc::{Handover, session_transcript};
     let thumbprint = mdoc::thumbprint(&offered.jwk());
@@ -237,6 +261,10 @@ async fn a_presentation_bound_to_the_client_id_is_refused_over_the_api() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_unencrypted_or_declined_answer_over_the_api_sends_access_denied() {
     let wallet = Wallet::start().await;
     for data in [

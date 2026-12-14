@@ -259,6 +259,10 @@ async fn an_algorithm_outside_the_configured_set_is_refused() -> Result<(), Box<
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_symmetric_token_is_refused() -> Result<(), Box<dyn StdError>> {
     // NOTE: RFC 8725 §3.1, an HMAC over a published key is the algorithm
     // confusion a verifier closes by refusing every symmetric algorithm.
@@ -312,6 +316,10 @@ async fn settings_that_break_a_rule_refuse_the_start() -> Result<(), Box<dyn Std
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_unsigned_token_is_refused() -> Result<(), Box<dyn StdError>> {
     // NOTE: RFC 8725 §3.2, the `none` algorithm is refused however the
     // token is otherwise well-formed.
@@ -556,6 +564,10 @@ async fn a_key_of_another_use_or_without_verify_is_passed_over() -> Result<(), B
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_key_set_file_replaces_discovery() -> Result<(), Box<dyn StdError>> {
     let key = ec_key("k1", Algorithm::Es256);
     let issuer = Issuer::bare().await;

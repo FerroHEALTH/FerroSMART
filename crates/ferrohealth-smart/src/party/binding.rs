@@ -4,6 +4,11 @@
 //! [`PartyBinding`]: the bound issuers, the Basic users' keys and the
 //! source, and the one lookup per request.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a party binding reads a claim of the access token's claim set, whose members take any JSON type (RFC 7519)"
+)]
+
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::sync::Arc;

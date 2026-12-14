@@ -37,6 +37,10 @@ type TestResult = Result<(), Box<dyn StdError>>;
 const MARKER: &str = "c2VjcmV0LXVwc3RyZWFtLWJvZHk";
 
 /// A refusal body that carries the marker beside an OAuth error.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn body() -> serde_json::Value {
     serde_json::json!({
         "error": "invalid_client",
@@ -119,6 +123,10 @@ async fn a_refused_introspection_keeps_its_status_and_error_code_only() -> TestR
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_introspection_error_code_outside_the_rfc_6749_set_is_dropped() -> TestResult {
     let issuer = Issuer::bare().await;
     issuer

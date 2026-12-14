@@ -161,6 +161,10 @@ struct Browser {
 
 impl Browser {
     /// Starts the session.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test-run switch is an environment variable of the test runner, which is no configuration"
+    )]
     async fn start() -> Self {
         let mut capabilities = DesiredCapabilities::chrome();
         // NOTE: Chrome's headless mode (developer.chrome.com/docs/chromium/headless):
@@ -194,6 +198,10 @@ impl Browser {
     }
 
     /// Sends the Chrome `DevTools` Protocol command `method` with `params`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn devtools(&self, method: &str, params: serde_json::Value) -> serde_json::Value {
         self.driver
             .cdp()
@@ -203,6 +211,10 @@ impl Browser {
     }
 
     /// Lays the page out in a window `height` CSS pixels tall.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn window(&self, height: u32) {
         self.devtools(
             "Emulation.setDeviceMetricsOverride",
@@ -213,6 +225,10 @@ impl Browser {
 
     /// Has the browser report `theme` as the system's colour scheme, which
     /// FerroUI's pages follow.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn scheme(&self, theme: &str) {
         self.devtools(
             "Emulation.setEmulatedMedia",
@@ -223,6 +239,10 @@ impl Browser {
 
     /// Hands the browser the launch cookie `cookie` for `stack`, or takes
     /// it away.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn cookie(&self, stack: &Stack, cookie: Option<&str>) {
         let url = stack.url("/");
         self.devtools(
@@ -272,6 +292,10 @@ impl Browser {
 
     /// The height of the page's content, in whole CSS pixels from [`HEIGHT`]
     /// to [`TALLEST`].
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn content_height(&self) -> u32 {
         let metrics = self.devtools("Page.getLayoutMetrics", json!({})).await;
         let metrics: LayoutMetrics =
@@ -326,6 +350,10 @@ async fn reach(stack: &Stack, visit: Visit) -> (String, Option<String>) {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test-run switch is an environment variable of the test runner, which is no configuration"
+)]
 async fn the_book_shows_every_page_in_light_and_dark() {
     if !std::env::var(SCREENSHOTS_GATE).is_ok_and(|value| value == "1") {
         return;
@@ -468,6 +496,10 @@ Object.defineProperty(Navigator.prototype, "credentials", { configurable: true, 
 /// API: a press on its link hands the API the page's signed request, and
 /// the wallet's answer, posted back by the page's form, completes the login
 /// on the consent page (#840).
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn wallet_journey(browser: &Browser, stack: &Stack) {
     let cookie = stack.wallet().await;
     let (nonce, answer) = stack.wallet_answer(&cookie).await;

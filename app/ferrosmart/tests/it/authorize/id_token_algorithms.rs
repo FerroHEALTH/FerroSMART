@@ -32,6 +32,10 @@ async fn signing(keys: &Keys, algorithm: &str) -> Smart {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_id_token_is_signed_with_the_algorithm_its_client_registers() {
     for algorithm in ["PS256", "ES256", "EdDSA", "RS256"] {
         let keys = Keys::new();

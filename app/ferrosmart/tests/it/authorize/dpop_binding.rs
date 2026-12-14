@@ -24,6 +24,10 @@ fn proof(key: &DpopKey, route: &str) -> String {
 }
 
 /// Posts the form `pairs` to `route` with `dpop` as the `DPoP` header.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn post_proved(
     smart: &Smart,
     route: &str,
@@ -62,6 +66,10 @@ async fn code_from(smart: &Smart, path: &str) -> String {
 }
 
 /// Redeems `code` with `dpop` as the `DPoP` header.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn redeem(smart: &Smart, code: &str, dpop: Option<&str>) -> (StatusCode, Value) {
     post_proved(
         smart,

@@ -17,6 +17,11 @@
 //! `[ferrosmart.backend]` and writes it when they differ, with its assertion
 //! keys by value and the bases it reads: our own design.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an OAuth 2.0, OpenID Connect or SMART document is a JSON object whose members take any JSON type"
+)]
+
 use std::net::{IpAddr, Ipv4Addr};
 
 use http::{HeaderMap, HeaderValue, header};

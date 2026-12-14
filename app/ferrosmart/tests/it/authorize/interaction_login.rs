@@ -67,6 +67,10 @@ async fn to_login(case: &Case) -> (String, String) {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_ui_chooses_the_provider_and_the_login_carries_the_hint() {
     let (case, _patients, _dir) = over_two().await;
     let ui = case.token("ui", "system/interaction").await;
@@ -128,6 +132,10 @@ async fn the_ui_chooses_the_provider_and_the_login_carries_the_hint() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_upstream_the_client_may_not_use_or_another_kind_is_refused() {
     let (case, _patients, _dir) = over_two().await;
     let ui = case.token("ui", "system/interaction").await;
@@ -164,6 +172,10 @@ async fn an_upstream_the_client_may_not_use_or_another_kind_is_refused() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_consent_challenge_takes_no_login() {
     let (case, _patients, _dir) = over_two().await;
     let ui = case.token("ui", "system/interaction").await;
@@ -209,6 +221,10 @@ async fn a_consent_challenge_takes_no_login() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_management_visit_chooses_its_provider_through_the_ui() {
     let (case, _patients, _dir) = over_two().await;
     let ui = case.token("ui", "system/interaction").await;
