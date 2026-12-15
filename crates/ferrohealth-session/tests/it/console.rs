@@ -16,6 +16,7 @@ use ferrohealth_secret::secret::Secret;
 use ferrohealth_secret::secret_url::SecretUrl;
 use ferrohealth_session::config::{OidcSection, SessionSection};
 use ferrohealth_session::cookies::CookieNames;
+use ferrohealth_session::launch::LaunchSection;
 use ferrohealth_session::record::{Credential, Held};
 use ferrohealth_session::resource::ForResource;
 use ferrohealth_session::routes::{Pages, SignIn, Stopped, keep_session, router};
@@ -73,6 +74,24 @@ async fn home(Extension(held): Extension<Held>) -> String {
             }
             Credential::Basic { username, .. } => username.clone(),
         },
+        other => format!("{other:?}"),
+    }
+}
+
+/// What the console's context page says the session keeps: the patient,
+/// the encounter, the EHR and the count of `fhirContext` items.
+async fn context(Extension(held): Extension<Held>) -> String {
+    match held {
+        Held::SignedIn(session) => {
+            let context = session.context();
+            format!(
+                "patient={} encounter={} ehr={} items={}",
+                context.patient.as_deref().unwrap_or("-"),
+                context.encounter.as_deref().unwrap_or("-"),
+                context.ehr_id.as_deref().unwrap_or("-"),
+                context.fhir_context.len()
+            )
+        }
         other => format!("{other:?}"),
     }
 }
@@ -135,10 +154,40 @@ pub(crate) async fn sign_in_accepting(
     SignIn::new(sessions, Some(party), TestPages)
 }
 
+/// The sign-in of a console at `provider` that takes the launches `launch`
+/// configures.
+pub(crate) async fn sign_in_launching(
+    provider: &Provider,
+    launch: LaunchSection,
+) -> SignIn<TestPages> {
+    let oidc = OidcSection {
+        issuer: SecretUrl::new(provider.uri()),
+        client_id: String::from(CLIENT),
+        client_secret: Some(Secret::new(SECRET)),
+        redirect_uri: SecretUrl::new(REDIRECT),
+        scopes: vec![String::from("openid"), String::from("fhirUser")],
+        launch,
+        ..OidcSection::default()
+    }
+    .check()
+    .expect("a valid [oidc]");
+    let settings = SessionSection::default()
+        .check()
+        .expect("a valid [session]");
+    let party = oidc
+        .relying_party()
+        .await
+        .expect("the provider is discovered");
+    let sessions = Sessions::new(settings, CookieNames::for_console("synthetic_console"));
+    let launch = oidc.launch().cloned().expect("a launch section");
+    SignIn::new(sessions, Some(party), TestPages).with_launch(launch)
+}
+
 /// The console of `sign_in`.
 pub(crate) fn console_of(sign_in: SignIn<TestPages>) -> Router {
     Router::new()
         .route("/", get(home))
+        .route("/context", get(context))
         .route("/resource", get(resource).with_state(sign_in.clone()))
         .layer(axum::middleware::from_fn_with_state(
             sign_in.clone(),

@@ -55,6 +55,7 @@ fn signed_in() -> SignedIn {
         expires_in: None,
         refresh_token: None,
         id_token: Some(Secret::new("synthetic-id-token")),
+        context: ferrohealth_smart::oidc::launch::LaunchContext::default(),
     }
 }
 

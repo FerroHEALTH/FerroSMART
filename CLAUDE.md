@@ -141,11 +141,12 @@ pinned in `docs/VERSIONS.md` and held to their provenance by
   `cedar`, `remote` behind `remote`), `tests/it/` (the Cedar engine over
   synthetic models and policies, the remote PDP against a `wiremock` point).
 - `crates/ferrohealth-session`: the console sign-in and session, on its own
-  version line with its own `CHANGELOG.md`. `src/` (`config`, `sessions`
-  with its in-process store, `lifetime`, `refresh`, `record`,
+  version line with its own `CHANGELOG.md`. `src/` (`config`, `launch`,
+  `sessions` with its in-process store, `lifetime`, `refresh`, `record`,
   `cookies`, `return_path`, `paths`, and `routes` behind `axum`),
-  `tests/it/` (the four routes of a synthetic console against a test OpenID
-  Provider, a `wiremock` stub with a key generated when the case runs).
+  `tests/it/` (the routes and the SMART launches of a synthetic console
+  against a test OpenID Provider, a `wiremock` stub with a key generated
+  when the case runs).
 - `app/ferrosmart`: FerroSMART, the authorization server, released from
   0.1.0 (#512 carried the steps); `docs/architecture.md` §13 fixes its
   requirements, crate layout, storage, endpoints, configuration, keys and

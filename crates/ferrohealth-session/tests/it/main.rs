@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The integration suite: the sign-in routes of a console against a test
-//! OpenID Provider, a `wiremock` stub whose signing key is generated when
-//! the case runs.
+//! The integration suite: the sign-in routes and the SMART launches of a
+//! console against a test OpenID Provider, a `wiremock` stub whose signing
+//! key is generated when the case runs.
 
 #![cfg(feature = "axum")]
 #![expect(
@@ -13,4 +13,5 @@
 
 mod console;
 mod flow;
+mod launch;
 mod provider;

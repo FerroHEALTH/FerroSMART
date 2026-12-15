@@ -1,13 +1,20 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The four sign-in routes as an axum router, and the middleware every page
-//! sits behind.
+//! The sign-in routes as an axum router, and the middleware every page sits
+//! behind.
 //!
 //! - `GET /login` mints the `state`, the `nonce` and the PKCE verifier
 //!   through the relying party, keeps them as a pending sign-in with the page
 //!   `?return=` names, and redirects to the provider (RFC 6749 §4.1.1,
-//!   RFC 7636 §4.3, OpenID Connect Core 1.0 §3.1.2.1).
+//!   RFC 7636 §4.3, OpenID Connect Core 1.0 §3.1.2.1); with
+//!   [`SignIn::with_launch`] it is a SMART standalone launch, with the
+//!   configured `aud` and context scopes.
+//! - `GET /launch` is a SMART EHR launch: it takes `iss` and `launch`, holds
+//!   `iss` to the trusted issuers and its SMART configuration to the
+//!   console's authorization server, and begins the sign-in with `launch`,
+//!   the `launch` scope and `aud` equal to `iss` (SMART App Launch 2.2.0,
+//!   App Launch).
 //! - `GET /auth/callback` takes the pending sign-in once; the relying party
 //!   holds the returned `state` to it (RFC 6749 §10.12), trades the code and
 //!   checks the ID Token, and only then is a session begun.
@@ -41,13 +48,14 @@ use axum::extract::{Query, Request, State};
 use axum::middleware::Next;
 use axum::response::{IntoResponse as _, Response};
 use axum::routing::{get, post};
-use ferrohealth_smart::oidc::{Callback, OidcError, RelyingParty};
+use ferrohealth_smart::oidc::{AuthorizationRequest, Callback, OidcError, RelyingParty};
 use http::header::{CACHE_CONTROL, CONTENT_TYPE, LOCATION, SET_COOKIE};
 use http::request::Parts;
 use http::{HeaderValue, Method, StatusCode};
 use serde::Deserialize;
 
-use crate::paths::{CALLBACK, LOGIN, LOGOUT, SESSION, is_own};
+use crate::launch::{LaunchSettings, names_own_server};
+use crate::paths::{CALLBACK, LAUNCH, LOGIN, LOGOUT, SESSION, is_own};
 use crate::record::SignedIn;
 use crate::refresh::Freshness;
 use crate::return_path::ReturnPath;
@@ -66,6 +74,12 @@ pub enum Stopped {
     StateMismatch,
     /// The redirect carries no authorization code (`400`).
     NoCode,
+    /// An EHR launch carries no `iss` or no `launch` (`400`, SMART App
+    /// Launch 2.2.0, App Launch, Launch App: EHR Launch).
+    NoLaunch,
+    /// An EHR launch names an `iss` the console does not trust, or one whose
+    /// SMART configuration names another authorization server (`403`).
+    UntrustedIssuer,
     /// The provider refused the sign-in, or its ID Token does not verify
     /// (`401`).
     Rejected(OidcError),
@@ -83,7 +97,10 @@ impl Stopped {
     pub const fn status(&self) -> StatusCode {
         match self {
             Self::NotConfigured | Self::Full => StatusCode::SERVICE_UNAVAILABLE,
-            Self::NoSignInPending | Self::StateMismatch | Self::NoCode => StatusCode::BAD_REQUEST,
+            Self::NoSignInPending | Self::StateMismatch | Self::NoCode | Self::NoLaunch => {
+                StatusCode::BAD_REQUEST
+            }
+            Self::UntrustedIssuer => StatusCode::FORBIDDEN,
             Self::Rejected(_) => StatusCode::UNAUTHORIZED,
             Self::NotCompleted(_) => StatusCode::BAD_GATEWAY,
             Self::Store(_) => StatusCode::INTERNAL_SERVER_ERROR,
@@ -129,6 +146,7 @@ pub trait Pages: Clone + Send + Sync + 'static {
 pub struct SignIn<P> {
     sessions: Sessions,
     party: Option<RelyingParty>,
+    launch: Option<LaunchSettings>,
     pages: P,
 }
 
@@ -140,8 +158,17 @@ impl<P: Pages> SignIn<P> {
         Self {
             sessions,
             party,
+            launch: None,
             pages,
         }
+    }
+
+    /// Takes the SMART App Launch 2.2.0 launches `launch` configures: `GET
+    /// /launch` and the `aud` and context scopes of `GET /login`.
+    #[must_use]
+    pub fn with_launch(mut self, launch: LaunchSettings) -> Self {
+        self.launch = Some(launch);
+        self
     }
 
     /// The session store.
@@ -163,10 +190,11 @@ impl<P: Pages> SignIn<P> {
     }
 }
 
-/// The four routes, for a router of any state.
+/// The sign-in routes, for a router of any state.
 pub fn router<P: Pages, S: Clone + Send + Sync + 'static>(sign_in: SignIn<P>) -> Router<S> {
     Router::new()
         .route(LOGIN, get(login::<P>))
+        .route(LAUNCH, get(launch::<P>))
         .route(CALLBACK, get(callback::<P>))
         .route(LOGOUT, post(logout::<P>))
         .route(SESSION, get(watch::<P>).post(watch::<P>))
@@ -241,7 +269,82 @@ async fn login<P: Pages>(State(sign_in): State<SignIn<P>>, request: Request) -> 
         .ok()
         .and_then(|Query(query)| query.back)
         .and_then(|back| ReturnPath::parse(&back, sign_in.pages.sign_in_page()));
-    let authorization = match relying_party.authorization_request() {
+    // NOTE: SMART App Launch 2.2.0, App Launch, Launch App: Standalone Launch: the request
+    // names the configured resource server as `aud` and asks for the context scopes.
+    let minted = match &sign_in.launch {
+        Some(launch) => {
+            relying_party.launch_request(launch.audience().as_str(), None, launch.context_scopes())
+        }
+        None => relying_party.authorization_request(),
+    };
+    begin(&sign_in, parts, minted, back).await
+}
+
+/// The query of `GET /launch` (SMART App Launch 2.2.0, App Launch, Launch
+/// App: EHR Launch).
+#[derive(Debug, Default, Deserialize)]
+struct LaunchQuery {
+    iss: Option<String>,
+    launch: Option<String>,
+}
+
+async fn launch<P: Pages>(State(sign_in): State<SignIn<P>>, request: Request) -> Response {
+    let (parts, _body) = request.into_parts();
+    let Some(relying_party) = sign_in.party() else {
+        return sign_in
+            .stop(parts, Stopped::NotConfigured, Vec::new())
+            .await;
+    };
+    // NOTE: SMART App Launch 2.2.0, App Launch, Launch App: EHR Launch: `iss` and `launch` are
+    // both required, so a query that does not read carries neither.
+    let query = Query::<LaunchQuery>::try_from_uri(&parts.uri).map_or_default(|Query(query)| query);
+    let (Some(iss), Some(launch)) = (
+        query.iss.filter(|iss| !iss.is_empty()),
+        query.launch.filter(|launch| !launch.is_empty()),
+    ) else {
+        return sign_in.stop(parts, Stopped::NoLaunch, Vec::new()).await;
+    };
+    let Some((settings, trusted)) = sign_in
+        .launch
+        .as_ref()
+        .and_then(|settings| settings.trusted(&iss).map(|trusted| (settings, trusted)))
+    else {
+        tracing::warn!("an EHR launch named an issuer the console does not trust");
+        return sign_in
+            .stop(parts, Stopped::UntrustedIssuer, Vec::new())
+            .await;
+    };
+    let found = match relying_party.smart_configuration(trusted).await {
+        Ok(found) => found,
+        Err(error) => {
+            tracing::error!(%error, "a trusted issuer's SMART configuration could not be read");
+            return sign_in
+                .stop(parts, Stopped::NotCompleted(error), Vec::new())
+                .await;
+        }
+    };
+    if !names_own_server(&found, relying_party) {
+        tracing::warn!("an EHR launch's SMART configuration names another authorization server");
+        return sign_in
+            .stop(parts, Stopped::UntrustedIssuer, Vec::new())
+            .await;
+    }
+    // NOTE: SMART App Launch 2.2.0, App Launch, Obtain authorization code: in an EHR launch
+    // the `aud` value is the same as the launch's `iss` value.
+    let minted =
+        relying_party.launch_request(trusted.as_str(), Some(&launch), settings.context_scopes());
+    begin(&sign_in, parts, minted, None).await
+}
+
+/// Keeps the sign-in `minted` with the page to come back to, `back`, and
+/// redirects to its authorization request.
+async fn begin<P: Pages>(
+    sign_in: &SignIn<P>,
+    parts: Parts,
+    minted: Result<AuthorizationRequest, OidcError>,
+    back: Option<ReturnPath>,
+) -> Response {
+    let authorization = match minted {
         Ok(authorization) => authorization,
         Err(error) => {
             tracing::error!(%error, "a sign-in could not be minted");
@@ -255,7 +358,6 @@ async fn login<P: Pages>(State(sign_in): State<SignIn<P>>, request: Request) -> 
         Err(error) => sign_in.stop(parts, Stopped::Store(error), Vec::new()).await,
     }
 }
-
 async fn callback<P: Pages>(State(sign_in): State<SignIn<P>>, request: Request) -> Response {
     let (parts, _body) = request.into_parts();
     let taken = match sign_in.sessions.take_pending(&parts.headers) {
@@ -276,10 +378,16 @@ async fn callback<P: Pages>(State(sign_in): State<SignIn<P>>, request: Request) 
         Ok(signed_in) => signed_in,
         Err(error) => return sign_in.stop(parts, refused(error), removal).await,
     };
-    match sign_in
-        .sessions
-        .establish(&parts.headers, SignedIn::from_oidc(signed_in))
-    {
+    match sign_in.sessions.establish(
+        &parts.headers,
+        SignedIn::from_oidc(
+            signed_in,
+            sign_in
+                .launch
+                .as_ref()
+                .map_or(&[], LaunchSettings::context_scopes),
+        ),
+    ) {
         Ok(cookie) => {
             let landing = pending
                 .back
