@@ -138,17 +138,23 @@ impl fmt::Display for Algorithm {
 
 /// A name that is no algorithm of [`Algorithm`]: an unregistered one,
 /// `none`, a symmetric one, or one this crate does not implement.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("the signature algorithm is not one of {}", names())]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnknownAlgorithm;
 
-/// Returns the names of every algorithm, comma-separated.
-fn names() -> String {
-    ALL.iter()
-        .map(|algorithm| algorithm.name())
-        .collect::<Vec<_>>()
-        .join(", ")
+impl fmt::Display for UnknownAlgorithm {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("the signature algorithm is not one of ")?;
+        for (index, algorithm) in ALL.iter().enumerate() {
+            if index > 0 {
+                f.write_str(", ")?;
+            }
+            f.write_str(algorithm.name())?;
+        }
+        Ok(())
+    }
 }
+
+impl std::error::Error for UnknownAlgorithm {}
 
 impl FromStr for Algorithm {
     type Err = UnknownAlgorithm;
@@ -171,8 +177,22 @@ impl serde::Serialize for Algorithm {
 
 impl<'de> serde::Deserialize<'de> for Algorithm {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let name = <std::borrow::Cow<'de, str>>::deserialize(deserializer)?;
-        name.parse().map_err(serde::de::Error::custom)
+        deserializer.deserialize_str(NameVisitor)
+    }
+}
+
+/// Reads an [`Algorithm`] from its registered name.
+struct NameVisitor;
+
+impl serde::de::Visitor<'_> for NameVisitor {
+    type Value = Algorithm;
+
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("the registered name of a JWS signature algorithm")
+    }
+
+    fn visit_str<E: serde::de::Error>(self, name: &str) -> Result<Self::Value, E> {
+        name.parse().map_err(E::custom)
     }
 }
 
@@ -193,5 +213,33 @@ mod tests {
         for name in ["none", "HS256", "HS384", "HS512", "es256", "ML-DSA-65 ", ""] {
             assert!(name.parse::<Algorithm>().is_err(), "{name:?}");
         }
+    }
+
+    #[test]
+    fn an_algorithm_serializes_as_its_registered_name() {
+        for algorithm in Algorithm::all() {
+            let text = serde_json::to_string(algorithm).expect("an algorithm serializes");
+            assert_eq!(format!("\"{}\"", algorithm.name()), text);
+            let read: Algorithm = serde_json::from_str(&text).expect("its name reads back");
+            assert_eq!(*algorithm, read);
+        }
+    }
+
+    #[test]
+    fn none_the_symmetric_and_unknown_names_do_not_deserialize() {
+        // NOTE: RFC 8725 §3.1 and §3.2, a setting naming `none` or an HMAC algorithm is refused as it is read.
+        for name in [
+            "none", "HS256", "HS384", "HS512", "ES512", "es256", "RSA1_5", "",
+        ] {
+            let text = format!("\"{name}\"");
+            assert!(
+                serde_json::from_str::<Algorithm>(&text).is_err(),
+                "{name:?}"
+            );
+        }
+        assert!(
+            serde_json::from_str::<Algorithm>("256").is_err(),
+            "a number"
+        );
     }
 }

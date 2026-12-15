@@ -71,6 +71,13 @@
 //! (`wasm32-unknown-unknown`) the grammar is the whole crate: the resource
 //! server is left out with its dependencies, so a browser client parses
 //! scopes with the parser the resource server enforces them with.
+//!
+//! Everything above is the resource server, behind the `resource-server`
+//! feature that `fetch` and every feature but `openehr-scopes` and
+//! `jws-algorithm` turn on. The `jws-algorithm` feature builds
+//! `jws::algorithm::Algorithm` alone, with its serde form, and links only
+//! `serde`, so a crate of settings or wire types names a JWS algorithm by
+//! the type the resource server checks with.
 
 #![doc(test(attr(deny(warnings))))]
 
@@ -93,7 +100,7 @@ pub mod guard;
 #[cfg(resource_server)]
 #[cfg(resource_server)]
 pub mod json;
-#[cfg(resource_server)]
+#[cfg(any(resource_server, feature = "jws-algorithm"))]
 pub mod jws;
 #[cfg(resource_server)]
 pub mod kind;
