@@ -4,6 +4,7 @@
 //! The integration suite: one binary, one module per subject, every upstream
 //! a `wiremock` stub and every key generated when the case runs.
 
+#![cfg(feature = "resource-server")]
 #![expect(
     clippy::panic_in_result_fn,
     reason = "a Result-returning test still asserts; a failed assertion is how it fails"

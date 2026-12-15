@@ -343,6 +343,20 @@ jobs:
       - name: clippy with openehr-scopes for wasm32
         if: ${{ !cancelled() }}
         run: cargo clippy -p ferrohealth-smart --no-default-features --features openehr-scopes --target wasm32-unknown-unknown --locked -- -D warnings
+      # The JWS algorithm set builds alone for a crate of settings or wire
+      # types, and links serde and nothing else (#1254).
+      - name: clippy with jws-algorithm alone
+        if: ${{ !cancelled() }}
+        run: cargo clippy -p ferrohealth-smart --all-targets --no-default-features --features jws-algorithm --locked -- -D warnings
+      - name: jws-algorithm links serde alone
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          linked="$(cargo tree -p ferrohealth-smart --no-default-features --features jws-algorithm --edges normal,build --depth 1 --prefix none --format '{p}' --locked | awk '{ print $1 }' | sort -u | tr '\n' ' ')"
+          if [ "$linked" != "ferrohealth-smart serde " ]; then
+            echo "::error::jws-algorithm links more than serde: $linked"
+            exit 1
+          fi
       - name: rustdoc with every feature
         if: ${{ !cancelled() && github.event_name != 'merge_group' }}
         run: cargo doc --locked --workspace --all-features --no-deps --document-private-items
