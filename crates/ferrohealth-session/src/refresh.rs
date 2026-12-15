@@ -154,6 +154,7 @@ mod tests {
             expires_in: Some(expires_in),
             refresh_token: Some(Secret::new("synthetic-refresh-token")),
             id_token: None,
+            context: ferrohealth_smart::oidc::launch::LaunchContext::default(),
         }
     }
 

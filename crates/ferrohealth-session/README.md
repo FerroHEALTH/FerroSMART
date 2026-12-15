@@ -16,8 +16,9 @@ callback, and the session once the sign-in completes.
 | `clock` | always | `Clock`, what every lifetime is counted on (the wall clock by default), and `ManualClock` behind `test-clock`, a time a console's tests set and move and hand to `Sessions::with_clock` |
 | `lifetime` | always | the idle and the absolute lifetime, the absolute one counted from the sign-in time, and what is left as FerroUI's session watch reads it |
 | `refresh` | always | the renewal of an access token before it expires, one at a time per session |
+| `launch` | always | `[oidc.launch]`, the trust of an EHR launch's `iss` and the launch context a session keeps for the context scopes it asked for (SMART App Launch 2.2.0) |
 | `record` | always | `SignedIn` (from an OpenID Connect sign-in or a Basic one the console checked), `Held`, `Session`, `Ended` |
-| `routes` | `axum` | `GET /login`, `GET /auth/callback`, `POST /logout`, `GET`/`POST /session`, and the middleware every page sits behind |
+| `routes` | `axum` | `GET /login`, `GET /launch`, `GET /auth/callback`, `POST /logout`, `GET`/`POST /session`, and the middleware every page sits behind |
 
 ```toml
 [dependencies]
@@ -42,6 +43,11 @@ redirect_uri = "https://console.example.org/auth/callback"
 # trust_roots_without_revocation_file = "/run/secrets/lab-ca.pem"  # a private PKI with no CRL or OCSP
 # client_identity_file = "/run/secrets/console.pem"  # mutual TLS (RFC 8705 §2): chain and key
 # min_version = "1.2"                          # the default is "1.3"
+
+# [oidc.launch]                                # SMART App Launch 2.2.0; empty, OpenID Connect alone
+# audience = "https://ehr.example.org/fhir"   # the aud of a standalone launch
+# trusted_issuers = ["https://ehr.example.org/fhir"]  # the iss an EHR launch may name
+# context_scopes = ["launch/patient"]          # asked for; a session keeps only their context
 
 [session]
 store = "memory"

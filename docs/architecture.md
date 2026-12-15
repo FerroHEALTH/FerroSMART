@@ -2497,7 +2497,19 @@ caller's, which holds the sessions.
   the operator to the end-session endpoint with the session's ID Token as
   `id_token_hint` (RP-Initiated Logout 1.0 §2); a session that holds no ID
   Token was never signed in at the provider and lands on the console's
-  signed-out page. The four paths are the same on every console.
+  signed-out page. The paths are the same on every console.
+- **The SMART launches.** With `[oidc.launch]` set, the console is a SMART
+  App Launch 2.2.0 app (`smart app-launch`, Launch App: EHR Launch and
+  Standalone Launch). `GET /launch` takes the EHR's `iss` and `launch`,
+  refuses an `iss` that is not exactly one of `trusted_issuers`, reads its
+  `.well-known/smart-configuration`, and refuses one that names an
+  authorization server other than the console's, since the console holds
+  one client registration (our own design). The request carries `launch`,
+  the `launch` scope and `aud` equal to `iss`; `GET /login` carries the
+  configured `audience` as `aud`. Both ask for `context_scopes`, and a
+  session keeps a launch context parameter only for a context scope it
+  asked for (`launch/patient` keeps `patient` and `ehrId`), and none when
+  it asked for none.
 - **The store.** `memory`, the only store, keeps two bounded pools in the
   process: a full pending pool drops its oldest sign-in, and a full session
   pool refuses a new session and keeps every live one. The cookie carries
@@ -2523,7 +2535,7 @@ caller's, which holds the sessions.
 |---|---|---|
 | The console sign-in and session is its own crate in this repository, `ferrohealth-session`, on its own version line, over `ferrohealth-smart`'s relying party | owner decision 2026-11-03 | each console moves onto it and deletes its copy |
 | The memory store is the only store; a console runs as one instance, or routes each session to one replica (sticky sessions), and a restart signs every operator out. The sealed store is removed: `store = "sealed"`, `key` and `key_file` are refused at load for one release, then deleted | owner decision 2026-11-26 (#904): the sealed store was the one posture where server-only data (a justification's reason, the `rfc8707` resource tokens, the refresh token, `rfc6749 §10.4`) had no home; a shared store (Valkey, PostgreSQL) adds a component or breaks the console boundary for a need no deployment has | the FerroEHR viewer moves its scaled deployments to the memory store with sticky sessions |
-| One route set, `/login`, `/auth/callback`, `/logout` and `/session`, on every console | our own design (owner decision 2026-11-03) | FerroTERM and the FerroEHR viewer change the redirect URI registered at their provider |
+| One route set, `/login`, `/launch`, `/auth/callback`, `/logout` and `/session`, on every console | our own design (owner decision 2026-11-03) | FerroTERM and the FerroEHR viewer change the redirect URI registered at their provider |
 | The store, the lifetimes and the watch route | no specification governs them: our own design, held to the OWASP Session Management Cheat Sheet | none |
 
 ## 13. FerroSMART: the SMART authorization server

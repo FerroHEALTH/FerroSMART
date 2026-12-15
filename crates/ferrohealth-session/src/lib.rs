@@ -24,10 +24,13 @@
 //!   what is left as FerroUI's session watch reads it;
 //! - [`sessions::Sessions::keep_fresh`]: the refresh of an access token before
 //!   it expires;
+//! - [`launch`]: the SMART App Launch 2.2.0 EHR and standalone launches,
+//!   the trust of an EHR launch's `iss`, and the launch context a session
+//!   keeps for the context scopes it asked for;
 //! - [`justification`]: a justification the operator stated for one object,
 //!   kept with the session until it ends;
-//! - `routes` (feature `axum`): `GET /login`, `GET /auth/callback`,
-//!   `POST /logout` and `GET`/`POST /session`, and the middleware that hands
+//! - `routes` (feature `axum`): `GET /login`, `GET /launch`,
+//!   `GET /auth/callback`, `POST /logout` and `GET`/`POST /session`, and the middleware that hands
 //!   every page what its request holds.
 //!
 //! No token, key, password, session id, `state`, `nonce` or verifier reaches a
@@ -40,6 +43,7 @@ pub mod clock;
 pub mod config;
 pub mod cookies;
 pub mod justification;
+pub mod launch;
 pub mod lifetime;
 pub mod paths;
 pub mod record;

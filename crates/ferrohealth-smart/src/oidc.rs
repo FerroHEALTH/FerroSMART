@@ -24,6 +24,7 @@
     reason = "an ID token and a logout token are JWT claim sets whose members take any JSON type (OpenID Connect Core 1.0, Back-Channel Logout 1.0)"
 )]
 
+pub mod launch;
 pub mod logout;
 
 use std::fmt;
@@ -47,6 +48,7 @@ use crate::jws::jwk::Jwk;
 use crate::client::OAuthError;
 use crate::client::assertion::{ASSERTION_TYPE, AssertionError, AssertionKey};
 use crate::metadata::{DiscoveryError, Http, ServerMetadata};
+use crate::oidc::launch::LaunchContext;
 
 /// The scope value every OpenID Connect request carries (OpenID Connect
 /// Core 1.0 §3.1.2.1).
@@ -621,6 +623,16 @@ impl RelyingParty {
     ///
     /// Returns [`OidcError::Random`] when the random source fails.
     pub fn authorization_request(&self) -> Result<AuthorizationRequest, OidcError> {
+        self.request_with(&self.scopes(), &[])
+    }
+
+    /// Mints a sign-in whose authorization request asks for `scopes` and
+    /// carries `parameters` beside the ones every request carries.
+    fn request_with(
+        &self,
+        scopes: &[&str],
+        parameters: &[(&str, &str)],
+    ) -> Result<AuthorizationRequest, OidcError> {
         let pending = PendingSignIn::mint()?;
         let mut url = self.provider.authorization_endpoint.clone();
         {
@@ -629,7 +641,7 @@ impl RelyingParty {
                 .append_pair("response_type", "code")
                 .append_pair("client_id", &self.client_id)
                 .append_pair("redirect_uri", self.redirect_uri.as_str())
-                .append_pair("scope", &self.scopes().join(" "))
+                .append_pair("scope", &scopes.join(" "))
                 .append_pair("state", &pending.state)
                 .append_pair("nonce", &pending.nonce)
                 .append_pair("code_challenge", &pending.challenge())
@@ -639,6 +651,7 @@ impl RelyingParty {
             if self.offline_access {
                 query.append_pair("prompt", "consent");
             }
+            query.extend_pairs(parameters);
         }
         Ok(AuthorizationRequest { url, pending })
     }
@@ -703,6 +716,7 @@ impl RelyingParty {
             id_token: Secret::new(id_token),
             scopes,
             claims,
+            context: tokens.context,
         })
     }
 
@@ -1303,6 +1317,10 @@ pub struct SignedIn {
     pub scopes: Vec<String>,
     /// The ID Token's claims.
     pub claims: IdTokenClaims,
+    /// The launch context the token answer carries (SMART App Launch 2.2.0,
+    /// Scopes and Launch Context, Launch context arrives with your
+    /// `access_token`).
+    pub context: LaunchContext,
 }
 
 impl fmt::Debug for SignedIn {
@@ -1430,6 +1448,8 @@ struct TokenResponse {
     refresh_token: Option<String>,
     scope: Option<String>,
     id_token: Option<String>,
+    #[serde(flatten)]
+    context: LaunchContext,
 }
 
 #[cfg(test)]

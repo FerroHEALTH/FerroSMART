@@ -37,6 +37,7 @@ use ferrohealth_smart::oidc::{OFFLINE_ACCESS, OPENID, OidcError, Provider, Relyi
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+use crate::launch::{LaunchSection, LaunchSettings};
 use crate::lifetime::Lifetimes;
 
 /// Why a section was refused, or the provider could not be reached.
@@ -108,6 +109,13 @@ pub enum ConfigError {
     /// sign-in needs.
     #[error("the OpenID Provider could not be read")]
     Provider(#[source] OidcError),
+    /// An `oidc.launch.context_scopes` entry is no launch context scope
+    /// (SMART App Launch 2.2.0, Scopes and Launch Context).
+    #[error("oidc.launch.context_scopes entry {index} must be a launch/<type> scope")]
+    LaunchScope {
+        /// The entry's position, from zero.
+        index: usize,
+    },
 }
 
 /// `[oidc]`: the console's client at its OpenID Provider.
@@ -176,6 +184,9 @@ pub struct OidcSection {
     /// name (RFC 8725 §3.1, §3.2).
     #[cfg_attr(feature = "schema", schemars(with = "Option<Vec<String>>"))]
     pub algorithms: Option<Vec<Algorithm>>,
+    /// `[oidc.launch]`: the SMART App Launch 2.2.0 launches the console
+    /// takes.
+    pub launch: LaunchSection,
 }
 
 impl Default for OidcSection {
@@ -198,6 +209,7 @@ impl Default for OidcSection {
             tls: TlsClientSection::default(),
             timeout: ConfigDuration::from_secs(10),
             algorithms: None,
+            launch: LaunchSection::default(),
         }
     }
 }
@@ -217,6 +229,7 @@ pub struct OidcSettings {
     reach: Reach,
     timeout: Duration,
     algorithms: Option<Vec<Algorithm>>,
+    launch: Option<LaunchSettings>,
 }
 
 impl fmt::Debug for OidcSettings {
@@ -247,7 +260,8 @@ impl OidcSection {
     /// [`ConfigError::Zero`] for a zero `timeout`,
     /// [`ConfigError::Resolve`] for a `resolve` entry that is not
     /// `host=ip:port`, [`ConfigError::TlsNotBuilt`] when `tls` names TLS
-    /// material, and the errors of reading `client_secret`.
+    /// material, the errors of [`LaunchSection::check`], and the errors of
+    /// reading `client_secret`.
     pub fn check(&self) -> Result<OidcSettings, ConfigError> {
         if self.tls.names_material() {
             return Err(ConfigError::TlsNotBuilt);
@@ -348,6 +362,7 @@ impl OidcSection {
             presented,
             min_version: self.tls.min_version,
         };
+        let launch = self.launch.check()?;
         let mut reach = Reach::default();
         for (index, entry) in self.resolve.iter().enumerate() {
             let (host, address) = resolve_entry(entry).ok_or(ConfigError::Resolve { index })?;
@@ -366,6 +381,7 @@ impl OidcSection {
             reach,
             timeout: self.timeout.get(),
             algorithms: self.algorithms.clone(),
+            launch,
         })
     }
 }
@@ -383,6 +399,12 @@ impl OidcSettings {
     #[must_use]
     pub fn algorithms(&self) -> Option<&[Algorithm]> {
         self.algorithms.as_deref()
+    }
+
+    /// The checked `[oidc.launch]`, `None` when the section is empty.
+    #[must_use]
+    pub const fn launch(&self) -> Option<&LaunchSettings> {
+        self.launch.as_ref()
     }
 
     /// The console's relying party at the provider, its endpoints discovered
@@ -617,7 +639,7 @@ fn web_url(key: &'static str, value: &str) -> Result<Url, ConfigError> {
 }
 
 /// `value` of `key` as a provider URL: `https`, or `http` on a loopback host.
-fn provider_url(key: &'static str, value: &str) -> Result<Url, ConfigError> {
+pub(crate) fn provider_url(key: &'static str, value: &str) -> Result<Url, ConfigError> {
     let parsed = web_url(key, value)?;
     // NOTE: RFC 6749 §3.1: the authorization server MUST require TLS at its authorization
     // endpoint, so plain `http` is admitted only on loopback.

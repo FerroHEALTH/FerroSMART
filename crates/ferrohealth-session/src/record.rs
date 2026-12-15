@@ -5,11 +5,15 @@
 //! it one request reads.
 
 use std::fmt;
+use std::sync::Arc;
 use std::time::Duration;
 
 use crate::lifetime::{millis, seconds_up};
 use ferrohealth_secret::secret::Secret;
+use ferrohealth_smart::oidc::launch::LaunchContext;
 use ferrohealth_ui::view::session::Left;
+
+use crate::launch::kept;
 
 /// How a session authenticates the console's calls to its own server.
 #[derive(Clone, PartialEq, Eq)]
@@ -47,6 +51,7 @@ pub struct SignedIn {
     pub(crate) expires_in: Option<Duration>,
     pub(crate) refresh_token: Option<Secret>,
     pub(crate) id_token: Option<Secret>,
+    pub(crate) context: LaunchContext,
 }
 
 impl fmt::Debug for SignedIn {
@@ -68,8 +73,12 @@ impl SignedIn {
     /// (RFC 6749 §5.1), the access token with its lifetime, the refresh
     /// token, and the ID Token a sign-out hints with (OpenID Connect
     /// RP-Initiated Logout 1.0 §2).
+    ///
+    /// Of the token answer's launch context it keeps only the parameters of
+    /// the launch context scopes among `requested`, and none when it names
+    /// none (SMART App Launch 2.2.0, Scopes and Launch Context).
     #[must_use]
-    pub fn from_oidc(signed_in: ferrohealth_smart::oidc::SignedIn) -> Self {
+    pub fn from_oidc(signed_in: ferrohealth_smart::oidc::SignedIn, requested: &[String]) -> Self {
         Self {
             operator: signed_in.claims.display_name().map(str::to_owned),
             subject: Some(signed_in.claims.subject.clone()),
@@ -78,6 +87,7 @@ impl SignedIn {
             expires_in: signed_in.expires_in,
             refresh_token: signed_in.refresh_token,
             id_token: Some(signed_in.id_token),
+            context: kept(signed_in.context, requested),
         }
     }
 
@@ -94,6 +104,7 @@ impl SignedIn {
             expires_in: None,
             refresh_token: None,
             id_token: None,
+            context: LaunchContext::default(),
         }
     }
 }
@@ -107,6 +118,7 @@ pub struct Session {
     pub(crate) credential: Credential,
     pub(crate) signed_in_at: i64,
     pub(crate) left: Left,
+    pub(crate) context: Arc<LaunchContext>,
 }
 
 impl fmt::Debug for Session {
@@ -117,6 +129,7 @@ impl fmt::Debug for Session {
             .field("credential", &self.credential)
             .field("signed_in_at", &self.signed_in_at)
             .field("left", &self.left)
+            .field("context", &self.context)
             .finish_non_exhaustive()
     }
 }
@@ -157,6 +170,13 @@ impl Session {
     #[must_use]
     pub const fn left(&self) -> Left {
         self.left
+    }
+
+    /// The launch context the session keeps, empty when the sign-in asked
+    /// for none.
+    #[must_use]
+    pub fn context(&self) -> &LaunchContext {
+        &self.context
     }
 }
 
@@ -208,6 +228,7 @@ pub(crate) struct Record {
     pub(crate) id_token: Option<Secret>,
     pub(crate) signed_in: i64,
     pub(crate) touched: i64,
+    pub(crate) context: Arc<LaunchContext>,
 }
 
 impl Record {
@@ -224,6 +245,7 @@ impl Record {
             id_token: signed_in.id_token,
             signed_in: now,
             touched: now,
+            context: Arc::new(signed_in.context),
         };
         record.token_issued(signed_in.expires_in, now);
         record
@@ -262,6 +284,7 @@ impl Record {
             credential: self.credential.clone(),
             signed_in_at: self.signed_in,
             left,
+            context: Arc::clone(&self.context),
         }
     }
 

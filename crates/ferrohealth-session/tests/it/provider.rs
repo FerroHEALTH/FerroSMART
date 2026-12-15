@@ -228,6 +228,53 @@ impl Provider {
             .await;
     }
 
+    /// Mounts the SMART configuration of the FHIR server at `fhir_path`,
+    /// naming the endpoints of `server` (SMART App Launch 2.2.0,
+    /// Conformance).
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
+    pub(crate) async fn mount_smart_configuration(&self, fhir_path: &str, server: &Self) {
+        let uri = server.uri();
+        Mock::given(matchers::method("GET"))
+            .and(matchers::path(format!(
+                "{fhir_path}/.well-known/smart-configuration"
+            )))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "issuer": uri,
+                "authorization_endpoint": format!("{uri}/authorize"),
+                "token_endpoint": format!("{uri}{TOKEN}"),
+                "jwks_uri": format!("{uri}/jwks"),
+                "capabilities": ["launch-ehr", "launch-standalone", "sso-openid-connect"],
+                "code_challenge_methods_supported": ["S256"]
+            })))
+            .mount(&self.server)
+            .await;
+    }
+
+    /// Mounts a code exchange that refuses with `invalid_grant` every
+    /// verifier that does not derive `challenge` (RFC 7636 §4.6).
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
+    pub(crate) async fn mount_pkce_refusal(&self, challenge: &str) {
+        Mock::given(matchers::method("POST"))
+            .and(matchers::path(TOKEN))
+            .and(matchers::body_string_contains(
+                "grant_type=authorization_code",
+            ))
+            .and(NotVerifier(challenge.to_owned()))
+            .respond_with(
+                ResponseTemplate::new(400)
+                    .set_body_json(serde_json::json!({ "error": "invalid_grant" })),
+            )
+            .expect(1)
+            .mount(&self.server)
+            .await;
+    }
+
     /// Mounts a token endpoint that fails on the provider's side.
     pub(crate) async fn mount_failing_token(&self) {
         Mock::given(matchers::method("POST"))
@@ -246,5 +293,14 @@ impl Match for Verifier {
         url::form_urlencoded::parse(&request.body)
             .find(|(name, _)| name == "code_verifier")
             .is_some_and(|(_, verifier)| ferrohealth_smart::oidc::challenge(&verifier) == self.0)
+    }
+}
+
+/// A token request whose `code_verifier` does not derive `challenge`.
+struct NotVerifier(String);
+
+impl Match for NotVerifier {
+    fn matches(&self, request: &Request) -> bool {
+        !Verifier(self.0.clone()).matches(request)
     }
 }
