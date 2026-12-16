@@ -413,7 +413,9 @@ async fn callback<P: Pages>(State(sign_in): State<SignIn<P>>, request: Request) 
 fn grant_refused(error: &OidcError) -> bool {
     // NOTE: RFC 6749 §5.2 and RFC 7636 §4.6: `invalid_grant` is a 400 refusing this client's
     // grant, so the sign-in is refused, not the provider failing.
-    error.status().is_some_and(|status| status.is_client_error())
+    error
+        .status()
+        .is_some_and(|status| status.is_client_error())
         && error.oauth_error() == Some("invalid_grant")
 }
 
