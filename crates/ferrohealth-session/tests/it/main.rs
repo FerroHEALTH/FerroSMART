@@ -14,4 +14,5 @@
 mod console;
 mod flow;
 mod launch;
+mod private_key_jwt;
 mod provider;

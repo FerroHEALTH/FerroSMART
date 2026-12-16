@@ -19,7 +19,7 @@ use ferrohealth_ui::view::session::Left;
 use http::{HeaderMap, HeaderValue};
 
 use crate::clock::Clock;
-use crate::config::SessionSettings;
+use crate::config::session::SessionSettings;
 use crate::cookies::{CookieNames, Jar, header};
 use crate::lifetime::{millis, seconds};
 use crate::record::{Ended, Held, Record, SignedIn};
