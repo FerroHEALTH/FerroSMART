@@ -101,6 +101,12 @@ Actions Security Cheat Sheet, SLSA v1.0, OpenSSF Scorecard, and Sigstore.
   a finding of a full scan lacks an OpenVEX judgement under `security/vex/`
   (`scripts/checks/vex-coverage.sh`). It publishes the release last and closes
   the milestone as `release.yml` does (`docs/release.md`).
+- `.github/workflows/screenshots.yml`: on dispatch only, takes the book's
+  screenshots at the ref it is dispatched on, over the pinned PostgreSQL
+  and the Chrome for Testing release `scripts/release/journey-tools.sh`
+  installs, and uploads the image folder as an artifact. A maintainer
+  looks at the images and commits them to the release branch; the run
+  writes to no branch (`docs/release.md`).
 - `.github/workflows/image-scan.yml`: the weekly Trivy scan of the published
   FerroSMART image at `latest`, with every OpenVEX document under
   `security/vex/` applied. A finding files or comments on one tracking

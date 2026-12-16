@@ -389,6 +389,8 @@ want="$(pin_digest "PostgreSQL test image")"
 [[ -n "$want" ]] || fail "docs/VERSIONS.md pins no PostgreSQL test image digest"
 grep -qF "@$want" "$ci" ||
   fail "$ci does not run the PostgreSQL image $want"
+grep -qF "@$want" .github/workflows/screenshots.yml ||
+  fail ".github/workflows/screenshots.yml does not run the PostgreSQL image $want"
 [[ "$failures" -ne "$before" ]] || ok "the store cases run the PostgreSQL image $want"
 before="$failures"
 want="$(pin_digest "PostgreSQL 18 test image")"
