@@ -1,23 +1,21 @@
 # SPDX-FileCopyrightText: Cadasto B.V.
 # SPDX-License-Identifier: BUSL-1.1
 
-# Takes the book's screenshots at a ref and uploads them as an artifact
-# (#1270). The images name the release they show, so the guard
-# `screenshots::every_page_route_has_a_screenshot_in_light_and_dark` fails
-# once a release cut moves the version, until they are taken again at it.
-# A maintainer dispatches this with the release branch as `ref`, looks at
-# every image of the artifact and commits the folder to that branch
-# (docs/release.md, "Take the screenshots again"). The run writes to no
-# branch itself. No specification governs this: our own design.
+# Takes the book's screenshots at the ref it is dispatched on and uploads
+# them as an artifact (#1270). The images name the release they show, so
+# the guard `screenshots::every_page_route_has_a_screenshot_in_light_and_dark`
+# fails once a release cut moves the version, until they are taken again at
+# it. A maintainer dispatches this on the release branch
+# (`gh workflow run screenshots.yml --ref <branch>`), looks at every image of
+# the artifact and commits the folder to that branch (docs/release.md, "Take
+# the screenshots again"). The run writes to no branch itself. It checks out
+# only the dispatched ref, so its build cache stays in that ref's scope and
+# never reaches the default branch's. No specification governs this: our
+# own design.
 name: Screenshots
 
 on:
   workflow_dispatch:
-    inputs:
-      ref:
-        description: The branch, tag or commit to take the screenshots at.
-        required: true
-        type: string
 
 permissions: {}
 
@@ -50,10 +48,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.ref }}
           persist-credentials: false
-      # A dispatched ref may be any branch, so its build never feeds the
-      # cache main's runs restore.
+      # A dispatched ref may be any branch, so its build saves no cache.
       - uses: ./.github/actions/setup-rust
         with:
           cache-save-if: "false"
