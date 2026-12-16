@@ -11,7 +11,41 @@ and this project adheres to
 
 ## [Unreleased]
 
-## [0.45.0] - Unreleased
+## [0.45.0] - 2026-12-16
+
+A product moves from `=0.44.0` to `=0.45.0`. One that takes the crate with
+`default-features = false` and no feature built on the resource server
+adds `resource-server`; a crate of settings or wire types can take
+`jws-algorithm` alone. `ferrohealth-authz` 0.38.0 and `ferrohealth-session`
+0.43.0 follow it.
+
+### Added
+
+- The `jws-algorithm` feature builds `jws::algorithm::Algorithm` alone, with
+  its `FromStr`, `Display` and serde form by registered name, and links
+  `serde` and nothing else, so a crate of settings or wire types names a
+  JWS algorithm by the type the resource server checks with. Reading
+  `none`, an HMAC name or an unknown name fails (RFC 8725 §3.1, §3.2) (#1254).
+- The relying party speaks SMART App Launch 2.2.0 on the app side:
+  `RelyingParty::smart_configuration` reads a FHIR server's
+  `.well-known/smart-configuration`, `RelyingParty::launch_request` builds
+  the authorization request of an EHR launch (`launch` and the `launch`
+  scope) or a standalone launch, with `aud` and the launch context scopes
+  asked for, and `oidc::SignedIn::context` carries the token answer's
+  launch context (`patient`, `encounter`, `fhirContext`, `ehrId`,
+  `episodeId`) as `oidc::launch::LaunchContext` (#1255).
+
+### Changed
+
+- The feature `test-support` is renamed `test-values`, since clippy's
+  `redundant_feature_names` refuses the `-support` suffix. A product that
+  enables it in its tests enables `test-values` instead (#1243).
+- Breaking: the resource server and its dependencies sit behind the new
+  `resource-server` feature, which `fetch`, `axum`, `oidc`, `openehr`,
+  `xml`, `ehdsi-assertion`, `server-tls`, `schema` and `test-values` turn
+  on. A product that takes the crate with `default-features = false` and
+  none of those features adds `features = ["resource-server"]`; a product
+  with the default features changes nothing (#1254).
 
 ## [0.44.0] - 2026-12-14
 
@@ -3006,7 +3040,8 @@ it issues no token and holds no key that signs one.
   `TODO(#N)` guards, the issue and pull request templates, the labels, the
   rulesets and the `crates-io` environment.
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.44.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.45.0...HEAD
+[0.45.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.44.0...ferrohealth-smart-v0.45.0
 [0.44.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.43.0...ferrohealth-smart-v0.44.0
 [0.43.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.42.0...ferrohealth-smart-v0.43.0
 [0.42.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-smart-v0.41.4...ferrohealth-smart-v0.42.0
