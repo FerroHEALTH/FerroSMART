@@ -14,7 +14,15 @@ and this project adheres to
 
 ## [Unreleased]
 
-## [0.38.0] - Unreleased
+## [0.38.0] - 2026-12-16
+
+A product moves from `=0.37.0` to `=0.38.0` together with
+`ferrohealth-smart` `=0.45.0`.
+
+### Changed
+
+- Requires `ferrohealth-smart` 0.45, whose test feature is named
+  `test-values` (#1243).
 
 ## [0.37.0] - 2026-12-14
 
@@ -546,7 +554,8 @@ point behind `remote`. Products pin `=0.1.0` beside `ferrohealth-smart`
   `200` a permit, a `4xx` a deny and every other answer no decision,
   authorized with the client credentials token of `ferrohealth-smart`.
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-authz-v0.37.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-authz-v0.38.0...HEAD
+[0.38.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-authz-v0.37.0...ferrohealth-authz-v0.38.0
 [0.37.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-authz-v0.36.0...ferrohealth-authz-v0.37.0
 [0.36.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-authz-v0.35.0...ferrohealth-authz-v0.36.0
 [0.35.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-authz-v0.34.0...ferrohealth-authz-v0.35.0
