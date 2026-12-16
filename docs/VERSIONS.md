@@ -260,7 +260,7 @@ the two macOS ones were checked again here on 2026-11-19.
 | Item | Pin | Repeated in |
 |---|---|---|
 | thirtyfour | `0.38.1` | `Cargo.toml` |
-| Chrome for Testing (Chrome and chromedriver) | `157.0.8103.38` | `scripts/release/journey-tools.sh` |
+| Chrome for Testing (Chrome and chromedriver) | `157.0.8103.38` | `scripts/release/journey-tools.sh`, `.github/workflows/screenshots.yml` |
 | Chrome for Testing, `chrome-linux64.zip` SHA-256 | `8cdeb344e9b2cefe59f4aea8d1d93d5d93054c03cde217665c16fc1f62e72a66` | `scripts/release/journey-tools.sh` |
 | Chrome for Testing, `chrome-mac-arm64.zip` SHA-256 | `3406b38b52b7d341d74450eb7b369be038c9fec9894c8b8a9e9e9f97333caf2f` | `scripts/release/journey-tools.sh` |
 | Chrome for Testing, `chromedriver-linux64.zip` SHA-256 | `329525fa0bf02be19794de1e9475772ef64695e0456f142888bd70df3147dc1e` | `scripts/release/journey-tools.sh` |
@@ -288,7 +288,7 @@ product's latest release and the digest of its image index by
 | `jscpd linux-arm64` | `3635d652ae08ae10bfbc6821bfa8ac14080101f317fb5f45f4b590d5d32b9339` (`jscpd-linux-arm64-musl.tar.gz`) | `scripts/checks/duplication.sh --install` |
 | cargo-nextest, cargo-deny | the newest release `taiki-e/install-action` resolves at run time | `.github/workflows/ci.yml` |
 | Keycloak test image | `quay.io/keycloak/keycloak:26.8.2`, index digest `sha256:3879c623248408de29a5303178b5816c77e8dfef3890c361f8c0bbeaa979ba3b`, the release the Keycloak documentation pin names, FerroSMART's upstream login in the example lanes | `scripts/idp/keycloak-launch.sh` (read from this row), `scripts/inferno/lane.sh` (read from this row), `compose.keycloak.yaml` (run by `scripts/idp/compose-launch.sh` in CI's `quickstart` job) |
-| PostgreSQL test image | `postgres:19.0`, index digest `sha256:bb6e70add742cd868fb62cb3b2f67d1dd2bdd2b65a521e778420748753687c60`, the default PostgreSQL of FerroSMART, the service of CI's `nextest (core and axum)` job that FerroSMART's store cases reach through `FERROSMART_TEST_PG_URL`, and the database of the FerroSMART quickstart | `.github/workflows/ci.yml`, `compose.yaml` |
+| PostgreSQL test image | `postgres:19.0`, index digest `sha256:bb6e70add742cd868fb62cb3b2f67d1dd2bdd2b65a521e778420748753687c60`, the default PostgreSQL of FerroSMART, the service of CI's `nextest (core and axum)` job that FerroSMART's store cases reach through `FERROSMART_TEST_PG_URL`, and the database of the FerroSMART quickstart and of the screenshot capture | `.github/workflows/ci.yml`, `.github/workflows/screenshots.yml`, `compose.yaml` |
 | PostgreSQL 18 test image | `postgres:18.7`, index digest `sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328`, the oldest PostgreSQL FerroSMART runs on (the server refuses an older one at start), the service of CI's `store (PostgreSQL 18)` job that runs FerroSMART's cases through `FERROSMART_TEST_PG_URL` | `.github/workflows/ci.yml` |
 | Redis test image | `redis:8.2.3-alpine@sha256:08ad0b1d280850169a790dba1393ff7a90aef951fc19632cf4d3ce4f78e679ba`, the queue of the Inferno test kit's web and worker processes in the Inferno lane (#520) | read from this row by `scripts/inferno/lane.sh` |
 | Stub OpenID Provider image | `ghcr.io/navikt/mock-oauth2-server:6.1.5@sha256:d88e445d55c4ff6eed59b02d86adfece47d985233b1616fb712669b98328c8a2`, the upstream login of the performance gate, which the authorization code grant needs | `scripts/perf/gate.sh` |

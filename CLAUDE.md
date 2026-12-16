@@ -196,7 +196,8 @@ pinned in `docs/VERSIONS.md` and held to their provenance by
   of the published image (`image-scan.yml`), and the OpenID4VP verifier
   plan of the OpenID Foundation suite (`oidf-verifier.yml`), and the
   performance gate (`perf.yml`, with `scripts/perf/gate.sh` and `perf/`),
-  run by CI and by FerroSMART's release lane.
+  run by CI and by FerroSMART's release lane, and the dispatched capture
+  of the book's screenshots (`screenshots.yml`).
 - `docker/ferrosmart/Dockerfile`, `compose.yaml`, `trivy.yaml`,
   `security/vex/`: FerroSMART's distroless image, its quickstart beside
   PostgreSQL, the image gate and the OpenVEX judgements its release reads.
