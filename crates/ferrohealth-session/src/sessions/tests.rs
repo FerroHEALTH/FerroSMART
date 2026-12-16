@@ -10,7 +10,7 @@ use http::{HeaderMap, HeaderValue};
 
 use super::{SessionError, Sessions};
 use crate::clock::ManualClock;
-use crate::config::SessionSection;
+use crate::config::session::SessionSection;
 use crate::cookies::CookieNames;
 use crate::justification::{Justified, MAX_JUSTIFICATIONS};
 use crate::record::{Credential, Held, SignedIn};

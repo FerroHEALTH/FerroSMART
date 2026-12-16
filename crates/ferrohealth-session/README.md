@@ -11,7 +11,7 @@ callback, and the session once the sign-in completes.
 
 | Module | Feature | What it holds |
 |---|---|---|
-| `config` | always | the `[oidc]` and `[session]` sections, `deny_unknown_fields`, every secret through `ferrohealth-secret`'s `<key>` / `<key>_file` rule |
+| `config` | always | `config::oidc`, `config::client` and `config::session`: the `[oidc]` and `[session]` sections, `deny_unknown_fields`, every secret through `ferrohealth-secret`'s `<key>` / `<key>_file` rule, and the console's client authentication |
 | `sessions` | always | `Sessions`, the store: bounded pools in the console's process, an opaque id in the cookie |
 | `clock` | always | `Clock`, what every lifetime is counted on (the wall clock by default), and `ManualClock` behind `test-clock`, a time a console's tests set and move and hand to `Sessions::with_clock` |
 | `lifetime` | always | the idle and the absolute lifetime, the absolute one counted from the sign-in time, and what is left as FerroUI's session watch reads it |
@@ -33,6 +33,8 @@ ferrohealth-session = { version = "=0.42.0", features = ["axum", "test-clock"] }
 issuer = "https://idp.example.org/realms/console"
 client_id = "console"
 client_secret_file = "/run/secrets/oidc-client"
+# private_key_file = "/run/secrets/console-key.pem"  # private_key_jwt in place of the secret
+# kid = "console-1"                            # the key's registered kid; unset, its RFC 7638 thumbprint
 redirect_uri = "https://console.example.org/auth/callback"
 # resolve = ["idp.internal=10.0.0.12:443"]     # a host reached at a fixed address
 # timeout = "10s"                              # one call to the provider
@@ -60,6 +62,20 @@ file: a console checks a section that names TLS material with
 `OidcSection::check_with_tls`, handing it `ferrohealth-smart`'s
 `config::ServerTls` (feature `server-tls`). Every duration is a whole
 number and a unit (`"30min"`), and an unknown key is refused.
+
+A confidential console authenticates at the token endpoint with a client
+secret (HTTP Basic, RFC 6749 §2.3.1) or with a private key
+(`private_key_jwt`, SMART App Launch 2.2.0 Client Authentication:
+Asymmetric), never both. With a key, every call to the token and
+revocation endpoints carries a fresh RFC 7523 assertion whose `aud` is the
+issuer (RFC 10070 §4), signed with the key's own algorithm when the
+provider lists it in `token_endpoint_auth_signing_alg_values_supported`,
+else with the first listed one the key signs with: RS256 to PS512 for an
+RSA key, ES256 or ES384 for an EC key, `EdDSA`, or the ML-DSA parameter
+set of an ML-DSA key. The console reads the provider's metadata at start
+even when the section names every endpoint, and refuses to start when the
+metadata does not list `private_key_jwt` or no algorithm the key signs
+with.
 
 The store is `memory`, the only one: the session, its refresh token, its
 tokens for other resource servers and its justifications stay in the

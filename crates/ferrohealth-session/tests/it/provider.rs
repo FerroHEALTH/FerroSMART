@@ -30,6 +30,9 @@ pub(crate) const TOKEN: &str = "/token";
 /// The revocation endpoint's path.
 pub(crate) const REVOKE: &str = "/revoke";
 
+/// The metadata path (RFC 8414 §3).
+const METADATA: &str = "/.well-known/oauth-authorization-server";
+
 /// The key the provider signs its ID Tokens with.
 enum Signer {
     /// An ES256 key.
@@ -59,6 +62,43 @@ impl Provider {
         Self::serving(Signer::Es256(encoding), jwk).await
     }
 
+    /// Starts a provider as [`Provider::start`] does, whose metadata lists
+    /// `methods` in `token_endpoint_auth_methods_supported` and `algorithms`
+    /// in `token_endpoint_auth_signing_alg_values_supported` (RFC 8414 §2),
+    /// each left out when `None`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
+    pub(crate) async fn start_offering(
+        methods: Option<&[&str]>,
+        algorithms: Option<&[&str]>,
+    ) -> Self {
+        let started = Self::start().await;
+        let mut offered = serde_json::Map::new();
+        if let Some(methods) = methods {
+            offered.insert(
+                String::from("token_endpoint_auth_methods_supported"),
+                serde_json::json!(methods),
+            );
+        }
+        if let Some(algorithms) = algorithms {
+            offered.insert(
+                String::from("token_endpoint_auth_signing_alg_values_supported"),
+                serde_json::json!(algorithms),
+            );
+        }
+        Mock::given(matchers::method("GET"))
+            .and(matchers::path(METADATA))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(metadata(&started.uri(), offered)),
+            )
+            .with_priority(1)
+            .mount(&started.server)
+            .await;
+        started
+    }
+
     /// Starts a provider as [`Provider::start`] does, signing with
     /// ML-DSA-65.
     pub(crate) async fn start_ml_dsa() -> Self {
@@ -82,18 +122,12 @@ impl Provider {
             members.insert(String::from("kid"), serde_json::json!("op-1"));
             members.insert(String::from("use"), serde_json::json!("sig"));
         }
-        let uri = server.uri();
         Mock::given(matchers::method("GET"))
-            .and(matchers::path("/.well-known/oauth-authorization-server"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-                "issuer": uri,
-                "authorization_endpoint": format!("{uri}/authorize"),
-                "token_endpoint": format!("{uri}{TOKEN}"),
-                "jwks_uri": format!("{uri}/jwks"),
-                "end_session_endpoint": format!("{uri}/logout"),
-                "revocation_endpoint": format!("{uri}{REVOKE}"),
-                "code_challenge_methods_supported": ["S256"]
-            })))
+            .and(matchers::path(METADATA))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(metadata(&server.uri(), serde_json::Map::new())),
+            )
             .mount(&server)
             .await;
         Mock::given(matchers::method("GET"))
@@ -283,6 +317,41 @@ impl Provider {
             .mount(&self.server)
             .await;
     }
+}
+
+/// The metadata of the provider at `uri` (RFC 8414 §2), with the members of
+/// `extra` beside the endpoints.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+fn metadata(uri: &str, extra: serde_json::Map<String, serde_json::Value>) -> serde_json::Value {
+    let mut members = serde_json::Map::new();
+    for (name, value) in [
+        ("issuer", serde_json::json!(uri)),
+        (
+            "authorization_endpoint",
+            serde_json::json!(format!("{uri}/authorize")),
+        ),
+        ("token_endpoint", serde_json::json!(format!("{uri}{TOKEN}"))),
+        ("jwks_uri", serde_json::json!(format!("{uri}/jwks"))),
+        (
+            "end_session_endpoint",
+            serde_json::json!(format!("{uri}/logout")),
+        ),
+        (
+            "revocation_endpoint",
+            serde_json::json!(format!("{uri}{REVOKE}")),
+        ),
+        (
+            "code_challenge_methods_supported",
+            serde_json::json!(["S256"]),
+        ),
+    ] {
+        members.insert(String::from(name), value);
+    }
+    members.extend(extra);
+    serde_json::Value::Object(members)
 }
 
 /// A token request whose `code_verifier` derives `challenge` (RFC 7636 §4.6).
