@@ -349,9 +349,10 @@ async fn an_ehr_launch_whose_verifier_the_server_refuses_begins_no_session() {
             ),
         )
         .await;
-    assert_eq!(StatusCode::BAD_GATEWAY, answer.status, "{answer:?}");
+    // NOTE: RFC 6749 §5.2: `invalid_grant` refuses this sign-in, not the provider.
+    assert_eq!(StatusCode::UNAUTHORIZED, answer.status, "{answer:?}");
     assert_eq!(
-        "NotCompleted", answer.body,
+        "Rejected", answer.body,
         "the token endpoint refused the grant"
     );
     assert!(

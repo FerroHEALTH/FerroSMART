@@ -80,7 +80,8 @@ pub enum Stopped {
     /// An EHR launch names an `iss` the console does not trust, or one whose
     /// SMART configuration names another authorization server (`403`).
     UntrustedIssuer,
-    /// The provider refused the sign-in, or its ID Token does not verify
+    /// The provider refused the sign-in, at its authorization endpoint or with
+    /// `invalid_grant` at its token endpoint, or its ID Token does not verify
     /// (`401`).
     Rejected(OidcError),
     /// The sign-in could not be completed at the provider (`502`).
@@ -107,10 +108,15 @@ impl Stopped {
         }
     }
 
-    /// Whether trying the sign-in again may help.
+    /// Whether trying the sign-in again may help: a fresh sign-in brings a
+    /// fresh code and verifier where the provider refused the grant.
     #[must_use]
-    pub const fn retry(&self) -> bool {
-        matches!(self, Self::NotCompleted(_) | Self::NoSignInPending)
+    pub fn retry(&self) -> bool {
+        match self {
+            Self::NotCompleted(_) | Self::NoSignInPending => true,
+            Self::Rejected(error) => grant_refused(error),
+            _ => false,
+        }
     }
 }
 
@@ -402,11 +408,26 @@ async fn callback<P: Pages>(State(sign_in): State<SignIn<P>>, request: Request) 
     }
 }
 
+/// Whether the token endpoint refused the sign-in's grant: the code is
+/// invalid, expired or revoked, or the verifier does not match it.
+fn grant_refused(error: &OidcError) -> bool {
+    // NOTE: RFC 6749 §5.2 and RFC 7636 §4.6: `invalid_grant` is a 400 refusing this client's
+    // grant, so the sign-in is refused, not the provider failing.
+    error
+        .status()
+        .is_some_and(|status| status.is_client_error())
+        && error.oauth_error() == Some("invalid_grant")
+}
+
 /// The stop a failed exchange is.
 fn refused(error: OidcError) -> Stopped {
     match error {
         OidcError::StateMismatch => Stopped::StateMismatch,
         OidcError::NoCode => Stopped::NoCode,
+        error if grant_refused(&error) => {
+            tracing::warn!(%error, "the OpenID Provider refused the sign-in's grant");
+            Stopped::Rejected(error)
+        }
         error
             if matches!(error, OidcError::Authorization { .. }) || error.refuses_the_operator() =>
         {
@@ -516,5 +537,46 @@ fn no_store(response: &mut Response) {
 fn append(response: &mut Response, cookies: Vec<HeaderValue>) {
     for cookie in cookies {
         response.headers_mut().append(SET_COOKIE, cookie);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ferrohealth_smart::client::OAuthError;
+    use ferrohealth_smart::oidc::OidcError;
+    use http::StatusCode;
+
+    use super::{Stopped, refused};
+
+    /// The token endpoint's refusal `status` with the OAuth error `code`.
+    fn answered(status: StatusCode, code: &str) -> OidcError {
+        let error: OAuthError =
+            serde_json::from_str(&format!("{{\"error\":\"{code}\"}}")).expect("an OAuth error");
+        OidcError::Refused {
+            status,
+            error: Some(error),
+        }
+    }
+
+    // NOTE: RFC 6749 §5.2: `invalid_grant` refuses this client's grant, so a fresh sign-in,
+    // with a fresh code and verifier (RFC 7636 §4.6), is what helps.
+    #[test]
+    fn an_invalid_grant_is_a_refused_sign_in_that_offers_a_fresh_one() {
+        let stopped = refused(answered(StatusCode::BAD_REQUEST, "invalid_grant"));
+        assert!(matches!(stopped, Stopped::Rejected(_)), "{stopped:?}");
+        assert_eq!(StatusCode::UNAUTHORIZED, stopped.status());
+        assert!(stopped.retry(), "a fresh sign-in is offered");
+    }
+
+    #[test]
+    fn another_refusal_or_a_failing_provider_keeps_its_stop() {
+        let stopped = refused(answered(StatusCode::BAD_REQUEST, "invalid_client"));
+        assert!(matches!(stopped, Stopped::NotCompleted(_)), "{stopped:?}");
+        let failing = refused(answered(StatusCode::SERVICE_UNAVAILABLE, "invalid_grant"));
+        assert!(matches!(failing, Stopped::NotCompleted(_)), "{failing:?}");
+        assert!(failing.retry(), "the provider may recover");
+        let rejected = refused(OidcError::Nonce);
+        assert!(matches!(rejected, Stopped::Rejected(_)), "{rejected:?}");
+        assert!(!rejected.retry(), "a forged ID Token stays refused");
     }
 }
