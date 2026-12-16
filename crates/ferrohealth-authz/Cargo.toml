@@ -41,7 +41,7 @@ remote = [
 
 [dependencies]
 async-trait.workspace = true
-ferrohealth-smart = { workspace = true, default-features = false }
+ferrohealth-smart = { workspace = true, default-features = false, features = ["resource-server"] }
 thiserror.workspace = true
 arc-swap = { workspace = true, optional = true }
 cedar-policy = { workspace = true, optional = true }

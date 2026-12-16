@@ -21,17 +21,45 @@ all-features = true
 
 [features]
 default = ["fetch"]
+# The resource server: the token check, the scopes, Basic and client
+# credentials, the audit line and every JWS the crate signs or verifies, with
+# the dependencies they need. Every other feature but `openehr-scopes` and
+# `jws-algorithm` builds on it. The browser (`wasm32-unknown-unknown`) never
+# builds it.
+resource-server = [
+    "jws-algorithm",
+    "dep:argon2",
+    "dep:aws-lc-rs",
+    "dep:base64",
+    "dep:ferrohealth-config",
+    "dep:ferrohealth-secret",
+    "dep:http",
+    "dep:jiff",
+    "dep:rustls",
+    "dep:secrecy",
+    "dep:serde_json",
+    "dep:thiserror",
+    "dep:tokio",
+    "dep:toml",
+    "dep:tracing",
+    "dep:url",
+]
+# `jws::algorithm::Algorithm`, the closed set of JWS signature algorithms
+# with its serde form, alone: it links `serde` and nothing else, so a crate
+# of settings or wire types names an algorithm by the type the resource
+# server checks with.
+jws-algorithm = ["dep:serde"]
 # The HTTP fetchers: the issuer's metadata (RFC 8414 §3), its key set over
 # its `jwks_uri`, and the client credentials token client. Without it the
 # crate links no HTTP client, and a resource server reads its key set from
 # a `jwks_file`. The Tokio timer waits between the tries of an outbound
 # client's call, and `httpdate` reads the key set response's Date and
 # Expires (RFC 9110 §5.6.7).
-fetch = ["dep:reqwest", "dep:httpdate", "tokio/time"]
+fetch = ["resource-server", "dep:reqwest", "dep:httpdate", "tokio/time"]
 # The tower Layer that guards an axum router (the credential check, the
 # scope check and the audit line in front of every route), the extractor of
 # the caller it admitted, and the default renderer of a refusal.
-axum = ["dep:axum", "dep:tower"]
+axum = ["resource-server", "dep:axum", "dep:tower"]
 # The OpenID Connect relying-party client of an operator console: the
 # authorization code flow with PKCE, the ID Token check, the refresh grant,
 # revocation and RP-initiated logout, with `private_key_jwt` client
@@ -43,11 +71,11 @@ oidc = ["fetch", "dep:x509-parser"]
 openehr-scopes = []
 # The grammar enforced beside the FHIR one: the `Requirement::OpenEhr` of a
 # product route, the grant rules of the draft, and the launch context `ehrId`.
-openehr = ["openehr-scopes"]
+openehr = ["openehr-scopes", "resource-server"]
 # The bounded XML reader and the Exclusive XML Canonicalization (`xml`) the
 # XML signature checks share: the eHDSI assertion check, and FerroSMART's
 # upstream SAML 2.0 login.
-xml = ["dep:roxmltree"]
+xml = ["resource-server", "dep:roxmltree"]
 # The eHDSI HP Identity Assertion and Treatment Relationship Confirmation
 # check (`federation::assertion`): the enveloped XML signature by a trusted
 # signer, the SOG-IS floor and the SAML Profile 10.0.0 §2 and §4 rules, for
@@ -56,44 +84,49 @@ ehdsi-assertion = ["xml", "dep:x509-parser"]
 # Constructors a downstream crate's tests build values with that only a
 # token would otherwise carry, such as `federation::External::new` for the
 # two external caller kinds. A product never enables it outside its tests.
-test-values = []
+test-values = ["resource-server"]
 # `config::TlsBuilder` over `ferrohealth-server`'s `tls_client::TlsClient`, the
 # reader of every product's outbound TLS tables, so a product hands it to
 # `resolve` and writes no glue.
-server-tls = ["dep:ferrohealth-server"]
+server-tls = ["resource-server", "dep:ferrohealth-server"]
 # `schemars::JsonSchema` on the configuration sections, for a product that
 # generates its configuration reference from its types.
-schema = ["dep:schemars", "ferrohealth-config/schema"]
+schema = ["resource-server", "dep:schemars", "ferrohealth-config/schema"]
 
-# Everything but the grammar is the resource server, which a browser never
-# runs, so it is compiled for every target but the browser's.
+# The serde form of `jws::algorithm::Algorithm`, and of the resource
+# server's configuration and claims.
+[dependencies]
+serde = { workspace = true, optional = true }
+
+# The resource server, which a browser never runs, so its dependencies are
+# compiled for every target but the browser's.
 [target.'cfg(not(all(target_arch = "wasm32", target_os = "unknown")))'.dependencies]
-argon2.workspace = true
-aws-lc-rs = { workspace = true, features = ["ring-io"] }
-base64.workspace = true
-ferrohealth-config.workspace = true
+argon2 = { workspace = true, optional = true }
+aws-lc-rs = { workspace = true, optional = true, features = ["ring-io"] }
+base64 = { workspace = true, optional = true }
+ferrohealth-config = { workspace = true, optional = true }
 ferrohealth-server = { workspace = true, optional = true }
-ferrohealth-secret.workspace = true
+ferrohealth-secret = { workspace = true, optional = true }
 schemars = { workspace = true, optional = true }
-http.workspace = true
+http = { workspace = true, optional = true }
 httpdate = { workspace = true, optional = true }
-jiff.workspace = true
+jiff = { workspace = true, optional = true }
 reqwest = { workspace = true, optional = true }
-rustls.workspace = true
-secrecy.workspace = true
-serde.workspace = true
-serde_json.workspace = true
-thiserror.workspace = true
-tokio = { workspace = true, features = ["sync", "rt", "fs", "time"] }
-toml.workspace = true
-tracing.workspace = true
-url.workspace = true
+rustls = { workspace = true, optional = true }
+secrecy = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+thiserror = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true, features = ["sync", "rt", "fs", "time"] }
+toml = { workspace = true, optional = true }
+tracing = { workspace = true, optional = true }
+url = { workspace = true, optional = true }
 tower = { workspace = true, optional = true }
 axum = { workspace = true, optional = true }
 roxmltree = { workspace = true, optional = true }
 x509-parser = { workspace = true, optional = true }
 
 [dev-dependencies]
+serde_json.workspace = true
 http-body-util.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net", "io-util"] }
 tracing-subscriber.workspace = true
