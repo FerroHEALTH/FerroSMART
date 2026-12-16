@@ -12,6 +12,34 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-16
+
+This release lets a professional's token for an openEHR API be exchanged
+for a token at the CDR that API reads, sets the response compression level,
+and builds with Rust 1.100.1. No configuration changes are needed: both new
+keys are optional.
+
+### Added
+
+- `[server] compression_level`, the level gzip and Brotli compress a
+  response at, 1 (fastest) to 9 (smallest), 3 by default
+  (`ferrohealth-server` 0.17.0). Responses were compressed at gzip 6 and
+  Brotli 4 before; a level outside 1 to 9 is refused at startup (#1242).
+- An openEHR `[[ferrosmart.resource]]` can name `onward_resources`, other
+  openEHR bases a professional's token for it is exchanged for (RFC 8693).
+  A server that serves an openEHR API, such as FerroTASK, then reads its
+  CDR as the professional: the issued token keeps the subject token's
+  `sub`, its scopes stay within the subject token's and the exchange
+  ceiling, and it never outlives the subject token. A target the base does
+  not name onward is `invalid_target` (#1266).
+
+### Changed
+
+- FerroSMART builds with Rust 1.100.1 and declares Rust 1.99 as its minimum
+  supported version; it was 1.98. `ferrosmart config check` exits with the
+  code the shared configuration check returns, and the ZITADEL example
+  builds its Actions v2 target on `rust:1.100.1-trixie` (#1241).
+
 ## [0.12.2] - 2026-12-12
 
 This release puts X25519 first again in the key exchange of every client
@@ -1438,7 +1466,8 @@ Shipped with functional changes because: the `url` fix is a lockfile move on `ma
   read its token response (SMART App Launch 2.2.0, Considerations for CORS
   support). Every other origin gets no CORS header (#560).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.12.2...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.13.0...HEAD
+[0.13.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.12.2...ferrosmart-v0.13.0
 [0.12.2]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.12.1...ferrosmart-v0.12.2
 [0.12.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.12.0...ferrosmart-v0.12.1
 [0.12.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.11.1...ferrosmart-v0.12.0
