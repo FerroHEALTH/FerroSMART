@@ -3582,6 +3582,7 @@ kind = "fhir"                                 # or "openehr"
 # subject_namespace = "examples"              # openEHR only: the EHR subjects' namespace the picker looks up in
 # fhir_base = "https://ehr.example.org/fhir"  # openEHR only: the platform's FHIR base the picker finds the patient at
 # subject_system = "urn:example:mrn"          # with fhir_base: the Patient.identifier system that names the EHR's subject
+# onward_resources = ["https://cdr.example.org/openehr/v1"]  # openEHR only: the openEHR bases a professional's token for it is exchanged for (13.29)
 # purpose_header = "x-purpose-of-use"         # openEHR only, with purpose: the header a picker lookup declares it in
 # [[ferrosmart.resource.purpose]]             # openEHR only: a purpose of use a professional's picker lookup may declare
 # code = "TREAT"                              # the header's value, visible ASCII with no comma
@@ -5226,7 +5227,8 @@ its own credential the CDR would see a system caller, so it could not
 apply the person's own rules (EHDS Article 3) or name the person in its
 access record. FerroSMART therefore grants RFC 8693 token exchange of a
 patient's own token (owner decision on FerroHEALTH/FerroEHR#6419, #785)
-and of a professional's own token (#873), and a trusted assertion issuer's
+and of a professional's own token (#873), at the paired openEHR base or
+at an onward resource of the openEHR base it was issued for (#1266), and a trusted assertion issuer's
 assertion of a professional (13.35); no other subject is exchanged. Where the specification leaves the
 choice to the server, the rules below are our own design.
 
@@ -5264,6 +5266,19 @@ choice to the server, the rules below are our own design.
   grant of theirs, each with a token for that lookup alone and its access
   record, as the paired picker does; a patient with
   no EHR there is `invalid_target`.
+- **The onward resource.** A professional's token issued for an openEHR
+  base, such as the API of a server that reads its CDR as the person, is
+  exchanged for a token at one of the `onward_resources` that base names:
+  each another configured openEHR base, named once. The request names its
+  target as `resource` or `audience`, which may be left out when the base
+  names one onward resource and is `invalid_request` when it names several;
+  a target the base does not name onward, and a token for a base that names
+  none, is `invalid_target` (`rfc8693 §2.2.2`). The scopes of the subject
+  token are SMART on openEHR scopes like the issued ones, so the issued
+  scope also lies within them, `invalid_scope` beyond (`rfc8693 §2.1`); with
+  no `scope` named, it is the scopes of the ceiling that the subject token
+  and the client both admit.
+  The exchanging client's `resources` lists both bases.
 - **The issued token.** An RFC 9068 access token with the subject token's
   `sub`, `aud` the openEHR base, `client_id` the exchanging client and no
   `act`; for a patient `fhirUser` as the absolute URL of the patient at the
@@ -5278,8 +5293,8 @@ choice to the server, the rules below are our own design.
   token reads as `CallerKind::Patient` for a patient, and
   `is_the_person` for either (3.13, 3.14).
 
-The tests are `app/ferrosmart/tests/it/authorize/token_exchange.rs` and
-`onward_exchange.rs`.
+The tests are `app/ferrosmart/tests/it/authorize/token_exchange.rs`,
+`onward_exchange.rs` and `onward_resource.rs`.
 
 ### 13.30 Pushed authorization requests
 

@@ -42,6 +42,7 @@
 
 pub mod assertion_issuer;
 pub mod error;
+pub mod onward;
 pub mod settings;
 
 use std::collections::BTreeMap;
@@ -283,6 +284,10 @@ pub struct ResourceSection {
     /// With `fhir_base`, the `system` of the `Patient.identifier` whose
     /// value is the subject id of the patient's EHR in `subject_namespace`.
     pub subject_system: Option<String>,
+    /// For an openEHR server, the other openEHR bases a professional's token
+    /// for it is exchanged for (RFC 8693 §2.1), such as the CDR a server
+    /// that serves an openEHR API reads as the person; empty, none.
+    pub onward_resources: Vec<String>,
     /// For a FHIR server, how a person whose provider sends no `fhirUser`
     /// is found there by an identifier (`docs/architecture.md` §13.6
     /// item 9); empty, no search is made.
