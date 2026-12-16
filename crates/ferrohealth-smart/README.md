@@ -128,10 +128,17 @@ ferrohealth-smart = { version = "=0.44.0", features = ["axum", "openehr"] }
   end-session URL of RP-Initiated Logout. It keeps no state: the console
   stores the `PendingSignIn` and the tokens of the `SignedIn` it returns.
 
-The HTTP fetchers (the issuer's metadata, the key set over its `jwks_uri`
-and `client::cache::TokenSource`) sit behind the default `fetch` feature.
-A product built with `default-features = false` links no HTTP client and
-reads its key set from a `jwks_file`.
+The resource server sits behind the `resource-server` feature, which the
+default `fetch` feature and every other feature but `openehr-scopes` and
+`jws-algorithm` turn on. The HTTP fetchers (the issuer's metadata, the key
+set over its `jwks_uri` and `client::cache::TokenSource`) sit behind
+`fetch`. A product built with `default-features = false` and
+`resource-server` links no HTTP client and reads its key set from a
+`jwks_file`:
+
+```toml
+ferrohealth-smart = { version = "=0.45.0", default-features = false, features = ["resource-server"] }
+```
 
 The `openehr-scopes` feature builds `openehr::smart_scopes`, the SMART on
 openEHR scope grammar, which depends on nothing. Built for the browser
@@ -140,7 +147,18 @@ server and its dependencies are left out, so a browser client parses a
 scope string with the parser the resource server enforces it with:
 
 ```toml
-ferrohealth-smart = { version = "=0.44.0", default-features = false, features = ["openehr-scopes"] }
+ferrohealth-smart = { version = "=0.45.0", default-features = false, features = ["openehr-scopes"] }
+```
+
+The `jws-algorithm` feature builds `jws::algorithm::Algorithm` alone, the
+JWS signature algorithms the resource server signs and verifies with,
+with its serde form by registered name, and links `serde` and nothing
+else. A crate of settings or wire types names an algorithm by this type,
+so `none`, an HMAC name or an unknown name is refused as it is read
+(RFC 8725 §3.1, §3.2):
+
+```toml
+ferrohealth-smart = { version = "=0.45.0", default-features = false, features = ["jws-algorithm"] }
 ```
 
 With the `axum` feature, **`guard::AuthLayer`** runs the credential check,

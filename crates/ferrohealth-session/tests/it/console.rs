@@ -14,7 +14,8 @@ use axum::response::{IntoResponse as _, Response};
 use axum::routing::get;
 use ferrohealth_secret::secret::Secret;
 use ferrohealth_secret::secret_url::SecretUrl;
-use ferrohealth_session::config::{OidcSection, SessionSection};
+use ferrohealth_session::config::oidc::OidcSection;
+use ferrohealth_session::config::session::SessionSection;
 use ferrohealth_session::cookies::CookieNames;
 use ferrohealth_session::launch::LaunchSection;
 use ferrohealth_session::record::{Credential, Held};
@@ -143,6 +144,20 @@ pub(crate) async fn sign_in_accepting(
     }
     .check()
     .expect("a valid [oidc]");
+    let settings = SessionSection::default()
+        .check()
+        .expect("a valid [session]");
+    let party = oidc
+        .relying_party()
+        .await
+        .expect("the provider is discovered");
+    let sessions = Sessions::new(settings, CookieNames::for_console("synthetic_console"));
+    SignIn::new(sessions, Some(party), TestPages)
+}
+
+/// The sign-in of a console configured by `oidc`.
+pub(crate) async fn sign_in_by(oidc: OidcSection) -> SignIn<TestPages> {
+    let oidc = oidc.check().expect("a valid [oidc]");
     let settings = SessionSection::default()
         .check()
         .expect("a valid [session]");

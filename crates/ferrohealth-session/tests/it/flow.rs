@@ -8,7 +8,7 @@ use axum::Router;
 use ferrohealth_secret::secret::Secret;
 use ferrohealth_secret::secret_url::SecretUrl;
 use ferrohealth_session::config::oidc::OidcSection;
-use ferrohealth_session::config::SessionSection;
+use ferrohealth_session::config::session::SessionSection;
 use ferrohealth_session::cookies::CookieNames;
 use ferrohealth_session::record::SignedIn;
 use ferrohealth_session::routes::{Pages as _, SignIn};

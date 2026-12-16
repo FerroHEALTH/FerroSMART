@@ -17,22 +17,34 @@
 //! [`SEGMENT_LIMIT`] is decoded, and a segment is read only for the members
 //! the reader names, never into a `serde_json::Value`.
 
-#![expect(
-    clippy::disallowed_types,
-    reason = "a JOSE header, a JWK and a JWT claim set are JSON objects whose members take any JSON type (RFC 7515, RFC 7517, RFC 7519)"
+#![cfg_attr(
+    resource_server,
+    expect(
+        clippy::disallowed_types,
+        reason = "a JOSE header, a JWK and a JWT claim set are JSON objects whose members take any JSON type (RFC 7515, RFC 7517, RFC 7519)"
+    )
 )]
 
 pub mod algorithm;
+#[cfg(resource_server)]
 pub mod claims;
+#[cfg(resource_server)]
 pub mod compact;
+#[cfg(resource_server)]
 pub mod jwk;
+#[cfg(resource_server)]
 pub mod key;
+#[cfg(resource_server)]
 pub(crate) mod member;
 
+#[cfg(resource_server)]
 use base64::Engine as _;
+#[cfg(resource_server)]
 use serde_json::Map;
+#[cfg(resource_server)]
 use serde_json::Value;
 
+#[cfg(resource_server)]
 /// A JWS that cannot be read, signed or verified.
 ///
 /// No variant carries the token, a key or a claim value.
@@ -93,6 +105,7 @@ pub enum JwsError {
 /// (RFC 9964), encodes to 6170 characters, and a header carrying an
 /// ML-DSA-87 `jwk` to under 5000. The bound is the 16 KiB the refusal log line
 /// already reads of a whole token.
+#[cfg(resource_server)]
 pub const SEGMENT_LIMIT: usize = 16 * 1024;
 
 /// Returns the octets the base64url `text` of one segment encodes (RFC 7515
@@ -103,6 +116,7 @@ pub const SEGMENT_LIMIT: usize = 16 * 1024;
 /// Returns [`JwsError::TooLong`] for text longer than [`SEGMENT_LIMIT`],
 /// checked before decoding, and [`JwsError::Malformed`] for text that is no
 /// base64url without padding.
+#[cfg(resource_server)]
 pub(crate) fn segment(text: &str) -> Result<Vec<u8>, JwsError> {
     if text.len() > SEGMENT_LIMIT {
         return Err(JwsError::TooLong);
@@ -113,6 +127,7 @@ pub(crate) fn segment(text: &str) -> Result<Vec<u8>, JwsError> {
 }
 
 /// The payload members read before a signature is checked.
+#[cfg(resource_server)]
 #[derive(Debug, Default, serde::Deserialize)]
 struct UnverifiedClaims {
     /// The `iss` claim (RFC 7519 §4.1.1).
@@ -126,6 +141,7 @@ struct UnverifiedClaims {
 ///
 /// Returns [`JwsError::Payload`] for a payload that is no JSON object or
 /// repeats a member `T` names.
+#[cfg(resource_server)]
 fn read_payload<T: serde::de::DeserializeOwned>(octets: &[u8]) -> Result<T, JwsError> {
     serde_json::from_slice::<member::Object<T>>(octets)
         .map(|object| object.0)
@@ -140,6 +156,7 @@ fn read_payload<T: serde::de::DeserializeOwned>(octets: &[u8]) -> Result<T, JwsE
 ///
 /// Returns [`JwsError::Payload`] for a payload that is no JSON object or
 /// repeats `iss`.
+#[cfg(resource_server)]
 pub(crate) fn unverified_issuer(octets: &[u8]) -> Result<Option<String>, JwsError> {
     Ok(read_payload::<UnverifiedClaims>(octets)?
         .iss
@@ -155,19 +172,20 @@ pub(crate) fn unverified_issuer(octets: &[u8]) -> Result<Option<String>, JwsErro
 ///
 /// Only a token an upstream issued or verified is read this way: every claim
 /// is needed, and an unverified one is read by [`unverified_issuer`].
+#[cfg(resource_server)]
 pub(crate) fn object(text: &str) -> Option<Map<String, Value>> {
     serde_json::from_slice(&segment(text).ok()?).ok()
 }
 
-#[cfg(feature = "axum")]
+#[cfg(all(feature = "axum", resource_server))]
 /// The longest token whose header and payload a refusal log line reads.
 const NAMED_TOKEN_LIMIT: usize = 16 * 1024;
 
-#[cfg(feature = "axum")]
+#[cfg(all(feature = "axum", resource_server))]
 /// The longest value a refusal log line names.
 const NAMED_VALUE_LIMIT: usize = 256;
 
-#[cfg(feature = "axum")]
+#[cfg(all(feature = "axum", resource_server))]
 /// What a refusal log line names of a token, read without checking
 /// anything: its `iss`, its client (`client_id`, else `azp`) and its
 /// header's `kid`, each only when it is visible ASCII of a bounded length.
@@ -181,7 +199,7 @@ pub(crate) struct Named {
     pub(crate) kid: Option<String>,
 }
 
-#[cfg(feature = "axum")]
+#[cfg(all(feature = "axum", resource_server))]
 /// The payload members a refusal log line names.
 #[derive(Debug, Default, serde::Deserialize)]
 struct NamedClaims {
@@ -196,7 +214,7 @@ struct NamedClaims {
     azp: member::Member,
 }
 
-#[cfg(feature = "axum")]
+#[cfg(all(feature = "axum", resource_server))]
 /// The header members a refusal log line names.
 #[derive(Debug, Default, serde::Deserialize)]
 struct NamedHeader {
@@ -205,7 +223,7 @@ struct NamedHeader {
     kid: member::Member,
 }
 
-#[cfg(feature = "axum")]
+#[cfg(all(feature = "axum", resource_server))]
 impl Named {
     /// Returns what `token` names, empty for anything that is not a compact
     /// JWS within the bound.
@@ -246,13 +264,13 @@ impl Named {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, resource_server))]
 mod tests {
-    #[cfg(feature = "axum")]
+    #[cfg(all(feature = "axum", resource_server))]
     use super::Named;
     use super::object;
 
-    #[cfg(feature = "axum")]
+    #[cfg(all(feature = "axum", resource_server))]
     #[test]
     #[expect(
         clippy::disallowed_types,

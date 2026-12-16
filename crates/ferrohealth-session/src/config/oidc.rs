@@ -1,15 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The `[oidc]` and `[session]` sections every console embeds in its
-//! configuration.
-//!
-//! Both are read with `deny_unknown_fields`, every default lives in the
-//! section's `Default`, and every secret is a
-//! `ferrohealth_secret::secret::Secret` read inline or from the file its
-//! `<key>_file` sibling names. [`OidcSection::check`] and
-//! [`SessionSection::check`] refuse a section the console cannot run with,
-//! naming the key and never the secret.
+//! The `[oidc]` section: the console's client at its OpenID Provider.
 
 #![cfg_attr(
     feature = "schema",
@@ -19,104 +11,23 @@
     )
 )]
 
-use std::fmt;
-use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::time::Duration;
 
 use ferrohealth_config::tls::TlsClientSection;
 use ferrohealth_config::units::Duration as ConfigDuration;
-use ferrohealth_secret::file::{SecretError, read_secret};
 use ferrohealth_secret::secret::Secret;
 use ferrohealth_secret::secret_url::SecretUrl;
 use ferrohealth_smart::client::{PresentedTls, Reach, Tls};
 use ferrohealth_smart::config::TlsBuilder;
 use ferrohealth_smart::jws::algorithm::Algorithm;
-use ferrohealth_smart::metadata::{DiscoveryError, Http, ServerMetadata};
-use ferrohealth_smart::oidc::{OFFLINE_ACCESS, OPENID, OidcError, Provider, RelyingParty};
+use ferrohealth_smart::metadata::ServerMetadata;
+use ferrohealth_smart::oidc::{OFFLINE_ACCESS, OPENID};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-use crate::launch::{LaunchSection, LaunchSettings};
-use crate::lifetime::Lifetimes;
-
-/// Why a section was refused, or the provider could not be reached.
-///
-/// No variant carries a secret.
-#[derive(Debug, thiserror::Error)]
-#[non_exhaustive]
-pub enum ConfigError {
-    /// A secret could not be read.
-    #[error(transparent)]
-    Secret(#[from] SecretError),
-    /// A required key is empty.
-    #[error("{key} is not set")]
-    Missing {
-        /// The key.
-        key: &'static str,
-    },
-    /// A key is not a URL.
-    #[error("{key} is not a URL")]
-    Url {
-        /// The key.
-        key: &'static str,
-        /// What the parser said.
-        #[source]
-        source: url::ParseError,
-    },
-    /// A URL is not one its key admits: a provider URL that is not `https`
-    /// off loopback, or a redirection endpoint with userinfo or a fragment.
-    #[error("{key} {reason}")]
-    UrlShape {
-        /// The key.
-        key: &'static str,
-        /// What the key requires.
-        reason: &'static str,
-    },
-    /// `scopes` lacks `openid` (OpenID Connect Core 1.0 §3.1.2.1).
-    #[error("oidc.scopes must hold openid")]
-    NoOpenId,
-    /// `scopes` lists `offline_access`, which `offline_access = true` asks
-    /// for (OpenID Connect Core 1.0 §11).
-    #[error("oidc.scopes must not list offline_access; set oidc.offline_access = true")]
-    OfflineAccessScope,
-    /// A lifetime or a bound is zero.
-    #[error("{key} must be greater than zero")]
-    Zero {
-        /// The key.
-        key: &'static str,
-    },
-    /// The absolute lifetime is shorter than the idle one.
-    #[error("session.absolute_timeout must be at least session.idle_timeout")]
-    AbsoluteBeforeIdle,
-    /// `oidc.tls` names TLS material and the section was checked without
-    /// the console's TLS builder, the one reader of TLS material.
-    #[error("oidc.tls names TLS material; check the section with the console's TLS builder")]
-    TlsNotBuilt,
-    /// The console's TLS builder refused `oidc.tls`.
-    #[error("oidc.tls is refused")]
-    TlsBuild(#[source] Box<dyn std::error::Error + Send + Sync>),
-    /// An `oidc.resolve` entry is not `host=ip:port`.
-    #[error("oidc.resolve entry {index} must be host=ip:port")]
-    Resolve {
-        /// The entry's position, from zero.
-        index: usize,
-    },
-    /// The HTTP engine could not be built.
-    #[error("the OpenID Provider's client could not be built")]
-    Http(#[source] DiscoveryError),
-    /// The provider's metadata could not be read or names no endpoint the
-    /// sign-in needs.
-    #[error("the OpenID Provider could not be read")]
-    Provider(#[source] OidcError),
-    /// An `oidc.launch.context_scopes` entry is no launch context scope
-    /// (SMART App Launch 2.2.0, Scopes and Launch Context).
-    #[error("oidc.launch.context_scopes entry {index} must be a launch/<type> scope")]
-    LaunchScope {
-        /// The entry's position, from zero.
-        index: usize,
-    },
-}
+use super::client::{ClientAuthentication, OidcSettings};
+use super::{ConfigError, endpoint, provider_url, required, resolve_entry, web_url};
+use crate::launch::LaunchSection;
 
 /// `[oidc]`: the console's client at its OpenID Provider.
 ///
@@ -155,6 +66,16 @@ pub struct OidcSection {
     pub client_secret: Option<Secret>,
     /// A file holding the console's client secret.
     pub client_secret_file: Option<PathBuf>,
+    /// The console's private key, inline PEM, for a confidential client
+    /// that authenticates by `private_key_jwt` (SMART App Launch 2.2.0,
+    /// Client Authentication: Asymmetric); never set with a client secret.
+    #[cfg_attr(feature = "schema", schemars(with = "Option<String>"))]
+    pub private_key: Option<Secret>,
+    /// A file holding the console's private key PEM.
+    pub private_key_file: Option<PathBuf>,
+    /// The `kid` the console's public key is registered under; unset, its
+    /// RFC 7638 thumbprint.
+    pub kid: Option<String>,
     /// The redirection endpoint, the console's `/auth/callback`
     /// (RFC 6749 §3.1.2).
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
@@ -201,6 +122,9 @@ impl Default for OidcSection {
             client_id: String::new(),
             client_secret: None,
             client_secret_file: None,
+            private_key: None,
+            private_key_file: None,
+            kid: None,
             redirect_uri: SecretUrl::default(),
             post_logout_redirect_uri: None,
             scopes: vec![String::from(OPENID)],
@@ -211,37 +135,6 @@ impl Default for OidcSection {
             algorithms: None,
             launch: LaunchSection::default(),
         }
-    }
-}
-
-/// The checked `[oidc]`.
-#[derive(Clone)]
-pub struct OidcSettings {
-    issuer: String,
-    endpoints: ServerMetadata,
-    client_id: String,
-    client_secret: Option<Secret>,
-    redirect_uri: Url,
-    post_logout_redirect_uri: Option<Url>,
-    scopes: Vec<String>,
-    offline_access: bool,
-    tls: Tls,
-    reach: Reach,
-    timeout: Duration,
-    algorithms: Option<Vec<Algorithm>>,
-    launch: Option<LaunchSettings>,
-}
-
-impl fmt::Debug for OidcSettings {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("OidcSettings")
-            .field("issuer", &self.issuer)
-            .field("client_id", &self.client_id)
-            .field("redirect_uri", &self.redirect_uri.as_str())
-            .field("scopes", &self.scopes)
-            .field("offline_access", &self.offline_access)
-            .field("algorithms", &self.algorithms)
-            .finish_non_exhaustive()
     }
 }
 
@@ -261,7 +154,11 @@ impl OidcSection {
     /// [`ConfigError::Resolve`] for a `resolve` entry that is not
     /// `host=ip:port`, [`ConfigError::TlsNotBuilt`] when `tls` names TLS
     /// material, the errors of [`LaunchSection::check`], and the errors of
-    /// reading `client_secret`.
+    /// reading the client authentication: [`ConfigError::TwoClientAuthentications`]
+    /// for a client secret beside a private key, [`ConfigError::Missing`] for
+    /// an empty `kid` or one without a private key, [`ConfigError::Key`] for
+    /// a private key the console cannot sign with, and the errors of reading
+    /// either secret.
     pub fn check(&self) -> Result<OidcSettings, ConfigError> {
         if self.tls.names_material() {
             return Err(ConfigError::TlsNotBuilt);
@@ -353,11 +250,7 @@ impl OidcSection {
                 key: "oidc.algorithms",
             });
         }
-        let client_secret = read_secret(
-            "oidc.client_secret",
-            self.client_secret.clone(),
-            self.client_secret_file.as_deref(),
-        )?;
+        let client_authentication = ClientAuthentication::read(self)?;
         let tls = Tls {
             presented,
             min_version: self.tls.min_version,
@@ -372,7 +265,7 @@ impl OidcSection {
             issuer: issuer.to_owned(),
             endpoints,
             client_id: client_id.to_owned(),
-            client_secret,
+            client_authentication,
             redirect_uri,
             post_logout_redirect_uri,
             scopes: self.scopes.clone(),
@@ -386,294 +279,6 @@ impl OidcSection {
     }
 }
 
-impl OidcSettings {
-    /// Whether the sign-in asks for a refresh token.
-    #[must_use]
-    pub const fn offline_access(&self) -> bool {
-        self.offline_access
-    }
-
-    /// The checked `[oidc] algorithms`, the ID Token signature algorithms
-    /// the relying party accepts; `None` when the section leaves the key
-    /// out and the relying party keeps its default list.
-    #[must_use]
-    pub fn algorithms(&self) -> Option<&[Algorithm]> {
-        self.algorithms.as_deref()
-    }
-
-    /// The checked `[oidc.launch]`, `None` when the section is empty.
-    #[must_use]
-    pub const fn launch(&self) -> Option<&LaunchSettings> {
-        self.launch.as_ref()
-    }
-
-    /// The console's relying party at the provider, its endpoints discovered
-    /// unless the section names the three the sign-in needs.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`ConfigError::Http`] when the client cannot be built and
-    /// [`ConfigError::Provider`] when discovery fails or the metadata names
-    /// no authorization, token or key-set endpoint.
-    pub async fn relying_party(&self) -> Result<RelyingParty, ConfigError> {
-        let http =
-            Http::reaching(self.timeout, &self.tls, &self.reach).map_err(ConfigError::Http)?;
-        let given = &self.endpoints;
-        let complete = given.authorization_endpoint.is_some()
-            && given.token_endpoint.is_some()
-            && given.jwks_uri.is_some();
-        let metadata = if complete {
-            given.clone()
-        } else {
-            let found = http
-                .discover(&self.issuer)
-                .await
-                .map_err(|error| ConfigError::Provider(OidcError::Discovery(error)))?;
-            ServerMetadata {
-                authorization_endpoint: given
-                    .authorization_endpoint
-                    .clone()
-                    .or(found.authorization_endpoint.clone()),
-                token_endpoint: given
-                    .token_endpoint
-                    .clone()
-                    .or(found.token_endpoint.clone()),
-                jwks_uri: given.jwks_uri.clone().or(found.jwks_uri.clone()),
-                end_session_endpoint: given
-                    .end_session_endpoint
-                    .clone()
-                    .or(found.end_session_endpoint.clone()),
-                revocation_endpoint: given
-                    .revocation_endpoint
-                    .clone()
-                    .or(found.revocation_endpoint.clone()),
-                ..found
-            }
-        };
-        let provider = Provider::from_metadata(&metadata).map_err(ConfigError::Provider)?;
-        let mut party = RelyingParty::new(
-            http,
-            provider,
-            self.client_id.clone(),
-            self.redirect_uri.clone(),
-        )
-        .with_scopes(self.scopes.iter().cloned());
-        if let Some(secret) = &self.client_secret {
-            party = party.with_client_secret(secret.to_secret_string());
-        }
-        if self.offline_access {
-            party = party.with_offline_access();
-        }
-        if let Some(redirect) = &self.post_logout_redirect_uri {
-            party = party.with_post_logout_redirect_uri(redirect.clone());
-        }
-        if let Some(algorithms) = &self.algorithms {
-            party = party.with_algorithms(algorithms.iter().copied());
-        }
-        Ok(party)
-    }
-}
-
-/// Where a console keeps its sessions.
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum StoreKind {
-    /// In the console's process, bounded; the cookie carries an opaque id.
-    #[default]
-    Memory,
-}
-
-/// `[session]`: the store and the lifetimes of the console's sessions.
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[derive(Debug, Clone, Deserialize, Serialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct SessionSection {
-    /// Where the sessions are kept.
-    pub store: StoreKind,
-    /// Whether the cookies carry `Secure`, and with it the `__Host-` prefix.
-    pub secure_cookie: bool,
-    /// How long a pending sign-in waits for the provider's redirect back.
-    pub sign_in_timeout: ConfigDuration,
-    /// How many pending sign-ins a `memory` store holds; past it the oldest
-    /// is dropped.
-    pub max_sign_ins: usize,
-    /// How long a session lives with no request that counts as activity.
-    pub idle_timeout: ConfigDuration,
-    /// How long a session lives from its sign-in, whatever the activity.
-    pub absolute_timeout: ConfigDuration,
-    /// How many sessions a `memory` store holds; past it a new one is
-    /// refused.
-    pub max_sessions: usize,
-}
-
-impl Default for SessionSection {
-    fn default() -> Self {
-        Self {
-            store: StoreKind::Memory,
-            secure_cookie: true,
-            sign_in_timeout: ConfigDuration::from_mins(5),
-            max_sign_ins: 1000,
-            idle_timeout: ConfigDuration::from_mins(30),
-            absolute_timeout: ConfigDuration::from_hours(12),
-            max_sessions: 10_000,
-        }
-    }
-}
-
-/// The checked `[session]`.
-#[derive(Clone)]
-pub struct SessionSettings {
-    pub(crate) max_sign_ins: usize,
-    pub(crate) max_sessions: usize,
-    pub(crate) secure_cookie: bool,
-    pub(crate) sign_in_timeout: Duration,
-    pub(crate) lifetimes: Lifetimes,
-}
-
-impl fmt::Debug for SessionSettings {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("SessionSettings")
-            .field("max_sign_ins", &self.max_sign_ins)
-            .field("max_sessions", &self.max_sessions)
-            .field("secure_cookie", &self.secure_cookie)
-            .field("sign_in_timeout", &self.sign_in_timeout)
-            .field("lifetimes", &self.lifetimes)
-            .finish_non_exhaustive()
-    }
-}
-
-impl SessionSettings {
-    /// The lifetimes of every session.
-    #[must_use]
-    pub const fn lifetimes(&self) -> Lifetimes {
-        self.lifetimes
-    }
-
-    /// Whether the cookies carry `Secure` and the `__Host-` prefix.
-    #[must_use]
-    pub const fn secure_cookie(&self) -> bool {
-        self.secure_cookie
-    }
-}
-
-impl SessionSection {
-    /// Checks the section.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`ConfigError::Zero`] for a zero lifetime or bound, and
-    /// [`ConfigError::AbsoluteBeforeIdle`] for an absolute lifetime shorter
-    /// than the idle one.
-    pub fn check(&self) -> Result<SessionSettings, ConfigError> {
-        for (key, value) in [
-            ("session.sign_in_timeout", self.sign_in_timeout),
-            ("session.idle_timeout", self.idle_timeout),
-            ("session.absolute_timeout", self.absolute_timeout),
-        ] {
-            if value.is_zero() {
-                return Err(ConfigError::Zero { key });
-            }
-        }
-        if self.absolute_timeout < self.idle_timeout {
-            return Err(ConfigError::AbsoluteBeforeIdle);
-        }
-        for (key, value) in [
-            ("session.max_sign_ins", self.max_sign_ins),
-            ("session.max_sessions", self.max_sessions),
-        ] {
-            if value == 0 {
-                return Err(ConfigError::Zero { key });
-            }
-        }
-        Ok(SessionSettings {
-            max_sign_ins: self.max_sign_ins,
-            max_sessions: self.max_sessions,
-            secure_cookie: self.secure_cookie,
-            sign_in_timeout: self.sign_in_timeout.get(),
-            lifetimes: Lifetimes {
-                idle: self.idle_timeout.get(),
-                absolute: self.absolute_timeout.get(),
-            },
-        })
-    }
-}
-
-/// `value` of `key`, refused when empty.
-fn required<'a>(key: &'static str, value: &'a str) -> Result<&'a str, ConfigError> {
-    let value = value.trim();
-    if value.is_empty() {
-        Err(ConfigError::Missing { key })
-    } else {
-        Ok(value)
-    }
-}
-
-/// `value` of `key` as a URL.
-fn url(key: &'static str, value: &str) -> Result<Url, ConfigError> {
-    Url::parse(value).map_err(|source| ConfigError::Url { key, source })
-}
-
-/// An optional provider endpoint, checked as [`provider_url`] and kept as
-/// written.
-fn endpoint(key: &'static str, value: Option<&str>) -> Result<Option<String>, ConfigError> {
-    value
-        .map(|text| provider_url(key, text).map(|_| text.to_owned()))
-        .transpose()
-}
-
-/// `value` of `key` as an `http` or `https` URL with a host and no userinfo.
-fn web_url(key: &'static str, value: &str) -> Result<Url, ConfigError> {
-    let parsed = url(key, value)?;
-    let shape = |reason| Err(ConfigError::UrlShape { key, reason });
-    if !matches!(parsed.scheme(), "http" | "https") {
-        return shape("must be an http or https URL");
-    }
-    if parsed.host().is_none() {
-        return shape("must name a host");
-    }
-    if !parsed.username().is_empty() || parsed.password().is_some() {
-        return shape("must not carry userinfo");
-    }
-    Ok(parsed)
-}
-
-/// `value` of `key` as a provider URL: `https`, or `http` on a loopback host.
-pub(crate) fn provider_url(key: &'static str, value: &str) -> Result<Url, ConfigError> {
-    let parsed = web_url(key, value)?;
-    // NOTE: RFC 6749 §3.1: the authorization server MUST require TLS at its authorization
-    // endpoint, so plain `http` is admitted only on loopback.
-    if parsed.scheme() == "https" || is_loopback(&parsed) {
-        Ok(parsed)
-    } else {
-        Err(ConfigError::UrlShape {
-            key,
-            reason: "must be an https URL unless its host is loopback",
-        })
-    }
-}
-
-/// Whether `url` names a loopback host: `localhost`, `127.0.0.0/8` or `::1`.
-fn is_loopback(url: &Url) -> bool {
-    match url.host() {
-        Some(url::Host::Domain(name)) => name == "localhost",
-        Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
-        Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
-        None => false,
-    }
-}
-
-/// The host and the address of one `resolve` entry, `host=ip:port`.
-fn resolve_entry(entry: &str) -> Option<(String, SocketAddr)> {
-    let (host, address) = entry.split_once('=')?;
-    let host = host.trim();
-    if host.is_empty() {
-        return None;
-    }
-    let address = address.trim().parse().ok()?;
-    Some((host.to_ascii_lowercase(), address))
-}
-
 #[cfg(test)]
 mod tests {
     use ferrohealth_secret::secret::Secret;
@@ -682,7 +287,7 @@ mod tests {
     use ferrohealth_smart::jws::algorithm::Algorithm;
     use ferrohealth_smart::oidc::{OFFLINE_ACCESS, OPENID};
 
-    use super::{ConfigError, OidcSection, SessionSection};
+    use super::{ConfigError, OidcSection};
 
     #[test]
     fn the_checked_algorithms_are_read_back_and_shown_with_no_secret() {
@@ -728,9 +333,7 @@ mod tests {
     }
 
     #[test]
-    fn the_sections_refuse_an_unknown_key() {
-        let refused = toml::from_str::<SessionSection>("idle_minutes = 5");
-        assert!(refused.is_err(), "deny_unknown_fields");
+    fn the_section_refuses_an_unknown_key() {
         let refused = toml::from_str::<OidcSection>("issuer = \"x\"\nclient = \"y\"");
         assert!(refused.is_err(), "deny_unknown_fields");
     }
@@ -832,68 +435,6 @@ post_logout_redirect_uri = "https://u:LOGOUT_REDIRECT_PW@console.example.org/"
             shown.is_some_and(|shown| !shown.contains("ISSUER_PW")),
             "the refusal names no password"
         );
-    }
-
-    #[test]
-    fn the_defaults_are_a_memory_store_with_secure_cookies() {
-        let section: SessionSection = toml::from_str("").expect("all defaults");
-        let settings = section.check().expect("valid");
-        assert!(settings.secure_cookie(), "Secure by default");
-        assert_eq!(1800, settings.lifetimes().idle.as_secs(), "idle");
-        assert_eq!(43_200, settings.lifetimes().absolute.as_secs(), "absolute");
-    }
-
-    #[test]
-    fn an_absolute_lifetime_shorter_than_the_idle_one_is_refused() {
-        let section = SessionSection {
-            absolute_timeout: ferrohealth_config::units::Duration::from_secs(10),
-            idle_timeout: ferrohealth_config::units::Duration::from_secs(20),
-            ..SessionSection::default()
-        };
-        assert!(matches!(
-            section.check(),
-            Err(ConfigError::AbsoluteBeforeIdle)
-        ));
-    }
-
-    #[test]
-    fn the_sealed_store_and_its_keys_are_unknown() {
-        for text in [
-            "store = \"sealed\"",
-            "key = \"a-sealing-key\"",
-            "key_file = \"/run/secrets/session-key\"",
-        ] {
-            assert!(
-                toml::from_str::<SessionSection>(text).is_err(),
-                "{text} reads"
-            );
-        }
-    }
-
-    #[test]
-    fn a_memory_store_refuses_a_zero_bound() {
-        for (key, section) in [
-            (
-                "session.max_sign_ins",
-                SessionSection {
-                    max_sign_ins: 0,
-                    ..SessionSection::default()
-                },
-            ),
-            (
-                "session.max_sessions",
-                SessionSection {
-                    max_sessions: 0,
-                    ..SessionSection::default()
-                },
-            ),
-        ] {
-            let refused = section.check();
-            assert!(
-                matches!(refused, Err(ConfigError::Zero { key: named }) if named == key),
-                "{key}: {refused:?}"
-            );
-        }
     }
 
     #[test]
@@ -1156,17 +697,6 @@ post_logout_redirect_uri = "https://u:LOGOUT_REDIRECT_PW@console.example.org/"
                 "{retired} is no key of [oidc]"
             );
         }
-        for retired in [
-            "sign_in_timeout_s = 60",
-            "idle_timeout_s = 60",
-            "absolute_timeout_s = 600",
-        ] {
-            assert!(
-                toml::from_str::<SessionSection>(retired).is_err(),
-                "{retired} is no key of [session]"
-            );
-        }
-        assert!(toml::from_str::<SessionSection>("idle_timeout = 60").is_err());
     }
 
     #[test]
