@@ -22,10 +22,10 @@ callback, and the session once the sign-in completes.
 
 ```toml
 [dependencies]
-ferrohealth-session = { version = "=0.42.0", features = ["axum"] }
+ferrohealth-session = { version = "=0.43.0", features = ["axum"] }
 
 [dev-dependencies]
-ferrohealth-session = { version = "=0.42.0", features = ["axum", "test-clock"] }
+ferrohealth-session = { version = "=0.43.0", features = ["axum", "test-clock"] }
 ```
 
 ```toml
