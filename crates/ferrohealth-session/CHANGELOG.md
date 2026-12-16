@@ -14,7 +14,55 @@ and this project adheres to
 
 ## [Unreleased]
 
-## [0.43.0] - Unreleased
+## [0.43.0] - 2026-12-16
+
+A console moves from `=0.42.0` to `=0.43.0` together with
+`ferrohealth-smart` `=0.45.0`. Its configuration types move into
+`config::oidc`, `config::client` and `config::session`, and
+`SignedIn::from_oidc` takes the requested scopes.
+
+### Added
+
+- A console authenticates at the token endpoint by `private_key_jwt`
+  (SMART App Launch 2.2.0, Client Authentication: Asymmetric): the `[oidc]`
+  keys `private_key` or `private_key_file` and `kid` name its key, never
+  beside a client secret. Every code exchange, refresh and revocation
+  carries a fresh RFC 7523 assertion signed with an algorithm the
+  provider's `token_endpoint_auth_signing_alg_values_supported` lists, RSA,
+  ECDSA, `EdDSA` or ML-DSA, and the console refuses to start when the
+  provider does not list `private_key_jwt` or no algorithm the key signs
+  with (#1253).
+- SMART App Launch 2.2.0 EHR and standalone launches: `[oidc.launch]`
+  names the trusted issuers, the standalone `audience` and the launch
+  context scopes; `GET /launch` takes the EHR's `iss` and `launch`, refuses
+  an untrusted `iss` or one whose SMART configuration names another
+  authorization server, and asks with `launch`, the `launch` scope and
+  `aud`; `GET /login` asks with the configured `aud` and context scopes.
+  A session keeps a launch context parameter only for a context scope it
+  asked for (`Session::context`), and none when it asked for none.
+  Breaking: `SignedIn::from_oidc` takes the requested scopes, `OidcSection`
+  has the `launch` member, and a console wires the launches with
+  `SignIn::with_launch` (#1255).
+
+### Changed
+
+- Requires `ferrohealth-smart` 0.45, whose test feature is named
+  `test-values` (#1243).
+- Breaking: `config` is split by section. A console names
+  `config::oidc::OidcSection`, `config::client::OidcSettings` and
+  `config::session::{SessionSection, SessionSettings, StoreKind}` where it
+  named `config::OidcSection` and the others; `config::ConfigError` keeps
+  its path and gains `TwoClientAuthentications`, `Key`,
+  `PrivateKeyJwtNotOffered` and `NoSigningAlgorithm` (#1253).
+
+### Fixed
+
+- An `invalid_grant` answer from the token endpoint to the code exchange, a
+  code that expired or a verifier that does not match it, ends the sign-in
+  as `Stopped::Rejected` (401) and `Stopped::retry` offers a fresh sign-in;
+  it was `NotCompleted` (502), which named the provider as failing
+  (RFC 6749 §5.2, RFC 7636 §4.6). Breaking: `Stopped::retry` is no longer
+  a `const fn` (#1257).
 
 ## [0.42.0] - 2026-12-14
 
@@ -656,7 +704,8 @@ FerroHEALTH operator consoles, over the relying party of `ferrohealth-smart`
   its request's `record::Held` and the `routes::Pages` trait a console draws
   a stopped sign-in through.
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-session-v0.42.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-session-v0.43.0...HEAD
+[0.43.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-session-v0.42.0...ferrohealth-session-v0.43.0
 [0.42.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-session-v0.41.0...ferrohealth-session-v0.42.0
 [0.41.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-session-v0.40.0...ferrohealth-session-v0.41.0
 [0.40.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-session-v0.39.0...ferrohealth-session-v0.40.0
