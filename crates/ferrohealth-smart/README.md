@@ -11,7 +11,7 @@ authorization server.
 
 ```toml
 [dependencies]
-ferrohealth-smart = { version = "=0.44.0", features = ["axum", "openehr"] }
+ferrohealth-smart = { version = "=0.45.0", features = ["axum", "openehr"] }
 ```
 
 ## What it does
