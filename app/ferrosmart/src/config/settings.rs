@@ -75,6 +75,9 @@ pub struct Settings {
     pub subject_namespaces: BTreeMap<String, String>,
     /// The FHIR base each openEHR base that names one is paired with.
     pub pairings: BTreeMap<String, Pairing>,
+    /// The openEHR bases a professional's token for each openEHR base that
+    /// names any is exchanged for.
+    pub onward_resources: BTreeMap<String, Vec<String>>,
     /// The purposes of use each openEHR base that names any accepts.
     pub purposes: BTreeMap<String, Purposes>,
     /// The `fhirUser` lookups of each FHIR base that names any
@@ -295,6 +298,7 @@ impl Config {
             token_algorithms: token_algorithms(&section.resource, &keys)?,
             subject_namespaces: subject_namespaces(&section.resource)?,
             pairings: pairings(&section.resource)?,
+            onward_resources: crate::config::onward::onward_resources(&section.resource)?,
             purposes: purposes(&section.resource)?,
             fhir_user_lookups: fhir_user_lookups(&section.resource)?,
             patient_indexes: patient_indexes(&section.resource)?,

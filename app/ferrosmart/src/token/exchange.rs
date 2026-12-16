@@ -1,9 +1,12 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The token exchange of a person's own token for a token at the openEHR
-//! base paired with its FHIR base (RFC 8693 §2; `docs/architecture.md`
-//! §13.29).
+//! The token exchange of a person's own token for a token at another base
+//! (RFC 8693 §2; `docs/architecture.md` §13.29).
+//!
+//! The other base is the openEHR base paired with the token's FHIR base,
+//! or, for a professional's token at an openEHR base, an onward resource
+//! that base names.
 //!
 //! A product that serves a person at a FHIR base reads the CDR at the
 //! paired openEHR base as them, so the CDR applies the person's own rules
@@ -93,7 +96,15 @@ pub(super) async fn token_exchange(
     let not_a_person = Refusal::request("the subject token is not a person's own");
     let grant = record.grant.as_ref().ok_or(not_a_person.clone())?;
     let subject = Subject::of(&record.audience, grant).ok_or(not_a_person)?;
-    let scope = exchanged_scope(&client, &record.scope, form.get("scope"), &subject)?;
+    // NOTE: RFC 8693 §2.1, the issued token is no wider than the subject token, whose
+    // scopes at an openEHR base are SMART on openEHR scopes like the issued ones.
+    let held: Vec<String> = record.scope.split(' ').map(str::to_owned).collect();
+    let bound = state
+        .settings()
+        .openehr_resources
+        .contains(&record.audience)
+        .then_some(held.as_slice());
+    let scope = exchanged_scope(&client, &record.scope, (form.get("scope"), bound), &subject)?;
     let person = crate::picker::send::Person {
         subject: &record.subject,
         fhir_user: grant.fhir_user.as_deref(),
@@ -117,13 +128,10 @@ pub(super) async fn token_exchange(
             context.insert(String::from("ehrId"), Value::String(ehr_id));
             (base, Some(patient.fhir_user.as_str()))
         }
-        Subject::Professional => {
-            let base = crate::picker::paired_base(state, &record.audience).ok_or(Refusal {
-                error: "invalid_target",
-                description: "no openEHR base is paired with the subject token's",
-            })?;
-            (base.to_owned(), grant.fhir_user.as_deref())
-        }
+        Subject::Professional => (
+            professional_target(state, &record.audience, form)?.to_owned(),
+            grant.fhir_user.as_deref(),
+        ),
     };
     target(&client, &record.audience, &base, form)?;
     let now = jiff::Timestamp::now().as_second();
@@ -307,14 +315,57 @@ fn clinical(scope: &str) -> Vec<&str> {
         .collect()
 }
 
+/// Returns the openEHR base a professional's token for `audience` is
+/// exchanged for: the base paired with the FHIR base `audience`, or the
+/// onward resource of the openEHR base `audience` that the request `form`
+/// names, or its one onward resource when the request names none.
+fn professional_target<'s>(
+    state: &'s AppState,
+    audience: &str,
+    form: &Params,
+) -> Result<&'s str, Refusal> {
+    if let Some(base) = crate::picker::paired_base(state, audience) {
+        return Ok(base);
+    }
+    let refused = |description| Refusal {
+        error: "invalid_target",
+        description,
+    };
+    let onward = state
+        .settings()
+        .onward_resources
+        .get(audience)
+        .ok_or(refused(
+            "no openEHR base is paired with or onward from the subject token's",
+        ))?;
+    // NOTE: RFC 8693 §2.2.2, a target the request names that the server will not issue
+    // for is invalid_target; `target` holds every named one to the base chosen here.
+    match form.get("resource").or_else(|| form.get("audience")) {
+        Some(named) => onward
+            .iter()
+            .find(|base| *base == named)
+            .map(String::as_str)
+            .ok_or(refused(
+                "the target is not an onward resource of the subject token's",
+            )),
+        None => match onward.as_slice() {
+            [one] => Ok(one.as_str()),
+            _ => Err(Refusal::request(
+                "the request names no target among several onward resources",
+            )),
+        },
+    }
+}
+
 /// Returns the scope the exchanged token carries: the `requested` scopes,
-/// or those of the `subject`'s ceiling the client's ceiling admits when none
-/// is named, each within both ceilings, and only while the subject token's
-/// `held` scope reads in the subject's context.
+/// or those of the `subject`'s ceiling the client's ceiling (and `bound`,
+/// when set) admits when none is named, each within both ceilings and
+/// `bound`, and only while the subject token's `held` scope reads in the
+/// subject's context.
 fn exchanged_scope(
     client: &Client,
     held: &str,
-    requested: Option<&str>,
+    (requested, bound): (Option<&str>, Option<&[String]>),
     subject: &Subject,
 ) -> Result<String, Refusal> {
     let invalid = |description| Refusal {
@@ -338,6 +389,7 @@ fn exchanged_scope(
         .iter()
         .copied()
         .filter(|scope| crate::scopes::admits(&client.scopes, scope))
+        .filter(|scope| bound.is_none_or(|bound| crate::scopes::admits(bound, scope)))
         .collect();
     let asked: Vec<&str> = match requested {
         Some(requested) => requested
@@ -346,7 +398,17 @@ fn exchanged_scope(
             .collect(),
         None => defaults,
     };
-    within(asked, &widest, &client.scopes)
+    let granted = within(asked, &widest, &client.scopes)?;
+    if let Some(bound) = bound
+        && !granted
+            .split(' ')
+            .all(|scope| crate::scopes::admits(bound, scope))
+    {
+        return Err(invalid(
+            "a requested scope is wider than the subject token's",
+        ));
+    }
+    Ok(granted)
 }
 
 /// Returns `asked`, each once, refused as `invalid_scope` unless every one
@@ -377,10 +439,10 @@ pub(super) fn within(
     Ok(granted.join(" "))
 }
 
-/// Checks that `client` serves the subject token's FHIR base `fhir_base`
-/// and may name the paired openEHR `base`, and that the request names no
-/// other target (RFC 8693 §2.1, `resource` and `audience`).
-fn target(client: &Client, fhir_base: &str, base: &str, form: &Params) -> Result<(), Refusal> {
+/// Checks that `client` serves the subject token's base `from` and may name
+/// the openEHR `base` the exchange issues for, and that the request names
+/// no other target (RFC 8693 §2.1, `resource` and `audience`).
+fn target(client: &Client, from: &str, base: &str, form: &Params) -> Result<(), Refusal> {
     let refused = |description| Refusal {
         error: "invalid_target",
         description,
@@ -390,10 +452,12 @@ fn target(client: &Client, fhir_base: &str, base: &str, form: &Params) -> Result
         .flatten()
     {
         if named != base {
-            return Err(refused("the target is not the paired openEHR base"));
+            return Err(refused(
+                "the target is not the openEHR base the exchange issues for",
+            ));
         }
     }
-    if !client.reaches(fhir_base) || !client.reaches(base) {
+    if !client.reaches(from) || !client.reaches(base) {
         return Err(refused("the client does not serve both bases"));
     }
     Ok(())
