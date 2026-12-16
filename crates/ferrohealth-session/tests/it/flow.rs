@@ -6,6 +6,8 @@
 
 use axum::Router;
 use ferrohealth_secret::secret::Secret;
+use ferrohealth_secret::secret_url::SecretUrl;
+use ferrohealth_session::config::oidc::OidcSection;
 use ferrohealth_session::config::SessionSection;
 use ferrohealth_session::cookies::CookieNames;
 use ferrohealth_session::record::SignedIn;
@@ -15,8 +17,9 @@ use http::{Method, StatusCode};
 
 use crate::console::{
     Browser, RESOURCE, TestPages, console, console_of, query, sign_in, sign_in_accepting,
+    sign_in_by,
 };
-use crate::provider::Provider;
+use crate::provider::{CLIENT, Provider, REDIRECT, SECRET};
 
 /// The `state`, `nonce` and challenge `GET /login?return=…` sent the
 /// browser to the provider with.
@@ -274,6 +277,66 @@ async fn a_provider_that_fails_is_a_sign_in_not_completed() {
     let mut browser = Browser::default();
     let begun = begin(&app, &mut browser, &provider).await;
     provider.mount_failing_token().await;
+    let answer = browser
+        .get(
+            &app,
+            &format!("/auth/callback?code=synthetic-code&state={}", begun.state),
+        )
+        .await;
+    assert_eq!(
+        (StatusCode::BAD_GATEWAY, "NotCompleted"),
+        (answer.status, answer.body.as_str())
+    );
+}
+
+#[tokio::test]
+async fn an_expired_code_is_a_refused_sign_in() {
+    let provider = Provider::start().await;
+    let app = console(&provider).await;
+    let mut browser = Browser::default();
+    let begun = begin(&app, &mut browser, &provider).await;
+    provider.mount_grant_refusal().await;
+    let answer = browser
+        .get(
+            &app,
+            &format!("/auth/callback?code=synthetic-code&state={}", begun.state),
+        )
+        .await;
+    // NOTE: RFC 6749 §5.2: an expired code is `invalid_grant`, a refusal of this sign-in.
+    assert_eq!(
+        (StatusCode::UNAUTHORIZED, "Rejected"),
+        (answer.status, answer.body.as_str())
+    );
+    assert!(
+        !browser.jar.contains_key("__Host-synthetic_console_session"),
+        "no session"
+    );
+    provider.server.verify().await;
+}
+
+#[tokio::test]
+async fn a_token_endpoint_that_cannot_be_reached_is_a_sign_in_not_completed() {
+    let provider = Provider::start().await;
+    let closed = std::net::TcpListener::bind("127.0.0.1:0")
+        .and_then(|listener| listener.local_addr())
+        .expect("a free port");
+    let uri = provider.uri();
+    let app = console_of(
+        sign_in_by(OidcSection {
+            issuer: SecretUrl::new(uri.clone()),
+            authorization_endpoint: Some(SecretUrl::new(format!("{uri}/authorize"))),
+            token_endpoint: Some(SecretUrl::new(format!("http://{closed}/token"))),
+            jwks_uri: Some(SecretUrl::new(format!("{uri}/jwks"))),
+            client_id: String::from(CLIENT),
+            client_secret: Some(Secret::new(SECRET)),
+            redirect_uri: SecretUrl::new(REDIRECT),
+            scopes: vec![String::from("openid"), String::from("profile")],
+            ..OidcSection::default()
+        })
+        .await,
+    );
+    let mut browser = Browser::default();
+    let begun = begin(&app, &mut browser, &provider).await;
     let answer = browser
         .get(
             &app,

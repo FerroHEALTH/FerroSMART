@@ -275,6 +275,27 @@ impl Provider {
             .await;
     }
 
+    /// Mounts a code exchange that refuses every code with `invalid_grant`,
+    /// as for an expired code (RFC 6749 §5.2), once.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
+    pub(crate) async fn mount_grant_refusal(&self) {
+        Mock::given(matchers::method("POST"))
+            .and(matchers::path(TOKEN))
+            .and(matchers::body_string_contains(
+                "grant_type=authorization_code",
+            ))
+            .respond_with(
+                ResponseTemplate::new(400)
+                    .set_body_json(serde_json::json!({ "error": "invalid_grant" })),
+            )
+            .expect(1)
+            .mount(&self.server)
+            .await;
+    }
+
     /// Mounts a token endpoint that fails on the provider's side.
     pub(crate) async fn mount_failing_token(&self) {
         Mock::given(matchers::method("POST"))
