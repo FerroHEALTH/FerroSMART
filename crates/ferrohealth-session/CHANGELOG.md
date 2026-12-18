@@ -14,7 +14,17 @@ and this project adheres to
 
 ## [Unreleased]
 
-## [0.44.0] - Unreleased
+## [0.44.0] - 2026-12-18
+
+A console moves from `=0.43.0` to `=0.44.0` together with `ferrohealth-ui`
+0.7.0, whose `view::session::Left` the session watch now returns.
+
+### Changed
+
+- Breaking: `ferrohealth-session` builds on `ferrohealth-ui` 0.7.0, so
+  `Session::left()` and `Sessions::left()` return ferrohealth-ui 0.7's
+  `view::session::Left`. A console moves to `ferrohealth-ui` 0.7.0 and to
+  `=0.44.0` together (#1276).
 
 ## [0.43.0] - 2026-12-16
 
@@ -706,7 +716,8 @@ FerroHEALTH operator consoles, over the relying party of `ferrohealth-smart`
   its request's `record::Held` and the `routes::Pages` trait a console draws
   a stopped sign-in through.
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-session-v0.43.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-session-v0.44.0...HEAD
+[0.44.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-session-v0.43.0...ferrohealth-session-v0.44.0
 [0.43.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-session-v0.42.0...ferrohealth-session-v0.43.0
 [0.42.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-session-v0.41.0...ferrohealth-session-v0.42.0
 [0.41.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrohealth-session-v0.40.0...ferrohealth-session-v0.41.0
