@@ -75,9 +75,9 @@ ferrobridge-validator = "0.39.0"
 fhir-types = { version = "0.10.0", default-features = false, features = ["r4"] }
 # ferrohealth-session: the session cookie, and the session-watch wire
 # FerroUI's script reads. Verified against
-# crates.io on 2026-11-23.
+# crates.io on 2026-12-18.
 cookie = { version = "0.18.3", default-features = false }
-ferrohealth-ui = { version = "0.6.6", default-features = false }
+ferrohealth-ui = { version = "0.7.0", default-features = false }
 # The framework integrations, each behind its feature.
 tower = { version = "0.5.3", default-features = false }
 axum = { version = "0.8.9", default-features = false }

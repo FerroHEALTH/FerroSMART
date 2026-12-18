@@ -14,6 +14,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.44.0] - Unreleased
+
 ## [0.43.0] - 2026-12-16
 
 A console moves from `=0.42.0` to `=0.43.0` together with
