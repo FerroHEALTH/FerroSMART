@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The sign-in routes as an axum router, and the middleware every page sits
-//! behind.
+//! The sign-in routes, and the layer every page sits behind, for an axum
+//! router or a Laravel for Rust console.
 //!
 //! - `GET /login` mints the `state`, the `nonce` and the PKCE verifier
 //!   through the relying party, keeps them as a pending sign-in with the page
@@ -28,24 +28,34 @@
 //! - `GET /session` reads what the session has left and never counts as
 //!   activity, `POST /session` extends the idle lifetime, and both answer
 //!   `401` once the session is gone, with an RFC 9457 problem whose `detail`
-//!   the console words ([`Pages::session_gone`]): the wire of FerroUI's
-//!   session watch.
+//!   the console words ([`Pages::session_gone`]): the wire of the
+//!   console's session watch.
+//!
+//! Each route is a handler that reads the [`SignIn`] from the request's
+//! extensions, where [`SessionLayer`] puts it. An axum console merges
+//! [`router`] and wraps its pages in the layer; a Laravel for Rust console
+//! registers the handlers on its `web` routes and appends the layer to its
+//! `web` group through `laravel::http::layer`.
 //!
 //! A `POST` is taken only from the console's own pages, which the console's
-//! stack holds (`ferrohealth_server::same_origin`). Every answer is
-//! `Cache-Control: no-store`. The console draws every stopped sign-in through
-//! its [`Pages`], in its own locale.
+//! stack holds: `ferrohealth_server::same_origin` in an axum console, the
+//! `web` group's `PreventRequestForgery` in a Laravel for Rust one. Every
+//! answer is `Cache-Control: no-store`. The console draws every stopped
+//! sign-in through its [`Pages`], in its own locale, as an HTML page or as
+//! the data of an Inertia page.
 
 #![expect(
     clippy::disallowed_types,
     reason = "an ID token and the provider's metadata are JSON objects whose members take any JSON type (OpenID Connect Core 1.0, Discovery 1.0)"
 )]
 
+use std::convert::Infallible;
 use std::future::Future;
+use std::pin::Pin;
+use std::task::{Context, Poll};
 
 use axum::Router;
-use axum::extract::{Query, Request, State};
-use axum::middleware::Next;
+use axum::extract::{Extension, Query, Request};
 use axum::response::{IntoResponse as _, Response};
 use axum::routing::{get, post};
 use ferrohealth_smart::oidc::{AuthorizationRequest, Callback, OidcError, RelyingParty};
@@ -53,6 +63,7 @@ use http::header::{CACHE_CONTROL, CONTENT_TYPE, LOCATION, SET_COOKIE};
 use http::request::Parts;
 use http::{HeaderValue, Method, StatusCode};
 use serde::Deserialize;
+use tower::{Layer, Service};
 
 use crate::launch::{LaunchSettings, names_own_server};
 use crate::paths::{CALLBACK, LAUNCH, LOGIN, LOGOUT, SESSION, is_own};
@@ -108,6 +119,25 @@ impl Stopped {
         }
     }
 
+    /// The stable name of why the sign-in stopped, in `snake_case`, which a
+    /// console's page carries as data (an Inertia page's prop) and words in
+    /// its own locale; it names no claim, token or provider answer.
+    #[must_use]
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::NotConfigured => "not_configured",
+            Self::NoSignInPending => "no_sign_in_pending",
+            Self::StateMismatch => "state_mismatch",
+            Self::NoCode => "no_code",
+            Self::NoLaunch => "no_launch",
+            Self::UntrustedIssuer => "untrusted_issuer",
+            Self::Rejected(_) => "rejected",
+            Self::NotCompleted(_) => "not_completed",
+            Self::Full => "full",
+            Self::Store(_) => "store",
+        }
+    }
+
     /// Whether trying the sign-in again may help: a fresh sign-in brings a
     /// fresh code and verifier where the provider refused the grant.
     #[must_use]
@@ -124,6 +154,10 @@ impl Stopped {
 pub trait Pages: Clone + Send + Sync + 'static {
     /// The answer to a sign-in that stopped for `why`, for the request
     /// `parts`, with the status [`Stopped::status`] names.
+    ///
+    /// The crate draws no markup: a console renders the page itself, a
+    /// Laravel for Rust console as an Inertia page whose props carry
+    /// [`Stopped::code`] and [`Stopped::retry`].
     fn stopped(&self, parts: Parts, why: Stopped) -> impl Future<Output = Response> + Send;
 
     /// The path of the console's own sign-in page, which is never a return
@@ -196,7 +230,8 @@ impl<P: Pages> SignIn<P> {
     }
 }
 
-/// The sign-in routes, for a router of any state.
+/// The sign-in routes for an axum router of any state, each with the
+/// [`SignIn`] it reads.
 pub fn router<P: Pages, S: Clone + Send + Sync + 'static>(sign_in: SignIn<P>) -> Router<S> {
     Router::new()
         .route(LOGIN, get(login::<P>))
@@ -204,22 +239,90 @@ pub fn router<P: Pages, S: Clone + Send + Sync + 'static>(sign_in: SignIn<P>) ->
         .route(CALLBACK, get(callback::<P>))
         .route(LOGOUT, post(logout::<P>))
         .route(SESSION, get(watch::<P>).post(watch::<P>))
-        .with_state(sign_in)
+        .layer(Extension(sign_in))
 }
 
-/// The middleware every page sits behind.
+/// The layer every page of a console sits behind, and the sign-in routes
+/// too.
 ///
-/// Mounted with `axum::middleware::from_fn_with_state`, it renews an access
+/// It puts the [`SignIn`] into every request's extensions, where the
+/// handlers of this module read it. On a page it also renews an access
 /// token that is due, counts the request as activity, puts the request's
 /// [`crate::record::Held`] into its extensions, and sets the cookies the
-/// store answered.
-pub async fn keep_session<P: Pages>(
-    State(sign_in): State<SignIn<P>>,
-    request: Request,
-    next: Next,
-) -> Response {
+/// store answered. An axum console applies it with `Router::layer`; a
+/// Laravel for Rust console appends `laravel::http::layer(SessionLayer::new(..))`
+/// to its `web` group, after the group's own session and forgery checks.
+#[derive(Debug, Clone)]
+pub struct SessionLayer<P> {
+    sign_in: SignIn<P>,
+}
+
+impl<P: Pages> SessionLayer<P> {
+    /// The layer of `sign_in`.
+    #[must_use]
+    pub const fn new(sign_in: SignIn<P>) -> Self {
+        Self { sign_in }
+    }
+}
+
+impl<S, P: Pages> Layer<S> for SessionLayer<P> {
+    type Service = KeepSession<S, P>;
+
+    fn layer(&self, inner: S) -> Self::Service {
+        KeepSession {
+            inner,
+            sign_in: self.sign_in.clone(),
+        }
+    }
+}
+
+/// The service [`SessionLayer`] wraps around a console's routes.
+#[derive(Debug, Clone)]
+pub struct KeepSession<S, P> {
+    inner: S,
+    sign_in: SignIn<P>,
+}
+
+/// The future of [`KeepSession`].
+type Kept = Pin<Box<dyn Future<Output = Result<Response, Infallible>> + Send>>;
+
+impl<S, P> Service<Request> for KeepSession<S, P>
+where
+    S: Service<Request, Response = Response, Error = Infallible> + Clone + Send + 'static,
+    S::Future: Send,
+    P: Pages,
+{
+    type Response = Response;
+    type Error = Infallible;
+    type Future = Kept;
+
+    fn poll_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+        self.inner.poll_ready(cx)
+    }
+
+    fn call(&mut self, request: Request) -> Self::Future {
+        // NOTE: tower 0.5 `Service::poll_ready`: the ready service is the one this call takes,
+        // and a clone stays behind for the next.
+        let fresh = self.inner.clone();
+        let ready = std::mem::replace(&mut self.inner, fresh);
+        Box::pin(keep(self.sign_in.clone(), request, ready))
+    }
+}
+
+/// Runs `request` through `inner` with the session kept as
+/// [`SessionLayer`] says.
+async fn keep<S, P>(
+    sign_in: SignIn<P>,
+    mut request: Request,
+    mut inner: S,
+) -> Result<Response, Infallible>
+where
+    S: Service<Request, Response = Response, Error = Infallible>,
+    P: Pages,
+{
+    request.extensions_mut().insert(sign_in.clone());
     if is_own(request.uri().path()) {
-        return next.run(request).await;
+        return inner.call(request).await;
     }
     if let Some(party) = sign_in.party() {
         match sign_in.sessions.keep_fresh(party, request.headers()).await {
@@ -230,18 +333,17 @@ pub async fn keep_session<P: Pages>(
                 tracing::warn!(%error, "an access token could not be refreshed at the OpenID Provider");
             }
             Ok(_) => {}
-            Err(error) => return store_failed(&sign_in, request, error).await,
+            Err(error) => return Ok(store_failed(&sign_in, request, error).await),
         }
     }
     match sign_in.sessions.held(request.headers()) {
         Ok(held) => {
-            let mut request = request;
             request.extensions_mut().insert(held.value);
-            let mut response = next.run(request).await;
+            let mut response = inner.call(request).await?;
             append(&mut response, held.cookies);
-            response
+            Ok(response)
         }
-        Err(error) => store_failed(&sign_in, request, error).await,
+        Err(error) => Ok(store_failed(&sign_in, request, error).await),
     }
 }
 
@@ -255,6 +357,21 @@ async fn store_failed<P: Pages>(
     sign_in.stop(parts, Stopped::Store(error), Vec::new()).await
 }
 
+/// The request's parts and the relying party that begins a sign-in, or
+/// the stop of a console with no provider configured.
+async fn configured<P: Pages>(
+    sign_in: &SignIn<P>,
+    request: Request,
+) -> Result<(Parts, &RelyingParty), Response> {
+    let (parts, _body) = request.into_parts();
+    match sign_in.party() {
+        Some(relying_party) => Ok((parts, relying_party)),
+        None => Err(sign_in
+            .stop(parts, Stopped::NotConfigured, Vec::new())
+            .await),
+    }
+}
+
 /// The query of `GET /login`.
 #[derive(Debug, Default, Deserialize)]
 struct LoginQuery {
@@ -262,12 +379,15 @@ struct LoginQuery {
     back: Option<String>,
 }
 
-async fn login<P: Pages>(State(sign_in): State<SignIn<P>>, request: Request) -> Response {
-    let (parts, _body) = request.into_parts();
-    let Some(relying_party) = sign_in.party() else {
-        return sign_in
-            .stop(parts, Stopped::NotConfigured, Vec::new())
-            .await;
+/// `GET /login`: begins a sign-in, or a SMART standalone launch with
+/// [`SignIn::with_launch`].
+pub async fn login<P: Pages>(
+    Extension(sign_in): Extension<SignIn<P>>,
+    request: Request,
+) -> Response {
+    let (parts, relying_party) = match configured(&sign_in, request).await {
+        Ok(found) => found,
+        Err(stopped) => return stopped,
     };
     // NOTE: no specification governs this: our own design; a return address that is not one
     // of the console's pages leads home, so the sign-in still begins.
@@ -294,12 +414,14 @@ struct LaunchQuery {
     launch: Option<String>,
 }
 
-async fn launch<P: Pages>(State(sign_in): State<SignIn<P>>, request: Request) -> Response {
-    let (parts, _body) = request.into_parts();
-    let Some(relying_party) = sign_in.party() else {
-        return sign_in
-            .stop(parts, Stopped::NotConfigured, Vec::new())
-            .await;
+/// `GET /launch`: a SMART EHR launch.
+pub async fn launch<P: Pages>(
+    Extension(sign_in): Extension<SignIn<P>>,
+    request: Request,
+) -> Response {
+    let (parts, relying_party) = match configured(&sign_in, request).await {
+        Ok(found) => found,
+        Err(stopped) => return stopped,
     };
     // NOTE: SMART App Launch 2.2.0, App Launch, Launch App: EHR Launch: `iss` and `launch` are
     // both required, so a query that does not read carries neither.
@@ -364,7 +486,12 @@ async fn begin<P: Pages>(
         Err(error) => sign_in.stop(parts, Stopped::Store(error), Vec::new()).await,
     }
 }
-async fn callback<P: Pages>(State(sign_in): State<SignIn<P>>, request: Request) -> Response {
+/// `GET /auth/callback`: the provider's redirect back, which completes the
+/// sign-in.
+pub async fn callback<P: Pages>(
+    Extension(sign_in): Extension<SignIn<P>>,
+    request: Request,
+) -> Response {
     let (parts, _body) = request.into_parts();
     let taken = match sign_in.sessions.take_pending(&parts.headers) {
         Ok(taken) => taken,
@@ -441,7 +568,12 @@ fn refused(error: OidcError) -> Stopped {
     }
 }
 
-async fn logout<P: Pages>(State(sign_in): State<SignIn<P>>, request: Request) -> Response {
+/// `POST /logout`: ends the session and signs the operator out at the
+/// provider.
+pub async fn logout<P: Pages>(
+    Extension(sign_in): Extension<SignIn<P>>,
+    request: Request,
+) -> Response {
     let (parts, _body) = request.into_parts();
     let ended = match sign_in.sessions.end(&parts.headers) {
         Ok(ended) => ended,
@@ -467,8 +599,10 @@ async fn logout<P: Pages>(State(sign_in): State<SignIn<P>>, request: Request) ->
     redirect(&location, ended.cookies)
 }
 
-async fn watch<P: Pages>(
-    State(sign_in): State<SignIn<P>>,
+/// `GET` and `POST /session`: the session watch; a `POST` extends the idle
+/// lifetime.
+pub async fn watch<P: Pages>(
+    Extension(sign_in): Extension<SignIn<P>>,
     method: Method,
     request: Request,
 ) -> Response {

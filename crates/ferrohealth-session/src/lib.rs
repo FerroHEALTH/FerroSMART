@@ -21,7 +21,7 @@
 //!   console's tests;
 //! - [`lifetime`]: the idle and the absolute lifetime, both counted from
 //!   times the session carries, the absolute one from the sign-in time, and
-//!   what is left as FerroUI's session watch reads it;
+//!   what is left as the session watch answers it;
 //! - [`sessions::Sessions::keep_fresh`]: the refresh of an access token before
 //!   it expires;
 //! - [`launch`]: the SMART App Launch 2.2.0 EHR and standalone launches,
@@ -30,8 +30,9 @@
 //! - [`justification`]: a justification the operator stated for one object,
 //!   kept with the session until it ends;
 //! - `routes` (feature `axum`): `GET /login`, `GET /launch`,
-//!   `GET /auth/callback`, `POST /logout` and `GET`/`POST /session`, and the middleware that hands
-//!   every page what its request holds.
+//!   `GET /auth/callback`, `POST /logout` and `GET`/`POST /session` as handlers
+//!   an axum or a Laravel for Rust console mounts, and `SessionLayer`, which
+//!   hands every page what its request holds.
 //!
 //! No token, key, password, session id, `state`, `nonce` or verifier reaches a
 //! log line, a `Debug` rendering or an error message. No specification

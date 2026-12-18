@@ -8,10 +8,9 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::lifetime::{millis, seconds_up};
+use crate::lifetime::{Left, millis, seconds_up};
 use ferrohealth_secret::secret::Secret;
 use ferrohealth_smart::oidc::launch::LaunchContext;
-use ferrohealth_ui::view::session::Left;
 
 use crate::launch::kept;
 

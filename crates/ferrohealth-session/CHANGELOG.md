@@ -14,6 +14,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.45.0] - Unreleased
+
 ## [0.44.0] - 2026-12-18
 
 A console moves from `=0.43.0` to `=0.44.0` together with `ferrohealth-ui`

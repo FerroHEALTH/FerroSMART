@@ -13,6 +13,7 @@
 
 mod console;
 mod flow;
+mod laravel;
 mod launch;
 mod private_key_jwt;
 mod provider;

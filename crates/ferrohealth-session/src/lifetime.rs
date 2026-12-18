@@ -13,7 +13,20 @@
 
 use std::time::Duration;
 
-use ferrohealth_ui::view::session::Left;
+use serde::{Deserialize, Serialize};
+
+/// What a session has left, in whole seconds: the wire of the session
+/// watch (`{"idle": 840, "absolute": 27000}`).
+///
+/// Seconds left, never a deadline, so a browser clock that is wrong moves
+/// nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Left {
+    /// The seconds until the idle lifetime ends, unless the operator acts.
+    pub idle: u32,
+    /// The seconds until the absolute lifetime ends, which nothing extends.
+    pub absolute: u32,
+}
 
 /// The two lifetimes of every session of a console.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
