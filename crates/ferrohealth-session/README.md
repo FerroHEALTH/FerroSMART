@@ -14,18 +14,18 @@ callback, and the session once the sign-in completes.
 | `config` | always | `config::oidc`, `config::client` and `config::session`: the `[oidc]` and `[session]` sections, `deny_unknown_fields`, every secret through `ferrohealth-secret`'s `<key>` / `<key>_file` rule, and the console's client authentication |
 | `sessions` | always | `Sessions`, the store: bounded pools in the console's process, an opaque id in the cookie |
 | `clock` | always | `Clock`, what every lifetime is counted on (the wall clock by default), and `ManualClock` behind `test-clock`, a time a console's tests set and move and hand to `Sessions::with_clock` |
-| `lifetime` | always | the idle and the absolute lifetime, the absolute one counted from the sign-in time, and what is left as FerroUI's session watch reads it |
+| `lifetime` | always | the idle and the absolute lifetime, the absolute one counted from the sign-in time, and what is left as the session watch answers it |
 | `refresh` | always | the renewal of an access token before it expires, one at a time per session |
 | `launch` | always | `[oidc.launch]`, the trust of an EHR launch's `iss` and the launch context a session keeps for the context scopes it asked for (SMART App Launch 2.2.0) |
 | `record` | always | `SignedIn` (from an OpenID Connect sign-in or a Basic one the console checked), `Held`, `Session`, `Ended` |
-| `routes` | `axum` | `GET /login`, `GET /launch`, `GET /auth/callback`, `POST /logout`, `GET`/`POST /session`, and the middleware every page sits behind |
+| `routes` | `axum` | the handlers of `GET /login`, `GET /launch`, `GET /auth/callback`, `POST /logout` and `GET`/`POST /session`, an axum `router` of them, and `SessionLayer`, the tower layer every page sits behind |
 
 ```toml
 [dependencies]
-ferrohealth-session = { version = "=0.44.0", features = ["axum"] }
+ferrohealth-session = { version = "=0.45.0", features = ["axum"] }
 
 [dev-dependencies]
-ferrohealth-session = { version = "=0.44.0", features = ["axum", "test-clock"] }
+ferrohealth-session = { version = "=0.45.0", features = ["axum", "test-clock"] }
 ```
 
 ```toml
@@ -87,18 +87,20 @@ know.
 
 ```rust,ignore
 use ferrohealth_session::cookies::CookieNames;
-use ferrohealth_session::routes::{SignIn, keep_session, router};
+use ferrohealth_session::routes::{SessionLayer, SignIn, router};
 use ferrohealth_session::sessions::Sessions;
 
 let oidc = config.oidc.check()?;
 let sessions = Sessions::new(config.session.check()?, CookieNames::for_console("ferrobridge_console"));
 let sign_in = SignIn::new(sessions, Some(oidc.relying_party().await?), ConsolePages);
 let app = pages
-    .layer(axum::middleware::from_fn_with_state(sign_in.clone(), keep_session::<ConsolePages>))
+    .layer(SessionLayer::new(sign_in.clone()))
     .merge(router(sign_in));
 ```
 
-Every page then reads the request's `record::Held` from its extensions.
+Every page then reads the request's `record::Held` from its extensions,
+and the `SignIn` itself (for `Sessions::token_for`, say) from the same
+place.
 `POST /logout` ends the session and removes its cookie whatever the
 provider: a session signed in at the provider is sent to its end-session
 endpoint with its ID Token as the hint. A session with no ID Token (a Basic
@@ -107,6 +109,70 @@ at all redirects to the console's `Pages::signed_out`. A sign-out never answers 
 console implements `routes::Pages` to draw a stopped sign-in in its own
 locale, and keeps its stack's same-origin check in front of the two `POST`
 routes.
+
+## Mounting in a Laravel for Rust console
+
+A console on Laravel for Rust (`laravel-rust` 0.4) registers the handlers
+on its `web` routes and appends `SessionLayer` to its `web` group through
+`laravel::http::layer`. Build the `SignIn` before `Application::configure`,
+since discovering the provider is async:
+
+```rust,ignore
+use ferrohealth_session::paths::{CALLBACK, LAUNCH, LOGIN, LOGOUT, SESSION};
+use ferrohealth_session::routes::{SessionLayer, callback, launch, login, logout, watch};
+use http::Method;
+use laravel::http::layer;
+
+Application::configure()
+    .with_middleware(move |middleware, _| {
+        middleware.web(|web| {
+            web.append(inertia::middleware(HandleInertiaRequests))
+                .append(layer(SessionLayer::new(sign_in)));
+        });
+    })
+    .with_routing(|routing, _| {
+        routing.web(|route| {
+            route.get(LOGIN, login::<ConsolePages>);
+            route.get(LAUNCH, launch::<ConsolePages>);
+            route.get(CALLBACK, callback::<ConsolePages>);
+            route.post(LOGOUT, logout::<ConsolePages>);
+            route.on(&[Method::GET, Method::POST], SESSION, watch::<ConsolePages>);
+        });
+    })
+```
+
+A page handler takes `Extension<record::Held>`. A console that wants
+Laravel's `Authenticate` middleware and `Authenticated<User>` extractor
+implements a `RequestGuard` that maps the request's `Held` to its operator
+type; the guard reads only what the layer put there, so the layer sits in the
+`web` group and `Authenticate` on the routes, which run after it.
+`Pages::stopped` answers with an Inertia page whose props carry the data,
+`Stopped::code` and `Stopped::retry`, and the console's React page words
+them:
+
+```rust,ignore
+let page = inertia::render("SignIn/Stopped", props! { code => why.code(), retry => why.retry() })
+    .with_status(why.status());
+std::future::ready(page.into_response().into_http())
+```
+
+What holds in such a console:
+
+- **Tokens stay in the process.** The access, refresh, ID and onward
+  tokens live in `Sessions`; the browser holds only the `__Host-` cookie
+  with an opaque id. Laravel's `EncryptCookies` encrypts that cookie too and
+  keeps its `Secure`, `HttpOnly` and `Path=/` attributes.
+- **One forgery check covers every unsafe method.** The `web` group's
+  `PreventRequestForgery` runs before the layer and refuses a `POST
+  /logout` or `POST /session` that is not same-origin (`Sec-Fetch-Site`) and
+  carries no `X-XSRF-TOKEN`, with a `403`. The crate adds no check of its
+  own, so the console never removes `PreventRequestForgery` from its `web`
+  group. `GET /launch` and `GET /auth/callback` arrive from the EHR and the
+  provider, and change only the pending sign-in their own `state` guards.
+- **Laravel's own session is separate.** It carries the CSRF token and
+  flash data, never a credential, and the sign-in does not rotate it.
+- **Laravel's social login is not used.** It sends no `nonce`, checks no
+  ID Token signature and knows no SMART App Launch.
 
 ## Deploying a console
 

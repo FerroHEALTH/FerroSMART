@@ -73,11 +73,13 @@ rustix = { version = "1.1.6", default-features = false, features = ["std", "proc
 # document model it reads, on the line the validator requires (0.7).
 ferrobridge-validator = "0.39.0"
 fhir-types = { version = "0.10.0", default-features = false, features = ["r4"] }
-# ferrohealth-session: the session cookie, and the session-watch wire
-# FerroUI's script reads. Verified against
-# crates.io on 2026-12-18.
+# ferrohealth-session: the session cookie. Verified against crates.io on
+# 2026-12-18.
 cookie = { version = "0.18.3", default-features = false }
-ferrohealth-ui = { version = "0.7.0", default-features = false }
+# The Laravel for Rust console ferrohealth-session's tests mount the
+# sign-in in, a dev-dependency only. Verified against crates.io on
+# 2026-12-18.
+laravel-rust = { version = "=0.4.0", default-features = false, features = ["inertia"] }
 # The framework integrations, each behind its feature.
 tower = { version = "0.5.3", default-features = false }
 axum = { version = "0.8.9", default-features = false }

@@ -9,7 +9,7 @@ use std::future::Future;
 
 use axum::Router;
 use axum::body::Body;
-use axum::extract::{Extension, State};
+use axum::extract::Extension;
 use axum::response::{IntoResponse as _, Response};
 use axum::routing::get;
 use ferrohealth_secret::secret::Secret;
@@ -20,8 +20,9 @@ use ferrohealth_session::cookies::CookieNames;
 use ferrohealth_session::launch::LaunchSection;
 use ferrohealth_session::record::{Credential, Held};
 use ferrohealth_session::resource::ForResource;
-use ferrohealth_session::routes::{Pages, SignIn, Stopped, keep_session, router};
+use ferrohealth_session::routes::{Pages, SessionLayer, SignIn, Stopped, router};
 use ferrohealth_session::sessions::Sessions;
+use ferrohealth_smart::oidc::RelyingParty;
 use http::header::{COOKIE, LOCATION, SET_COOKIE};
 use http::request::Parts;
 use http::{Method, Request, StatusCode};
@@ -101,7 +102,10 @@ async fn context(Extension(held): Extension<Held>) -> String {
 pub(crate) const RESOURCE: &str = "https://ehr.example.org/fhir";
 
 /// What the console's resource page says it got for [`RESOURCE`].
-async fn resource(State(sign_in): State<SignIn<TestPages>>, headers: http::HeaderMap) -> String {
+async fn resource(
+    Extension(sign_in): Extension<SignIn<TestPages>>,
+    headers: http::HeaderMap,
+) -> String {
     let party = sign_in.party().expect("a provider");
     match sign_in
         .sessions()
@@ -133,6 +137,17 @@ pub(crate) async fn sign_in_accepting(
     provider: &Provider,
     algorithms: Option<Vec<ferrohealth_smart::jws::algorithm::Algorithm>>,
 ) -> SignIn<TestPages> {
+    let (sessions, party) = store_and_party(provider, algorithms).await;
+    SignIn::new(sessions, Some(party), TestPages)
+}
+
+/// The session store and the relying party of a console at `provider`,
+/// accepting ID Tokens signed with `algorithms`, or the relying party's own
+/// list when `None`, for a console that brings its own [`Pages`].
+pub(crate) async fn store_and_party(
+    provider: &Provider,
+    algorithms: Option<Vec<ferrohealth_smart::jws::algorithm::Algorithm>>,
+) -> (Sessions, RelyingParty) {
     let oidc = OidcSection {
         issuer: SecretUrl::new(provider.uri()),
         client_id: String::from(CLIENT),
@@ -152,7 +167,7 @@ pub(crate) async fn sign_in_accepting(
         .await
         .expect("the provider is discovered");
     let sessions = Sessions::new(settings, CookieNames::for_console("synthetic_console"));
-    SignIn::new(sessions, Some(party), TestPages)
+    (sessions, party)
 }
 
 /// The sign-in of a console configured by `oidc`.
@@ -203,11 +218,8 @@ pub(crate) fn console_of(sign_in: SignIn<TestPages>) -> Router {
     Router::new()
         .route("/", get(home))
         .route("/context", get(context))
-        .route("/resource", get(resource).with_state(sign_in.clone()))
-        .layer(axum::middleware::from_fn_with_state(
-            sign_in.clone(),
-            keep_session::<TestPages>,
-        ))
+        .route("/resource", get(resource))
+        .layer(SessionLayer::new(sign_in.clone()))
         .merge(router(sign_in))
 }
 

@@ -18,7 +18,7 @@ pub const CALLBACK: &str = "/auth/callback";
 /// `POST`: ends the session and signs the operator out at the provider.
 pub const LOGOUT: &str = "/logout";
 
-/// `GET` and `POST`: the session watch FerroUI's `session` script asks.
+/// `GET` and `POST`: the session watch a console's pages ask.
 pub const SESSION: &str = "/session";
 
 /// The query parameter of [`LOGIN`] that names the page to return to.

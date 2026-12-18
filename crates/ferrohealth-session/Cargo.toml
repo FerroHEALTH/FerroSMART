@@ -4,7 +4,7 @@
 name = "ferrohealth-session"
 description = "The OpenID Connect sign-in and the session of the FerroHEALTH operator consoles: the authorization code flow with PKCE over ferrohealth-smart, a server-side session with idle and absolute lifetimes counted from the sign-in time, and the session-watch route"
 # Its own version line, released by the tag ferrohealth-session-v<version>.
-version = "0.44.0"
+version = "0.45.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -22,10 +22,11 @@ all-features = true
 
 [features]
 default = []
-# The four routes (sign-in, the provider's redirect back, sign-out and the
-# session watch) as an axum router, and the middleware that keeps a session
-# fresh and hands every page what its request holds.
-axum = ["dep:axum"]
+# The sign-in routes (sign-in, the EHR launch, the provider's redirect back,
+# sign-out and the session watch) as axum handlers and router, and the tower
+# layer that keeps a session fresh and hands every page what its request
+# holds, for an axum or a Laravel for Rust console.
+axum = ["dep:axum", "dep:tower"]
 # `clock::ManualClock`, a time a console's tests set and move and hand to
 # `Sessions::with_clock`, so a lifetime runs out without waiting for it.
 test-clock = []
@@ -41,7 +42,6 @@ ferrohealth-config.workspace = true
 schemars = { workspace = true, optional = true }
 ferrohealth-secret.workspace = true
 ferrohealth-smart = { workspace = true, features = ["oidc"] }
-ferrohealth-ui.workspace = true
 http.workspace = true
 jiff.workspace = true
 secrecy.workspace = true
@@ -52,8 +52,10 @@ tokio = { workspace = true, features = ["sync"] }
 tracing.workspace = true
 url.workspace = true
 axum = { workspace = true, optional = true, features = ["query", "json"] }
+tower = { workspace = true, optional = true }
 
 [dev-dependencies]
+laravel-rust.workspace = true
 rustls.workspace = true
 axum = { workspace = true, features = ["query", "json", "tokio"] }
 http-body-util.workspace = true
