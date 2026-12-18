@@ -357,6 +357,21 @@ async fn store_failed<P: Pages>(
     sign_in.stop(parts, Stopped::Store(error), Vec::new()).await
 }
 
+/// The request's parts and the relying party that begins a sign-in, or
+/// the stop of a console with no provider configured.
+async fn configured<P: Pages>(
+    sign_in: &SignIn<P>,
+    request: Request,
+) -> Result<(Parts, &RelyingParty), Response> {
+    let (parts, _body) = request.into_parts();
+    match sign_in.party() {
+        Some(relying_party) => Ok((parts, relying_party)),
+        None => Err(sign_in
+            .stop(parts, Stopped::NotConfigured, Vec::new())
+            .await),
+    }
+}
+
 /// The query of `GET /login`.
 #[derive(Debug, Default, Deserialize)]
 struct LoginQuery {
@@ -370,11 +385,9 @@ pub async fn login<P: Pages>(
     Extension(sign_in): Extension<SignIn<P>>,
     request: Request,
 ) -> Response {
-    let (parts, _body) = request.into_parts();
-    let Some(relying_party) = sign_in.party() else {
-        return sign_in
-            .stop(parts, Stopped::NotConfigured, Vec::new())
-            .await;
+    let (parts, relying_party) = match configured(&sign_in, request).await {
+        Ok(found) => found,
+        Err(stopped) => return stopped,
     };
     // NOTE: no specification governs this: our own design; a return address that is not one
     // of the console's pages leads home, so the sign-in still begins.
@@ -406,11 +419,9 @@ pub async fn launch<P: Pages>(
     Extension(sign_in): Extension<SignIn<P>>,
     request: Request,
 ) -> Response {
-    let (parts, _body) = request.into_parts();
-    let Some(relying_party) = sign_in.party() else {
-        return sign_in
-            .stop(parts, Stopped::NotConfigured, Vec::new())
-            .await;
+    let (parts, relying_party) = match configured(&sign_in, request).await {
+        Ok(found) => found,
+        Err(stopped) => return stopped,
     };
     // NOTE: SMART App Launch 2.2.0, App Launch, Launch App: EHR Launch: `iss` and `launch` are
     // both required, so a query that does not read carries neither.

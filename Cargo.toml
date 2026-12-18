@@ -94,7 +94,10 @@ ferrohealth-telemetry = { version = "0.6.4", default-features = false }
 ferrohealth-health = { version = "0.1.1", default-features = false }
 ehds-logging = { version = "0.50.0", default-features = false }
 ihe-atna = { version = "0.50.0", default-features = false }
-clap = { version = "4.6.7", features = ["derive"] }
+# `wrap_help` makes `term_width` take effect, so the book's CLI page wraps at
+# its fixed width in every build, the workspace's included, where
+# laravel-rust (a dev-dependency) turns the feature on anyway.
+clap = { version = "4.6.7", features = ["derive", "wrap_help"] }
 # FerroSMART's own words, beside the library's (FerroUI `docs/consoles.md`).
 fluent-templates = { version = "0.15.1", default-features = false, features = ["macros", "walkdir"] }
 # FerroSMART's state in PostgreSQL (docs/architecture.md §13.9): the driver

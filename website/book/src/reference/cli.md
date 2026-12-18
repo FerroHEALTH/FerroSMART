@@ -18,9 +18,11 @@ Usage: ferrosmart [OPTIONS] <COMMAND>
 Commands:
   serve        Serves until the process is asked to stop
   config       Works on the configuration
-  healthcheck  Asks the server running beside this process whether it is ready, and exits 0 only when it is
+  healthcheck  Asks the server running beside this process whether it is ready, and exits 0 only
+               when it is
   client       Works on the registered clients
-  subject      Prints the FerroSMART `sub` of the person `--sub` names at the provider `--upstream` names, which a resource server binds them by
+  subject      Prints the FerroSMART `sub` of the person `--sub` names at the provider `--upstream`
+               names, which a resource server binds them by
   upstream     Works on the upstream providers
   key          Works on key files
   help         Print this message or the help of the given subcommand(s)
@@ -65,7 +67,8 @@ Works on the configuration
 Usage: ferrosmart config [OPTIONS] <COMMAND>
 
 Commands:
-  check  Reads the configuration, reports every refusal with its key, and prints the running tree with every secret redacted
+  check  Reads the configuration, reports every refusal with its key, and prints the running tree
+         with every secret redacted
   help   Print this message or the help of the given subcommand(s)
 
 Options:
@@ -82,7 +85,8 @@ Options:
 ## `ferrosmart config check`
 
 ```text
-Reads the configuration, reports every refusal with its key, and prints the running tree with every secret redacted
+Reads the configuration, reports every refusal with its key, and prints the running tree with every
+secret redacted
 
 Usage: ferrosmart config check [OPTIONS]
 
@@ -123,8 +127,10 @@ Works on the registered clients
 Usage: ferrosmart client [OPTIONS] <COMMAND>
 
 Commands:
-  apply   Writes each file's client document to the registry, creating the client or replacing the one with its `client_id`
-  secret  Issues the confidential symmetric client `client_id` a new secret and prints it once (RFC 7591 §3.2.1)
+  apply   Writes each file's client document to the registry, creating the client or replacing the
+          one with its `client_id`
+  secret  Issues the confidential symmetric client `client_id` a new secret and prints it once (RFC
+          7591 §3.2.1)
   help    Print this message or the help of the given subcommand(s)
 
 Options:
@@ -141,7 +147,8 @@ Options:
 ## `ferrosmart client apply`
 
 ```text
-Writes each file's client document to the registry, creating the client or replacing the one with its `client_id`
+Writes each file's client document to the registry, creating the client or replacing the one with
+its `client_id`
 
 Usage: ferrosmart client apply [OPTIONS] <FILES>...
 
@@ -163,7 +170,8 @@ Options:
 ## `ferrosmart client secret`
 
 ```text
-Issues the confidential symmetric client `client_id` a new secret and prints it once (RFC 7591 §3.2.1)
+Issues the confidential symmetric client `client_id` a new secret and prints it once (RFC 7591
+§3.2.1)
 
 Usage: ferrosmart client secret [OPTIONS] <CLIENT_ID>
 
@@ -185,7 +193,8 @@ Options:
 ## `ferrosmart subject`
 
 ```text
-Prints the FerroSMART `sub` of the person `--sub` names at the provider `--upstream` names, which a resource server binds them by
+Prints the FerroSMART `sub` of the person `--sub` names at the provider `--upstream` names, which a
+resource server binds them by
 
 Usage: ferrosmart subject [OPTIONS] --upstream <UPSTREAM> --sub <SUB>
 
@@ -258,7 +267,8 @@ Works on key files
 Usage: ferrosmart key [OPTIONS] <COMMAND>
 
 Commands:
-  generate  Writes a fresh ML-DSA private key as PKCS#8 PEM to a new file, readable by its owner alone
+  generate  Writes a fresh ML-DSA private key as PKCS#8 PEM to a new file, readable by its owner
+            alone
   help      Print this message or the help of the given subcommand(s)
 
 Options:
