@@ -438,7 +438,7 @@ impl axum::extract::FromRequestParts<Arc<AppState>> for Answering {
 async fn challenge(answering: Answering) -> Result<Response, InteractionError> {
     let on = match answering {
         Answering::Authorization(on) => *on,
-        Answering::Logout(on) => return Ok(logout::document(&on)),
+        Answering::Logout(on) => return logout::document(&on).await,
         Answering::Manage(on) => return manage::document(&on).await,
     };
     let OnChallenge {

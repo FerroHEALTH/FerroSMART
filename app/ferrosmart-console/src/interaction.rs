@@ -187,6 +187,20 @@ pub struct LogoutChallenge {
     pub person_known: bool,
     /// Whether the browser goes back to the app afterwards.
     pub returns_to_app: bool,
+    /// Each app with live access to the person's data, empty when the
+    /// person is unknown.
+    pub apps: Vec<LogoutApp>,
+}
+
+/// An app a logout reaches.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct LogoutApp {
+    /// The app.
+    pub client_id: String,
+    /// Its registered name.
+    pub client_name: String,
+    /// Whether the logout ends all of its access.
+    pub stops: bool,
 }
 
 /// A fault of a live authorization request (13.34, The error pages).

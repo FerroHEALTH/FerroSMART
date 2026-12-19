@@ -51,6 +51,10 @@ async fn a_logout_challenge_draws_the_confirmation() {
                 "deployment": "Example Hospital",
                 "person_known": true,
                 "returns_to_app": true,
+                "apps": [
+                    { "client_id": "medication-review", "client_name": "Medication Review", "stops": false },
+                    { "client_id": "ward-board", "client_name": "Ward Board", "stops": true },
+                ],
                 "expires_at": 1_900_000_000,
             }),
         )
@@ -61,7 +65,38 @@ async fn a_logout_challenge_draws_the_confirmation() {
         .component("Auth/LogoutConfirm")
         .equals("confirm.deployment", "Example Hospital")
         .equals("confirm.appAsked", true)
-        .equals("confirm.returnsToApp", true);
+        .equals("confirm.returnsToApp", true)
+        .equals("confirm.askedBy", "Ward Board")
+        .equals("confirm.apps.0.name", "Medication Review")
+        .equals("confirm.apps.0.stops", false)
+        .equals("confirm.apps.1.name", "Ward Board")
+        .equals("confirm.apps.1.stops", true);
+}
+
+#[tokio::test]
+async fn a_logout_of_an_unknown_person_names_no_app() {
+    let console = Console::start().await.expect("the console starts");
+    console
+        .challenge(
+            200,
+            serde_json::json!({
+                "kind": "logout",
+                "client_id": "ward-board",
+                "deployment": "Example Hospital",
+                "person_known": false,
+                "returns_to_app": false,
+                "apps": [],
+                "expires_at": 1_900_000_000,
+            }),
+        )
+        .await;
+    let page = console.app.get(at()).await;
+    page.assert_ok();
+    page.assert_inertia()
+        .component("Auth/LogoutConfirm")
+        .equals("confirm.appAsked", true)
+        .equals("confirm.askedBy", serde_json::Value::Null)
+        .equals("confirm.apps", serde_json::json!([]));
 }
 
 #[tokio::test]

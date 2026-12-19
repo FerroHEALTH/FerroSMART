@@ -196,19 +196,49 @@ pub struct LogoutConfirm {
     pub deployment: String,
     /// Whether an app asked for the logout.
     pub app_asked: bool,
+    /// The name of the app that asked, when it is one the person uses.
+    pub asked_by: Option<String>,
     /// Whether the browser goes back to the app afterwards.
     pub returns_to_app: bool,
+    /// The apps the logout reaches, each with whether it stops.
+    pub apps: Vec<LogoutAppShown>,
+}
+
+/// An app on the logout confirmation.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LogoutAppShown {
+    /// The app's name.
+    pub name: String,
+    /// Whether the logout ends all of its access.
+    pub stops: bool,
 }
 
 impl LogoutConfirm {
     /// The confirmation of `document`, posting `challenge`.
     #[must_use]
     pub fn new(challenge: String, document: LogoutChallenge) -> Self {
+        let asked_by = document.client_id.as_deref().and_then(|asked| {
+            document
+                .apps
+                .iter()
+                .find(|app| app.client_id == asked)
+                .map(|app| app.client_name.clone())
+        });
         Self {
             challenge,
             deployment: document.deployment,
             app_asked: document.client_id.is_some(),
+            asked_by,
             returns_to_app: document.returns_to_app,
+            apps: document
+                .apps
+                .into_iter()
+                .map(|app| LogoutAppShown {
+                    name: app.client_name,
+                    stops: app.stops,
+                })
+                .collect(),
         }
     }
 }

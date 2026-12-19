@@ -30,6 +30,7 @@ pub(super) async fn over_two() -> (Case, Provider, TempDir) {
         patients.server.uri()
     );
     let case = Case::start_over(&Over {
+        grants: "[\"authorization_code\"]",
         ceiling: "[\"openid\", \"fhirUser\", \"user/Observation.rs\"]",
         role: "[\"user/Observation.rs\"]",
         resource: "",

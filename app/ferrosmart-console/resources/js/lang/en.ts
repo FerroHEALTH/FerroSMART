@@ -171,6 +171,10 @@ export const en = {
         confirm: 'Log out',
         stay: 'Stay signed in',
         asked: 'An app asked to log you out.',
+        askedBy: (app: string) => `${app} asked to log you out.`,
+        apps: 'Your apps',
+        stops: 'Stops now',
+        keeps: 'Keeps working while you are away',
         returns: 'Afterwards you go back to the app.',
     },
     signedOut: {

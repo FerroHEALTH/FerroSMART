@@ -56,6 +56,11 @@ const challenges: Record<string, object> = {
         deployment: 'Example Hospital',
         person_known: true,
         returns_to_app: true,
+        apps: [
+            { client_id: 'ward-board', client_name: 'Ward Board', stops: true },
+            { client_id: 'task-console', client_name: 'FerroTASK console', stops: true },
+            { client_id: 'medication-review', client_name: 'Medication Review', stops: false },
+        ],
         expires_at: 1_900_000_000,
     },
     consent: {

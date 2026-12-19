@@ -3293,6 +3293,7 @@
           "deployment",
           "person_known",
           "returns_to_app",
+          "apps",
           "expires_at"
         ],
         "properties": {
@@ -3320,6 +3321,33 @@
           "returns_to_app": {
             "type": "boolean",
             "description": "Whether the browser goes back to the app's registered `post_logout_redirect_uri` afterwards (§3)."
+          },
+          "apps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "client_id",
+                "client_name",
+                "stops"
+              ],
+              "properties": {
+                "client_id": {
+                  "type": "string",
+                  "description": "The app."
+                },
+                "client_name": {
+                  "type": "string",
+                  "description": "Its registered `client_name` (RFC 7591 §2), or its `client_id` when it registered none."
+                },
+                "stops": {
+                  "type": "boolean",
+                  "description": "Whether the accept ends all of its access: every live grant it holds is an `online_access` one. An `offline_access` grant outlives the logout."
+                }
+              },
+              "additionalProperties": false
+            },
+            "description": "Each app with live access to the person's data, by `client_id`; empty when no ID Token hint names the person."
           },
           "expires_at": {
             "type": "integer",
