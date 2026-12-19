@@ -127,6 +127,11 @@ fn the_interaction_ui_is_an_https_url_and_names_its_client() {
     let resolved = with("https://ui.example.org/consent", "ui").expect("resolves");
     let ui = resolved.expect("an interaction UI");
     assert_eq!("https://ui.example.org/consent", ui.url.as_str());
+    assert_eq!(
+        "https://ui.example.org/error",
+        ui.error_url.as_str(),
+        "the error page beside the UI"
+    );
     assert_eq!("ui", ui.client_id);
     // NOTE: RFC 6749 §3.1, TLS and no fragment.
     for url in [

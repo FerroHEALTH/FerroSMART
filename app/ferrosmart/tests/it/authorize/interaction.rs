@@ -277,6 +277,43 @@ pub(super) fn route(challenge: &str, suffix: &str) -> String {
     format!("/interaction/challenges/{challenge}{suffix}")
 }
 
+/// Returns the fault code of the UI's error page the answer `status` and
+/// `headers` send the browser to: a `303` to `error` beside the UI's URL
+/// with the code alone in the query, uncached and with no Referer.
+pub(super) fn error_code(status: StatusCode, headers: &http::HeaderMap) -> String {
+    assert_eq!(StatusCode::SEE_OTHER, status, "the fault goes to the UI");
+    let page = location(headers);
+    assert_eq!(
+        "https://ui.example.org/error",
+        format!(
+            "{}://{}{}",
+            page.scheme(),
+            page.host_str().unwrap_or_default(),
+            page.path()
+        ),
+        "the UI's error page"
+    );
+    let pairs: Vec<(String, String)> = page.query_pairs().into_owned().collect();
+    assert_eq!(1, pairs.len(), "the code alone: {page}");
+    let (name, code) = pairs.first().expect("the code");
+    assert_eq!("code", name, "{page}");
+    assert_eq!(
+        Some("no-store"),
+        headers
+            .get(header::CACHE_CONTROL)
+            .and_then(|value| value.to_str().ok()),
+        "nothing cached"
+    );
+    assert_eq!(
+        Some("no-referrer"),
+        headers
+            .get(header::REFERRER_POLICY)
+            .and_then(|value| value.to_str().ok()),
+        "no Referer"
+    );
+    code.clone()
+}
+
 /// Returns the `AuditEvent` records of `smart` whose own event is `code`.
 #[expect(
     clippy::disallowed_types,
@@ -583,17 +620,29 @@ async fn another_browser_is_refused_at_the_return_and_a_replayed_verifier_lapses
         )
         .await;
     let redirect_to = &decided["redirect_to"];
-    let (status, _) = case.back(redirect_to, None).await;
-    assert_eq!(StatusCode::FORBIDDEN, status, "no cookie, another browser");
-    let (status, _) = case
+    let (status, headers) = case.back(redirect_to, None).await;
+    assert_eq!(
+        "other_browser",
+        error_code(status, &headers),
+        "no cookie, another browser"
+    );
+    let (status, headers) = case
         .back(redirect_to, Some("synthetic-other-request"))
         .await;
-    assert_eq!(StatusCode::FORBIDDEN, status, "another request's cookie");
+    assert_eq!(
+        "other_browser",
+        error_code(status, &headers),
+        "another request's cookie"
+    );
     let (status, headers) = case.back(redirect_to, Some(&cookie)).await;
     assert_eq!(StatusCode::SEE_OTHER, status, "the browser that began it");
     assert!(param(&location(&headers), "code").is_some());
-    let (status, _) = case.back(redirect_to, Some(&cookie)).await;
-    assert_eq!(StatusCode::NOT_FOUND, status, "a verifier is used once");
+    let (status, headers) = case.back(redirect_to, Some(&cookie)).await;
+    assert_eq!(
+        "lapsed",
+        error_code(status, &headers),
+        "a verifier is used once"
+    );
     case.smart.stop().await;
 }
 

@@ -10,7 +10,7 @@
 
 use tempfile::TempDir;
 
-use super::interaction::{Case, Over, recorded, route};
+use super::interaction::{Case, Over, error_code, recorded, route};
 use super::interaction_context::holds_answer;
 use super::*;
 
@@ -106,10 +106,10 @@ async fn the_ui_chooses_the_provider_and_the_login_carries_the_hint() {
     let login = "/interaction/challenges/{challenge}/login";
     holds_answer(&case, ("post", login), (status, decided.clone())).await;
     let redirect_to = decided.get("redirect_to").expect("a redirect_to");
-    let (status, _) = case.back(redirect_to, None).await;
+    let (status, headers) = case.back(redirect_to, None).await;
     assert_eq!(
-        StatusCode::FORBIDDEN,
-        status,
+        "other_browser",
+        error_code(status, &headers),
         "another browser never begins the login"
     );
     let (status, headers) = case.back(redirect_to, Some(&cookie)).await;
@@ -125,8 +125,12 @@ async fn the_ui_chooses_the_provider_and_the_login_carries_the_hint() {
 
     let (status, _, again) = case.api(&route(&challenge, ""), Some(&ui), None).await;
     assert_eq!(StatusCode::NOT_FOUND, status, "a used challenge: {again}");
-    let (status, _) = case.back(redirect_to, Some(&cookie)).await;
-    assert_eq!(StatusCode::NOT_FOUND, status, "a verifier is used once");
+    let (status, headers) = case.back(redirect_to, Some(&cookie)).await;
+    assert_eq!(
+        "lapsed",
+        error_code(status, &headers),
+        "a verifier is used once"
+    );
     assert_eq!(1, recorded(&case.smart, "interaction-accepted").await.len());
     case.smart.stop().await;
 }
@@ -271,10 +275,10 @@ async fn a_management_visit_chooses_its_provider_through_the_ui() {
         .await;
     assert_eq!(StatusCode::OK, status, "{decided}");
     let redirect_to = decided.get("redirect_to").expect("a redirect_to");
-    let (status, _) = case.back(redirect_to, None).await;
+    let (status, headers) = case.back(redirect_to, None).await;
     assert_eq!(
-        StatusCode::FORBIDDEN,
-        status,
+        "other_browser",
+        error_code(status, &headers),
         "another browser never begins the login"
     );
     let (status, headers) = case.back(redirect_to, Some(&cookie)).await;
