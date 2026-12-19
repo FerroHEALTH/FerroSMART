@@ -29,8 +29,9 @@ use http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use serde_json::{Value, json};
 
 use crate::audit::Connected;
+use crate::authorize::fault::Fault;
 use crate::form::Params;
-use crate::pages::{self, Fault};
+use crate::pages;
 use crate::server::AppState;
 use crate::store::wallet::Answer;
 use crate::store::{Pending, Purpose};

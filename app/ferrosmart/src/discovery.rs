@@ -470,7 +470,7 @@ pub fn openid_configuration(
         );
         members.insert(
             String::from("ui_locales_supported"),
-            serde_json::json!(crate::pages::ui_locales()),
+            serde_json::json!(crate::interaction::words::ui_locales()),
         );
         members.insert(
             String::from("claims_supported"),

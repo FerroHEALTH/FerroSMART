@@ -25,9 +25,10 @@ use http::HeaderMap;
 use serde_json::{Value, json};
 
 use crate::audit::Connected;
+use crate::authorize::fault::{Fault, Faulted};
 use crate::config::settings::Interaction;
 use crate::form::Params;
-use crate::pages::{self, Fault};
+use crate::pages;
 use crate::server::AppState;
 use crate::store::interaction::{Choice, Kind, Target};
 use crate::store::{Pending, Purpose};
@@ -112,7 +113,7 @@ pub async fn faults(
     let response = next.run(request).await;
     let (Some(ui), Some(faulted)) = (
         &state.settings().interaction,
-        response.extensions().get::<pages::Faulted>(),
+        response.extensions().get::<Faulted>(),
     ) else {
         return response;
     };
@@ -151,7 +152,7 @@ pub async fn faults(
 fn sent_to_ui(state: &AppState, response: Response) -> Response {
     match (
         &state.settings().interaction,
-        response.extensions().get::<pages::Faulted>(),
+        response.extensions().get::<Faulted>(),
     ) {
         (Some(ui), Some(faulted)) => error_page(ui, faulted.error),
         _ => response,
@@ -310,7 +311,7 @@ mod tests {
     use http::{StatusCode, header};
 
     use super::{Interaction, error_page};
-    use crate::pages::Fault;
+    use crate::authorize::fault::Fault;
 
     /// Returns `fault`; the match names every marker, so a new one stops the
     /// build until it joins the list of the case.

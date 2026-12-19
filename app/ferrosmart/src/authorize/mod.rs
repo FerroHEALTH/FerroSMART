@@ -14,6 +14,7 @@
 pub mod callback;
 pub mod choose;
 pub mod consent;
+pub mod fault;
 pub mod interaction;
 pub mod manage;
 mod oidc;
@@ -28,8 +29,9 @@ use base64::Engine as _;
 use http::{HeaderMap, HeaderValue, StatusCode, header};
 use url::Url;
 
+use crate::authorize::fault::Fault;
 use crate::clients::Client;
-use crate::pages::{self, Fault};
+use crate::pages;
 use crate::server::AppState;
 use crate::store::{Pending, Purpose, StoreError};
 

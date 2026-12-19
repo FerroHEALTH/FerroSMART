@@ -23,8 +23,9 @@ use axum::response::{IntoResponse, Response};
 use http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 
 use crate::audit::Connected;
+use crate::authorize::fault::Fault;
 use crate::form::Params;
-use crate::pages::{self, Fault};
+use crate::pages;
 use crate::saml::Refusal;
 use crate::saml::request::MAX_RELAY_STATE;
 use crate::server::AppState;

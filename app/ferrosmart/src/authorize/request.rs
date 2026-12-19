@@ -13,10 +13,11 @@ use axum::extract::{RawQuery, State};
 use axum::response::Response;
 
 use crate::audit::Connected;
+use crate::authorize::fault::Fault;
 use crate::clients::{Client, GrantType};
 use crate::form::Params;
 use crate::launch::Unresolved;
-use crate::pages::{self, Fault};
+use crate::pages;
 use crate::server::AppState;
 use crate::store::{Pending, Purpose};
 

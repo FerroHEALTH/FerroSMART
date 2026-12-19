@@ -16,9 +16,10 @@
 use axum::response::Response;
 use http::HeaderName;
 
+use crate::authorize::fault::Fault;
 use crate::config::settings::PurposeOfUse;
 use crate::form::Params;
-use crate::pages::{self, Fault};
+use crate::pages;
 use crate::server::AppState;
 use crate::store::Pending;
 

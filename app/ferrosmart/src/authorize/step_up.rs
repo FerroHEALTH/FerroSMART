@@ -101,7 +101,7 @@ async fn hand_back(
 ) -> Response {
     let fresh = (random(), random(), random());
     let (Ok(upstream_state), Ok(nonce), Ok(verifier)) = fresh else {
-        return pages::fault(state, pages::Fault::Server);
+        return pages::fault(state, crate::authorize::fault::Fault::Server);
     };
     match state
         .store()
@@ -109,7 +109,7 @@ async fn hand_back(
         .await
     {
         Ok(true) => {}
-        Ok(false) => return pages::fault(state, pages::Fault::Lapsed),
+        Ok(false) => return pages::fault(state, crate::authorize::fault::Fault::Lapsed),
         Err(error) => return pages::server_error(state, &error),
     }
     match super::interaction::challenge_url(state, pending, ui, (Kind::Login, Some(detail))).await {

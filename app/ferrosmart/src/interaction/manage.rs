@@ -28,7 +28,8 @@ use http::StatusCode;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{InteractionError, Who, refuse_as, worded};
+use super::words::worded;
+use super::{InteractionError, Who, refuse_as};
 use crate::authorize::sha256;
 use crate::server::AppState;
 use crate::store::interaction::{Challenged, Kind};

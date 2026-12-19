@@ -29,10 +29,11 @@ use serde_json::Value;
 
 use super::purpose::{self, Declared};
 use super::{PickerError, enter, is_fhir_id, openehr};
+use crate::authorize::fault::Fault;
 use crate::config::settings::Pairing;
 use crate::form::Params;
 use crate::launch::context::Context;
-use crate::pages::{self, Fault};
+use crate::pages;
 use crate::server::AppState;
 use crate::store::Pending;
 

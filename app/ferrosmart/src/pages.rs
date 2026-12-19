@@ -18,7 +18,7 @@ use ferrohealth_ui::theme::Preferences;
 use ferrohealth_ui::view::button::{Variant, label};
 use ferrohealth_ui::view::error_page::{ErrorPage, Status, Way, error_page};
 use ferrohealth_ui::view::form::{check, check_field, field, fieldset};
-use ferrohealth_ui::view::scope::{Grant, Operation, ScopeGrant, scope_grants};
+use ferrohealth_ui::view::scope::{ScopeGrant, scope_grants};
 use ferrohealth_ui::view::shell::{
     Document, Footer, centred, document, ferrosmart_mark, lockup_plain,
 };
@@ -30,6 +30,7 @@ pub mod logout;
 pub mod saml;
 pub mod wallet;
 
+use crate::authorize::fault::{Fault, Faulted};
 use crate::authorize::{CONSENT_ROUTE, MANAGE_ROUTE};
 use crate::clients::Client;
 use crate::server::AppState;
@@ -45,115 +46,57 @@ fluent_templates::static_loader! {
     };
 }
 
-/// Why a page answers instead of the flow going on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Fault {
-    /// The client or its redirect URI is not registered, so the browser is
-    /// not sent back to it (RFC 6749 §4.1.2.1).
-    UnknownClient,
-    /// The redirect URI is not one the client registered.
-    UnknownRedirect,
-    /// The request lapsed or was already decided.
-    Lapsed,
-    /// The request began in another browser.
-    OtherBrowser,
-    /// The request could not be read.
-    BadRequest,
-    /// The person's own record, which their `fhirUser` names, cannot be
-    /// read, or has no EHR they may see.
-    NoOwnRecord,
-    /// The person's login does not reach the eIDAS level of assurance the
-    /// provider or the deployment holds it to.
-    Assurance,
-    /// An app that registered itself sent a request this server refuses
-    /// before the person signed in, so the browser is not sent back to it.
-    Refused,
-    /// The server failed.
-    Server,
-}
-
-/// The marker a fault page carries, which the interaction layer turns into
-/// an `error` challenge (`docs/architecture.md` §13.34).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Faulted {
-    /// The fault's code.
-    pub error: &'static str,
-    /// The roles that would grant a scope, on the no-scope page.
-    pub roles: Vec<String>,
-    /// The way back to the app with `access_denied`, on the no-scope page.
-    pub redirect_to: Option<String>,
-}
-
-impl Fault {
-    /// The fault's code, as an `error` challenge names it. No specification
-    /// governs the codes: our own design.
-    #[must_use]
-    pub const fn code(self) -> &'static str {
-        match self {
-            Self::UnknownClient => "unknown_client",
-            Self::UnknownRedirect => "unknown_redirect",
-            Self::Lapsed => "lapsed",
-            Self::OtherBrowser => "other_browser",
-            Self::BadRequest => "bad_request",
-            Self::NoOwnRecord => "no_own_record",
-            Self::Assurance => "assurance",
-            Self::Refused => "refused",
-            Self::Server => "server_error",
-        }
-    }
-
-    /// The page's status, its words' ids and the HTTP status.
-    const fn parts(self) -> (Status, StatusCode, &'static str, &'static str) {
-        match self {
-            Self::UnknownClient | Self::UnknownRedirect => (
-                Status::BadRequest,
-                StatusCode::BAD_REQUEST,
-                "fault-unknown-client",
-                "fault-unknown-client-body",
-            ),
-            Self::Lapsed => (
-                Status::NotFound,
-                StatusCode::NOT_FOUND,
-                "fault-lapsed",
-                "fault-lapsed-body",
-            ),
-            Self::OtherBrowser => (
-                Status::Forbidden,
-                StatusCode::FORBIDDEN,
-                "fault-other-browser",
-                "fault-other-browser-body",
-            ),
-            Self::BadRequest => (
-                Status::BadRequest,
-                StatusCode::BAD_REQUEST,
-                "fault-bad-request",
-                "fault-bad-request-body",
-            ),
-            Self::Refused => (
-                Status::BadRequest,
-                StatusCode::BAD_REQUEST,
-                "fault-refused",
-                "fault-refused-body",
-            ),
-            Self::NoOwnRecord => (
-                Status::Forbidden,
-                StatusCode::FORBIDDEN,
-                "fault-own-record",
-                "fault-own-record-body",
-            ),
-            Self::Assurance => (
-                Status::Forbidden,
-                StatusCode::FORBIDDEN,
-                "fault-assurance",
-                "fault-assurance-body",
-            ),
-            Self::Server => (
-                Status::Fault,
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "fault-server",
-                "fault-server-body",
-            ),
-        }
+/// Returns the status of the page of `fault`, its words' ids and the HTTP status.
+const fn parts(fault: Fault) -> (Status, StatusCode, &'static str, &'static str) {
+    match fault {
+        Fault::UnknownClient | Fault::UnknownRedirect => (
+            Status::BadRequest,
+            StatusCode::BAD_REQUEST,
+            "fault-unknown-client",
+            "fault-unknown-client-body",
+        ),
+        Fault::Lapsed => (
+            Status::NotFound,
+            StatusCode::NOT_FOUND,
+            "fault-lapsed",
+            "fault-lapsed-body",
+        ),
+        Fault::OtherBrowser => (
+            Status::Forbidden,
+            StatusCode::FORBIDDEN,
+            "fault-other-browser",
+            "fault-other-browser-body",
+        ),
+        Fault::BadRequest => (
+            Status::BadRequest,
+            StatusCode::BAD_REQUEST,
+            "fault-bad-request",
+            "fault-bad-request-body",
+        ),
+        Fault::Refused => (
+            Status::BadRequest,
+            StatusCode::BAD_REQUEST,
+            "fault-refused",
+            "fault-refused-body",
+        ),
+        Fault::NoOwnRecord => (
+            Status::Forbidden,
+            StatusCode::FORBIDDEN,
+            "fault-own-record",
+            "fault-own-record-body",
+        ),
+        Fault::Assurance => (
+            Status::Forbidden,
+            StatusCode::FORBIDDEN,
+            "fault-assurance",
+            "fault-assurance-body",
+        ),
+        Fault::Server => (
+            Status::Fault,
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "fault-server",
+            "fault-server-body",
+        ),
     }
 }
 
@@ -170,7 +113,7 @@ fn brand_lockup(state: &AppState, locale: &Locale) -> Html {
 /// Returns the page `fault` names, under FerroSMART's lockup.
 pub fn fault(state: &AppState, fault: Fault) -> Response {
     let locale = Locale::default().with_catalog(&*CATALOG);
-    let (status, code, title, body) = fault.parts();
+    let (status, code, title, body) = parts(fault);
     let page = error_page(
         &locale,
         ErrorPage {
@@ -1064,106 +1007,20 @@ fn scope_list(locale: &Locale, label: &str, scopes: &[&str]) -> Html {
         .iter()
         .map(|scope| {
             ScopeGrant::read(locale, *scope, |read| {
-                (resource_words(locale, &read.resource), read.resource == "*")
+                (
+                    crate::interaction::words::resource(&locale.tag(), &read.resource),
+                    read.resource == "*",
+                )
             })
         })
         .collect();
     let named = if extensions.is_empty() {
         Html::empty()
     } else {
-        let words = locale.lookup_with(
-            &*CATALOG,
-            "scope-extension",
-            &[("scopes", Arg::from(extensions.join(", ")))],
-        );
+        let words = crate::interaction::words::extension(&locale.tag(), &extensions.join(", "));
         Html::raw(format!("<p>{}</p>", Html::text(words)))
     };
     Html::join([scope_grants(locale, label, grants), named])
-}
-
-/// One offered scope in the plain words of a request's languages, as the
-/// interaction API hands it to an external UI (`docs/architecture.md`
-/// §13.34).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ScopeWords {
-    /// What the scope reaches or asks for, as the consent page says it.
-    pub words: String,
-    /// The operations a resource scope permits, in words; empty for any
-    /// other scope.
-    pub operations: Vec<String>,
-}
-
-/// Returns the language `pending`'s `ui_locales` ask for, as the consent
-/// page negotiates it without a browser's own (OpenID Connect Core 1.0
-/// §3.1.2.1), and the plain words of each scope of `scopes` in it.
-#[must_use]
-pub fn scope_words(pending: &Pending, scopes: &[&str]) -> (String, Vec<ScopeWords>) {
-    let locale = negotiated(&HeaderMap::new(), pending);
-    let words = scopes
-        .iter()
-        .map(|scope| {
-            if crate::scopes::is_extension(scope) {
-                let words = locale.lookup_with(
-                    &*CATALOG,
-                    "scope-extension",
-                    &[("scopes", Arg::from(*scope))],
-                );
-                return ScopeWords {
-                    words,
-                    operations: Vec::new(),
-                };
-            }
-            let read = ScopeGrant::read(&locale, *scope, |read| {
-                (
-                    resource_words(&locale, &read.resource),
-                    read.resource == "*",
-                )
-            });
-            match read.grant {
-                Grant::Granted {
-                    scope, resource, ..
-                } => ScopeWords {
-                    words: format!("{} · {resource}", scope.compartment.words(&locale).text()),
-                    operations: Operation::ALL
-                        .into_iter()
-                        .filter(|each| scope.operations.permits(*each))
-                        .map(|each| each.words(&locale).text().to_owned())
-                        .collect(),
-                },
-                Grant::Request(request) => ScopeWords {
-                    words: request.words(&locale).text().to_owned(),
-                    operations: Vec::new(),
-                },
-                Grant::Refused(why) => ScopeWords {
-                    words: why.text().to_owned(),
-                    operations: Vec::new(),
-                },
-            }
-        })
-        .collect();
-    (locale.tag(), words)
-}
-
-/// Returns the plain words for the FHIR resource type `resource` in
-/// `locale`, with the type itself after them, or the type alone when the
-/// catalog has no words for it.
-///
-/// SMART App Launch 2.2.0, Best Practices, Considerations for Scope Consent
-/// asks the authorization server to avoid jargon such as "Encounters"; the
-/// words are our own.
-fn resource_words(locale: &Locale, resource: &str) -> String {
-    use fluent_templates::Loader as _;
-    let id = format!("resource-{}", resource.to_ascii_lowercase());
-    // NOTE: a tag that does not parse, or a type the catalog lacks, has no plain words.
-    locale
-        .tag()
-        .parse::<fluent_templates::LanguageIdentifier>()
-        .ok()
-        .and_then(|language| CATALOG.try_lookup(&language, &id))
-        .map_or_else(
-            || resource.to_owned(),
-            |words| format!("{words} ({resource})"),
-        )
 }
 
 /// Returns the locale the request's `ui_locales`, then its
@@ -1186,16 +1043,6 @@ fn negotiated(headers: &HeaderMap, pending: &Pending) -> Locale {
         .collect::<Vec<_>>()
         .join(", ");
     Locale::negotiate_with(&wanted, &*CATALOG, Locale::default()).with_catalog(&*CATALOG)
-}
-
-/// Returns the languages the pages are drawn in, as BCP 47 tags: the
-/// catalog's (OpenID Connect Discovery 1.0 §3, `ui_locales_supported`).
-#[must_use]
-pub fn ui_locales() -> Vec<String> {
-    use fluent_templates::Loader as _;
-    let mut tags: Vec<String> = CATALOG.locales().map(ToString::to_string).collect();
-    tags.sort();
-    tags
 }
 
 /// Returns `content` as a whole document in the centred layout, with the
