@@ -5949,9 +5949,10 @@ sequenceDiagram
   challenge from `GET /picker`, whose `needs` lists `patient`,
   `encounter` and `purpose` as the request lacks them, with the purposes
   the base lists and the person's recent and assigned patients (13.6 item
-  4). `consent` is false when a basis of 13.6 item 6 already answers the
-  consent: the accept then carries no `scope` and no `remember`, and the
-  code rests on that basis. `GET .../patients?name=&identifier=&purpose=`
+  4), and `search_by`, what a patients search may name. `consent` is
+  false when a basis of 13.6 item 6 already answers the consent: the
+  accept then carries no `scope` and no `remember`, and the code rests
+  on that basis. `GET .../patients?name=&identifier=&purpose=`
   searches as the person at the FHIR server (the paired one for a paired
   openEHR base); at an openEHR base without a pairing it takes
   `identifier` alone as the subject id and finds at most one EHR, and

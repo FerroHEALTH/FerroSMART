@@ -73,6 +73,16 @@ pub struct ConsentInput {
     /// Whether the person asked to remember the consent.
     #[serde(default)]
     remember: bool,
+    /// Whether the page asked the consent, so the allow carries the scopes
+    /// kept and the remember choice.
+    #[serde(default)]
+    decides: bool,
+    /// The patient chosen.
+    patient: Option<String>,
+    /// The encounter chosen.
+    encounter: Option<String>,
+    /// The purpose of use's code.
+    purpose: Option<String>,
 }
 
 /// What the person decided.
@@ -86,17 +96,20 @@ pub enum Decision {
 }
 
 /// `GET /interaction`: the page of the challenge in the query.
+///
+/// # Errors
+/// Fails when a patient's identifier cannot be sealed.
 pub async fn show(
     Query(query): Query<ChallengeQuery>,
     interaction: Inject<Interaction>,
     request: Request,
-) -> Page {
+) -> laravel::Result<Page> {
     let Some(challenge) = query.challenge.as_deref().and_then(Challenge::parse) else {
-        return ended();
+        return Ok(ended());
     };
     match interaction.challenge(&challenge).await {
         Ok(document) => page(&challenge, document, &request),
-        Err(error) => failed(&error),
+        Err(error) => Ok(failed(&error)),
     }
 }
 
@@ -164,8 +177,11 @@ pub async fn consent(
     let scope = input.scope.join(" ");
     let choice = match input.decision {
         Decision::Accept => Choice::Allow(Allowance {
-            scope: &scope,
-            remember: input.remember,
+            scope: input.decides.then_some(scope.as_str()),
+            remember: input.decides.then_some(input.remember),
+            patient: input.patient.as_deref(),
+            encounter: input.encounter.as_deref(),
+            purpose: input.purpose.as_deref(),
         }),
         Decision::Reject => Choice::Reject,
     };
@@ -213,7 +229,14 @@ async fn pass_on(
         // NOTE: laravel-rust 0.4 inertia.md, "Redirects": an Inertia visit follows a
         // redirect to another origin only as a location visit.
         Ok(next) => Ok(Outcome::Away(inertia::location(next.as_str())?)),
-        Err(InteractionError::Refused { .. }) => {
+        Err(InteractionError::Refused { error, .. }) => {
+            // NOTE: 13.34, The patient, encounter and purpose: `access_denied` refuses a
+            // patient or encounter the person may not choose.
+            let notice = if error == "access_denied" {
+                "patientRefused"
+            } else {
+                notice
+            };
             let again = format!("/interaction?challenge={}", challenge.as_str());
             Ok(Outcome::Again(Redirect::to(again).with(NOTICE, notice)))
         }
@@ -224,8 +247,8 @@ async fn pass_on(
 /// The page `document`'s kind names. A request's `ui_locales` picks the
 /// language when the person chose none (OpenID Connect Core 1.0
 /// §3.1.2.1).
-fn page(challenge: &Challenge, document: Document, request: &Request) -> Page {
-    let challenge = challenge.as_str().to_owned();
+fn page(challenge: &Challenge, document: Document, request: &Request) -> laravel::Result<Page> {
+    let posted = challenge.as_str().to_owned();
     let images = request.extension::<ImageSource>();
     match document {
         Document::Login(login) => {
@@ -235,30 +258,33 @@ fn page(challenge: &Challenge, document: Document, request: &Request) -> Page {
                 .and_then(|locales| locales.split(' ').find_map(Locale::parse));
             let locale = language(request, asked);
             let step = login.step_up;
-            let sign_in = SignIn::new(challenge, login, images);
+            let sign_in = SignIn::new(posted, login, images);
             if let Some(step) = step {
                 let step_up = StepUp::new(sign_in, step);
-                return inertia::render(
+                return Ok(inertia::render(
                     "Auth/StepUp",
                     props! { stepUp => step_up, locale => locale },
-                );
+                ));
             }
-            inertia::render(
+            Ok(inertia::render(
                 "Auth/SignIn",
                 props! { signIn => sign_in, locale => locale },
-            )
+            ))
         }
         Document::Consent(consent) => {
             let locale = language(request, Locale::parse(&consent.locale));
-            let consent = ConsentPage::new(challenge, consent, images);
-            inertia::render(
+            let consent = ConsentPage::new(challenge, *consent, images)?;
+            Ok(inertia::render(
                 "Auth/Consent",
                 props! { consent => consent, locale => locale },
-            )
+            ))
         }
         Document::Logout(logout) => {
-            let confirm = LogoutConfirm::new(challenge, logout);
-            inertia::render("Auth/LogoutConfirm", props! { confirm => confirm })
+            let confirm = LogoutConfirm::new(posted, logout);
+            Ok(inertia::render(
+                "Auth/LogoutConfirm",
+                props! { confirm => confirm },
+            ))
         }
         Document::Error(error) => {
             let refused = Refused {
@@ -267,15 +293,18 @@ fn page(challenge: &Challenge, document: Document, request: &Request) -> Page {
                 roles: error.roles,
                 back: error.redirect_to,
             };
-            inertia::render("Auth/Refused", props! { refused => refused })
+            Ok(inertia::render(
+                "Auth/Refused",
+                props! { refused => refused },
+            ))
         }
         Document::Manage(manage) => {
             let locale = language(request, Locale::parse(&manage.locale));
-            let apps = ConnectedApps::new(challenge, manage);
-            inertia::render(
+            let apps = ConnectedApps::new(posted, manage);
+            Ok(inertia::render(
                 "Auth/ConnectedApps",
                 props! { apps => apps, locale => locale },
-            )
+            ))
         }
     }
 }

@@ -2573,7 +2573,8 @@
           "patient",
           "purpose",
           "purposes",
-          "patients"
+          "patients",
+          "search_by"
         ],
         "properties": {
           "kind": {
@@ -2803,6 +2804,17 @@
               }
             ],
             "description": "The person's recent and assigned patients, when a patient is needed."
+          },
+          "search_by": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "name",
+                "identifier"
+              ]
+            },
+            "description": "What a patients search may name: `name` and `identifier` at a FHIR server, `identifier` alone at an openEHR server without a pairing; empty when no patient is needed."
           }
         }
       },

@@ -28,7 +28,7 @@ use http::StatusCode;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{InteractionError, Who, refuse_as};
+use super::{InteractionError, Who, refuse_as, worded};
 use crate::authorize::sha256;
 use crate::server::AppState;
 use crate::store::interaction::{Challenged, Kind};
@@ -119,24 +119,12 @@ impl axum::extract::FromRequestParts<Arc<AppState>> for OnManage {
 /// Returns [`InteractionError::Store`] when the store cannot be read.
 pub(super) async fn document(on: &OnManage) -> Result<Response, InteractionError> {
     let (apps, recent) = crate::authorize::manage::listed(&on.state, &on.subject).await?;
-    let (locale, _) = crate::pages::scope_words(&on.pending, &[]);
+    let (locale, _) = worded(&on.pending, &[]);
     let apps: Vec<Value> = apps
         .iter()
         .map(|app| {
             let given: Vec<&str> = app.scope.split_whitespace().collect();
-            let (_, words) = crate::pages::scope_words(&on.pending, &given);
-            let scopes: Vec<Value> = given
-                .iter()
-                .zip(words)
-                .map(|(scope, words)| {
-                    json!({
-                        "scope": scope,
-                        "fixed": crate::scopes::is_fixed(scope),
-                        "words": words.words,
-                        "operations": words.operations,
-                    })
-                })
-                .collect();
+            let (_, scopes) = worded(&on.pending, &given);
             json!({
                 "client_id": app.client_id,
                 "client_name": app.name,
