@@ -154,6 +154,7 @@ async fn a_fhir_launch_chooses_its_patient_and_encounter_through_the_ui() {
     holds_answer(&case, ("get", template), (status, shown.clone())).await;
     assert_eq!(StatusCode::OK, status, "{shown}");
     assert_eq!(json!(["patient", "encounter"]), shown["needs"]);
+    assert_eq!(json!(["name", "identifier"]), shown["search_by"]);
     assert_eq!(
         json!(false),
         shown["consent"],
@@ -335,6 +336,11 @@ async fn an_openehr_launch_chooses_its_ehr_and_purpose_through_the_ui() {
         .await;
     let (_, _, shown) = case.api(&route(&challenge, ""), Some(&ui), None).await;
     assert_eq!(json!(["patient", "purpose"]), shown["needs"]);
+    assert_eq!(
+        json!(["identifier"]),
+        shown["search_by"],
+        "an openEHR base without a pairing looks a patient up by subject id alone"
+    );
     assert_eq!(json!(true), shown["consent"], "prompt=consent asks it");
     assert_eq!(json!("TREAT"), shown["purposes"][0]["code"]);
 

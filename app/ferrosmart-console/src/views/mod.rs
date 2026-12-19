@@ -9,13 +9,15 @@
 //! it belongs to, because the page posts it back; it never reaches a URL
 //! path or a log line. No specification governs the shape: our own design.
 
+pub mod picker;
+
 use serde::Serialize;
 use url::Url;
 
 use crate::http::middleware::content_security_policy::ImageSource;
 use crate::interaction::{
-    ClientDisplay, ConsentChallenge, Fault, Level, LoginChallenge, LogoutChallenge, Protocol,
-    RegisteredBy, StepUpDocument,
+    Challenge, ClientDisplay, ConsentChallenge, Fault, Level, LoginChallenge, LogoutChallenge,
+    Protocol, RegisteredBy, StepUpDocument,
 };
 
 /// The app a page names, from its RFC 7591 §2 display metadata.
@@ -217,17 +219,22 @@ pub struct ConsentPage {
     pub remembered: bool,
     /// The deployment's own words on consent.
     pub consent_text: Option<String>,
+    /// The patient, encounter and purpose to choose first, when any.
+    pub picker: Option<picker::Picker>,
 }
 
 impl ConsentPage {
     /// The consent page of `document`, posting `challenge`, its logo
     /// admitted by `images`.
-    #[must_use]
+    ///
+    /// # Errors
+    /// Fails when a patient's identifier cannot be sealed.
     pub fn new(
-        challenge: String,
+        challenge: &Challenge,
         document: ConsentChallenge,
         images: Option<&ImageSource>,
-    ) -> Self {
+    ) -> laravel::Result<Self> {
+        let picker = picker::Picker::new(challenge, &document)?;
         let lasting = Lasting::of(&document.scopes);
         let (fixed, scopes): (Vec<_>, Vec<_>) = document
             .scopes
@@ -243,8 +250,8 @@ impl ConsentPage {
                 })
                 .collect()
         };
-        Self {
-            challenge,
+        Ok(Self {
+            challenge: challenge.as_str().to_owned(),
             app: App::new(document.client, images),
             person: document.person.name,
             audience: document.aud,
@@ -255,7 +262,8 @@ impl ConsentPage {
             remember_allowed: document.remember_allowed,
             remembered: document.remembered,
             consent_text: document.consent_text,
-        }
+            picker,
+        })
     }
 }
 

@@ -225,6 +225,126 @@ impl std::fmt::Debug for Person {
     }
 }
 
+/// What a consent still needs chosen before its accept (SMART App Launch
+/// 2.2.0, Scopes and Launch Context, Standalone apps).
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Need {
+    /// A patient.
+    Patient,
+    /// An encounter of the patient.
+    Encounter,
+    /// A purpose of use.
+    Purpose,
+}
+
+/// What a patients search may name.
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum SearchBy {
+    /// The patient's name.
+    Name,
+    /// The patient's identifier, or their subject id at an openEHR server.
+    Identifier,
+}
+
+/// A purpose of use a resource server lists.
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+pub struct PurposeOfUse {
+    /// What an accept names.
+    pub code: String,
+    /// The words the picker shows.
+    pub display: String,
+}
+
+/// A patient a search or a shortcut list found. Every member is clinical
+/// data, so its `Debug` names none of them.
+#[derive(Clone, Deserialize, PartialEq, Eq)]
+pub struct Patient {
+    /// What an accept names: the FHIR `Patient` id, or the subject id at an
+    /// openEHR server without a pairing.
+    pub id: String,
+    /// The patient's name.
+    pub name: Option<String>,
+    /// The patient's birth date.
+    pub birth_date: Option<String>,
+    /// The patient's administrative gender.
+    pub gender: Option<String>,
+    /// The patient's identifier.
+    pub identifier: Option<String>,
+    /// When the EHR was created, at an openEHR server.
+    #[serde(default)]
+    pub time_created: Option<String>,
+}
+
+impl std::fmt::Debug for Patient {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Patient(..)")
+    }
+}
+
+/// The patients a person reaches without a search.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct Shortcuts {
+    /// The patients the person chose lately.
+    pub recent: Vec<Patient>,
+    /// The patients assigned to the person.
+    pub assigned: Vec<Patient>,
+}
+
+/// An encounter of a patient. Its members are clinical data, so its
+/// `Debug` names none of them.
+#[derive(Clone, Deserialize, PartialEq, Eq)]
+pub struct Encounter {
+    /// What an accept names.
+    pub id: String,
+    /// The kind of encounter, in words.
+    pub kind: String,
+    /// When it started.
+    pub start: Option<String>,
+    /// Its status.
+    pub status: Option<String>,
+}
+
+impl std::fmt::Debug for Encounter {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Encounter(..)")
+    }
+}
+
+/// The patient a consent already holds, such as the person's own record.
+/// Its `Debug` names no part of it.
+#[derive(Clone, Deserialize, PartialEq, Eq)]
+#[serde(transparent)]
+pub struct PatientId(pub String);
+
+impl std::fmt::Debug for PatientId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PatientId(..)")
+    }
+}
+
+/// A patients search: by name or identifier, under a purpose of use.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Search<'a> {
+    /// The name searched for.
+    pub name: Option<&'a str>,
+    /// The identifier searched for.
+    pub identifier: Option<&'a str>,
+    /// The purpose of use's code.
+    pub purpose: Option<&'a str>,
+}
+
+#[derive(Debug, Deserialize)]
+struct Patients {
+    patients: Vec<Patient>,
+}
+
+#[derive(Debug, Deserialize)]
+struct Encounters {
+    encounters: Vec<Encounter>,
+}
+
 /// A consent (13.34, The decision).
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 pub struct ConsentChallenge {
@@ -247,6 +367,18 @@ pub struct ConsentChallenge {
     pub remember_allowed: bool,
     /// The deployment's own words on consent.
     pub consent_text: Option<String>,
+    /// What the accept must still choose.
+    pub needs: Vec<Need>,
+    /// The patient already in context, whose encounter is still needed.
+    pub patient: Option<PatientId>,
+    /// The purpose of use the request kept.
+    pub purpose: Option<String>,
+    /// The purposes of use the resource server lists.
+    pub purposes: Vec<PurposeOfUse>,
+    /// The person's recent and assigned patients, when a patient is needed.
+    pub patients: Option<Shortcuts>,
+    /// What a patients search may name.
+    pub search_by: Vec<SearchBy>,
 }
 
 /// A challenge, by its kind.
@@ -260,7 +392,7 @@ pub enum Document {
     /// A fault.
     Error(ErrorChallenge),
     /// A consent, with the launch context it may need first.
-    Consent(ConsentChallenge),
+    Consent(Box<ConsentChallenge>),
     /// The management visit.
     Manage {},
 }
@@ -287,14 +419,38 @@ pub enum Choice<'a> {
     Reject,
 }
 
-/// What a person allowed on a consent: the body of its `accept`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+/// What a person allowed on a consent: the body of its `accept`. A member
+/// left out is one the challenge did not ask.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Serialize)]
 pub struct Allowance<'a> {
     /// The resource scopes the person kept, space-separated (RFC 6749
-    /// §3.3); the fixed scopes are granted either way.
-    pub scope: &'a str,
-    /// Whether the person asked to remember the consent.
-    pub remember: bool,
+    /// §3.3); the fixed scopes are granted either way. None when a basis
+    /// already answers the consent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scope: Option<&'a str>,
+    /// Whether the person asked to remember the consent, none when a basis
+    /// already answers it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remember: Option<bool>,
+    /// The patient chosen.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub patient: Option<&'a str>,
+    /// The encounter chosen.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub encounter: Option<&'a str>,
+    /// The purpose of use's code.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub purpose: Option<&'a str>,
+}
+
+impl std::fmt::Debug for Allowance<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Allowance")
+            .field("scope", &self.scope)
+            .field("remember", &self.remember)
+            .field("purpose", &self.purpose)
+            .finish_non_exhaustive()
+    }
 }
 
 /// The body of a `login` choice.
@@ -441,7 +597,56 @@ impl Interaction {
     /// Returns [`InteractionError::Lapsed`] for an unknown, expired or used
     /// challenge, and the other variants as the call failed.
     pub async fn challenge(&self, challenge: &Challenge) -> Result<Document, InteractionError> {
-        let url = self.url(challenge, None);
+        self.read(self.url(challenge, None)).await
+    }
+
+    /// Searches the patients the person may see for `challenge`, as the
+    /// person, at the resource server (13.34, The patient, encounter and
+    /// purpose).
+    ///
+    /// # Errors
+    /// As [`Interaction::challenge`], and [`InteractionError::Refused`]
+    /// for a search the request does not allow.
+    pub async fn patients(
+        &self,
+        challenge: &Challenge,
+        search: Search<'_>,
+    ) -> Result<Vec<Patient>, InteractionError> {
+        let mut url = self.url(challenge, Some("patients"));
+        {
+            let mut query = url.query_pairs_mut();
+            for (name, value) in [
+                ("name", search.name),
+                ("identifier", search.identifier),
+                ("purpose", search.purpose),
+            ] {
+                if let Some(value) = value {
+                    query.append_pair(name, value);
+                }
+            }
+        }
+        Ok(self.read::<Patients>(url).await?.patients)
+    }
+
+    /// Searches the encounters of `patient` the person may see for
+    /// `challenge`.
+    ///
+    /// # Errors
+    /// As [`Interaction::patients`].
+    pub async fn encounters(
+        &self,
+        challenge: &Challenge,
+        patient: &str,
+    ) -> Result<Vec<Encounter>, InteractionError> {
+        let mut url = self.url(challenge, Some("patients"));
+        if let Ok(mut segments) = url.path_segments_mut() {
+            segments.extend([patient, "encounters"]);
+        }
+        Ok(self.read::<Encounters>(url).await?.encounters)
+    }
+
+    /// Reads the document at `url` under the console's token.
+    async fn read<T: serde::de::DeserializeOwned>(&self, url: Url) -> Result<T, InteractionError> {
         let response = self
             .tokens
             .call(|authorization| {
@@ -453,7 +658,7 @@ impl Interaction {
             .await?;
         answered(response)
             .await?
-            .json::<Document>()
+            .json::<T>()
             .await
             .map_err(InteractionError::Decode)
     }
@@ -509,9 +714,11 @@ async fn answered(response: reqwest::Response) -> Result<reqwest::Response, Inte
         return Err(InteractionError::Lapsed);
     }
     if status.is_client_error() {
-        // NOTE: RFC 6749 §5.2: a refusal names its error code; a body that is not one
-        // leaves the status alone to say what happened.
-        if let Ok(refusal) = response.json::<Refusal>().await {
+        // NOTE: RFC 6749 §5.2: a refusal names its error code. A 403 refuses the person's
+        // choice only as `access_denied`; any other is the console's own token falling short.
+        if let Ok(refusal) = response.json::<Refusal>().await
+            && (status != StatusCode::FORBIDDEN || refusal.error == "access_denied")
+        {
             return Err(InteractionError::Refused {
                 status,
                 error: refusal.error,

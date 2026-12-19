@@ -112,3 +112,56 @@ test('cancel on the step-up goes back to FerroSMART', async ({ page }) => {
     await page.getByRole('button', { name: 'Cancel' }).click();
     await expect(page).toHaveURL('http://127.0.0.1:18080/returned');
 });
+
+test('the launch picker asks the purpose before a search', async ({ page }) => {
+    await page.goto(challenge('picker'));
+    await expect(page.getByRole('heading', { level: 1, name: 'Choose a patient' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Search', exact: true })).toBeDisabled();
+    await page.getByRole('combobox', { name: 'Purpose of use' }).click();
+    await page.getByRole('option', { name: 'Treatment', exact: true }).click();
+    await page.getByLabel('Name').fill('Sample');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(page.getByText('4 patients found')).toBeVisible();
+    await page.getByRole('radio', { name: /Jordan Sample/ }).check();
+    await expect(page.getByText('MRN-400-118')).toHaveCount(0);
+    await capture(page, 'picker');
+});
+
+test('the launch picker lists the patients chosen lately', async ({ page }) => {
+    await page.goto(challenge('picker'));
+    await page.getByRole('tab', { name: 'Chosen lately' }).click();
+    await page.getByRole('radio', { name: /Jordan Sample/ }).check();
+    await capture(page, 'picker-recent');
+});
+
+test('the launch picker lists the patients assigned to the person', async ({ page }) => {
+    await page.goto(challenge('picker'));
+    await page.getByRole('tab', { name: 'Assigned to you' }).click();
+    await page.getByRole('radio', { name: /Robin Sample/ }).check();
+    await capture(page, 'picker-assigned');
+});
+
+test('a reveal shows the identifier the console opens', async ({ page }) => {
+    await page.goto(challenge('picker'));
+    await page.getByRole('tab', { name: 'Chosen lately' }).click();
+    await page.getByRole('button', { name: /Identifier of Jordan Sample/ }).click();
+    await expect(page.getByText('MRN-400-118')).toBeVisible();
+});
+
+test('the picker walks the patient, the encounter and the decision, and Allow goes back', async ({ page }) => {
+    await page.goto(challenge('picker'));
+    await page.getByRole('combobox', { name: 'Purpose of use' }).click();
+    await page.getByRole('option', { name: 'Treatment', exact: true }).click();
+    await page.getByRole('tab', { name: 'Chosen lately' }).click();
+    await page.getByRole('radio', { name: /Jordan Sample/ }).check();
+    await page.getByRole('button', { name: 'Continue with Jordan Sample' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Choose an encounter' })).toBeVisible();
+    await page.getByRole('radio', { name: /Inpatient stay/ }).check();
+    await capture(page, 'picker-encounter');
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Allow Ward Board to use your data?' })).toBeVisible();
+    await expect(page.getByText('Treatment')).toBeVisible();
+    await capture(page, 'picker-consent');
+    await page.getByRole('button', { name: 'Allow', exact: true }).click();
+    await expect(page).toHaveURL('http://127.0.0.1:18080/returned');
+});

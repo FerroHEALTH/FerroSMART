@@ -38,6 +38,37 @@ export type Fault =
     | 'server_error'
     | 'no_scope';
 
+/** A masked identifier and its sealed value, which only a reveal opens (`views::picker::SealedIdentifier`). */
+export type SealedIdentifier = { masked: string; sealed: string };
+
+/** A patient as the launch picker names them (`views::picker::PatientShown`). */
+export type PatientShown = {
+    id: string;
+    name: string | null;
+    birthDate: string | null;
+    sex: string | null;
+    identifier: SealedIdentifier | null;
+    created: string | null;
+};
+
+/** An encounter as the launch picker names it (`views::picker::EncounterShown`). */
+export type EncounterShown = { id: string; kind: string; start: string | null; status: string | null };
+
+/** A purpose of use a resource server lists (`interaction::PurposeOfUse`). */
+export type Purpose = { code: string; display: string };
+
+/** What a consent needs chosen first (`views::picker::Picker`). */
+export type Picker = {
+    needsPatient: boolean;
+    needsEncounter: boolean;
+    purposes: Purpose[];
+    purpose: Purpose | null;
+    searchBy: ('name' | 'identifier')[];
+    recent: PatientShown[];
+    assigned: PatientShown[];
+    patient: string | null;
+};
+
 declare module '@inertiajs/core' {
     export interface InertiaConfig {
         sharedPageProps: SharedProps;

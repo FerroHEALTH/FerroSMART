@@ -175,5 +175,6 @@ pub(crate) fn consent(logo: Option<&str>) -> serde_json::Value {
         "purpose": null,
         "purposes": [],
         "patients": null,
+        "search_by": [],
     })
 }
