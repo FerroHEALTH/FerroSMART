@@ -117,6 +117,16 @@ test('the connected apps page', async ({ page }) => {
     await page.goto(challenge('manage'));
     await expect(page.getByRole('heading', { level: 1, name: 'Connected apps' })).toBeVisible();
     await expect(page.getByText('Medication Review')).toBeVisible();
+    const row = page.getByRole('listitem').filter({ hasText: 'Your organisation registered this app' });
+    await expect(row.getByText(/it works again the next time you sign in to it\.$/)).toHaveCSS(
+        '-webkit-line-clamp',
+        'none',
+    );
+    const rowBox = await row.boundingBox();
+    const buttonBox = await row.getByRole('button', { name: 'Disconnect' }).boundingBox();
+    expect(rowBox && buttonBox && buttonBox.y - rowBox.y < 24, 'Disconnect sits on the first line of its row').toBe(
+        true,
+    );
     await capture(page, 'connected-apps');
 });
 
