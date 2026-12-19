@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: BUSL-1.1
+
+# The console the screens photograph: an invented organisation, over the stub
+# FerroSMART of `smart.ts`, with a client key `key.ts` makes when the run starts.
+
+[site]
+organisation = "Example Hospital"
+time_zone = "Europe/Amsterdam"
+
+[ferrosmart]
+issuer = "http://127.0.0.1:18080"
+
+[ferrosmart.oauth]
+token_endpoint = "http://127.0.0.1:18080/token"
+client_id = "ferrosmart-console"
+client_auth = "private_key_jwt"
+private_key_file = "test-results/console-key.pem"
+scope = "system/interaction"

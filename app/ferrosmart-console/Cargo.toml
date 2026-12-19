@@ -1,0 +1,59 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: BUSL-1.1
+[package]
+name = "ferrosmart-console"
+description = "The FerroSMART console: the pages of an authorization, a Laravel for Rust app with Inertia and React over FerroSMART's interaction API"
+version = "0.13.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+# The application is never published.
+publish = false
+
+# Laravel for Rust names an application's own library `app`.
+[lib]
+name = "app"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ferrosmart-console"
+path = "src/main.rs"
+
+# The console is a client of FerroSMART over HTTP and links no part of the
+# server (`ferrosmart`).
+[dependencies]
+# The console app: routing, the web group's cookies and forgery check,
+# Inertia with history encryption, the CSP nonce and the request log.
+laravel-rust = { version = "=0.4.0", features = ["opentelemetry"] }
+# The console's own client credentials grant, signed with private_key_jwt.
+ferrohealth-smart = { workspace = true, features = ["fetch"] }
+# The `[site]` and `[ferrosmart]` file the console reads, with its
+# `FERROSMART_CONSOLE__` overrides and the `_file` rule.
+ferrohealth-config.workspace = true
+# The family TLS provider, X25519MLKEM768 first, installed as the process
+# default every client of the console is built over.
+ferrohealth-server.workspace = true
+rustls.workspace = true
+http.workspace = true
+# The time zone a site names, checked against the bundled IANA database,
+# so a container without `/usr/share/zoneinfo` knows it.
+jiff = { workspace = true, features = ["tzdb-bundle-always"] }
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+# The runtime the image's probe asks `/up` on.
+tokio = { workspace = true, features = ["rt", "time"] }
+tracing.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros"] }
+rcgen.workspace = true
+tempfile.workspace = true
+wiremock.workspace = true
+
+[lints]
+workspace = true

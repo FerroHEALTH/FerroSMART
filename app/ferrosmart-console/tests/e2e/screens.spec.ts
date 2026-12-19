@@ -1,0 +1,87 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+import { expect, test } from '@playwright/test';
+
+import { capture } from './capture';
+
+/** An invented challenge of each kind the stub FerroSMART answers. */
+const challenge = (kind: string) => `/interaction?challenge=${kind}-challenge-for-the-screens`;
+
+test('the sign-in chooser', async ({ page }) => {
+    await page.goto(challenge('login'));
+    await expect(page.getByRole('heading', { level: 1, name: 'Sign in to Ward Board' })).toBeVisible();
+    await expect(page.getByRole('radio', { name: /Hospital account/ })).toBeChecked();
+    await expect(page.locator('input[type="password"]')).toHaveCount(0);
+    await capture(page, 'sign-in');
+});
+
+test('a chosen account goes back to FerroSMART', async ({ page }) => {
+    await page.goto(challenge('login'));
+    await page.getByRole('radio', { name: /EUDI Wallet/ }).check();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page).toHaveURL('http://127.0.0.1:18080/returned');
+});
+
+test('the sign-in chooser works from the keyboard', async ({ page }, info) => {
+    test.skip(info.project.name === 'phone', 'a phone has no keyboard');
+    await page.goto(challenge('login'));
+    await page.getByRole('radio', { name: /Hospital account/ }).focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('radio', { name: /EUDI Wallet/ })).toBeChecked();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name: 'Continue' })).toBeFocused();
+});
+
+test('the logout confirmation', async ({ page }) => {
+    await page.goto(challenge('logout'));
+    await expect(page.getByRole('heading', { level: 1, name: 'Log out of Example Hospital?' })).toBeVisible();
+    await capture(page, 'logout-confirm');
+});
+
+test('the no-access page', async ({ page }) => {
+    await page.goto(challenge('noscope'));
+    await expect(page.getByRole('link', { name: 'Return to Ward Board' })).toBeVisible();
+    await capture(page, 'no-access');
+});
+
+test('the error page of an unregistered redirect', async ({ page }) => {
+    await page.goto(challenge('redirect'));
+    await expect(page.getByRole('heading', { level: 1, name: 'This app is not registered here' })).toBeVisible();
+    await capture(page, 'error');
+});
+
+test('the ended page', async ({ page }) => {
+    await page.goto(challenge('gone'));
+    await expect(page.getByRole('heading', { level: 1, name: 'This sign-in has ended' })).toBeVisible();
+    await capture(page, 'expired');
+});
+
+test('the signed-out page', async ({ page }) => {
+    await page.goto('/signed-out');
+    await capture(page, 'signed-out');
+});
+
+test('the not-found page', async ({ page }) => {
+    await page.goto('/no-such-page');
+    await capture(page, 'not-found');
+});
+
+test('the page speaks Dutch when the person picks it', async ({ page }) => {
+    await page.goto(challenge('login'));
+    await page.getByRole('combobox').click();
+    await page.getByRole('option', { name: 'Nederlands' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Inloggen bij Ward Board' })).toBeVisible();
+});
+
+test('every answer is no-store, refuses framing and runs scripts by their nonce', async ({ page }) => {
+    const answer = await page.goto(challenge('login'));
+    const headers = answer?.headers() ?? {};
+    expect(headers['cache-control']).toBe('no-store');
+    expect(headers['x-frame-options']).toBe('DENY');
+    const policy = headers['content-security-policy'] ?? '';
+    expect(policy).toContain("script-src 'nonce-");
+    expect(policy).toContain("frame-ancestors 'none'");
+    expect(policy).toContain("form-action 'self' http://127.0.0.1:18080");
+    expect(policy).not.toContain("'unsafe-eval'");
+});

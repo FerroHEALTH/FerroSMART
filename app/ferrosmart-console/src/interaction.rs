@@ -1,0 +1,447 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The client of FerroSMART's interaction API (`docs/architecture.md`
+//! 13.34): it reads a challenge and posts the person's choice, as the
+//! console's own client holding `system/interaction`.
+//!
+//! Every decision stays in FerroSMART. The console never sees a code, a
+//! token of the person or a credential: a choice answers a `redirect_to`
+//! that sends the browser back to FerroSMART (RFC 9700 §2.4). The calls go
+//! through `reqwest` directly, so no span the console exports carries a
+//! challenge in its path. No specification governs the API: our own design.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use ferrohealth_smart::client::cache::TokenSource;
+use ferrohealth_smart::client::{CallError, ClientCredentials, TokenError};
+use http::StatusCode;
+use serde::{Deserialize, Serialize};
+use url::Url;
+
+/// A challenge FerroSMART handed the browser: 256 random bits, kept by
+/// FerroSMART as their SHA-256, standing for a pending interaction.
+///
+/// It is a bearer secret for as long as it lives, so its `Debug` names no
+/// part of it.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Challenge(String);
+
+impl Challenge {
+    /// The challenge `text` holds, when it has the shape FerroSMART draws:
+    /// 16 to 128 characters of the URL-safe base64 alphabet (RFC 4648 §5).
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        let shaped = (16..=128).contains(&text.len())
+            && text
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
+        // NOTE: our own design: a malformed challenge is the absent one, answered as
+        // FerroSMART answers an unknown challenge, with the lapsed page.
+        shaped.then(|| Self(text.to_owned()))
+    }
+
+    /// The challenge as the browser carries it.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for Challenge {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Challenge(..)")
+    }
+}
+
+/// An app's RFC 7591 §2 display metadata, as a challenge answers it.
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+pub struct ClientDisplay {
+    /// The app's client id.
+    pub client_id: String,
+    /// The app's name.
+    pub client_name: String,
+    /// The app's home page.
+    pub client_uri: Option<String>,
+    /// The app's logo.
+    pub logo_uri: Option<String>,
+    /// The app's privacy policy.
+    pub policy_uri: Option<String>,
+    /// The app's terms of service.
+    pub tos_uri: Option<String>,
+    /// Who registered the app.
+    pub registered_by: RegisteredBy,
+}
+
+/// Who registered an app.
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum RegisteredBy {
+    /// An administrator of the deployment.
+    Admin,
+    /// The app itself (RFC 7591).
+    #[serde(rename = "self")]
+    App,
+}
+
+/// An upstream provider a `login` challenge offers.
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+pub struct Upstream {
+    /// What a choice names.
+    pub name: String,
+    /// The words the chooser shows.
+    pub label: String,
+    /// How the provider logs the person in.
+    pub protocol: Protocol,
+}
+
+/// The protocol of an upstream provider.
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Protocol {
+    /// OpenID Connect.
+    Oidc,
+    /// SAML 2.0.
+    Saml,
+    /// The EUDI Wallet over OpenID4VP.
+    Openid4vp,
+}
+
+/// The choice of a provider, before the person logs in (13.34, The chooser).
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct LoginChallenge {
+    /// The app that asked, or none for a management visit.
+    pub client: Option<ClientDisplay>,
+    /// The providers the app may use.
+    pub upstreams: Vec<Upstream>,
+    /// The request's `ui_locales` (OpenID Connect Core 1.0 §3.1.2.1).
+    pub ui_locales: Option<String>,
+}
+
+/// The confirmation of a logout (13.34, Logout).
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct LogoutChallenge {
+    /// The app that asked, when one did.
+    pub client_id: Option<String>,
+    /// The deployment's name.
+    pub deployment: String,
+    /// Whether a hint names the person.
+    pub person_known: bool,
+    /// Whether the browser goes back to the app afterwards.
+    pub returns_to_app: bool,
+}
+
+/// A fault of a live authorization request (13.34, The error pages).
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct ErrorChallenge {
+    /// The fault.
+    pub error: Fault,
+    /// The app whose request failed.
+    pub client: ClientDisplay,
+    /// The roles that would grant a scope, on the no-scope fault.
+    pub roles: Vec<String>,
+    /// Where the browser goes to tell the app, when it may.
+    pub redirect_to: Option<String>,
+}
+
+/// The faults an `error` challenge names.
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, laravel::prelude::Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum Fault {
+    /// The app is not registered.
+    UnknownClient,
+    /// The redirect URI is not one the app registered.
+    UnknownRedirect,
+    /// The request lapsed or was finished.
+    Lapsed,
+    /// Another browser began the request.
+    OtherBrowser,
+    /// The request is malformed.
+    BadRequest,
+    /// The person has no record of their own here.
+    NoOwnRecord,
+    /// The login's level of assurance is too low.
+    Assurance,
+    /// The provider refused the login.
+    Refused,
+    /// FerroSMART failed.
+    ServerError,
+    /// The person holds no role that grants a scope the app asks.
+    NoScope,
+}
+
+/// A challenge, by its kind.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Document {
+    /// The provider chooser.
+    Login(LoginChallenge),
+    /// A logout to confirm.
+    Logout(LogoutChallenge),
+    /// A fault.
+    Error(ErrorChallenge),
+    /// A consent or a launch context to choose.
+    Consent {},
+    /// The management visit.
+    Manage {},
+}
+
+/// FerroSMART's answer to a choice.
+#[derive(Debug, Deserialize)]
+struct Redirect {
+    redirect_to: String,
+}
+
+/// A person's choice on a challenge.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Choice<'a> {
+    /// The provider named `upstream`, for a `login` challenge.
+    Login {
+        /// The provider's name, as the challenge listed it.
+        upstream: &'a str,
+    },
+    /// Go on, for a `logout` challenge.
+    Accept,
+    /// Stay, for a `logout` challenge.
+    Reject,
+}
+
+/// The body of a `login` choice.
+#[derive(Debug, Serialize)]
+struct LoginChoice<'a> {
+    upstream: &'a str,
+}
+
+/// An OAuth error body (RFC 6749 §5.2), as FerroSMART refuses a choice.
+#[derive(Debug, Deserialize)]
+struct Refusal {
+    error: String,
+}
+
+/// Why a call to the interaction API failed. It names no challenge, no
+/// token and no body.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum InteractionError {
+    /// The HTTP client could not be built.
+    #[error("the HTTP client could not be built")]
+    Build(#[source] reqwest::Error),
+    /// The console's token could not be obtained.
+    #[error("the console's token could not be obtained")]
+    Token(#[source] Arc<TokenError>),
+    /// FerroSMART refused the console's token and no new one could be
+    /// obtained.
+    #[error("the console's token was refused and could not be renewed")]
+    Renewal(#[source] ferrohealth_smart::client::RenewalError),
+    /// The call could not be sent under the token the console holds.
+    #[error("the call could not be sent under the console's token")]
+    Unsent,
+    /// FerroSMART could not be reached, or did not answer in time.
+    #[error("FerroSMART could not be reached")]
+    Unreachable(#[source] reqwest::Error),
+    /// The challenge is unknown, expired or used (one `404`, whichever).
+    #[error("the challenge is unknown, expired or used")]
+    Lapsed,
+    /// FerroSMART refused the choice with an OAuth error code, the
+    /// challenge left live.
+    #[error("FerroSMART refused the choice: {status} {error}")]
+    Refused {
+        /// The status.
+        status: StatusCode,
+        /// The RFC 6749 §5.2 error code.
+        error: String,
+    },
+    /// Any other answer.
+    #[error("FerroSMART answered {status}")]
+    Status {
+        /// The status.
+        status: StatusCode,
+    },
+    /// An answer that is not the document the API defines.
+    #[error("FerroSMART's answer could not be read")]
+    Decode(#[source] reqwest::Error),
+    /// A `redirect_to` that is not an absolute URL.
+    #[error("FerroSMART's redirect is not a URL")]
+    Redirect(#[source] url::ParseError),
+}
+
+impl<E: Into<Self>> From<CallError<E>> for InteractionError {
+    fn from(error: CallError<E>) -> Self {
+        match error {
+            CallError::Token { source } => Self::Token(source),
+            CallError::Renewal(renewal) => Self::Renewal(renewal),
+            CallError::Call { source } => source.into(),
+            _ => Self::Unsent,
+        }
+    }
+}
+
+impl From<reqwest::Error> for InteractionError {
+    fn from(error: reqwest::Error) -> Self {
+        Self::Unreachable(error)
+    }
+}
+
+/// The client of FerroSMART's interaction API.
+#[derive(Clone)]
+pub struct Interaction {
+    http: reqwest::Client,
+    issuer: Url,
+    tokens: Arc<TokenSource>,
+}
+
+impl std::fmt::Debug for Interaction {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Interaction")
+            .field("issuer", &self.issuer.as_str())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Interaction {
+    /// The client of the API at `issuer`, authenticating with
+    /// `credentials`, each call bounded by `timeout`.
+    ///
+    /// # Errors
+    /// Returns [`InteractionError::Build`] or [`InteractionError::Token`]
+    /// when the clients cannot be built.
+    pub fn new(
+        issuer: Url,
+        credentials: ClientCredentials,
+        timeout: Duration,
+    ) -> Result<Self, InteractionError> {
+        let http = reqwest::Client::builder()
+            .timeout(timeout)
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .map_err(InteractionError::Build)?;
+        let tokens = TokenSource::new(credentials)
+            .map_err(|error| InteractionError::Token(Arc::new(error)))?;
+        Ok(Self {
+            http,
+            issuer,
+            tokens: Arc::new(tokens),
+        })
+    }
+
+    /// `{issuer}/interaction/challenges/{challenge}` with `tail` after it.
+    fn url(&self, challenge: &Challenge, tail: Option<&str>) -> Url {
+        let mut url = self.issuer.clone();
+        if let Ok(mut segments) = url.path_segments_mut() {
+            segments
+                .pop_if_empty()
+                .extend(["interaction", "challenges", challenge.as_str()]);
+            segments.extend(tail);
+        }
+        url
+    }
+
+    /// Reads `challenge`.
+    ///
+    /// # Errors
+    /// Returns [`InteractionError::Lapsed`] for an unknown, expired or used
+    /// challenge, and the other variants as the call failed.
+    pub async fn challenge(&self, challenge: &Challenge) -> Result<Document, InteractionError> {
+        let url = self.url(challenge, None);
+        let response = self
+            .tokens
+            .call(|authorization| {
+                self.http
+                    .get(url.clone())
+                    .header(http::header::AUTHORIZATION, authorization)
+                    .send()
+            })
+            .await?;
+        answered(response)
+            .await?
+            .json::<Document>()
+            .await
+            .map_err(InteractionError::Decode)
+    }
+
+    /// Posts `choice` on `challenge` and reads the `redirect_to` FerroSMART
+    /// answers.
+    ///
+    /// # Errors
+    /// As [`Interaction::challenge`], and [`InteractionError::Refused`]
+    /// for a choice FerroSMART refuses with the challenge left live.
+    pub async fn choose(
+        &self,
+        challenge: &Challenge,
+        choice: Choice<'_>,
+    ) -> Result<Url, InteractionError> {
+        let (tail, body) = match choice {
+            Choice::Login { upstream } => ("login", Some(LoginChoice { upstream })),
+            Choice::Accept => ("accept", None),
+            Choice::Reject => ("reject", None),
+        };
+        let url = self.url(challenge, Some(tail));
+        let response = self
+            .tokens
+            .call(|authorization| {
+                let request = self
+                    .http
+                    .post(url.clone())
+                    .header(http::header::AUTHORIZATION, authorization);
+                match &body {
+                    Some(body) => request.json(body),
+                    None => request,
+                }
+                .send()
+            })
+            .await?;
+        let redirect = answered(response)
+            .await?
+            .json::<Redirect>()
+            .await
+            .map_err(InteractionError::Decode)?;
+        Url::parse(&redirect.redirect_to).map_err(InteractionError::Redirect)
+    }
+}
+
+/// `response` when it is a success, else the error its status names.
+async fn answered(response: reqwest::Response) -> Result<reqwest::Response, InteractionError> {
+    let status = response.status();
+    if status.is_success() {
+        return Ok(response);
+    }
+    if status == StatusCode::NOT_FOUND {
+        return Err(InteractionError::Lapsed);
+    }
+    if status.is_client_error() {
+        // NOTE: RFC 6749 §5.2: a refusal names its error code; a body that is not one
+        // leaves the status alone to say what happened.
+        if let Ok(refusal) = response.json::<Refusal>().await {
+            return Err(InteractionError::Refused {
+                status,
+                error: refusal.error,
+            });
+        }
+    }
+    Err(InteractionError::Status { status })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_challenge_of_the_drawn_shape_is_taken() {
+        let text = "Aa0_-".repeat(9);
+        assert_eq!(Challenge::parse(&text).map(|c| c.as_str().len()), Some(45));
+    }
+
+    #[test]
+    fn a_challenge_outside_the_alphabet_or_length_is_refused() {
+        assert_eq!(Challenge::parse("short"), None);
+        assert_eq!(Challenge::parse(&"a".repeat(129)), None);
+        assert_eq!(Challenge::parse(&format!("{}/..", "a".repeat(20))), None);
+    }
+
+    #[test]
+    fn a_challenge_debug_names_no_part_of_it() {
+        let challenge = Challenge::parse(&"secretpart".repeat(3)).expect("the shape is valid");
+        assert_eq!(format!("{challenge:?}"), "Challenge(..)");
+    }
+}

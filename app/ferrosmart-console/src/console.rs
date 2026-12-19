@@ -1,0 +1,96 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The console app: its configuration, middleware, routes and services.
+
+use laravel::Application;
+use laravel::crypt::Cipher;
+use laravel::foundation::ApplicationBuilder;
+use laravel::head::Head;
+use laravel::http::middleware::TokenMismatch;
+use laravel::inertia;
+use laravel::prelude::*;
+
+use crate::config::error::Error;
+use crate::config::{Config, Site};
+use crate::http::middleware::content_security_policy::ContentSecurityPolicy;
+use crate::http::middleware::handle_inertia_requests::{HandleInertiaRequests, NOTICE};
+use crate::http::middleware::privacy_headers::privacy_headers;
+use crate::interaction::Interaction;
+use crate::routes;
+
+/// Reads the console's file and builds the app, ready to run.
+///
+/// # Errors
+/// Returns the [`Error`] of the file or of FerroSMART's client.
+pub fn boot() -> Result<ApplicationBuilder, Error> {
+    let settings = Config::load()?.resolve()?;
+    install_tls_provider();
+    let interaction = Interaction::new(
+        settings.issuer.clone(),
+        settings.credentials,
+        settings.timeout,
+    )
+    .map_err(Error::Client)?;
+    Ok(configure(settings.site, &settings.issuer, interaction))
+}
+
+/// Installs the family TLS provider as the rustls process default, unless
+/// one is installed already, so every client the console builds offers
+/// X25519MLKEM768 first.
+pub fn install_tls_provider() {
+    // NOTE: RFC 10024; rustls 0.23.48 orders its default groups P-384 before
+    // X25519, and reqwest builds every client over the process default.
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        // An `Err` means another caller installed one first, which serves.
+        drop(rustls::crypto::CryptoProvider::install_default(
+            std::sync::Arc::unwrap_or_clone(ferrohealth_server::tls::provider()),
+        ));
+    }
+}
+
+/// The console app over `site`, FerroSMART at `issuer` and its
+/// `interaction` client.
+pub fn configure(site: Site, issuer: &url::Url, interaction: Interaction) -> ApplicationBuilder {
+    let policy = ContentSecurityPolicy::new(issuer);
+    Application::configure()
+        .with_config(|config, _| {
+            // NOTE: NIST SP 800-38D; laravel-rust 0.4 encryption.md, "Configuration": cookies
+            // default to AES-256-CBC, so the console seals them with AES-256-GCM.
+            config.app.cipher = Cipher::Aes256Gcm;
+        })
+        .with_head(|head, _| {
+            head.defaults(Head::new().title_template("%s - FerroSMART"));
+        })
+        .with_errors(|errors, _| {
+            // NOTE: laravel-rust 0.4 inertia.md, "Expired pages": a 303 sends an expired form
+            // back with a GET, and the notice is a message key, never text.
+            errors.render(|_: &TokenMismatch, request, _| {
+                request
+                    .header("X-Inertia")
+                    .is_some()
+                    .then(|| Redirect::back().status(303).with(NOTICE, "pageExpired"))
+            });
+        })
+        .with_logging(|logging, _| {
+            // NOTE: W3C Trace Context §3: a browser's `traceparent` is never continued, as
+            // ferrohealth-telemetry holds for every family server.
+            logging.continue_incoming_traces(false);
+        })
+        .with_middleware({
+            let shared = HandleInertiaRequests { site };
+            move |middleware, config| {
+                middleware.append(policy.for_debug(config.app.debug));
+                middleware.append(privacy_headers);
+                middleware.web(move |web| {
+                    web.append(inertia::middleware(shared));
+                });
+            }
+        })
+        .with_routing(|routing, _| {
+            routing.web(routes::web).health("/up");
+        })
+        .with_services(move |app| {
+            app.instance(interaction);
+        })
+}

@@ -878,12 +878,70 @@ jobs:
       base: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
       skip: ${{ github.event_name == 'merge_group' }}
 
+  # The console (`app/ferrosmart-console`): the Node lane over its pages, then
+  # the Playwright screens with axe over the stub FerroSMART of
+  # `tests/e2e/smart.ts`, light, dark and phone, uploaded as `console-screens`.
+  # Browsers run here only, never on a developer machine. No specification
+  # governs the lane: our own design, as FerroFED and FerroPIX run it.
+  console:
+    name: console
+    if: github.event_name != 'merge_group'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: app/ferrosmart-console
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: app/ferrosmart-console/.node-version
+          package-manager-cache: false
+      - name: npm ci
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Lint and format (Vite Plus)
+        run: npm run check
+      - name: Type check
+        if: ${{ !cancelled() }}
+        run: npm run types:check
+      - name: Unit tests
+        if: ${{ !cancelled() }}
+        run: npm test
+      - name: Build the bundle
+        if: ${{ !cancelled() }}
+        run: npm run build
+      - name: npm audit
+        if: ${{ !cancelled() }}
+        run: npm audit --omit=dev --audit-level=high
+      - uses: ./.github/actions/setup-rust
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      # Built ahead so the 10-minute server timeout covers the start alone.
+      - name: Build the console
+        run: cargo build --locked -p ferrosmart-console
+      - name: The screens, with axe
+        run: npm run test:e2e
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: console-screens
+          path: |
+            app/ferrosmart-console/screens
+            app/ferrosmart-console/playwright-report
+          if-no-files-found: ignore
+          retention-days: 14
+
   conclusion:
     name: conclusion
     needs:
       - guards
       - lint
       - test
+      - console
       - store-pg18
       - semver
       - quickstart

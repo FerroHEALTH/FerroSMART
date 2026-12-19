@@ -71,6 +71,14 @@ The server lives in this repository (its design is
 `ghcr.io/ferrohealth/ferrosmart`, beside the crates. Its book, for
 operators and integrators, is at <https://ferrosmart.eu/docs/>.
 
+The pages a person meets during an authorization move to
+[`app/ferrosmart-console`](app/ferrosmart-console), a Laravel for Rust
+application with React that draws each step over the interaction API
+(`docs/architecture.md` 13.34). It draws the sign-in chooser, the logout
+confirmation, the signed-out page and the error pages today; consent, the
+launch picker, connected apps, the EUDI Wallet page and the operator console
+are planned, and the server-drawn pages go once they are built (#1283).
+
 #### Identity providers
 
 People log in at your identity provider, and FerroSMART authenticates to

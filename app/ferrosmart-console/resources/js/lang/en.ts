@@ -1,0 +1,112 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+import type { Fault } from '@/types/global';
+
+/** The words of a fault's page: its title for the app it names, and one line. */
+type FaultWords = { title: (app: string) => string; line: string };
+
+/** The console's own words in English; the frame's words come from `@ferrohealth/ui`. */
+export const en = {
+    product: 'FerroSMART',
+    signIn: {
+        title: (app: string) => `Sign in to ${app}`,
+        titleNoApp: 'Sign in',
+        line: 'Choose the account you use for this app.',
+        legend: 'Account',
+        wallet: 'Your European Digital Identity Wallet, on this device or your phone',
+        continue: 'Continue',
+        hint: 'You sign in at your own organisation. This server never sees your password.',
+        logged: 'Every sign-in is logged.',
+        registeredBy: (app: string, organisation: string) => `${app} is registered by ${organisation}.`,
+        registeredBySelf: (app: string) => `${app} registered itself.`,
+    },
+    logout: {
+        title: (organisation: string) => `Log out of ${organisation}?`,
+        line: 'Apps you signed in to with this login stop working until you sign in again.',
+        confirm: 'Log out',
+        stay: 'Stay signed in',
+        asked: 'An app asked to log you out.',
+        returns: 'Afterwards you go back to the app.',
+    },
+    signedOut: {
+        title: 'You are logged out',
+        line: 'Your apps stopped working on this device. You can close this window.',
+        hint: 'On a shared computer, also close the browser.',
+    },
+    ended: {
+        title: 'This sign-in has ended',
+        line: 'It took longer than 10 minutes or was already finished. Nothing was shared.',
+        hint: 'Give the reference to the service desk if this keeps happening.',
+    },
+    unavailable: {
+        title: 'FerroSMART is not available',
+        unreachable: 'Your sign-in could not continue. Try again in a moment.',
+        notYet: 'This step of your sign-in cannot be shown here.',
+        retry: 'Try again',
+    },
+    refused: {
+        back: (app: string) => `Return to ${app}`,
+        nothingShared: 'Nothing was shared with the app.',
+        details: 'Details for the supplier',
+        roles: (roles: string) => `A role that would: ${roles}.`,
+        rolesHint: "Your roles come from your organisation's sign-in.",
+        faults: {
+            unknown_client: {
+                title: () => 'This app is not registered here',
+                line: "This server does not know the app that sent you. Ask the app's supplier.",
+            },
+            unknown_redirect: {
+                title: () => 'This app is not registered here',
+                line: "It asked to be sent back to an address this server does not know, so you are not sent back to it. Try again, or ask the app's supplier.",
+            },
+            lapsed: {
+                title: () => 'This sign-in has ended',
+                line: 'It took longer than 10 minutes or was already finished. Nothing was shared.',
+            },
+            other_browser: {
+                title: () => 'Finish signing in where you started',
+                line: 'This sign-in began in another browser or window. Go back there, or open the app again here.',
+            },
+            bad_request: {
+                title: (app) => `${app} sent a request this server cannot read`,
+                line: "Open the app again. If this keeps happening, ask the app's supplier.",
+            },
+            no_own_record: {
+                title: () => 'No record of yours is kept here',
+                line: 'This app shows your own record, and this server finds none for your login.',
+            },
+            assurance: {
+                title: () => 'A stronger login is needed',
+                line: 'This app needs a login with a higher level of assurance than the one you used. Sign in again with a stronger method.',
+            },
+            refused: {
+                title: () => 'Your organisation did not sign you in',
+                line: 'The sign-in at your organisation was refused or cancelled. Open the app again to retry.',
+            },
+            server_error: {
+                title: () => 'Something went wrong here',
+                line: 'This server could not finish your sign-in. Try again in a moment.',
+            },
+            no_scope: {
+                title: (app) => `${app} needs a role you do not have`,
+                line: 'Your account holds no role that grants what the app asks for. Ask your administrator, then open the app again.',
+            },
+        } satisfies Record<Fault, FaultWords> as Record<Fault, FaultWords>,
+    },
+    reference: 'Reference',
+    time: 'Time',
+    notices: {
+        pageExpired: 'The page expired. Please try again.',
+        choiceRefused: 'That way to sign in is not open to this app. Choose another.',
+    } as Record<string, string>,
+    error: {
+        notFound: 'This page does not exist',
+        notFoundLine: 'The address may be wrong, or the page has moved.',
+        failed: 'Something went wrong',
+        failedLine: 'The page could not be shown. Try again in a moment.',
+    },
+};
+
+/** The shape every catalog has. */
+export type ConsoleMessages = typeof en;
