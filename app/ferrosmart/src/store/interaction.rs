@@ -117,6 +117,9 @@ pub struct Verified {
     pub target: Target,
     /// The decision.
     pub decision: Decision,
+    /// What the challenge carried, such as the refusal a step-up's reject
+    /// ends the request with.
+    pub detail: Option<serde_json::Value>,
 }
 
 impl Store {
@@ -249,7 +252,7 @@ impl Store {
     pub async fn verified(&self, verifier_hash: &str) -> Result<Option<Verified>, StoreError> {
         let row = sqlx::query(
             "SELECT c.pending_id, c.pending_logout_id, c.decision, c.scope, c.remember, \
-             c.interaction_client, c.basis, c.upstream \
+             c.interaction_client, c.basis, c.upstream, c.detail \
              FROM interaction_challenge c \
              LEFT JOIN pending_authorization p ON p.id = c.pending_id \
              LEFT JOIN pending_logout l ON l.id = c.pending_logout_id \
@@ -297,7 +300,14 @@ impl Store {
             basis: row.try_get("basis")?,
             upstream: row.try_get("upstream")?,
         };
-        Ok(Some(Verified { target, decision }))
+        let detail = row
+            .try_get::<Option<sqlx::types::Json<serde_json::Value>>, _>("detail")?
+            .map(|detail| detail.0);
+        Ok(Some(Verified {
+            target,
+            decision,
+            detail,
+        }))
     }
 
     /// Uses up the verifier whose SHA-256 is `verifier_hash`, and returns

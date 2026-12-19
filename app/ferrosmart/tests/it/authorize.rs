@@ -2767,6 +2767,7 @@ mod interaction_errors;
 mod interaction_login;
 mod interaction_logout;
 mod interaction_manage;
+mod interaction_step_up;
 mod logout;
 mod onward_exchange;
 mod onward_resource;

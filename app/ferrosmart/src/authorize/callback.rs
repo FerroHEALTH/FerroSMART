@@ -33,6 +33,7 @@ use crate::store::{Asking, Login, Pending, Purpose};
 use crate::upstream::{Identity, LoginProvider};
 
 use super::consent::{FhirUser, approve, offer, without_page};
+use super::step_up;
 use super::{
     Back, CONSENT_ROUTE, COOKIE, Denial, MANAGE_ROUTE, cookie, deny_unsigned, forget, found, now,
     random, registered, see_other, set_cookie,
@@ -166,10 +167,21 @@ pub(super) async fn complete(
     };
     let acr = upstream.assurance.level_of(identity.acr.as_deref());
     if let Some(short) = short_of(&pending.asking, &upstream.assurance, acr) {
-        forget(state, pending).await;
         if let Err(response) = record_login(state, upstream, Err(short.description)).await {
+            forget(state, pending).await;
             return *response;
         }
+        if let Some(ui) = &state.settings().interaction {
+            let weak = step_up::Short {
+                provider,
+                reached: acr,
+                denial: short,
+            };
+            if let Some(handed) = step_up::offer(state, pending, ui, weak).await {
+                return handed;
+            }
+        }
+        forget(state, pending).await;
         if pending.purpose == Purpose::Manage {
             return pages::fault(state, Fault::Assurance);
         }

@@ -29,8 +29,8 @@ use crate::config::settings::Interaction;
 use crate::form::Params;
 use crate::pages::{self, Fault};
 use crate::server::AppState;
-use crate::store::Pending;
 use crate::store::interaction::{Choice, Kind, Target};
+use crate::store::{Pending, Purpose};
 
 use super::consent::{Basis, approve};
 use super::{
@@ -81,7 +81,7 @@ pub(crate) async fn hand_over_logout(
 
 /// Stores a fresh challenge of `kind` with `detail` for `pending` and
 /// returns the UI's URL that carries it.
-async fn challenge_url(
+pub(super) async fn challenge_url(
     state: &AppState,
     pending: &Pending,
     ui: &Interaction,
@@ -181,6 +181,7 @@ pub async fn interaction_return(
         Err(response) => return *response,
     };
     let back = Back::of(&state, &pending);
+    let stepped_up = super::step_up::refusal(returned.detail.as_ref());
     let decision = returned.decision;
     let mut response = match decision.choice {
         Choice::Accept => {
@@ -200,6 +201,12 @@ pub async fn interaction_return(
             approve(&state, &pending, &kept, basis, &back, from, through).await
         }
         Choice::Login => pages::fault(&state, Fault::Server),
+        // NOTE: docs/architecture.md §13.28, a step-up the person turns down ends the
+        // request with the refusal of the check that found the login too weak.
+        Choice::Reject if pending.purpose == Purpose::Manage => {
+            pages::fault(&state, Fault::Assurance)
+        }
+        Choice::Reject if let Some(refusal) = stepped_up => back.deny(refusal),
         Choice::Reject => {
             tracing::info!(
                 target: "ferrosmart::audit",

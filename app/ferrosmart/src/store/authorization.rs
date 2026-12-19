@@ -88,6 +88,28 @@ impl Store {
         Ok(())
     }
 
+    /// Returns the request `id` to the chooser after a login too weak for it,
+    /// under a fresh upstream `state`, `nonce` and PKCE `verifier`, so the
+    /// earlier login's answer finds it no more.
+    ///
+    /// # Errors
+    /// Returns [`StoreError::Database`] when the statement fails.
+    pub async fn step_up(&self, id: &str, sign_in: [&str; 3]) -> Result<bool, StoreError> {
+        let [state, nonce, verifier] = sign_in;
+        let reset = sqlx::query(
+            "UPDATE pending_authorization SET upstream_provider = NULL, upstream_state = $2, \
+             upstream_nonce = $3, upstream_verifier = $4 \
+             WHERE id = $1 AND expires_at > now()",
+        )
+        .bind(id)
+        .bind(state)
+        .bind(nonce)
+        .bind(verifier)
+        .execute(&self.pool)
+        .await?;
+        Ok(reset.rows_affected() == 1)
+    }
+
     /// Sends the request `id` to the provider `provider` the person chose,
     /// under the upstream `state`, `nonce` and PKCE `verifier`, while no
     /// provider is chosen yet.

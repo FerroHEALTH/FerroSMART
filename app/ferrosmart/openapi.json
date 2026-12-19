@@ -1019,7 +1019,7 @@
       ],
       "post": {
         "operationId": "rejectChallenge",
-        "summary": "Rejects a challenge: the app receives `access_denied`. On a `logout` challenge, a reject keeps the person's grants.",
+        "summary": "Rejects a challenge: the app receives `access_denied`. On a `logout` challenge, a reject keeps the person's grants; on a `login` challenge with `step_up`, the app receives the refusal of the level-of-assurance check (`access_denied` or `unmet_authentication_requirements`). A plain `login` challenge takes no reject.",
         "security": [
           {
             "interaction": [
@@ -2930,7 +2930,8 @@
           "login_hint",
           "ui_locales",
           "expires_at",
-          "presentation"
+          "presentation",
+          "step_up"
         ],
         "properties": {
           "kind": {
@@ -3089,6 +3090,45 @@
               }
             ],
             "description": "Once the UI chose an EUDI Wallet provider, the state of its presentation (OpenID4VP 1.0 §8.2); null before."
+          },
+          "step_up": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "reached",
+                  "needed"
+                ],
+                "properties": {
+                  "reached": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "low",
+                      "substantial",
+                      "high",
+                      null
+                    ],
+                    "description": "The eIDAS level the person's login reached; null when the provider's value maps to none."
+                  },
+                  "needed": {
+                    "type": "string",
+                    "enum": [
+                      "low",
+                      "substantial",
+                      "high"
+                    ],
+                    "description": "The eIDAS level the request needs: the higher of the provider's minimum with the deployment's floor, and the level the request asks."
+                  }
+                }
+              }
+            ],
+            "description": "Set when the person's login fell short of the level of assurance the request needs (docs/architecture.md 13.28): `upstreams` then lists only the providers that reach `needed`, the one just used left out, and a reject ends the request with the refusal of the check. Null on a plain chooser."
           }
         }
       },

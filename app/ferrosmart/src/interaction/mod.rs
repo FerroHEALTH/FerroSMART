@@ -629,7 +629,11 @@ async fn reject(answering: Answering) -> Result<Response, InteractionError> {
         challenge,
         held,
     } = on;
-    consent_only(&held)?;
+    // NOTE: docs/architecture.md §13.28, a step-up the person turns down ends the
+    // request with the refusal of the check; a plain chooser takes no reject.
+    if !(held.kind == Kind::Login && login::step_up(&held).is_some()) {
+        consent_only(&held)?;
+    }
     let decision = Decision {
         choice: Choice::Reject,
         scope: String::new(),

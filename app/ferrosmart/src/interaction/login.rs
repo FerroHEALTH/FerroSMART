@@ -22,11 +22,13 @@
 use axum::Json;
 use axum::extract::rejection::JsonRejection;
 use axum::response::{IntoResponse, Response};
+use ferrohealth_smart::assurance::AssuranceLevel;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{Held, InteractionError, OnChallenge, client_document, decide, note, refuse};
 use crate::audit;
+use crate::authorize::step_up::{STEP_UP, reaches};
 use crate::server::AppState;
 use crate::store::interaction::{Choice, Decision, Kind};
 use crate::upstream::LoginProvider;
@@ -34,14 +36,52 @@ use crate::upstream::LoginProvider;
 /// The UI's choice of an upstream provider.
 pub const LOGIN_ROUTE: &str = "/interaction/challenges/{challenge}/login";
 
+/// A step-up: the request's login was too weak, and the person may log in
+/// again at a provider that reaches the level needed (§13.28).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct StepUp {
+    /// The level the login reached, none for a value no map names.
+    reached: Option<AssuranceLevel>,
+    /// The level the request needs.
+    needed: AssuranceLevel,
+    /// The provider the weak login was at.
+    used: String,
+}
+
+/// Returns the step-up the challenge of `held` stands for, none for a plain
+/// chooser.
+pub(super) fn step_up(held: &Held) -> Option<StepUp> {
+    let step = held.detail.as_ref()?.get(STEP_UP)?;
+    Some(StepUp {
+        reached: step
+            .get("reached")
+            .and_then(Value::as_str)
+            .and_then(crate::assurance::parse),
+        needed: step
+            .get("needed")
+            .and_then(Value::as_str)
+            .and_then(crate::assurance::parse)?,
+        used: step.get("used")?.as_str()?.to_owned(),
+    })
+}
+
 /// Returns the providers the client of `held` may use, or every provider
-/// for a management visit, as `/manage` offers them.
+/// for a management visit, as `/manage` offers them; on a step-up, those
+/// that reach the level needed, the one used left out.
 fn allowed<'s>(state: &'s AppState, held: &Held) -> Vec<&'s LoginProvider> {
-    match &held.client {
+    let stepping = step_up(held);
+    let offered = match &held.client {
         Some(client) => state.providers().allowed(&client.upstreams),
         // NOTE: no specification governs this: our own design, a management visit
         // has no client, so it offers every provider the built-in chooser does.
         None => state.providers().iter().collect(),
+    };
+    match stepping {
+        Some(step) => offered
+            .into_iter()
+            .filter(|provider| provider.name() != step.used && reaches(provider, step.needed))
+            .collect(),
+        None => offered,
     }
 }
 
@@ -89,6 +129,10 @@ pub(super) async fn document(state: &AppState, held: &Held) -> Result<Response, 
         "login_hint": pending.asking.login_hint,
         "ui_locales": pending.asking.ui_locales,
         "presentation": presentation,
+        "step_up": step_up(held).map(|step| json!({
+            "reached": step.reached.map(AssuranceLevel::as_str),
+            "needed": step.needed.as_str(),
+        })),
         "expires_at": pending.expires_at,
     });
     Ok(crate::admin::no_store(Json(document).into_response()))
