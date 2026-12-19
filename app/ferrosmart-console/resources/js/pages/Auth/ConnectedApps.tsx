@@ -76,14 +76,20 @@ export default function ConnectedApps({ apps }: Readonly<{ apps: ConnectedAppsPr
             },
         );
     return (
-        <AuthLayout {...useAuthFrame()} hint={t.logged}>
+        <AuthLayout {...useAuthFrame()} size="lg" hint={t.logged}>
             <Head title={t.title} />
             <AuthHeading title={t.title} line={t.line} />
             <Notice />
             {apps.apps.length > 0 ? (
                 <ItemGroup className="gap-2">
                     {apps.apps.map((app) => (
-                        <Item key={app.clientId} role="listitem" variant="outline" size="sm" className="items-start">
+                        <Item
+                            key={app.clientId}
+                            role="listitem"
+                            variant="outline"
+                            size="sm"
+                            className="flex-nowrap items-start"
+                        >
                             <ItemMedia>
                                 <Avatar className="size-8 rounded-lg">
                                     <AvatarFallback className="rounded-lg">
@@ -91,7 +97,7 @@ export default function ConnectedApps({ apps }: Readonly<{ apps: ConnectedAppsPr
                                     </AvatarFallback>
                                 </Avatar>
                             </ItemMedia>
-                            <ItemContent>
+                            <ItemContent className="min-w-0">
                                 <ItemTitle>
                                     {app.name}
                                     <StatusBadge tone={app.access ? 'ok' : 'neutral'}>
@@ -99,13 +105,13 @@ export default function ConnectedApps({ apps }: Readonly<{ apps: ConnectedAppsPr
                                     </StatusBadge>
                                 </ItemTitle>
                                 {app.scopes.length > 0 ? (
-                                    <ItemDescription>
+                                    <ItemDescription className="line-clamp-none">
                                         {app.scopes.map((scope) => scope.words).join(', ')}
                                     </ItemDescription>
                                 ) : null}
-                                <ItemDescription>{note(app)}</ItemDescription>
+                                <ItemDescription className="line-clamp-none">{note(app)}</ItemDescription>
                             </ItemContent>
-                            <ItemActions>
+                            <ItemActions className="shrink-0">
                                 <Button type="button" variant="outline" size="sm" onClick={() => setLeaving(app)}>
                                     {t.disconnect}
                                 </Button>
