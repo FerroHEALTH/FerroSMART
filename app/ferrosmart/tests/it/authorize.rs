@@ -11,6 +11,7 @@ use aws_lc_rs::rand::SystemRandom;
 use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair};
 use axum::Router;
 use axum::body::Body;
+use ferrohealth_smart::client::assertion::AssertionKey;
 use ferrosmart::authorize::COOKIE;
 use ferrosmart::authorize::consent::{FhirUser, offer};
 use ferrosmart::clients::{AuthMethod, ClientMetadata, GrantType, Material, resolve};
@@ -46,6 +47,15 @@ const STYLE: &str = "https://smart.example.org/smart-style.json";
 pub(crate) const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
 /// The challenge of [`VERIFIER`].
 pub(crate) const CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+/// The scope a request asks for unless a case names another.
+const SCOPE: &str = "openid fhirUser user/Observation.rs";
+/// Where the external UI answers.
+const UI: &str = "https://ui.example.org/consent";
+/// FerroSMART's token endpoint, the audience of a client assertion.
+const TOKEN_URL: &str = "https://smart.example.org/token";
+/// The `[ferrosmart.interaction]` table of a server with the UI.
+const INTERACTION: &str = "[ferrosmart.interaction]\nurl = \"https://ui.example.org/consent\"\n\
+                           client_id = \"ui\"\n";
 
 /// The stub upstream provider and its signing key.
 pub(crate) struct Provider {
@@ -218,9 +228,61 @@ struct Smart {
     settings: ferrosmart::config::settings::Settings,
     /// The client documents it was given.
     clients: Vec<Value>,
+    /// The UI's key and what a request asks for.
+    ui: Box<Interface>,
+}
+
+/// What a server is started over: the app's grant types, ceiling and
+/// redirect URIs, the clinician role's scopes, the `[[ferrosmart.resource]]`
+/// tables, more `[ferrosmart]` lines, and the scope and the resource server a
+/// request asks for unless a case names others. The arrays are TOML arrays.
+pub(super) struct Over<'a> {
+    /// The app's grant types.
+    pub(super) grants: &'a str,
+    /// The app's ceiling.
+    pub(super) ceiling: &'a str,
+    /// The clinician role's scopes.
+    pub(super) role: &'a str,
+    /// The resource tables.
+    pub(super) resource: &'a str,
+    /// The app's redirect URIs.
+    pub(super) redirects: &'a [&'a str],
+    /// More `[ferrosmart]` tables and keys, such as another upstream provider.
+    pub(super) settings: &'a str,
+    /// The scope a request asks for.
+    pub(super) scope: &'a str,
+    /// The resource server a request is for.
+    pub(super) aud: &'a str,
+}
+
+impl Default for Over<'_> {
+    fn default() -> Self {
+        Self {
+            grants: "[\"authorization_code\"]",
+            ceiling: "[\"openid\", \"fhirUser\", \"user/Observation.rs\", \"user/Patient.rs\"]",
+            role: "[\"user/Observation.rs\"]",
+            resource: "",
+            redirects: &[REDIRECT],
+            settings: "",
+            scope: SCOPE,
+            aud: RESOURCE,
+        }
+    }
 }
 
 impl Smart {
+    /// Starts FerroSMART over `over` with the external UI of
+    /// `docs/architecture.md` §13.34, its client `ui` and a second client
+    /// `other` whose ceiling also lists `system/interaction`.
+    async fn serving(over: Over<'_>) -> Self {
+        Self::serving_at(Provider::start().await, over).await
+    }
+
+    /// Starts the server of [`Smart::serving`] with `provider` upstream.
+    async fn serving_at(provider: Provider, over: Over<'_>) -> Self {
+        Self::build(provider, &over, true).await
+    }
+
     /// Starts FerroSMART with the public app `app` and the clinician role.
     async fn start() -> Self {
         Self::start_with(
@@ -303,11 +365,43 @@ impl Smart {
         redirects: &[&str],
         settings: &str,
     ) -> Self {
+        let over = Over {
+            grants,
+            ceiling,
+            role,
+            resource,
+            redirects,
+            settings,
+            ..Over::default()
+        };
+        Self::build(provider, &over, false).await
+    }
+
+    // TODO(#1317): every server takes the UI once no suite reaches a
+    // server-drawn page, and `interacting` goes.
+    /// Starts FerroSMART over `over` with `provider` upstream, with the UI
+    /// and its clients when `interacting`.
+    async fn build(provider: Provider, over: &Over<'_>, interacting: bool) -> Self {
         let keys = Keys::new();
         let database = Database::create().await;
         let assertion = crate::support::upstream_assertion(keys.dir.path());
+        let ui = interface(&keys, over.scope, over.aud);
+        let Over {
+            grants,
+            ceiling,
+            role,
+            resource,
+            redirects,
+            settings,
+            ..
+        } = over;
+        let (interaction, interface) = if interacting {
+            (INTERACTION, ui_clients(&ui.key, resource))
+        } else {
+            ("", String::new())
+        };
         let text = format!(
-            "[ferrosmart]\nissuer = {ISSUER:?}\n{settings}[ferrosmart.database]\nurl = {:?}\n\
+            "[ferrosmart]\nissuer = {ISSUER:?}\n{settings}{interaction}[ferrosmart.database]\nurl = {:?}\n\
              [[ferrosmart.upstream]]\nname = \"idp\"\n[ferrosmart.upstream.oidc]\nissuer = {:?}\nclient_id = {UPSTREAM_CLIENT:?}\nfhir_user_claim = \"fhir_user\"\n{assertion}{ASSURANCE}\
              [ferrosmart.branding]\nsmart_style_url = {STYLE:?}\n{resource}\
              [[ferrosmart.role]]\nname = \"clinician\"\nscopes = {role}\n\
@@ -315,7 +409,7 @@ impl Smart {
              client_uri = \"https://app.example.org/\"\nlogo_uri = \"https://cdn.example.org/app.png\"\n\
              policy_uri = \"https://app.example.org/privacy\"\ntos_uri = \"https://app.example.org/terms\"\n\
              redirect_uris = {redirects:?}\npost_logout_redirect_uris = [{POST_LOGOUT:?}]\n\
-             {listing}grant_types = {grants}\nscope = {ceiling}",
+             {listing}grant_types = {grants}\nscope = {ceiling}\n{interface}",
             secrecy::ExposeSecret::expose_secret(&database.url),
             provider.server.uri(),
             listing = crate::support::resources_of(resource),
@@ -338,7 +432,160 @@ impl Smart {
             _keys: keys,
             settings,
             clients,
+            ui,
         }
+    }
+
+    /// Returns an access token for FerroSMART itself that `client` holds
+    /// with `scope`, from the client credentials grant.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
+    async fn token(&self, client: &str, scope: &str) -> String {
+        let now = jiff::Timestamp::now().as_second();
+        let mut jti = [0_u8; 16];
+        aws_lc_rs::rand::fill(&mut jti).expect("random");
+        let claims = json!({
+            "iss": client, "sub": client, "aud": TOKEN_URL, "exp": now + 120,
+            "jti": ferrosmart::authorize::sha256(&format!("{jti:?}")),
+        });
+        let assertion = self.ui.key.sign("JWT", &claims).expect("signs");
+        let form = [
+            ("grant_type", "client_credentials"),
+            ("scope", scope),
+            ("resource", ISSUER),
+            (
+                "client_assertion_type",
+                "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+            ),
+            ("client_assertion", assertion.as_str()),
+        ];
+        let (status, _, body) = self.post("/token", &form, None).await;
+        assert_eq!(StatusCode::OK, status, "{body}");
+        let body: Value = serde_json::from_str(&body).expect("JSON");
+        body.get("access_token")
+            .and_then(Value::as_str)
+            .expect("a token")
+            .to_owned()
+    }
+
+    /// Calls the interaction API at `path` with `token`, posting `body` when
+    /// it is one, and returns the status, the headers and the JSON answer.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
+    async fn api(
+        &self,
+        path: &str,
+        token: Option<&str>,
+        body: Option<&Value>,
+    ) -> (StatusCode, http::HeaderMap, Value) {
+        let mut request = if body.is_some() || path.ends_with("/reject") {
+            Request::post(path)
+        } else {
+            Request::get(path)
+        };
+        if let Some(token) = token {
+            request = request.header(header::AUTHORIZATION, format!("Bearer {token}"));
+        }
+        let request = match body {
+            Some(body) => request
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string())),
+            None => request.body(Body::empty()),
+        }
+        .expect("a request");
+        let (status, headers, text) = self.send(request).await;
+        let value = serde_json::from_str(&text).unwrap_or(Value::Null);
+        (status, headers, value)
+    }
+
+    /// Runs a request with `overrides` past the login and returns the
+    /// cookie and where the callback sends the browser.
+    async fn login(&self, overrides: &[(&str, &str)]) -> (String, Url) {
+        self.login_as(overrides, PERSON).await
+    }
+
+    /// Runs a request with `overrides` past the login of the clinician
+    /// whose `fhirUser` is `fhir_user`, and returns the cookie and where the
+    /// callback sends the browser.
+    async fn login_as(&self, overrides: &[(&str, &str)], fhir_user: &str) -> (String, Url) {
+        let mut asked = vec![
+            ("scope", self.ui.scope.as_str()),
+            ("aud", self.ui.aud.as_str()),
+        ];
+        asked.extend_from_slice(overrides);
+        let (status, headers, body) = self.get(&authorize_path(&asked), None).await;
+        assert_eq!(StatusCode::SEE_OTHER, status, "{body}");
+        let upstream = location(&headers);
+        let cookie = set_cookie(&headers);
+        self.provider
+            .answer_as(
+                &param(&upstream, "nonce").expect("a nonce"),
+                &["clinician"],
+                "synthetic-person",
+                fhir_user,
+            )
+            .await;
+        let callback = format!(
+            "/callback?code=c&state={}",
+            param(&upstream, "state").expect("a state")
+        );
+        let (status, headers, _) = self.get(&callback, Some(&cookie)).await;
+        assert_eq!(StatusCode::SEE_OTHER, status, "the login returns");
+        (cookie, location(&headers))
+    }
+
+    /// Runs a request with `overrides` to the UI and returns the cookie and
+    /// the challenge the browser carries there.
+    async fn to_challenge(&self, overrides: &[(&str, &str)]) -> (String, String) {
+        self.to_challenge_as(overrides, PERSON).await
+    }
+
+    /// Runs a request with `overrides` to the UI as the person whose
+    /// `fhirUser` is `fhir_user`, through the consent step or the picker,
+    /// and returns the cookie and the challenge the browser carries there.
+    async fn to_challenge_as(
+        &self,
+        overrides: &[(&str, &str)],
+        fhir_user: &str,
+    ) -> (String, String) {
+        let (cookie, back) = self.login_as(overrides, fhir_user).await;
+        assert!(
+            ["/consent", "/picker"].contains(&back.path()),
+            "on to the consent step or the picker: {back}"
+        );
+        let (status, headers, page) = self.get(back.path(), Some(&cookie)).await;
+        assert_eq!(StatusCode::SEE_OTHER, status, "never the page: {page}");
+        let ui = location(&headers);
+        assert!(ui.as_str().starts_with(UI), "to the UI: {ui}");
+        assert_eq!(
+            Some("no-referrer"),
+            headers
+                .get(header::REFERRER_POLICY)
+                .and_then(|value| value.to_str().ok()),
+            "the challenge leaves in no Referer"
+        );
+        (cookie, param(&ui, "challenge").expect("a challenge"))
+    }
+
+    /// Follows `redirect_to` with the request cookie `cookie`, if any.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
+    async fn back(
+        &self,
+        redirect_to: &Value,
+        cookie: Option<&str>,
+    ) -> (StatusCode, http::HeaderMap) {
+        let url = Url::parse(redirect_to.as_str().expect("a redirect_to")).expect("a URL");
+        assert_eq!("/interaction/return", url.path(), "the return route");
+        let path = format!("{}?{}", url.path(), url.query().unwrap_or_default());
+        let (status, headers, _) = self.get(&path, cookie).await;
+        (status, headers)
     }
 
     /// Sends `request` and returns the status, the headers and the body.
@@ -444,6 +691,54 @@ fn authorize_path(overrides: &[(&str, &str)]) -> String {
         url::form_urlencoded::Serializer::new(String::new())
             .extend_pairs(pairs)
             .finish()
+    )
+}
+
+/// What a server's UI calls with and a request asks for unless a case
+/// names otherwise.
+struct Interface {
+    /// The key the UI's clients `ui` and `other` sign their assertions with.
+    key: AssertionKey,
+    /// The scope a request asks for.
+    scope: String,
+    /// The resource server a request is for.
+    aud: String,
+}
+
+/// Returns a fresh key for the UI's clients, its PEM written beside `keys`,
+/// with the `scope` and the `aud` a request asks for.
+fn interface(keys: &Keys, scope: &str, aud: &str) -> Box<Interface> {
+    let pem = std::fs::read(crate::support::ec_key(keys.dir.path(), "ui.pem")).expect("the key");
+    let key = AssertionKey::from_pem(
+        &pem,
+        Some(ferrohealth_smart::jws::algorithm::Algorithm::Es384),
+        Some(String::from("ui-1")),
+    )
+    .expect("a client key");
+    Box::new(Interface {
+        key,
+        scope: scope.to_owned(),
+        aud: aud.to_owned(),
+    })
+}
+
+/// Returns the `[[client]]` tables of the UI's client `ui` and a second
+/// client `other` whose ceiling also lists `system/interaction`, both
+/// signing with `key` and reaching every base `resource` configures.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+fn ui_clients(key: &AssertionKey, resource: &str) -> String {
+    let set = crate::support::inline(&json!({ "keys": [key.public_jwk()] }));
+    let listing = crate::support::resources_of(resource);
+    format!(
+        "[[client]]\nclient_id = \"ui\"\ntoken_endpoint_auth_method = \"private_key_jwt\"\n\
+         jwks = {set}\n{listing}scope = [\"system/interaction\"]\n\
+         grant_types = [\"client_credentials\"]\n\
+         [[client]]\nclient_id = \"other\"\ntoken_endpoint_auth_method = \"private_key_jwt\"\n\
+         jwks = {set}\n{listing}scope = [\"system/interaction\", \"system/introspect\"]\n\
+         grant_types = [\"client_credentials\"]\n"
     )
 }
 

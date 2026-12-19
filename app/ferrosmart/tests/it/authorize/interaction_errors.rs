@@ -9,12 +9,9 @@
 //! request, and every fault at the return, goes to the UI's error page with
 //! its code alone. No specification governs the API: our own design.
 
-use super::interaction::{Case, error_code, route};
+use super::interaction::{error_code, route};
 use super::interaction_context::holds_answer;
 use super::*;
-
-/// Where the UI answers.
-const UI: &str = "https://ui.example.org/consent";
 
 /// Returns the `error` challenge the UI's answer `headers` carries.
 fn error_challenge(status: StatusCode, headers: &http::HeaderMap) -> String {
@@ -30,13 +27,13 @@ fn error_challenge(status: StatusCode, headers: &http::HeaderMap) -> String {
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn a_person_without_a_granting_role_gets_the_no_scope_challenge() {
-    let case = Case::start().await;
-    let ui = case.token("ui", "system/interaction").await;
+    let smart = Smart::serving(Over::default()).await;
+    let ui = smart.token("ui", "system/interaction").await;
     let path = authorize_path(&[("scope", "user/Patient.rs")]);
-    let (_, headers, _) = case.smart.get(&path, None).await;
+    let (_, headers, _) = smart.get(&path, None).await;
     let upstream = location(&headers);
     let cookie = set_cookie(&headers);
-    case.smart
+    smart
         .provider
         .answer(&param(&upstream, "nonce").expect("a nonce"), &["clinician"])
         .await;
@@ -44,12 +41,12 @@ async fn a_person_without_a_granting_role_gets_the_no_scope_challenge() {
         "/callback?code=c&state={}",
         param(&upstream, "state").expect("a state")
     );
-    let (status, headers, _) = case.smart.get(&callback, Some(&cookie)).await;
+    let (status, headers, _) = smart.get(&callback, Some(&cookie)).await;
     let challenge = error_challenge(status, &headers);
-    let (status, _, shown) = case.api(&route(&challenge, ""), Some(&ui), None).await;
+    let (status, _, shown) = smart.api(&route(&challenge, ""), Some(&ui), None).await;
     assert_eq!(StatusCode::OK, status, "{shown}");
     holds_answer(
-        &case,
+        &smart,
         ("get", "/interaction/challenges/{challenge}"),
         (status, shown.clone()),
     )
@@ -67,50 +64,49 @@ async fn a_person_without_a_granting_role_gets_the_no_scope_challenge() {
         ("/reject", None),
         ("/login", Some(json!({ "upstream": "idp" }))),
     ] {
-        let (status, _, refused) = case
+        let (status, _, refused) = smart
             .api(&route(&challenge, suffix), Some(&ui), body.as_ref())
             .await;
         assert_eq!(StatusCode::BAD_REQUEST, status, "{suffix}: {refused}");
     }
-    let (status, headers, _) = case.smart.get(&callback, Some(&cookie)).await;
+    let (status, headers, _) = smart.get(&callback, Some(&cookie)).await;
     let again = error_challenge(status, &headers);
-    let (_, _, shown) = case.api(&route(&again, ""), Some(&ui), None).await;
+    let (_, _, shown) = smart.api(&route(&again, ""), Some(&ui), None).await;
     assert_ne!(
         json!("no_scope"),
         shown["error"],
         "the sealed request takes no login answer again: {shown}"
     );
-    case.smart.stop().await;
+    smart.stop().await;
 }
 
 #[tokio::test]
 async fn a_fault_of_a_live_request_is_a_challenge_and_one_without_is_the_error_page() {
-    let case = Case::start().await;
-    let ui = case.token("ui", "system/interaction").await;
-    let (status, headers, _) = case.smart.get("/consent", None).await;
+    let smart = Smart::serving(Over::default()).await;
+    let ui = smart.token("ui", "system/interaction").await;
+    let (status, headers, _) = smart.get("/consent", None).await;
     assert_eq!(
         "lapsed",
         error_code(status, &headers),
         "no request, so the error page"
     );
 
-    let (cookie, back) = case_login(&case).await;
+    let (cookie, back) = case_login(&smart).await;
     assert_eq!("/consent", back.path());
-    let (status, headers, _) = case
-        .smart
+    let (status, headers, _) = smart
         .post("/consent", &[("decision", "approve")], Some(&cookie))
         .await;
     let challenge = error_challenge(status, &headers);
-    let (_, _, shown) = case.api(&route(&challenge, ""), Some(&ui), None).await;
+    let (_, _, shown) = smart.api(&route(&challenge, ""), Some(&ui), None).await;
     assert_eq!(json!("bad_request"), shown["error"]);
     assert_eq!(json!([]), shown["roles"]);
     assert_eq!(Value::Null, shown["redirect_to"]);
-    case.smart.stop().await;
+    smart.stop().await;
 }
 
 #[tokio::test]
 async fn a_fault_with_no_request_goes_to_the_error_page_with_its_code() {
-    let case = Case::start().await;
+    let smart = Smart::serving(Over::default()).await;
     for (path, code) in [
         (
             authorize_path(&[("client_id", "synthetic-unknown")]),
@@ -126,20 +122,20 @@ async fn a_fault_with_no_request_goes_to_the_error_page_with_its_code() {
             "lapsed",
         ),
     ] {
-        let (status, headers, _) = case.smart.get(&path, None).await;
+        let (status, headers, _) = smart.get(&path, None).await;
         assert_eq!(code, error_code(status, &headers), "{path}");
     }
-    case.smart.stop().await;
+    smart.stop().await;
 }
 
 /// Runs a request of `case` past the login and returns the cookie and where
 /// the callback sends the browser.
-async fn case_login(case: &Case) -> (String, Url) {
+async fn case_login(smart: &Smart) -> (String, Url) {
     let path = authorize_path(&[("scope", "openid fhirUser user/Observation.rs")]);
-    let (_, headers, _) = case.smart.get(&path, None).await;
+    let (_, headers, _) = smart.get(&path, None).await;
     let upstream = location(&headers);
     let cookie = set_cookie(&headers);
-    case.smart
+    smart
         .provider
         .answer(&param(&upstream, "nonce").expect("a nonce"), &["clinician"])
         .await;
@@ -147,6 +143,6 @@ async fn case_login(case: &Case) -> (String, Url) {
         "/callback?code=c&state={}",
         param(&upstream, "state").expect("a state")
     );
-    let (_, headers, _) = case.smart.get(&callback, Some(&cookie)).await;
+    let (_, headers, _) = smart.get(&callback, Some(&cookie)).await;
     (cookie, location(&headers))
 }

@@ -222,6 +222,7 @@ impl Wallet {
                 provider,
                 store,
                 database,
+                ui: interface(&keys, crate::authorize::SCOPE, RESOURCE),
                 _keys: keys,
                 settings,
                 clients,

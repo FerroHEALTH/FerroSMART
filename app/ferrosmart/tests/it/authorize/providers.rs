@@ -60,6 +60,7 @@ impl Two {
                 provider: staff,
                 store,
                 database,
+                ui: interface(&keys, SCOPE, RESOURCE),
                 _keys: keys,
                 settings,
                 clients,

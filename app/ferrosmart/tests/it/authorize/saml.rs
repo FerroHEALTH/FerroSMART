@@ -183,6 +183,7 @@ impl Saml {
                 provider,
                 store,
                 database,
+                ui: interface(&keys, SCOPE, RESOURCE),
                 _keys: keys,
                 settings,
                 clients,

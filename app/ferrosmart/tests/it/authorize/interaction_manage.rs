@@ -9,7 +9,7 @@
 //! Metadata, `management_endpoint`). No specification governs the API: our
 //! own design.
 
-use super::interaction::{Case, recorded, route};
+use super::interaction::{recorded, route};
 use super::interaction_context::holds_answer;
 use super::*;
 
@@ -18,12 +18,12 @@ use super::*;
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-async fn remember(case: &Case, ui: &str) {
+async fn remember(smart: &Smart, ui: &str) {
     let path = authorize_path(&[("scope", "openid fhirUser user/Observation.rs")]);
-    let (_, headers, _) = case.smart.get(&path, None).await;
+    let (_, headers, _) = smart.get(&path, None).await;
     let upstream = location(&headers);
     let cookie = set_cookie(&headers);
-    case.smart
+    smart
         .provider
         .answer(&param(&upstream, "nonce").expect("a nonce"), &["clinician"])
         .await;
@@ -31,17 +31,17 @@ async fn remember(case: &Case, ui: &str) {
         "/callback?code=c&state={}",
         param(&upstream, "state").expect("a state")
     );
-    case.smart.get(&callback, Some(&cookie)).await;
-    let (_, headers, _) = case.smart.get("/consent", Some(&cookie)).await;
+    smart.get(&callback, Some(&cookie)).await;
+    let (_, headers, _) = smart.get("/consent", Some(&cookie)).await;
     let challenge = param(&location(&headers), "challenge").expect("a challenge");
-    let (_, _, decided) = case
+    let (_, _, decided) = smart
         .api(
             &route(&challenge, "/accept"),
             Some(ui),
             Some(&json!({ "scope": "user/Observation.rs", "remember": true })),
         )
         .await;
-    let (status, _) = case
+    let (status, _) = smart
         .back(
             decided.get("redirect_to").expect("a redirect_to"),
             Some(&cookie),
@@ -51,11 +51,11 @@ async fn remember(case: &Case, ui: &str) {
 }
 
 /// Runs the management visit to the UI and returns its challenge.
-async fn to_manage(case: &Case) -> String {
-    let (_, headers, _) = case.smart.get("/manage", None).await;
+async fn to_manage(smart: &Smart) -> String {
+    let (_, headers, _) = smart.get("/manage", None).await;
     let upstream = location(&headers);
     let cookie = set_cookie(&headers);
-    case.smart
+    smart
         .provider
         .answer(&param(&upstream, "nonce").expect("a nonce"), &["clinician"])
         .await;
@@ -63,9 +63,9 @@ async fn to_manage(case: &Case) -> String {
         "/callback?code=m&state={}",
         param(&upstream, "state").expect("a state")
     );
-    let (_, headers, _) = case.smart.get(&callback, Some(&cookie)).await;
+    let (_, headers, _) = smart.get(&callback, Some(&cookie)).await;
     assert_eq!("/manage", location(&headers).path(), "to the page's route");
-    let (status, headers, page) = case.smart.get("/manage", Some(&cookie)).await;
+    let (status, headers, page) = smart.get("/manage", Some(&cookie)).await;
     assert_eq!(StatusCode::SEE_OTHER, status, "never the page: {page}");
     let ui = location(&headers);
     assert!(
@@ -95,15 +95,15 @@ fn listed(shown: &Value) -> Vec<String> {
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn the_ui_lists_and_disconnects_the_person_s_own_apps_alone() {
-    let case = Case::start().await;
-    let ui = case.token("ui", "system/interaction").await;
-    remember(&case, &ui).await;
-    let challenge = to_manage(&case).await;
+    let smart = Smart::serving(Over::default()).await;
+    let ui = smart.token("ui", "system/interaction").await;
+    remember(&smart, &ui).await;
+    let challenge = to_manage(&smart).await;
 
-    let (status, _, shown) = case.api(&route(&challenge, ""), Some(&ui), None).await;
+    let (status, _, shown) = smart.api(&route(&challenge, ""), Some(&ui), None).await;
     assert_eq!(StatusCode::OK, status, "{shown}");
     holds_answer(
-        &case,
+        &smart,
         ("get", "/interaction/challenges/{challenge}"),
         (status, shown.clone()),
     )
@@ -120,7 +120,7 @@ async fn the_ui_lists_and_disconnects_the_person_s_own_apps_alone() {
     );
 
     let disconnect = route(&challenge, "/disconnect");
-    let (status, _, refused) = case
+    let (status, _, refused) = smart
         .api(
             &disconnect,
             Some(&ui),
@@ -133,37 +133,32 @@ async fn the_ui_lists_and_disconnects_the_person_s_own_apps_alone() {
         "another person's app: {refused}"
     );
     assert_eq!(json!("access_denied"), refused["error"]);
-    assert_eq!(1, recorded(&case.smart, "interaction-refused").await.len());
-    let (status, _, accepted) = case
+    assert_eq!(1, recorded(&smart, "interaction-refused").await.len());
+    let (status, _, accepted) = smart
         .api(&route(&challenge, "/accept"), Some(&ui), Some(&json!({})))
         .await;
     assert_eq!(StatusCode::BAD_REQUEST, status, "{accepted}");
 
-    let (status, _, after) = case
+    let (status, _, after) = smart
         .api(&disconnect, Some(&ui), Some(&json!({ "client_id": "app" })))
         .await;
     assert_eq!(StatusCode::OK, status, "{after}");
     assert!(listed(&after).is_empty(), "{after}");
-    assert_eq!(1, recorded(&case.smart, "consent-withdrawn").await.len());
-    let (status, _, after) = case
+    assert_eq!(1, recorded(&smart, "consent-withdrawn").await.len());
+    let (status, _, after) = smart
         .api(&route(&challenge, "/forget"), Some(&ui), Some(&json!({})))
         .await;
     assert_eq!(StatusCode::OK, status, "{after}");
     assert_eq!(json!(0), after["recent_patients"]);
-    assert_eq!(
-        1,
-        recorded(&case.smart, "recent-patients-forgotten")
-            .await
-            .len()
-    );
+    assert_eq!(1, recorded(&smart, "recent-patients-forgotten").await.len());
 
-    let (status, _, _) = case
+    let (status, _, _) = smart
         .api(&route(&challenge, "/done"), Some(&ui), Some(&json!({})))
         .await;
     assert_eq!(StatusCode::NO_CONTENT, status);
-    let (status, _, _) = case.api(&route(&challenge, ""), Some(&ui), None).await;
+    let (status, _, _) = smart.api(&route(&challenge, ""), Some(&ui), None).await;
     assert_eq!(StatusCode::NOT_FOUND, status, "the done call ended it");
-    case.smart.stop().await;
+    smart.stop().await;
 }
 
 #[tokio::test]
@@ -172,12 +167,12 @@ async fn the_ui_lists_and_disconnects_the_person_s_own_apps_alone() {
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn a_management_challenge_takes_only_the_ui_client_s_token() {
-    let case = Case::start().await;
-    let challenge = to_manage(&case).await;
-    let other = case.token("other", "system/interaction").await;
-    let (status, _, refused) = case.api(&route(&challenge, ""), Some(&other), None).await;
+    let smart = Smart::serving(Over::default()).await;
+    let challenge = to_manage(&smart).await;
+    let other = smart.token("other", "system/interaction").await;
+    let (status, _, refused) = smart.api(&route(&challenge, ""), Some(&other), None).await;
     assert_eq!(StatusCode::FORBIDDEN, status, "{refused}");
-    let (status, _, _) = case
+    let (status, _, _) = smart
         .api(
             &route(&challenge, "/forget"),
             Some(&other),
@@ -185,5 +180,5 @@ async fn a_management_challenge_takes_only_the_ui_client_s_token() {
         )
         .await;
     assert_eq!(StatusCode::FORBIDDEN, status);
-    case.smart.stop().await;
+    smart.stop().await;
 }

@@ -10,7 +10,7 @@
 
 use tempfile::TempDir;
 
-use super::interaction::{Case, Over, error_code, recorded, route};
+use super::interaction::{error_code, recorded, route};
 use super::interaction_context::holds_answer;
 use super::*;
 
@@ -19,7 +19,7 @@ const HINT: &str = "synthetic.person@example.org";
 
 /// A case whose app may log in at two providers, `patients` and `idp`, with
 /// the second provider and its key kept alive.
-pub(super) async fn over_two() -> (Case, Provider, TempDir) {
+pub(super) async fn over_two() -> (Smart, Provider, TempDir) {
     let patients = Provider::start().await;
     let dir = tempfile::tempdir().expect("a directory");
     let assertion = crate::support::upstream_assertion(dir.path());
@@ -29,27 +29,24 @@ pub(super) async fn over_two() -> (Case, Provider, TempDir) {
          fhir_user_claim = \"fhir_user\"\n{assertion}{ASSURANCE}",
         patients.server.uri()
     );
-    let case = Case::start_over(&Over {
-        grants: "[\"authorization_code\"]",
+    let smart = Smart::serving(Over {
         ceiling: "[\"openid\", \"fhirUser\", \"user/Observation.rs\"]",
         role: "[\"user/Observation.rs\"]",
-        resource: "",
-        base: RESOURCE,
-        scope: "openid fhirUser user/Observation.rs",
-        extra: &extra,
+        settings: &extra,
+        ..Over::default()
     })
     .await;
-    (case, patients, dir)
+    (smart, patients, dir)
 }
 
 /// Runs a request with the `login_hint` to the UI's login challenge and
 /// returns the cookie and the challenge.
-pub(super) async fn to_login(case: &Case) -> (String, String) {
+pub(super) async fn to_login(smart: &Smart) -> (String, String) {
     let path = authorize_path(&[
         ("scope", "openid fhirUser user/Observation.rs"),
         ("login_hint", HINT),
     ]);
-    let (status, headers, body) = case.smart.get(&path, None).await;
+    let (status, headers, body) = smart.get(&path, None).await;
     assert_eq!(StatusCode::SEE_OTHER, status, "{body}");
     assert_eq!(
         "/login",
@@ -57,7 +54,7 @@ pub(super) async fn to_login(case: &Case) -> (String, String) {
         "two providers, so the chooser"
     );
     let cookie = set_cookie(&headers);
-    let (status, headers, page) = case.smart.get("/login", Some(&cookie)).await;
+    let (status, headers, page) = smart.get("/login", Some(&cookie)).await;
     assert_eq!(StatusCode::SEE_OTHER, status, "never the page: {page}");
     let ui = location(&headers);
     assert!(
@@ -73,14 +70,14 @@ pub(super) async fn to_login(case: &Case) -> (String, String) {
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn the_ui_chooses_the_provider_and_the_login_carries_the_hint() {
-    let (case, _patients, _dir) = over_two().await;
-    let ui = case.token("ui", "system/interaction").await;
-    let (cookie, challenge) = to_login(&case).await;
+    let (smart, _patients, _dir) = over_two().await;
+    let ui = smart.token("ui", "system/interaction").await;
+    let (cookie, challenge) = to_login(&smart).await;
 
-    let (status, _, shown) = case.api(&route(&challenge, ""), Some(&ui), None).await;
+    let (status, _, shown) = smart.api(&route(&challenge, ""), Some(&ui), None).await;
     assert_eq!(StatusCode::OK, status, "{shown}");
     let template = "/interaction/challenges/{challenge}";
-    holds_answer(&case, ("get", template), (status, shown.clone())).await;
+    holds_answer(&smart, ("get", template), (status, shown.clone())).await;
     assert_eq!(json!("login"), shown["kind"]);
     assert_eq!(json!("app"), shown["client"]["client_id"]);
     assert_eq!(json!(HINT), shown["login_hint"]);
@@ -96,7 +93,7 @@ async fn the_ui_chooses_the_provider_and_the_login_carries_the_hint() {
     );
     assert_eq!(json!("oidc"), shown["upstreams"][0]["protocol"]);
 
-    let (status, _, decided) = case
+    let (status, _, decided) = smart
         .api(
             &route(&challenge, "/login"),
             Some(&ui),
@@ -105,35 +102,33 @@ async fn the_ui_chooses_the_provider_and_the_login_carries_the_hint() {
         .await;
     assert_eq!(StatusCode::OK, status, "{decided}");
     let login = "/interaction/challenges/{challenge}/login";
-    holds_answer(&case, ("post", login), (status, decided.clone())).await;
+    holds_answer(&smart, ("post", login), (status, decided.clone())).await;
     let redirect_to = decided.get("redirect_to").expect("a redirect_to");
-    let (status, headers) = case.back(redirect_to, None).await;
+    let (status, headers) = smart.back(redirect_to, None).await;
     assert_eq!(
         "other_browser",
         error_code(status, &headers),
         "another browser never begins the login"
     );
-    let (status, headers) = case.back(redirect_to, Some(&cookie)).await;
+    let (status, headers) = smart.back(redirect_to, Some(&cookie)).await;
     assert_eq!(StatusCode::SEE_OTHER, status);
     let upstream = location(&headers);
     assert!(
-        upstream
-            .as_str()
-            .starts_with(&case.smart.provider.server.uri()),
+        upstream.as_str().starts_with(&smart.provider.server.uri()),
         "to the chosen provider: {upstream}"
     );
     assert_eq!(Some(String::from(HINT)), param(&upstream, "login_hint"));
 
-    let (status, _, again) = case.api(&route(&challenge, ""), Some(&ui), None).await;
+    let (status, _, again) = smart.api(&route(&challenge, ""), Some(&ui), None).await;
     assert_eq!(StatusCode::NOT_FOUND, status, "a used challenge: {again}");
-    let (status, headers) = case.back(redirect_to, Some(&cookie)).await;
+    let (status, headers) = smart.back(redirect_to, Some(&cookie)).await;
     assert_eq!(
         "lapsed",
         error_code(status, &headers),
         "a verifier is used once"
     );
-    assert_eq!(1, recorded(&case.smart, "interaction-accepted").await.len());
-    case.smart.stop().await;
+    assert_eq!(1, recorded(&smart, "interaction-accepted").await.len());
+    smart.stop().await;
 }
 
 #[tokio::test]
@@ -142,10 +137,10 @@ async fn the_ui_chooses_the_provider_and_the_login_carries_the_hint() {
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn an_upstream_the_client_may_not_use_or_another_kind_is_refused() {
-    let (case, _patients, _dir) = over_two().await;
-    let ui = case.token("ui", "system/interaction").await;
-    let (_, challenge) = to_login(&case).await;
-    let (status, _, refused) = case
+    let (smart, _patients, _dir) = over_two().await;
+    let ui = smart.token("ui", "system/interaction").await;
+    let (_, challenge) = to_login(&smart).await;
+    let (status, _, refused) = smart
         .api(
             &route(&challenge, "/login"),
             Some(&ui),
@@ -154,18 +149,18 @@ async fn an_upstream_the_client_may_not_use_or_another_kind_is_refused() {
         .await;
     assert_eq!(StatusCode::BAD_REQUEST, status, "{refused}");
     assert_eq!(json!("invalid_request"), refused["error"]);
-    assert_eq!(1, recorded(&case.smart, "interaction-refused").await.len());
+    assert_eq!(1, recorded(&smart, "interaction-refused").await.len());
     for (suffix, body) in [
         ("/accept", Some(json!({}))),
         ("/reject", None),
         ("/patients?name=x", None),
     ] {
-        let (status, _, refused) = case
+        let (status, _, refused) = smart
             .api(&route(&challenge, suffix), Some(&ui), body.as_ref())
             .await;
         assert_eq!(StatusCode::BAD_REQUEST, status, "{suffix}: {refused}");
     }
-    let (status, _, _) = case
+    let (status, _, _) = smart
         .api(
             &route(&challenge, "/login"),
             Some(&ui),
@@ -173,7 +168,7 @@ async fn an_upstream_the_client_may_not_use_or_another_kind_is_refused() {
         )
         .await;
     assert_eq!(StatusCode::OK, status, "the challenge stayed live");
-    case.smart.stop().await;
+    smart.stop().await;
 }
 
 #[tokio::test]
@@ -182,24 +177,24 @@ async fn an_upstream_the_client_may_not_use_or_another_kind_is_refused() {
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn a_consent_challenge_takes_no_login() {
-    let (case, _patients, _dir) = over_two().await;
-    let ui = case.token("ui", "system/interaction").await;
-    let (cookie, challenge) = to_login(&case).await;
-    let (_, _, decided) = case
+    let (smart, _patients, _dir) = over_two().await;
+    let ui = smart.token("ui", "system/interaction").await;
+    let (cookie, challenge) = to_login(&smart).await;
+    let (_, _, decided) = smart
         .api(
             &route(&challenge, "/login"),
             Some(&ui),
             Some(&json!({ "upstream": "idp" })),
         )
         .await;
-    let (_, headers) = case
+    let (_, headers) = smart
         .back(
             decided.get("redirect_to").expect("a redirect_to"),
             Some(&cookie),
         )
         .await;
     let upstream = location(&headers);
-    case.smart
+    smart
         .provider
         .answer(&param(&upstream, "nonce").expect("a nonce"), &["clinician"])
         .await;
@@ -207,11 +202,11 @@ async fn a_consent_challenge_takes_no_login() {
         "/callback?code=c&state={}",
         param(&upstream, "state").expect("a state")
     );
-    let (_, headers, _) = case.smart.get(&callback, Some(&cookie)).await;
+    let (_, headers, _) = smart.get(&callback, Some(&cookie)).await;
     assert_eq!("/consent", location(&headers).path());
-    let (_, headers, _) = case.smart.get("/consent", Some(&cookie)).await;
+    let (_, headers, _) = smart.get("/consent", Some(&cookie)).await;
     let consent = param(&location(&headers), "challenge").expect("a consent challenge");
-    let (status, _, refused) = case
+    let (status, _, refused) = smart
         .api(
             &route(&consent, "/login"),
             Some(&ui),
@@ -219,10 +214,10 @@ async fn a_consent_challenge_takes_no_login() {
         )
         .await;
     assert_eq!(StatusCode::BAD_REQUEST, status, "{refused}");
-    let (status, _, shown) = case.api(&route(&consent, ""), Some(&ui), None).await;
+    let (status, _, shown) = smart.api(&route(&consent, ""), Some(&ui), None).await;
     assert_eq!(StatusCode::OK, status);
     assert_eq!(json!("consent"), shown["kind"]);
-    case.smart.stop().await;
+    smart.stop().await;
 }
 
 #[tokio::test]
@@ -231,9 +226,9 @@ async fn a_consent_challenge_takes_no_login() {
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn a_management_visit_chooses_its_provider_through_the_ui() {
-    let (case, _patients, _dir) = over_two().await;
-    let ui = case.token("ui", "system/interaction").await;
-    let (status, headers, _) = case.smart.get("/manage", None).await;
+    let (smart, _patients, _dir) = over_two().await;
+    let ui = smart.token("ui", "system/interaction").await;
+    let (status, headers, _) = smart.get("/manage", None).await;
     assert_eq!(StatusCode::SEE_OTHER, status);
     assert_eq!(
         "/login",
@@ -241,14 +236,14 @@ async fn a_management_visit_chooses_its_provider_through_the_ui() {
         "two providers, so the chooser"
     );
     let cookie = set_cookie(&headers);
-    let (status, headers, page) = case.smart.get("/login", Some(&cookie)).await;
+    let (status, headers, page) = smart.get("/login", Some(&cookie)).await;
     assert_eq!(StatusCode::SEE_OTHER, status, "never the page: {page}");
     let challenge = param(&location(&headers), "challenge").expect("a challenge");
 
-    let (status, _, shown) = case.api(&route(&challenge, ""), Some(&ui), None).await;
+    let (status, _, shown) = smart.api(&route(&challenge, ""), Some(&ui), None).await;
     assert_eq!(StatusCode::OK, status, "{shown}");
     holds_answer(
-        &case,
+        &smart,
         ("get", "/interaction/challenges/{challenge}"),
         (status, shown.clone()),
     )
@@ -266,26 +261,26 @@ async fn a_management_visit_chooses_its_provider_through_the_ui() {
     );
 
     let login = route(&challenge, "/login");
-    let (status, _, _) = case
+    let (status, _, _) = smart
         .api(&login, Some(&ui), Some(&json!({ "upstream": "elsewhere" })))
         .await;
     assert_eq!(StatusCode::BAD_REQUEST, status);
-    assert_eq!(1, recorded(&case.smart, "interaction-refused").await.len());
-    let (status, _, decided) = case
+    assert_eq!(1, recorded(&smart, "interaction-refused").await.len());
+    let (status, _, decided) = smart
         .api(&login, Some(&ui), Some(&json!({ "upstream": "idp" })))
         .await;
     assert_eq!(StatusCode::OK, status, "{decided}");
     let redirect_to = decided.get("redirect_to").expect("a redirect_to");
-    let (status, headers) = case.back(redirect_to, None).await;
+    let (status, headers) = smart.back(redirect_to, None).await;
     assert_eq!(
         "other_browser",
         error_code(status, &headers),
         "another browser never begins the login"
     );
-    let (status, headers) = case.back(redirect_to, Some(&cookie)).await;
+    let (status, headers) = smart.back(redirect_to, Some(&cookie)).await;
     assert_eq!(StatusCode::SEE_OTHER, status);
     let upstream = location(&headers);
-    case.smart
+    smart
         .provider
         .answer(&param(&upstream, "nonce").expect("a nonce"), &["clinician"])
         .await;
@@ -293,12 +288,12 @@ async fn a_management_visit_chooses_its_provider_through_the_ui() {
         "/callback?code=m&state={}",
         param(&upstream, "state").expect("a state")
     );
-    let (_, headers, _) = case.smart.get(&callback, Some(&cookie)).await;
+    let (_, headers, _) = smart.get(&callback, Some(&cookie)).await;
     assert_eq!("/manage", location(&headers).path());
-    let (status, headers, _) = case.smart.get("/manage", Some(&cookie)).await;
+    let (status, headers, _) = smart.get("/manage", Some(&cookie)).await;
     assert_eq!(StatusCode::SEE_OTHER, status);
     let manage = param(&location(&headers), "challenge").expect("a manage challenge");
-    let (_, _, shown) = case.api(&route(&manage, ""), Some(&ui), None).await;
+    let (_, _, shown) = smart.api(&route(&manage, ""), Some(&ui), None).await;
     assert_eq!(json!("manage"), shown["kind"]);
-    case.smart.stop().await;
+    smart.stop().await;
 }
