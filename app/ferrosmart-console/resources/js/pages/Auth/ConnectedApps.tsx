@@ -109,7 +109,7 @@ export default function ConnectedApps({ apps }: Readonly<{ apps: ConnectedAppsPr
                                         </Avatar>
                                     </ItemMedia>
                                     <ItemContent className="min-w-0">
-                                        <ItemTitle className="line-clamp-none flex-wrap">
+                                        <ItemTitle className="line-clamp-none flex-wrap gap-2">
                                             {app.name}
                                             <StatusBadge tone={app.access ? 'ok' : 'neutral'}>
                                                 {app.access ? t.connected : t.remembered}
