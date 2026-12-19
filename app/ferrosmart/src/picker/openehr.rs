@@ -29,9 +29,10 @@ use url::Url;
 
 use super::purpose::{self, Declared};
 use super::{Access, Ask, PickerError};
+use crate::authorize::fault::Fault;
 use crate::form::Params;
 use crate::launch::context::Context;
-use crate::pages::{self, Fault};
+use crate::pages;
 use crate::server::AppState;
 use crate::store::Pending;
 

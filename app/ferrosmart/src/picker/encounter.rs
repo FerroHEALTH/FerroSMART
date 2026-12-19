@@ -32,9 +32,10 @@ use super::send::as_person;
 use super::{
     Access, Ask, PickerError, Reach, enter, entries, fhir_request, go_on, is_fhir_id, read_patient,
 };
+use crate::authorize::fault::Fault;
 use crate::form::Params;
 use crate::launch::context::Context;
-use crate::pages::{self, Fault};
+use crate::pages;
 use crate::server::AppState;
 use crate::store::Pending;
 

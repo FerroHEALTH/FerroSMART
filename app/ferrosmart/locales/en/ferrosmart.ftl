@@ -13,7 +13,6 @@ consent-about-home = About { $client }
 consent-about-policy = Privacy policy of { $client }
 consent-about-terms = Terms of service of { $client }
 consent-registered-itself = { $client } registered itself with this server. Its name, logo and links are its own, and no administrator has checked them.
-scope-extension = Access this server defines for its own use: { $scopes }
 consent-no-fhir-user = { $client } asks who you are as a FHIR resource, and your account is linked to no single record here, so it is not told. Ask the administrator of your account to link it.
 consent-allow = Allow
 consent-deny = Deny
@@ -82,35 +81,6 @@ picker-ehr-created = record created { $date }
 picker-paired-none = This patient has no health record you may see. Choose another patient.
 picker-purpose = Purpose of use
 
-# Plain words for the FHIR resource types a scope names, shown before the
-# type (SMART App Launch 2.2.0, Best Practices, Considerations for Scope
-# Consent). A type without a message is shown as itself.
-resource-allergyintolerance = Allergies and intolerances
-resource-appointment = Appointments
-resource-careplan = Care plans
-resource-careteam = Care teams
-resource-condition = Health problems and diagnoses
-resource-coverage = Insurance
-resource-device = Medical devices
-resource-diagnosticreport = Test and imaging reports
-resource-documentreference = Documents and letters
-resource-encounter = Visits and hospital stays
-resource-goal = Care goals
-resource-immunization = Vaccinations
-resource-location = Places of care
-resource-medication = Medicines
-resource-medicationadministration = Medicines given
-resource-medicationdispense = Medicines dispensed
-resource-medicationrequest = Prescriptions
-resource-medicationstatement = Medicines taken
-resource-observation = Measurements and test results
-resource-organization = Organizations
-resource-patient = Personal details
-resource-practitioner = Care providers
-resource-practitionerrole = Care providers' roles
-resource-procedure = Procedures and operations
-resource-relatedperson = Family and other contacts
-resource-servicerequest = Referrals and orders
 logout-title = Log out?
 logout-intro = Log out of { $name }?
 logout-apps = Every app you signed in to here with this login stops working until you sign in again. Apps you allowed to work while you are away keep working.
