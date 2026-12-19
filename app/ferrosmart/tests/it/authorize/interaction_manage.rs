@@ -51,7 +51,7 @@ async fn remember(smart: &Smart, ui: &str) {
 }
 
 /// Runs the management visit to the UI and returns its challenge.
-async fn to_manage(smart: &Smart) -> String {
+pub(super) async fn to_manage(smart: &Smart) -> String {
     let (_, headers, _) = smart.get("/manage", None).await;
     let upstream = location(&headers);
     let cookie = set_cookie(&headers);

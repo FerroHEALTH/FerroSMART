@@ -69,14 +69,24 @@ async fn id_token(smart: &Smart, ui: &str, scope: &str) -> String {
 /// Asks for the logout with `hint` and returns the logout cookie and the
 /// challenge the browser carries to the UI.
 async fn to_logout(smart: &Smart, hint: &str) -> (String, String) {
+    to_logout_with(
+        smart,
+        &[
+            ("id_token_hint", hint),
+            ("post_logout_redirect_uri", POST_LOGOUT),
+            ("state", "synthetic-logout-state"),
+        ],
+    )
+    .await
+}
+
+/// Asks for the logout with the end-session parameters `pairs` and returns
+/// the logout cookie and the challenge the browser carries to the UI.
+pub(super) async fn to_logout_with(smart: &Smart, pairs: &[(&str, &str)]) -> (String, String) {
     let path = format!(
         "/logout?{}",
         url::form_urlencoded::Serializer::new(String::new())
-            .extend_pairs([
-                ("id_token_hint", hint),
-                ("post_logout_redirect_uri", POST_LOGOUT),
-                ("state", "synthetic-logout-state"),
-            ])
+            .extend_pairs(pairs)
             .finish()
     );
     let (status, headers, page) = smart.get(&path, None).await;
@@ -102,7 +112,7 @@ async fn to_logout(smart: &Smart, hint: &str) -> (String, String) {
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-async fn back(
+pub(super) async fn back(
     smart: &Smart,
     redirect_to: &Value,
     cookie: Option<&str>,

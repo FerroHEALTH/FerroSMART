@@ -24,11 +24,10 @@ fn upstream_claims() -> Value {
 
 /// Starts FerroSMART for an app with [`CEILING`].
 async fn started() -> Smart {
-    Smart::start_with(
-        "[\"authorization_code\"]",
-        CEILING,
-        "[\"user/Observation.rs\"]",
-    )
+    Smart::serving(Over {
+        ceiling: CEILING,
+        ..Over::default()
+    })
     .await
 }
 
@@ -149,43 +148,13 @@ async fn userinfo_without_a_valid_token_is_refused_with_a_401() {
 )]
 async fn userinfo_refuses_a_token_without_openid_with_a_403() {
     let smart = started().await;
-    let (_, headers, _) = smart
-        .get(&authorize_path(&[("scope", "user/Observation.rs")]), None)
+    let (cookie, step) = smart
+        .to_challenge(&[("scope", "user/Observation.rs")])
         .await;
-    let upstream = location(&headers);
-    let cookie = set_cookie(&headers);
-    smart
-        .provider
-        .answer(&param(&upstream, "nonce").expect("a nonce"), &["clinician"])
+    let back = smart
+        .accept((&cookie, &step), &json!({ "scope": "user/Observation.rs" }))
         .await;
-    let callback = format!(
-        "/callback?code=synthetic-upstream-code&state={}",
-        param(&upstream, "state").expect("a state")
-    );
-    smart.get(&callback, Some(&cookie)).await;
-    let (_, _, page) = smart.get("/consent", Some(&cookie)).await;
-    let (_, headers, _) = smart
-        .post(
-            "/consent",
-            &[
-                ("form_token", form_token(&page).as_str()),
-                ("decision", "approve"),
-                ("scope", "user/Observation.rs"),
-            ],
-            Some(&cookie),
-        )
-        .await;
-    let code = param(&location(&headers), "code").expect("a code");
-    let exchange = [
-        ("grant_type", "authorization_code"),
-        ("code", code.as_str()),
-        ("redirect_uri", REDIRECT),
-        ("code_verifier", VERIFIER),
-        ("client_id", "app"),
-    ];
-    let (status, _, body) = smart.post("/token", &exchange, None).await;
-    assert_eq!(StatusCode::OK, status, "{body}");
-    let body: Value = serde_json::from_str(&body).expect("JSON");
+    let body = smart.redeem(&back).await;
     assert_eq!(json!("user/Observation.rs"), body["scope"]);
     let bearer = format!("Bearer {}", body["access_token"].as_str().expect("a token"));
     let (status, headers, _) = ask(&smart, "GET", Some(&bearer)).await;
@@ -230,14 +199,12 @@ async fn started_with_upstream_userinfo(userinfo: ResponseTemplate) -> Smart {
         .respond_with(userinfo)
         .mount(&provider.server)
         .await;
-    Smart::start_at(
+    Smart::serving_at(
         provider,
-        "[\"authorization_code\"]",
-        CEILING,
-        "[\"user/Observation.rs\"]",
-        "",
-        &[REDIRECT],
-        "",
+        Over {
+            ceiling: CEILING,
+            ..Over::default()
+        },
     )
     .await
 }

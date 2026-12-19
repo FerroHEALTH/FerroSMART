@@ -18,16 +18,13 @@ async fn signing(keys: &Keys, algorithm: &str) -> Smart {
         path(crate::support::ed25519_key(keys.dir.path(), "ed25519.pem")),
         path(crate::support::rsa_key(keys.dir.path(), "ps256.pem")),
     );
-    Smart::start_setting(
-        "[\"authorization_code\"]",
-        &format!(
+    Smart::serving(Over {
+        ceiling: &format!(
             "[\"openid\", \"fhirUser\", \"user/Observation.rs\"]\nid_token_signed_response_alg = {algorithm:?}"
         ),
-        "[\"user/Observation.rs\"]",
-        "",
-        &[REDIRECT],
-        &pool,
-    )
+        settings: &pool,
+        ..Over::default()
+    })
     .await
 }
 
