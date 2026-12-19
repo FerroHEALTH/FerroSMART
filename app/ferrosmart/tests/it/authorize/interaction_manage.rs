@@ -110,6 +110,14 @@ async fn the_ui_lists_and_disconnects_the_person_s_own_apps_alone() {
     .await;
     assert_eq!(json!("manage"), shown["kind"]);
     assert_eq!(vec![String::from("app")], listed(&shown));
+    assert_eq!(
+        json!("user/Observation.rs"),
+        shown["apps"][0]["scopes"]
+            .as_array()
+            .and_then(|scopes| scopes.iter().find(|scope| scope["fixed"] == json!(false)))
+            .map_or(json!(null), |scope| scope["scope"].clone()),
+        "the resource scope given, with its words: {shown}"
+    );
 
     let disconnect = route(&challenge, "/disconnect");
     let (status, _, refused) = case

@@ -18,6 +18,7 @@ use crate::http::middleware::content_security_policy::ImageSource;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::interaction::{Allowance, Challenge, Choice, Document, Interaction, InteractionError};
 use crate::preferences::{Locale, Preferences};
+use crate::views::manage::ConnectedApps;
 use crate::views::{App, ConsentPage, LogoutConfirm, Refused, SignIn, StepUp};
 
 /// The query FerroSMART sends the browser with.
@@ -268,8 +269,14 @@ fn page(challenge: &Challenge, document: Document, request: &Request) -> Page {
             };
             inertia::render("Auth/Refused", props! { refused => refused })
         }
-        // TODO(#1288): the connected apps page.
-        Document::Manage {} => inertia::render("Auth/Unavailable", props! { reason => "notYet" }),
+        Document::Manage(manage) => {
+            let locale = language(request, Locale::parse(&manage.locale));
+            let apps = ConnectedApps::new(challenge, manage);
+            inertia::render(
+                "Auth/ConnectedApps",
+                props! { apps => apps, locale => locale },
+            )
+        }
     }
 }
 
@@ -284,13 +291,13 @@ fn language(request: &Request, asked: Option<Locale>) -> Locale {
 
 /// The page that says the request ended: the challenge is unknown,
 /// expired or used, which FerroSMART answers as one.
-fn ended() -> Page {
+pub(crate) fn ended() -> Page {
     inertia::render("Auth/Ended", props! {})
 }
 
 /// The page of a failed call. The log line names the failure's kind and
 /// status alone.
-fn failed(error: &InteractionError) -> Page {
+pub(crate) fn failed(error: &InteractionError) -> Page {
     if matches!(error, InteractionError::Lapsed) {
         return ended();
     }

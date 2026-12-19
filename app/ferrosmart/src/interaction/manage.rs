@@ -112,20 +112,35 @@ impl axum::extract::FromRequestParts<Arc<AppState>> for OnManage {
 }
 
 /// Returns the `manage` challenge of `on`: the person's name, the apps they
-/// allowed, remembered or holding live access, and how many recent patients
-/// they keep.
+/// allowed, remembered or holding live access with each scope in the words
+/// of the request's language, and how many recent patients they keep.
 ///
 /// # Errors
 /// Returns [`InteractionError::Store`] when the store cannot be read.
 pub(super) async fn document(on: &OnManage) -> Result<Response, InteractionError> {
     let (apps, recent) = crate::authorize::manage::listed(&on.state, &on.subject).await?;
+    let (locale, _) = crate::pages::scope_words(&on.pending, &[]);
     let apps: Vec<Value> = apps
         .iter()
         .map(|app| {
+            let given: Vec<&str> = app.scope.split_whitespace().collect();
+            let (_, words) = crate::pages::scope_words(&on.pending, &given);
+            let scopes: Vec<Value> = given
+                .iter()
+                .zip(words)
+                .map(|(scope, words)| {
+                    json!({
+                        "scope": scope,
+                        "fixed": crate::scopes::is_fixed(scope),
+                        "words": words.words,
+                        "operations": words.operations,
+                    })
+                })
+                .collect();
             json!({
                 "client_id": app.client_id,
                 "client_name": app.name,
-                "scope": app.scope,
+                "scopes": scopes,
                 "access": app.access.map(crate::store::grant::Access::as_str),
                 "organisation": app.organisation,
                 "first_party": app.first_party,
@@ -135,6 +150,7 @@ pub(super) async fn document(on: &OnManage) -> Result<Response, InteractionError
     let document = json!({
         "kind": Kind::Manage.as_str(),
         "person": { "name": on.pending.display_name, "sub": on.subject },
+        "locale": locale,
         "apps": apps,
         "recent_patients": recent,
         "expires_at": on.pending.expires_at,

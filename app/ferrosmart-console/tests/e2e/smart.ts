@@ -109,6 +109,60 @@ const challenges: Record<string, object> = {
         presentation: null,
         step_up: { reached: 'low', needed: 'substantial' },
     },
+    manage: {
+        kind: 'manage',
+        person: { name: 'Sam Example', sub: 'synthetic-subject-4f1c9a' },
+        locale: 'en',
+        apps: [
+            {
+                client_id: 'ward-board',
+                client_name: 'Ward Board',
+                scopes: [
+                    { scope: 'openid', fixed: true, words: 'Your name and identity', operations: [] },
+                    {
+                        scope: 'user/Observation.rs',
+                        fixed: false,
+                        words: 'Observations',
+                        operations: ['read', 'search'],
+                    },
+                    {
+                        scope: 'user/Patient.rs',
+                        fixed: false,
+                        words: 'Patient details',
+                        operations: ['read', 'search'],
+                    },
+                ],
+                access: 'online',
+                organisation: true,
+                first_party: false,
+            },
+            {
+                client_id: 'med-review',
+                client_name: 'Medication Review',
+                scopes: [
+                    {
+                        scope: 'user/MedicationRequest.rs',
+                        fixed: false,
+                        words: 'Medication orders',
+                        operations: ['read', 'search'],
+                    },
+                ],
+                access: 'offline',
+                organisation: false,
+                first_party: false,
+            },
+            {
+                client_id: 'growth-charts',
+                client_name: 'Growth Charts',
+                scopes: [{ scope: 'user/Observation.rs', fixed: false, words: 'Observations', operations: ['read'] }],
+                access: null,
+                organisation: false,
+                first_party: false,
+            },
+        ],
+        recent_patients: 6,
+        expires_at: 1_900_000_000,
+    },
     noscope: {
         kind: 'error',
         error: 'no_scope',
@@ -154,6 +208,11 @@ const server = createServer((request, response) => {
         if (!document) {
             json(response, 404, { error: 'not_found' });
         } else if (request.method === 'GET' && parts.length === 3) {
+            json(response, 200, document);
+        } else if (request.method === 'POST' && parts[3] === 'done') {
+            response.writeHead(204, { 'cache-control': 'no-store' });
+            response.end();
+        } else if (request.method === 'POST' && (parts[3] === 'disconnect' || parts[3] === 'forget')) {
             json(response, 200, document);
         } else if (request.method === 'POST' && parts.length === 4) {
             json(response, 200, { redirect_to: `${BASE}/returned` });

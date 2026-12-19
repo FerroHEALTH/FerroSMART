@@ -42,6 +42,40 @@ export const nl: ConsoleMessages = {
         deny: 'Weigeren',
         logged: 'Elke toegang wordt vastgelegd in het auditlog.',
     },
+    manage: {
+        title: 'Verbonden apps',
+        line: 'Deze apps kunnen bij uw gegevens. Verbreek er een en de toegang stopt meteen.',
+        none: 'Geen app heeft toegang tot uw gegevens.',
+        connected: 'Nu verbonden',
+        remembered: 'Onthouden',
+        notes: {
+            offline: 'Blijft verbonden nadat u uitlogt, tot u de verbinding verbreekt.',
+            online: 'Blijft verbonden zolang u bent ingelogd.',
+            remembered: 'Uw keuze is onthouden, dus de app vraagt het niet opnieuw.',
+            organisation:
+                'Uw organisatie registreerde deze app voor haar medewerkers. Verbreken stopt de toegang nu; de app werkt weer zodra u er opnieuw bij inlogt.',
+            firstParty:
+                'De eigen app van uw organisatie. Verbreken stopt de toegang nu; de app werkt weer zodra u er opnieuw bij inlogt.',
+        },
+        disconnect: 'Verbreken',
+        disconnectTitle: (app) => `Verbinding met ${app} verbreken?`,
+        disconnectLine:
+            'De toegang tot uw gegevens stopt nu, op elk apparaat, en uw onthouden keuze wordt ingetrokken.',
+        recent: 'Patiënten die u onlangs koos',
+        recentLine: (count) =>
+            count === 1
+                ? 'De patiëntkiezer bewaart 1 patiënt om opnieuw aan te bieden.'
+                : `De patiëntkiezer bewaart ${count} patiënten om opnieuw aan te bieden.`,
+        recentNone: 'De patiëntkiezer bewaart geen patiënten om opnieuw aan te bieden.',
+        forget: 'Vergeten',
+        subject: 'Uw identificatie bij deze server',
+        subjectLine: 'Een beheerder kan erom vragen om u aan uw gegevens te koppelen.',
+        copy: 'Identificatie kopiëren',
+        done: 'Klaar',
+        doneTitle: 'Uw keuzes zijn bewaard',
+        doneLine: 'U kunt dit venster sluiten.',
+        logged: 'Elke wijziging wordt vastgelegd in het auditlog.',
+    },
     stepUp: {
         title: 'Uw inlog is hier niet sterk genoeg',
         line: (app) => `${app} vraagt een sterkere inlog dan die u gebruikte.`,
@@ -86,7 +120,6 @@ export const nl: ConsoleMessages = {
     unavailable: {
         title: 'FerroSMART is niet bereikbaar',
         unreachable: 'Uw inlog kon niet verder. Probeer het zo opnieuw.',
-        notYet: 'Deze stap van uw inlog kan hier niet worden getoond.',
         retry: 'Opnieuw proberen',
     },
     refused: {
@@ -144,6 +177,10 @@ export const nl: ConsoleMessages = {
         pageExpired: 'De pagina is verlopen. Probeer het opnieuw.',
         choiceRefused: 'Deze manier van inloggen staat niet open voor deze app. Kies een andere.',
         consentRefused: 'Die keuze kan niet aan de app worden gegeven. Controleer die en probeer het opnieuw.',
+        disconnected: 'De verbinding met de app is verbroken.',
+        forgotten: 'Uw recente patiënten zijn vergeten.',
+        nothingHeld: 'Die app heeft niets meer van u.',
+        changeRefused: 'Die wijziging kon niet worden gemaakt. Probeer het opnieuw.',
     },
     error: {
         notFound: 'Deze pagina bestaat niet',

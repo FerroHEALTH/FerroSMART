@@ -249,6 +249,79 @@ pub struct ConsentChallenge {
     pub consent_text: Option<String>,
 }
 
+/// The person of a management visit. Their name and subject are claims of
+/// their login, so its `Debug` names neither.
+#[derive(Clone, Deserialize, PartialEq, Eq)]
+pub struct ManagedPerson {
+    /// Their name, as their login states it.
+    pub name: Option<String>,
+    /// Their own FerroSMART subject.
+    pub sub: String,
+}
+
+impl std::fmt::Debug for ManagedPerson {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ManagedPerson(..)")
+    }
+}
+
+/// The refresh access an app holds now (SMART App Launch 2.2.0, Scopes and
+/// Launch Context, "Scopes for requesting a refresh token").
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Access {
+    /// A refresh token that outlives the person's sign-in.
+    Offline,
+    /// A refresh token that works while the person is signed in.
+    Online,
+}
+
+/// An app a person allowed, as a management visit lists it.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct ConnectedApp {
+    /// The app's client id, which a disconnect names.
+    pub client_id: String,
+    /// The app's name.
+    pub client_name: String,
+    /// The scopes given, in the visit's language.
+    pub scopes: Vec<OfferedScope>,
+    /// The refresh access it holds now, if any.
+    pub access: Option<Access>,
+    /// Whether it holds its access on its registration.
+    pub organisation: bool,
+    /// Whether it is the organisation's own app.
+    pub first_party: bool,
+}
+
+/// The management visit (13.34, The management page).
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct ManageChallenge {
+    /// The person.
+    pub person: ManagedPerson,
+    /// The language the scopes are worded in.
+    pub locale: String,
+    /// The apps the person allowed, remembered or holding live access.
+    pub apps: Vec<ConnectedApp>,
+    /// How many recent patients the person keeps.
+    pub recent_patients: u32,
+}
+
+/// A change on a management visit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Management<'a> {
+    /// Disconnect the app with this client id from the person.
+    Disconnect(&'a str),
+    /// Forget the person's recent patients.
+    Forget,
+    /// End the visit.
+    Done,
+}
+
+#[derive(Debug, Serialize)]
+struct Disconnection<'a> {
+    client_id: &'a str,
+}
+
 /// A challenge, by its kind.
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -262,7 +335,7 @@ pub enum Document {
     /// A consent, with the launch context it may need first.
     Consent(ConsentChallenge),
     /// The management visit.
-    Manage {},
+    Manage(ManageChallenge),
 }
 
 /// FerroSMART's answer to a choice.
@@ -456,6 +529,39 @@ impl Interaction {
             .json::<Document>()
             .await
             .map_err(InteractionError::Decode)
+    }
+
+    /// Makes the change `management` on the management visit `challenge`.
+    ///
+    /// # Errors
+    /// As [`Interaction::challenge`], and [`InteractionError::Refused`]
+    /// for a change FerroSMART refuses with the challenge left live.
+    pub async fn manage(
+        &self,
+        challenge: &Challenge,
+        management: Management<'_>,
+    ) -> Result<(), InteractionError> {
+        let (tail, body) = match management {
+            Management::Disconnect(client_id) => ("disconnect", Some(Disconnection { client_id })),
+            Management::Forget => ("forget", None),
+            Management::Done => ("done", None),
+        };
+        let url = self.url(challenge, Some(tail));
+        let response = self
+            .tokens
+            .call(|authorization| {
+                let request = self
+                    .http
+                    .post(url.clone())
+                    .header(http::header::AUTHORIZATION, authorization);
+                match &body {
+                    Some(body) => request.json(body),
+                    None => request,
+                }
+                .send()
+            })
+            .await?;
+        answered(response).await.map(drop)
     }
 
     /// Posts `choice` on `challenge` and reads the `redirect_to` FerroSMART

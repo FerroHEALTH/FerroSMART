@@ -112,3 +112,26 @@ test('cancel on the step-up goes back to FerroSMART', async ({ page }) => {
     await page.getByRole('button', { name: 'Cancel' }).click();
     await expect(page).toHaveURL('http://127.0.0.1:18080/returned');
 });
+
+test('the connected apps page', async ({ page }) => {
+    await page.goto(challenge('manage'));
+    await expect(page.getByRole('heading', { level: 1, name: 'Connected apps' })).toBeVisible();
+    await expect(page.getByText('Medication Review')).toBeVisible();
+    await capture(page, 'connected-apps');
+});
+
+test('disconnect asks first, then goes back with a notice', async ({ page }) => {
+    await page.goto(challenge('manage'));
+    await page.getByRole('button', { name: 'Disconnect' }).nth(1).click();
+    await expect(page.getByRole('alertdialog', { name: 'Disconnect Medication Review?' })).toBeVisible();
+    await capture(page, 'connected-apps-disconnect');
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Disconnect' }).click();
+    await expect(page.getByText('The app is disconnected.')).toBeVisible();
+});
+
+test('done ends the visit', async ({ page }) => {
+    await page.goto(challenge('manage'));
+    await page.getByRole('button', { name: 'Done' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Your choices are saved' })).toBeVisible();
+    await capture(page, 'manage-done');
+});

@@ -3305,7 +3305,8 @@
           "person",
           "apps",
           "recent_patients",
-          "expires_at"
+          "expires_at",
+          "locale"
         ],
         "properties": {
           "kind": {
@@ -3340,7 +3341,7 @@
               "required": [
                 "client_id",
                 "client_name",
-                "scope",
+                "scopes",
                 "access",
                 "organisation",
                 "first_party"
@@ -3351,10 +3352,6 @@
                 },
                 "client_name": {
                   "type": "string"
-                },
-                "scope": {
-                  "type": "string",
-                  "description": "The scopes given."
                 },
                 "access": {
                   "type": [
@@ -3374,6 +3371,38 @@
                 },
                 "first_party": {
                   "type": "boolean"
+                },
+                "scopes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "scope",
+                      "fixed",
+                      "words",
+                      "operations"
+                    ],
+                    "properties": {
+                      "scope": {
+                        "type": "string"
+                      },
+                      "fixed": {
+                        "type": "boolean",
+                        "description": "An identity, launch or refresh scope, given with every login."
+                      },
+                      "words": {
+                        "type": "string"
+                      },
+                      "operations": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "The operations a resource scope permits, in words."
+                      }
+                    }
+                  },
+                  "description": "The scopes given, each in the words of `locale`."
                 }
               }
             },
@@ -3386,6 +3415,10 @@
           "expires_at": {
             "type": "integer",
             "description": "When the challenge lapses with its visit, in seconds since the epoch."
+          },
+          "locale": {
+            "type": "string",
+            "description": "The BCP 47 tag of the language of each scope's `words`, the first of the visit's `ui_locales` FerroSMART has words in."
           }
         }
       },
