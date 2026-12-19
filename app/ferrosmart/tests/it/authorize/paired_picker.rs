@@ -8,8 +8,8 @@
 //! Context Selection and Service Discovery).
 
 use super::ehr_picker::{EHR_ID, NAMESPACE, OpenEhr, lookups};
-use super::interaction::route;
 use super::*;
+use crate::interface::route;
 
 /// The scope the app asks for at the openEHR server.
 const SCOPE: &str = "openid fhirUser launch/patient patient/composition-*.r";

@@ -7,8 +7,8 @@
 use ferrosmart::clients::{ClientError, Material};
 use ferrosmart::logout::end_session::LOGOUT_COOKIE;
 
-use super::interaction::route;
 use super::*;
+use crate::interface::route;
 
 /// The upstream session id the cases give the login.
 const SID: &str = "synthetic-sid";

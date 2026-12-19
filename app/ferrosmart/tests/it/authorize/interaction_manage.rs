@@ -9,9 +9,10 @@
 //! Metadata, `management_endpoint`). No specification governs the API: our
 //! own design.
 
-use super::interaction::{recorded, route};
+use super::interaction::recorded;
 use super::interaction_context::holds_answer;
 use super::*;
+use crate::interface::route;
 
 /// Remembers the person's consent to `app` through the UI.
 #[expect(

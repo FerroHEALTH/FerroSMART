@@ -21,6 +21,7 @@ mod config;
 mod discovery;
 mod ehr_launch;
 mod ig_examples;
+mod interface;
 mod introspection;
 mod launch;
 mod ml_dsa;

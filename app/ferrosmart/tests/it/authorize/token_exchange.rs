@@ -57,17 +57,18 @@ async fn platform() -> Platform {
          resources = [{fhir_base:?}, {openehr_base:?}]\n\
          grant_types = [\"urn:ietf:params:oauth:grant-type:token-exchange\"]"
     );
-    let smart = Smart::start_over(
-        &grants,
-        "[\"patient/composition-*.r\", \"patient/aql-*.s\", \"user/composition-*.r\", \"user/aql-*.s\"]",
-        "[\"user/Observation.rs\"]",
-        &format!(
+    let smart = Smart::serving(Over {
+        grants: &grants,
+        ceiling: "[\"patient/composition-*.r\", \"patient/aql-*.s\", \"user/composition-*.r\", \"user/aql-*.s\"]",
+        role: "[\"user/Observation.rs\"]",
+        resource: &format!(
             "[[ferrosmart.resource]]\nbase = {fhir_base:?}\n\
              [[ferrosmart.resource]]\nbase = {openehr_base:?}\nkind = \"openehr\"\n\
              subject_namespace = {NAMESPACE:?}\nfhir_base = {fhir_base:?}\n\
              subject_system = \"urn:example:mrn\"\n"
         ),
-    )
+        ..Over::default()
+    })
     .await;
     crate::support::set_secret(&smart.store, "bridge", SECRET).await;
     Platform {
@@ -89,34 +90,16 @@ async fn platform() -> Platform {
 async fn token_at_fhir(platform: &Platform, scope: &str, fhir_user: &str) -> Value {
     let smart = &platform.smart;
     let path = authorize_path(&[("aud", &platform.fhir_base), ("scope", scope)]);
-    let (_, headers, _) = smart.get(&path, None).await;
-    let upstream = location(&headers);
-    let cookie = set_cookie(&headers);
-    smart
-        .provider
-        .answer_as(
-            &param(&upstream, "nonce").expect("a nonce"),
-            &["clinician"],
-            "synthetic-person",
-            fhir_user,
-        )
+    let (cookie, mut back) = smart
+        .login_through(&path, &["clinician"], ("synthetic-person", fhir_user))
         .await;
-    let callback = format!(
-        "/callback?code=synthetic-upstream-code&state={}",
-        param(&upstream, "state").expect("a state")
-    );
-    let (status, headers, body) = smart.get(&callback, Some(&cookie)).await;
-    assert_eq!(StatusCode::SEE_OTHER, status, "{body}");
     // NOTE: docs/architecture.md §13.6 item 6, a patient sees the page and a
     // professional's administered app spares it.
-    let mut back = location(&headers);
     if back.path() == "/consent" {
-        let (_, _, page) = smart.get("/consent", Some(&cookie)).await;
-        let token = form_token(&page);
-        let mut form = vec![("form_token", token.as_str()), ("decision", "approve")];
-        form.extend(scope.split(' ').map(|scope| ("scope", scope)));
-        let (_, headers, _) = smart.post("/consent", &form, Some(&cookie)).await;
-        back = location(&headers);
+        let challenge = smart.challenged(&cookie, &back).await;
+        back = smart
+            .accept((&cookie, &challenge), &json!({ "scope": scope }))
+            .await;
     }
     let code = param(&back, "code").expect("a code");
     let redeem = [

@@ -10,9 +10,10 @@
 
 use ferrosmart::logout::end_session::LOGOUT_COOKIE;
 
-use super::interaction::{error_code, recorded, route};
+use super::interaction::{error_code, recorded};
 use super::interaction_context::holds_answer;
 use super::*;
+use crate::interface::route;
 
 /// Runs an authorization for `scope` through the UI and returns the ID Token
 /// issued.

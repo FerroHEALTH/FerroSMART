@@ -36,32 +36,32 @@ async fn login_at(smart: &Smart, aud: &str) -> (String, Url) {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_remembered_consent_answers_only_at_the_resource_server_it_was_given_for() {
-    let smart = Smart::start_over(
-        "[\"authorization_code\"]",
-        "[\"openid\", \"fhirUser\", \"user/Observation.rs\"]",
-        "[\"user/Observation.rs\"]",
-        &format!(
-            "[[ferrosmart.resource]]\nbase = {RESOURCE:?}\n\
-             [[ferrosmart.resource]]\nbase = {SECOND:?}\n"
-        ),
-    )
+    let resource = format!(
+        "[[ferrosmart.resource]]\nbase = {RESOURCE:?}\n\
+         [[ferrosmart.resource]]\nbase = {SECOND:?}\n"
+    );
+    let smart = Smart::serving(Over {
+        ceiling: "[\"openid\", \"fhirUser\", \"user/Observation.rs\"]",
+        role: "[\"user/Observation.rs\"]",
+        resource: &resource,
+        ..Over::default()
+    })
     .await;
     let (cookie, back) = login_at(&smart, RESOURCE).await;
     assert_eq!("/consent", back.path(), "nothing remembered yet");
-    let (_, _, page) = smart.get("/consent", Some(&cookie)).await;
-    let decision = [
-        ("form_token", form_token(&page)),
-        ("decision", String::from("approve")),
-        ("scope", String::from("user/Observation.rs")),
-        ("remember", String::from("yes")),
-    ];
-    let pairs: Vec<(&str, &str)> = decision
-        .iter()
-        .map(|(name, value)| (*name, value.as_str()))
-        .collect();
-    let (status, _, _) = smart.post("/consent", &pairs, Some(&cookie)).await;
-    assert_eq!(StatusCode::SEE_OTHER, status);
+    let challenge = smart.challenged(&cookie, &back).await;
+    let back = smart
+        .accept(
+            (&cookie, &challenge),
+            &json!({ "scope": "user/Observation.rs", "remember": true }),
+        )
+        .await;
+    assert!(param(&back, "code").is_some(), "{back}");
 
     let (_, back) = login_at(&smart, RESOURCE).await;
     assert!(

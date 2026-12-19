@@ -6,8 +6,8 @@
 //! before it enters the launch context (SMART App Launch 2.2.0, Scopes and
 //! Launch Context, Standalone apps, `context-standalone-encounter`).
 
-use super::interaction::route;
 use super::*;
+use crate::interface::route;
 
 /// The scope the app asks for.
 const SCOPE: &str = "openid fhirUser launch/patient launch/encounter patient/Observation.rs";

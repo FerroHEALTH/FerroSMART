@@ -6,8 +6,8 @@
 //! the patients assigned to them, each read as the person before the UI
 //! shows them (`docs/architecture.md` §13.6 item 4).
 
-use super::interaction::route;
 use super::*;
+use crate::interface::route;
 
 /// The patient on the care team of `Practitioner/synthetic-1`.
 const ASSIGNED: &str = "p-2";
