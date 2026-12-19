@@ -10,9 +10,11 @@
 //! path or a log line. No specification governs the shape: our own design.
 
 use serde::Serialize;
+use url::Url;
 
+use crate::http::middleware::content_security_policy::ImageSource;
 use crate::interaction::{
-    ClientDisplay, Fault, LoginChallenge, LogoutChallenge, Protocol, RegisteredBy,
+    ClientDisplay, ConsentChallenge, Fault, LoginChallenge, LogoutChallenge, Protocol, RegisteredBy,
 };
 
 /// The app a page names, from its RFC 7591 §2 display metadata.
@@ -25,7 +27,7 @@ pub struct App {
     pub name: String,
     /// The app's home page.
     pub home: Option<String>,
-    /// The app's logo, drawn only from the origin the console's CSP admits.
+    /// The app's logo, when the page's CSP admits its origin.
     pub logo: Option<String>,
     /// The app's privacy policy.
     pub policy: Option<String>,
@@ -35,13 +37,21 @@ pub struct App {
     pub registered_by_admin: bool,
 }
 
-impl From<ClientDisplay> for App {
-    fn from(client: ClientDisplay) -> Self {
+impl App {
+    /// The app `client` describes. Its logo is kept only when `images`
+    /// admits its origin into the page's `img-src`.
+    #[must_use]
+    pub fn new(client: ClientDisplay, images: Option<&ImageSource>) -> Self {
+        // NOTE: our own design: a logo the page cannot load is not named at all, so the
+        // page draws the app's initial in its place.
+        let logo = client.logo_uri.filter(|logo| {
+            Url::parse(logo).is_ok_and(|url| images.is_some_and(|images| images.admit(&url)))
+        });
         Self {
             client_id: client.client_id,
             name: client.client_name,
             home: client.client_uri,
-            logo: client.logo_uri,
+            logo,
             policy: client.policy_uri,
             terms: client.tos_uri,
             registered_by_admin: client.registered_by == RegisteredBy::Admin,
@@ -74,12 +84,13 @@ pub struct SignIn {
 }
 
 impl SignIn {
-    /// The chooser of `document`, posting `challenge`.
+    /// The chooser of `document`, posting `challenge`, its logo admitted
+    /// by `images`.
     #[must_use]
-    pub fn new(challenge: String, document: LoginChallenge) -> Self {
+    pub fn new(challenge: String, document: LoginChallenge, images: Option<&ImageSource>) -> Self {
         Self {
             challenge,
-            app: document.client.map(App::from),
+            app: document.client.map(|client| App::new(client, images)),
             ways: document
                 .upstreams
                 .into_iter()
@@ -132,4 +143,114 @@ pub struct Refused {
     pub roles: Vec<String>,
     /// Where the browser goes to tell the app, when it may.
     pub back: Option<String>,
+}
+
+/// A scope the consent page shows.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ScopeShown {
+    /// The scope, which an allow posts back.
+    pub scope: String,
+    /// What it reaches or asks for, in the request's language.
+    pub words: String,
+    /// The operations it permits, in words.
+    pub operations: Vec<String>,
+}
+
+/// The consent page's props.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ConsentPage {
+    /// The challenge the decision posts back.
+    pub challenge: String,
+    /// The app that asks.
+    pub app: App,
+    /// The person's name, as their login states it.
+    pub person: Option<String>,
+    /// The server the app's tokens are for.
+    pub audience: String,
+    /// Whether the person decides the consent; false when an earlier
+    /// decision already answers it.
+    pub asks_consent: bool,
+    /// The resource scopes, each of which the person may untick.
+    pub scopes: Vec<ScopeShown>,
+    /// The scopes granted with every login, which the person cannot untick
+    /// (13.6 item 3).
+    pub fixed: Vec<ScopeShown>,
+    /// How long the access lasts.
+    pub lasting: Lasting,
+    /// Whether the person may ask to remember the consent.
+    pub remember_allowed: bool,
+    /// Whether the consent is remembered already.
+    pub remembered: bool,
+    /// The deployment's own words on consent.
+    pub consent_text: Option<String>,
+}
+
+impl ConsentPage {
+    /// The consent page of `document`, posting `challenge`, its logo
+    /// admitted by `images`.
+    #[must_use]
+    pub fn new(
+        challenge: String,
+        document: ConsentChallenge,
+        images: Option<&ImageSource>,
+    ) -> Self {
+        let lasting = Lasting::of(&document.scopes);
+        let (fixed, scopes): (Vec<_>, Vec<_>) = document
+            .scopes
+            .into_iter()
+            .partition(|offered| offered.fixed);
+        let shown = |offered: Vec<crate::interaction::OfferedScope>| {
+            offered
+                .into_iter()
+                .map(|offered| ScopeShown {
+                    scope: offered.scope,
+                    words: offered.words,
+                    operations: offered.operations,
+                })
+                .collect()
+        };
+        Self {
+            challenge,
+            app: App::new(document.client, images),
+            person: document.person.name,
+            audience: document.aud,
+            asks_consent: document.consent,
+            scopes: shown(scopes),
+            fixed: shown(fixed),
+            lasting,
+            remember_allowed: document.remember_allowed,
+            remembered: document.remembered,
+            consent_text: document.consent_text,
+        }
+    }
+}
+
+/// How long an app's access lasts, by the refresh scope it asks.
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Lasting {
+    /// No refresh token: the access ends with the access token.
+    Token,
+    /// A refresh token that works while the person is signed in.
+    Online,
+    /// A refresh token that outlives the person's sign-in.
+    Offline,
+}
+
+impl Lasting {
+    /// The lasting the offered `scopes` ask.
+    fn of(scopes: &[crate::interaction::OfferedScope]) -> Self {
+        // NOTE: SMART App Launch 2.2.0, Scopes and Launch Context, "Scopes for requesting a
+        // refresh token": offline_access outlives the session, online_access does not.
+        let asks = |name: &str| scopes.iter().any(|offered| offered.scope == name);
+        if asks("offline_access") {
+            Self::Offline
+        } else if asks("online_access") {
+            Self::Online
+        } else {
+            Self::Token
+        }
+    }
 }

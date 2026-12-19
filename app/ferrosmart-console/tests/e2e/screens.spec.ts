@@ -85,3 +85,17 @@ test('every answer is no-store, refuses framing and runs scripts by their nonce'
     expect(policy).toContain("form-action 'self' http://127.0.0.1:18080");
     expect(policy).not.toContain("'unsafe-eval'");
 });
+
+test('the consent page', async ({ page }) => {
+    await page.goto(challenge('consent'));
+    await expect(page.getByRole('heading', { level: 1, name: 'Allow Ward Board to use your data?' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Allow', exact: true })).toBeVisible();
+    await capture(page, 'consent');
+});
+
+test('an unticked scope is counted on Allow, and Allow goes back to FerroSMART', async ({ page }) => {
+    await page.goto(challenge('consent'));
+    await page.getByRole('checkbox', { name: 'Patient · Care plans' }).click();
+    await page.getByRole('button', { name: 'Allow 3 of 4' }).click();
+    await expect(page).toHaveURL('http://127.0.0.1:18080/returned');
+});

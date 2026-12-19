@@ -21,6 +21,37 @@ export const en = {
         registeredBy: (app: string, organisation: string) => `${app} is registered by ${organisation}.`,
         registeredBySelf: (app: string) => `${app} registered itself.`,
     },
+    consent: {
+        title: (app: string) => `Allow ${app} to use your data?`,
+        signedInAs: (person: string) => `Signed in as ${person}`,
+        access: 'Access to your data',
+        untick: 'Untick what you do not want to give.',
+        operations: (operations: string[]) => operations.join(', '),
+        lasting: {
+            online: {
+                title: 'Works while you are signed in',
+                line: (app: string) => `${app} can keep using this access until you sign out.`,
+            },
+            offline: {
+                title: 'Keeps working after you sign out',
+                line: (app: string) => `${app} can keep using this access until you withdraw it under Connected apps.`,
+            },
+        },
+        alwaysShared: (app: string) => `Always shared when you sign in to ${app}`,
+        remember: (app: string) => `Remember this choice for ${app}`,
+        withdraw: 'You can withdraw it under Connected apps.',
+        allow: 'Allow',
+        allowSome: (kept: number, offered: number) => `Allow ${kept} of ${offered}`,
+        deny: 'Deny',
+        logged: 'Every access is logged in the audit trail.',
+    },
+    appLogo: (app: string) => `Logo of ${app}`,
+    appLinks: {
+        label: (app: string) => `About ${app}`,
+        about: (app: string) => `About ${app}`,
+        policy: 'Privacy policy',
+        terms: 'Terms of service',
+    },
     logout: {
         title: (organisation: string) => `Log out of ${organisation}?`,
         line: 'Apps you signed in to with this login stop working until you sign in again.',
@@ -99,6 +130,7 @@ export const en = {
     notices: {
         pageExpired: 'The page expired. Please try again.',
         choiceRefused: 'That way to sign in is not open to this app. Choose another.',
+        consentRefused: 'The app cannot be given that choice. Check it and try again.',
     } as Record<string, string>,
     error: {
         notFound: 'This page does not exist',
