@@ -8,6 +8,7 @@
 //! Context Selection and Service Discovery).
 
 use super::ehr_picker::{EHR_ID, NAMESPACE, OpenEhr, lookups};
+use super::interaction::route;
 use super::*;
 
 /// The scope the app asks for at the openEHR server.
@@ -60,17 +61,19 @@ async fn platform(openehr: impl wiremock::Respond + 'static, system: &str) -> Pl
         .await;
     let fhir_base = format!("{}/fhir", fhir_server.uri());
     let openehr_base = format!("{}/openehr/v1", openehr_server.uri());
-    let smart = Smart::start_over(
-        "[\"authorization_code\"]",
-        "[\"openid\", \"fhirUser\", \"launch/patient\", \"patient/composition-*.r\"]",
-        "[\"patient/composition-*.r\"]",
-        &format!(
-            "[[ferrosmart.resource]]\nbase = {fhir_base:?}\n\
-             [[ferrosmart.resource]]\nbase = {openehr_base:?}\nkind = \"openehr\"\n\
-             subject_namespace = {NAMESPACE:?}\nfhir_base = {fhir_base:?}\n\
-             subject_system = {system:?}\n"
-        ),
-    )
+    let resource = format!(
+        "[[ferrosmart.resource]]\nbase = {fhir_base:?}\n\
+         [[ferrosmart.resource]]\nbase = {openehr_base:?}\nkind = \"openehr\"\n\
+         subject_namespace = {NAMESPACE:?}\nfhir_base = {fhir_base:?}\n\
+         subject_system = {system:?}\n"
+    );
+    let smart = Smart::serving(Over {
+        ceiling: "[\"openid\", \"fhirUser\", \"launch/patient\", \"patient/composition-*.r\"]",
+        role: "[\"patient/composition-*.r\"]",
+        resource: &resource,
+        aud: &openehr_base,
+        ..Over::default()
+    })
     .await;
     Platform {
         smart,
@@ -98,11 +101,16 @@ async fn platform_holding(subject: &'static str, system: &str) -> Platform {
     platform
 }
 
-/// Runs the launch to the picker as the clinician, searches, and posts the
-/// choice of patient `p-1`; returns the cookie and the answer.
-async fn choose(platform: &Platform) -> (String, StatusCode, http::HeaderMap, String) {
+/// Runs the launch to the picker as the clinician, searches, and accepts
+/// the choice of patient `p-1` as the UI; returns the cookie and the
+/// challenge with the accept's status and answer.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn choose(platform: &Platform) -> ((String, String), StatusCode, Value) {
     let smart = &platform.smart;
-    let cookie = to_picker_asking(
+    let (cookie, challenge) = to_picker_asking(
         smart,
         &platform.openehr_base,
         SCOPE,
@@ -110,24 +118,57 @@ async fn choose(platform: &Platform) -> (String, StatusCode, http::HeaderMap, St
         "Practitioner/synthetic-1",
     )
     .await;
-    let (status, _, page) = smart.get("/picker", Some(&cookie)).await;
-    assert_eq!(StatusCode::OK, status, "{page}");
-    assert!(
-        page.contains("name=\"name\"") && !page.contains("name=\"subject_id\""),
-        "the FHIR search form: {page}"
+    let shown = smart.shown(&challenge).await;
+    assert_eq!(
+        Some(&json!(["name", "identifier"])),
+        shown.get("search_by"),
+        "the FHIR search: {shown}"
     );
-    let (status, _, page) = smart.get("/picker?name=Synthetic", Some(&cookie)).await;
-    assert_eq!(StatusCode::OK, status, "{page}");
-    assert!(page.contains("value=\"p-1\""), "{page}");
-    let token = form_token(&page);
-    let (status, headers, page) = smart
-        .post(
-            "/picker",
-            &[("form_token", token.as_str()), ("patient", "p-1")],
-            Some(&cookie),
+    let (status, found) = search(smart, &challenge, "name=Synthetic").await;
+    assert_eq!(StatusCode::OK, status, "{found}");
+    assert_eq!(
+        vec!["p-1"],
+        ids(found.get("patients").unwrap_or(&Value::Null)),
+        "{found}"
+    );
+    let ui = smart.token("ui", "system/interaction").await;
+    let (status, _, answer) = smart
+        .api(
+            &route(&challenge, "/accept"),
+            Some(&ui),
+            Some(&json!({ "patient": "p-1", "scope": "patient/composition-*.r" })),
         )
         .await;
-    (cookie, status, headers, page)
+    ((cookie, challenge), status, answer)
+}
+
+/// Asserts that the accept answered `status` and `error`, and that no
+/// context entered the request `picker` holds.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn refused(
+    smart: &Smart,
+    (cookie, challenge): (&str, &str),
+    (status, answer): (StatusCode, &Value),
+    error: (StatusCode, &str),
+) {
+    assert_eq!(error.0, status, "{answer}");
+    assert_eq!(json!(error.1), answer["error"], "{answer}");
+    let pending = smart
+        .store
+        .pending(cookie)
+        .await
+        .expect("read")
+        .expect("pending");
+    assert!(pending.launch_context.is_none(), "no context entered");
+    let shown = smart.shown(challenge).await;
+    assert_eq!(
+        Some(&json!(["patient"])),
+        shown.get("needs"),
+        "the person searches again"
+    );
 }
 
 #[tokio::test]
@@ -138,35 +179,13 @@ async fn choose(platform: &Platform) -> (String, StatusCode, http::HeaderMap, St
 async fn a_standalone_launch_at_a_paired_openehr_base_picks_the_patient_and_their_ehr() {
     let platform = platform_holding(RECORD, SYSTEM).await;
     let smart = &platform.smart;
-    let (cookie, status, headers, page) = choose(&platform).await;
-    assert_eq!(StatusCode::SEE_OTHER, status, "{page}");
-    assert_eq!("/consent", location(&headers).path());
-    let (_, _, page) = smart.get("/consent", Some(&cookie)).await;
-    let token = form_token(&page);
-    let (_, headers, _) = smart
-        .post(
-            "/consent",
-            &[
-                ("form_token", token.as_str()),
-                ("decision", "approve"),
-                ("scope", "openid"),
-                ("scope", "launch/patient"),
-                ("scope", "patient/composition-*.r"),
-            ],
-            Some(&cookie),
-        )
-        .await;
-    let code = param(&location(&headers), "code").expect("a code");
-    let exchange = [
-        ("grant_type", "authorization_code"),
-        ("code", code.as_str()),
-        ("redirect_uri", REDIRECT),
-        ("code_verifier", VERIFIER),
-        ("client_id", "app"),
-    ];
-    let (status, _, body) = smart.post("/token", &exchange, None).await;
-    assert_eq!(StatusCode::OK, status, "{body}");
-    let body: Value = serde_json::from_str(&body).expect("JSON");
+    let ((cookie, _), status, answer) = choose(&platform).await;
+    assert_eq!(StatusCode::OK, status, "{answer}");
+    let redirect_to = answer.get("redirect_to").expect("a redirect_to");
+    let (status, headers) = smart.back(redirect_to, Some(&cookie)).await;
+    assert_eq!(StatusCode::SEE_OTHER, status, "back to the app");
+    let back = location(&headers);
+    let body = smart.redeem(&back).await;
     // NOTE: SMART on openEHR draft, Context Selection, `launch/patient` asks for
     // "both FHIR Patient resource and corresponding openEHR EHR instance".
     assert_eq!(json!("p-1"), body["patient"]);
@@ -225,21 +244,14 @@ async fn a_standalone_launch_at_a_paired_openehr_base_picks_the_patient_and_thei
 async fn a_patient_without_an_ehr_is_told_so_and_enters_no_context() {
     // The openEHR server holds no EHR of the patient's identifier.
     let platform = platform_holding("another-subject", SYSTEM).await;
-    let (cookie, status, _, page) = choose(&platform).await;
-    assert_eq!(StatusCode::OK, status, "{page}");
-    assert!(
-        page.contains("This patient has no health record you may see."),
-        "{page}"
-    );
-    assert!(page.contains("name=\"name\""), "the person searches again");
-    let pending = platform
-        .smart
-        .store
-        .pending(&cookie)
-        .await
-        .expect("read")
-        .expect("pending");
-    assert!(pending.launch_context.is_none(), "no context entered");
+    let ((cookie, challenge), status, answer) = choose(&platform).await;
+    refused(
+        &platform.smart,
+        (&cookie, &challenge),
+        (status, &answer),
+        (StatusCode::FORBIDDEN, "access_denied"),
+    )
+    .await;
     let stored = records(&platform.smart.store).await;
     assert_eq!(1, lookups(&stored).len(), "the lookup is recorded");
     platform.smart.stop().await;
@@ -248,54 +260,46 @@ async fn a_patient_without_an_ehr_is_told_so_and_enters_no_context() {
 #[tokio::test]
 async fn a_patient_without_the_subject_identifier_has_no_ehr_to_look_up() {
     let platform = platform_holding(RECORD, "urn:example:national-id").await;
-    let (cookie, status, _, page) = choose(&platform).await;
-    assert_eq!(StatusCode::OK, status, "{page}");
-    assert!(
-        page.contains("This patient has no health record you may see."),
-        "{page}"
-    );
+    let ((cookie, challenge), status, answer) = choose(&platform).await;
+    refused(
+        &platform.smart,
+        (&cookie, &challenge),
+        (status, &answer),
+        (StatusCode::FORBIDDEN, "access_denied"),
+    )
+    .await;
     assert!(
         platform.openehr_seen.lock().expect("held").is_empty(),
         "no subject to look up"
     );
-    let pending = platform
-        .smart
-        .store
-        .pending(&cookie)
-        .await
-        .expect("read")
-        .expect("pending");
-    assert!(pending.launch_context.is_none(), "no context entered");
     platform.smart.stop().await;
 }
 
 #[tokio::test]
-async fn a_failed_ehr_lookup_at_a_paired_base_is_an_error_page_and_an_access_record() {
+async fn a_failed_ehr_lookup_at_a_paired_base_is_an_error_and_an_access_record() {
     let platform = platform(ResponseTemplate::new(500), SYSTEM).await;
-    let (cookie, status, _, page) = choose(&platform).await;
-    assert_eq!(StatusCode::INTERNAL_SERVER_ERROR, status, "{page}");
-    assert!(
-        !page.contains("no health record"),
-        "a failure is no empty result"
-    );
-    let pending = platform
-        .smart
-        .store
-        .pending(&cookie)
-        .await
-        .expect("read")
-        .expect("pending");
-    assert!(pending.launch_context.is_none(), "no context entered");
+    let ((cookie, challenge), status, answer) = choose(&platform).await;
+    refused(
+        &platform.smart,
+        (&cookie, &challenge),
+        (status, &answer),
+        (StatusCode::BAD_GATEWAY, "server_error"),
+    )
+    .await;
     let stored = records(&platform.smart.store).await;
     assert_eq!(1, lookups(&stored).len(), "the failed lookup is recorded");
     platform.smart.stop().await;
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_patient_the_person_may_not_see_is_never_looked_up() {
     let platform = platform_holding(RECORD, SYSTEM).await;
     let smart = &platform.smart;
-    let cookie = to_picker_asking(
+    let (_cookie, challenge) = to_picker_asking(
         smart,
         &platform.openehr_base,
         SCOPE,
@@ -303,24 +307,18 @@ async fn a_patient_the_person_may_not_see_is_never_looked_up() {
         "Practitioner/synthetic-2",
     )
     .await;
-    let token = smart
-        .store
-        .pending(&cookie)
-        .await
-        .expect("read")
-        .expect("pending")
-        .form_token;
-    let (status, _, _) = smart
-        .post(
-            "/picker",
-            &[("form_token", token.as_str()), ("patient", "p-1")],
-            Some(&cookie),
+    let ui = smart.token("ui", "system/interaction").await;
+    let (status, _, refused) = smart
+        .api(
+            &route(&challenge, "/accept"),
+            Some(&ui),
+            Some(&json!({ "patient": "p-1", "scope": "patient/composition-*.r" })),
         )
         .await;
     assert_eq!(
-        StatusCode::BAD_REQUEST,
+        StatusCode::FORBIDDEN,
         status,
-        "a forged choice is refused"
+        "a forged choice is refused: {refused}"
     );
     assert!(
         platform.openehr_seen.lock().expect("held").is_empty(),
@@ -342,34 +340,21 @@ async fn a_patient_at_a_paired_base_gets_their_own_record_and_ehr_with_no_picker
     let (cookie, (status, headers, body)) =
         as_patient(smart, &platform.openehr_base, SCOPE, "Patient/p-1").await;
     assert_eq!(StatusCode::SEE_OTHER, status, "{body}");
-    assert_eq!("/consent", location(&headers).path(), "no picker");
-    let (_, _, page) = smart.get("/consent", Some(&cookie)).await;
-    assert!(page.contains("value=\"patient/composition-*.r\""), "{page}");
-    let token = form_token(&page);
-    let (_, headers, _) = smart
-        .post(
-            "/consent",
-            &[
-                ("form_token", token.as_str()),
-                ("decision", "approve"),
-                ("scope", "openid"),
-                ("scope", "launch/patient"),
-                ("scope", "patient/composition-*.r"),
-            ],
-            Some(&cookie),
+    let back = location(&headers);
+    assert_eq!("/consent", back.path(), "no picker");
+    let challenge = smart.challenged(&cookie, &back).await;
+    let shown = smart.shown(&challenge).await;
+    assert!(
+        offered(&shown).contains(&"patient/composition-*.r"),
+        "{shown}"
+    );
+    let back = smart
+        .accept(
+            (&cookie, &challenge),
+            &json!({ "scope": "patient/composition-*.r" }),
         )
         .await;
-    let code = param(&location(&headers), "code").expect("a code");
-    let exchange = [
-        ("grant_type", "authorization_code"),
-        ("code", code.as_str()),
-        ("redirect_uri", REDIRECT),
-        ("code_verifier", VERIFIER),
-        ("client_id", "app"),
-    ];
-    let (status, _, body) = smart.post("/token", &exchange, None).await;
-    assert_eq!(StatusCode::OK, status, "{body}");
-    let body: Value = serde_json::from_str(&body).expect("JSON");
+    let body = smart.redeem(&back).await;
     assert_eq!(json!("p-1"), body["patient"]);
     assert_eq!(json!(EHR_ID), body["ehrId"]);
     assert_eq!(

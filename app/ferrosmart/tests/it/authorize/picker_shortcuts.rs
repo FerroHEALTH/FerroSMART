@@ -3,27 +3,44 @@
 
 //! The patients the picker offers before a search: the person's recent
 //! choices at the base asked and, where the base names a search for them,
-//! the patients assigned to them, each read as the person before the page
+//! the patients assigned to them, each read as the person before the UI
 //! shows them (`docs/architecture.md` §13.6 item 4).
 
+use super::interaction::route;
 use super::*;
 
 /// The patient on the care team of `Practitioner/synthetic-1`.
 const ASSIGNED: &str = "p-2";
 
-/// Chooses the patient `p-1` on the picker `cookie` holds, by a search.
-async fn choose_p1(smart: &Smart, cookie: &str) {
-    let (_, _, page) = smart.get("/picker?name=Synthetic", Some(cookie)).await;
-    let token = form_token(&page);
-    let (status, headers, _) = smart
-        .post(
-            "/picker",
-            &[("form_token", &token), ("patient", "p-1")],
-            Some(cookie),
+/// Chooses the patient `p-1` on the picker `(cookie, challenge)` as the UI.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn choose_p1(smart: &Smart, picker: (&str, &str)) {
+    let back = smart
+        .accept(
+            picker,
+            &json!({ "patient": "p-1", "scope": "patient/Observation.rs" }),
         )
         .await;
-    assert_eq!(StatusCode::SEE_OTHER, status, "the choice is taken");
-    assert_eq!("/consent", location(&headers).path(), "on to the consent");
+    assert!(
+        param(&back, "code").is_some(),
+        "the choice is taken: {back}"
+    );
+}
+
+/// Returns the ids of the patients the picker `challenge` lists under
+/// `list`, `recent` or `assigned`.
+async fn listed(smart: &Smart, challenge: &str, list: &str) -> Vec<String> {
+    let shown = smart.shown(challenge).await;
+    ids(shown
+        .get("patients")
+        .and_then(|patients| patients.get(list))
+        .unwrap_or(&Value::Null))
+    .into_iter()
+    .map(str::to_owned)
+    .collect()
 }
 
 /// Returns the queries of the requests `fhir` received at `path`.
@@ -41,21 +58,20 @@ async fn asked(fhir: &MockServer, path: &str) -> Vec<String> {
 async fn the_picker_offers_the_person_s_recent_patients_read_again_as_them() {
     let (smart, fhir, seen) = picker_launch().await;
     let base = format!("{}/fhir", fhir.uri());
-    let cookie = to_picker(
+    let (cookie, challenge) = to_picker(
         &smart,
         &base,
         "synthetic-person",
         "Practitioner/synthetic-1",
     )
     .await;
-    let (_, _, page) = smart.get("/picker", Some(&cookie)).await;
     assert!(
-        !page.contains("Patients you chose lately"),
-        "none yet: {page}"
+        listed(&smart, &challenge, "recent").await.is_empty(),
+        "none yet"
     );
-    choose_p1(&smart, &cookie).await;
+    choose_p1(&smart, (&cookie, &challenge)).await;
 
-    let cookie = to_picker(
+    let (_, challenge) = to_picker(
         &smart,
         &base,
         "synthetic-person",
@@ -63,18 +79,16 @@ async fn the_picker_offers_the_person_s_recent_patients_read_again_as_them() {
     )
     .await;
     seen.lock().expect("held").clear();
-    let (status, _, page) = smart.get("/picker", Some(&cookie)).await;
-    assert_eq!(StatusCode::OK, status, "{page}");
-    assert!(
-        page.contains("Patients you chose lately")
-            && page.contains("value=\"p-1\"")
-            && page.contains("Synthetic Patient"),
-        "{page}"
+    let shown = smart.shown(&challenge).await;
+    assert_eq!(vec!["p-1"], ids(&shown["patients"]["recent"]), "{shown}");
+    assert_eq!(
+        json!("Synthetic Patient"),
+        shown["patients"]["recent"][0]["name"]
     );
-    let shown = seen.lock().expect("held").clone();
-    assert_eq!(1, shown.len(), "one search reads the recent patients again");
-    assert_eq!(json!("Practitioner/synthetic-1"), shown[0]["fhirUser"]);
-    assert_eq!(json!("user/Patient.rs"), shown[0]["scope"]);
+    let read = seen.lock().expect("held").clone();
+    assert_eq!(1, read.len(), "one search reads the recent patients again");
+    assert_eq!(json!("Practitioner/synthetic-1"), read[0]["fhirUser"]);
+    assert_eq!(json!("user/Patient.rs"), read[0]["scope"]);
     assert!(
         asked(&fhir, "/fhir/Patient")
             .await
@@ -83,11 +97,11 @@ async fn the_picker_offers_the_person_s_recent_patients_read_again_as_them() {
         "by _id"
     );
 
-    let cookie = to_picker(&smart, &base, "another-person", "Practitioner/synthetic-1").await;
-    let (_, _, page) = smart.get("/picker", Some(&cookie)).await;
+    let (_, challenge) =
+        to_picker(&smart, &base, "another-person", "Practitioner/synthetic-1").await;
     assert!(
-        !page.contains("value=\"p-1\""),
-        "another person's list: {page}"
+        listed(&smart, &challenge, "recent").await.is_empty(),
+        "another person's list"
     );
     smart.stop().await;
 }
@@ -96,42 +110,43 @@ async fn the_picker_offers_the_person_s_recent_patients_read_again_as_them() {
 async fn a_recent_patient_the_person_may_no_longer_see_is_not_shown() {
     let (smart, fhir, _) = picker_launch().await;
     let base = format!("{}/fhir", fhir.uri());
-    let cookie = to_picker(
+    let (cookie, challenge) = to_picker(
         &smart,
         &base,
         "synthetic-person",
         "Practitioner/synthetic-1",
     )
     .await;
-    choose_p1(&smart, &cookie).await;
-    let cookie = to_picker(
+    choose_p1(&smart, (&cookie, &challenge)).await;
+    let (_, challenge) = to_picker(
         &smart,
         &base,
         "synthetic-person",
         "Practitioner/synthetic-9",
     )
     .await;
-    let (status, _, page) = smart.get("/picker", Some(&cookie)).await;
-    assert_eq!(StatusCode::OK, status, "{page}");
     assert!(
-        !page.contains("value=\"p-1\""),
-        "the read again finds none: {page}"
+        listed(&smart, &challenge, "recent").await.is_empty(),
+        "the read again finds none"
     );
     smart.stop().await;
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_recent_list_keeps_a_choice_for_the_retention_and_the_person_forgets_it() {
     let (smart, fhir, _) = picker_launch().await;
     let base = format!("{}/fhir", fhir.uri());
-    let cookie = to_picker(
+    let (cookie, challenge) = to_picker(
         &smart,
         &base,
         "synthetic-person",
         "Practitioner/synthetic-1",
     )
     .await;
-    choose_p1(&smart, &cookie).await;
     let subject = smart
         .store
         .pending(&cookie)
@@ -139,6 +154,7 @@ async fn the_recent_list_keeps_a_choice_for_the_retention_and_the_person_forgets
         .expect("reads")
         .and_then(|pending| pending.subject)
         .expect("signed in");
+    choose_p1(&smart, (&cookie, &challenge)).await;
     let day = std::time::Duration::from_hours(24);
     assert_eq!(
         vec![String::from("p-1")],
@@ -165,26 +181,23 @@ async fn the_recent_list_keeps_a_choice_for_the_retention_and_the_person_forgets
         "gone past it"
     );
 
-    let cookie = to_picker(
+    let (cookie, challenge) = to_picker(
         &smart,
         &base,
         "synthetic-person",
         "Practitioner/synthetic-1",
     )
     .await;
-    choose_p1(&smart, &cookie).await;
-    let (cookie, page) = manage_visit(&smart).await;
-    assert!(page.contains("keeps one patient you chose"), "{page}");
-    let token = form_token(&page);
-    let (status, headers, _) = smart
-        .post(
-            "/manage",
-            &[("form_token", token.as_str()), ("forget", "recent")],
-            Some(&cookie),
-        )
+    choose_p1(&smart, (&cookie, &challenge)).await;
+    let challenge = interaction_manage::to_manage(&smart).await;
+    let shown = smart.shown(&challenge).await;
+    assert_eq!(json!(1), shown["recent_patients"], "keeps one: {shown}");
+    let ui = smart.token("ui", "system/interaction").await;
+    let (status, _, after) = smart
+        .api(&route(&challenge, "/forget"), Some(&ui), Some(&json!({})))
         .await;
-    assert_eq!(StatusCode::SEE_OTHER, status);
-    assert_eq!("/manage", location(&headers).path());
+    assert_eq!(StatusCode::OK, status, "{after}");
+    assert_eq!(json!(0), after["recent_patients"]);
     assert_eq!(0, smart.store.recent_count(&subject).await.expect("counts"));
     let happened = events(&records(&smart.store).await);
     assert!(
@@ -248,38 +261,44 @@ async fn the_picker_lists_the_patients_of_the_person_s_care_teams() {
         .mount(&fhir)
         .await;
     let base = format!("{}/fhir", fhir.uri());
-    let smart = Smart::start_over(
-        "[\"authorization_code\"]",
-        "[\"openid\", \"fhirUser\", \"launch/patient\", \"patient/Observation.rs\"]",
-        "[\"patient/Observation.rs\"]",
-        &format!("[[ferrosmart.resource]]\nbase = {base:?}\nassigned = \"care_team\"\n"),
-    )
+    let resource = format!("[[ferrosmart.resource]]\nbase = {base:?}\nassigned = \"care_team\"\n");
+    let smart = Smart::serving(Over {
+        ceiling: "[\"openid\", \"fhirUser\", \"launch/patient\", \"patient/Observation.rs\"]",
+        role: "[\"patient/Observation.rs\"]",
+        resource: &resource,
+        aud: &base,
+        ..Over::default()
+    })
     .await;
-    let cookie = to_picker(
+    let (_, challenge) = to_picker(
         &smart,
         &base,
         "synthetic-person",
         "Practitioner/synthetic-1",
     )
     .await;
-    let (status, _, page) = smart.get("/picker", Some(&cookie)).await;
-    assert_eq!(StatusCode::OK, status, "{page}");
-    assert!(
-        page.contains("Patients assigned to you")
-            && page.contains(&format!("value=\"{ASSIGNED}\""))
-            && page.contains("Assigned Patient"),
-        "{page}"
+    let shown = smart.shown(&challenge).await;
+    assert_eq!(
+        vec![ASSIGNED],
+        ids(&shown["patients"]["assigned"]),
+        "{shown}"
     );
-    let cookie = to_picker(&smart, &base, "another-person", "Practitioner/synthetic-9").await;
-    let (_, _, page) = smart.get("/picker", Some(&cookie)).await;
+    assert_eq!(
+        json!("Assigned Patient"),
+        shown["patients"]["assigned"][0]["name"]
+    );
+    let (_, challenge) =
+        to_picker(&smart, &base, "another-person", "Practitioner/synthetic-9").await;
     assert!(
-        !page.contains("Patients assigned to you"),
-        "on no care team: {page}"
+        listed(&smart, &challenge, "assigned").await.is_empty(),
+        "on no care team"
     );
     let searched = asked(&fhir, "/fhir/CareTeam").await.len();
-    let cookie = to_picker(&smart, &base, "a-relative", "RelatedPerson/synthetic-1").await;
-    let (_, _, page) = smart.get("/picker", Some(&cookie)).await;
-    assert!(!page.contains("Patients assigned to you"), "{page}");
+    let (_, challenge) = to_picker(&smart, &base, "a-relative", "RelatedPerson/synthetic-1").await;
+    assert_eq!(
+        Vec::<String>::new(),
+        listed(&smart, &challenge, "assigned").await
+    );
     assert_eq!(
         searched,
         asked(&fhir, "/fhir/CareTeam").await.len(),
@@ -301,36 +320,43 @@ fn an_assigned_search_is_for_a_fhir_base() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_openehr_picker_offers_the_recent_ehrs_looked_up_again_as_the_person() {
     use super::ehr_picker::{EHR_ID, SCOPE, SUBJECT, ehr_launch, lookups};
     let (smart, base, _seen, _openehr) = ehr_launch().await;
     let practitioner = "Practitioner/synthetic-1";
-    let cookie = to_picker_asking(&smart, &base, SCOPE, "synthetic-person", practitioner).await;
-    let (_, _, page) = smart.get("/picker", Some(&cookie)).await;
+    let (cookie, challenge) =
+        to_picker_asking(&smart, &base, SCOPE, "synthetic-person", practitioner).await;
     assert!(
-        !page.contains("Patients you chose lately"),
-        "none yet: {page}"
+        listed(&smart, &challenge, "recent").await.is_empty(),
+        "none yet"
     );
-    let (_, _, page) = smart
-        .get(&format!("/picker?subject_id={SUBJECT}"), Some(&cookie))
+    let (status, found) = search(&smart, &challenge, &format!("identifier={SUBJECT}")).await;
+    assert_eq!(StatusCode::OK, status, "{found}");
+    let back = smart
+        .accept(
+            (&cookie, &challenge),
+            &json!({ "patient": SUBJECT, "scope": "patient/composition-*.r" }),
+        )
         .await;
-    let token = form_token(&page);
-    let choice = [
-        ("form_token", token.as_str()),
-        ("subject_id", SUBJECT),
-        ("ehr_id", EHR_ID),
-    ];
-    let (status, _, _) = smart.post("/picker", &choice, Some(&cookie)).await;
-    assert_eq!(StatusCode::SEE_OTHER, status, "the choice is taken");
-
-    let cookie = to_picker_asking(&smart, &base, SCOPE, "synthetic-person", practitioner).await;
-    let before = lookups(&records(&smart.store).await).len();
-    let (status, _, page) = smart.get("/picker", Some(&cookie)).await;
-    assert_eq!(StatusCode::OK, status, "{page}");
     assert!(
-        page.contains("Patients you chose lately")
-            && page.contains(&format!("name=\"ehr_id\" value=\"{EHR_ID}\"")),
-        "{page}"
+        param(&back, "code").is_some(),
+        "the choice is taken: {back}"
+    );
+
+    let (_, challenge) =
+        to_picker_asking(&smart, &base, SCOPE, "synthetic-person", practitioner).await;
+    let before = lookups(&records(&smart.store).await).len();
+    let shown = smart.shown(&challenge).await;
+    assert_eq!(vec![SUBJECT], ids(&shown["patients"]["recent"]), "{shown}");
+    assert!(
+        shown["patients"]["recent"][0]
+            .get("time_created")
+            .is_some_and(|created| !created.is_null()),
+        "the EHR {EHR_ID} was looked up: {shown}"
     );
     assert_eq!(
         before + 1,

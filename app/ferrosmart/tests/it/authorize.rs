@@ -2409,20 +2409,27 @@ async fn picker_launch() -> (Smart, MockServer, Arc<std::sync::Mutex<Vec<Value>>
         })
         .mount(&fhir)
         .await;
-    let base = format!("{}/fhir", fhir.uri());
-    let smart = Smart::start_on(
-        "[\"authorization_code\"]",
-        "[\"openid\", \"fhirUser\", \"launch/patient\", \"patient/Observation.rs\"]",
-        "[\"patient/Observation.rs\"]",
-        Some(&base),
-    )
-    .await;
+    let smart = over_fhir(&format!("{}/fhir", fhir.uri())).await;
     (smart, fhir, seen)
 }
 
+/// Starts FerroSMART with the UI whose one resource server is the FHIR base
+/// `base`, for a standalone launch with `launch/patient`.
+async fn over_fhir(base: &str) -> Smart {
+    let resource = format!("[[ferrosmart.resource]]\nbase = {base:?}\n");
+    Smart::serving(Over {
+        ceiling: "[\"openid\", \"fhirUser\", \"launch/patient\", \"patient/Observation.rs\"]",
+        role: "[\"patient/Observation.rs\"]",
+        resource: &resource,
+        aud: base,
+        ..Over::default()
+    })
+    .await
+}
+
 /// Runs the standalone launch to the picker as the person `subject` with
-/// `fhir_user`, and returns the cookie.
-async fn to_picker(smart: &Smart, base: &str, subject: &str, fhir_user: &str) -> String {
+/// `fhir_user`, and returns the cookie and the challenge.
+async fn to_picker(smart: &Smart, base: &str, subject: &str, fhir_user: &str) -> (String, String) {
     to_picker_asking(
         smart,
         base,
@@ -2434,43 +2441,29 @@ async fn to_picker(smart: &Smart, base: &str, subject: &str, fhir_user: &str) ->
 }
 
 /// Runs the standalone launch asking for `scope` at `base` to the picker as
-/// the person `subject` with `fhir_user`, and returns the cookie.
+/// the person `subject` with `fhir_user`, and returns the cookie and the
+/// challenge.
 async fn to_picker_asking(
     smart: &Smart,
     base: &str,
     scope: &str,
     subject: &str,
     fhir_user: &str,
-) -> String {
-    // NOTE: OpenID Connect Core 1.0 §3.1.2.1, prompt=consent drives the page that a
-    // professional's administered app would spare, which the picker cases go on to.
-    let path = authorize_path(&[("aud", base), ("scope", scope), ("prompt", "consent")]);
-    let (_, headers, _) = smart.get(&path, None).await;
-    let upstream = location(&headers);
-    let cookie = set_cookie(&headers);
-    smart
-        .provider
-        .answer_as(
-            &param(&upstream, "nonce").expect("a nonce"),
+) -> (String, String) {
+    // NOTE: OpenID Connect Core 1.0 §3.1.2.1, prompt=consent asks the consent a
+    // professional's administered app would spare, which the picker cases decide.
+    let (cookie, back) = smart
+        .login_holding(
+            &[("aud", base), ("scope", scope), ("prompt", "consent")],
             &["clinician"],
-            subject,
-            fhir_user,
+            (subject, fhir_user),
         )
         .await;
-    let callback = format!(
-        "/callback?code=synthetic-upstream-code&state={}",
-        param(&upstream, "state").expect("a state")
-    );
-    let (status, headers, _) = smart.get(&callback, Some(&cookie)).await;
-    assert_eq!(
-        StatusCode::SEE_OTHER,
-        status,
-        "the callback sends the browser on"
-    );
     // NOTE: SMART App Launch 2.2.0, Obtain authorization code, a standalone
     // launch/patient is answered by the patient selection widget.
-    assert_eq!("/picker", location(&headers).path(), "to the picker");
-    cookie
+    assert_eq!("/picker", back.path(), "to the picker");
+    let challenge = smart.challenged(&cookie, &back).await;
+    (cookie, challenge)
 }
 
 /// Returns the form token of the page `page`.
@@ -2480,6 +2473,38 @@ pub(crate) fn form_token(page: &str) -> String {
         .and_then(|rest| rest.split('"').next())
         .expect("a form token")
         .to_owned()
+}
+
+/// Searches the patients of `challenge` with `query` as the UI and returns
+/// the status and the answer.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn search(smart: &Smart, challenge: &str, query: &str) -> (StatusCode, Value) {
+    let ui = smart.token("ui", "system/interaction").await;
+    let (status, _, found) = smart
+        .api(
+            &route(challenge, &format!("/patients?{query}")),
+            Some(&ui),
+            None,
+        )
+        .await;
+    (status, found)
+}
+
+/// Returns the ids of the patients `list` holds.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+fn ids(list: &Value) -> Vec<&str> {
+    list.as_array().map_or_default(|patients| {
+        patients
+            .iter()
+            .filter_map(|patient| patient.get("id").and_then(Value::as_str))
+            .collect()
+    })
 }
 
 /// Runs the standalone launch asking `scope` at `base` through the callback
@@ -2584,37 +2609,20 @@ async fn a_patient_gets_their_own_record_in_context_with_no_picker_and_no_role()
             location(&headers).path(),
             "no picker: {fhir_user}"
         );
-        let (_, _, page) = smart.get("/consent", Some(&cookie)).await;
+        let back = location(&headers);
+        let challenge = smart.challenged(&cookie, &back).await;
+        let shown = smart.shown(&challenge).await;
         assert!(
-            page.contains("value=\"patient/Observation.rs\""),
-            "their own patient/ scope with no role: {page}"
+            offered(&shown).contains(&"patient/Observation.rs"),
+            "their own patient/ scope with no role: {shown}"
         );
-        let token = form_token(&page);
-        let (_, headers, _) = smart
-            .post(
-                "/consent",
-                &[
-                    ("form_token", token.as_str()),
-                    ("decision", "approve"),
-                    ("scope", "openid"),
-                    ("scope", "fhirUser"),
-                    ("scope", "launch/patient"),
-                    ("scope", "patient/Observation.rs"),
-                ],
-                Some(&cookie),
+        let back = smart
+            .accept(
+                (&cookie, &challenge),
+                &json!({ "scope": "patient/Observation.rs" }),
             )
             .await;
-        let code = param(&location(&headers), "code").expect("a code");
-        let exchange = [
-            ("grant_type", "authorization_code"),
-            ("code", code.as_str()),
-            ("redirect_uri", REDIRECT),
-            ("code_verifier", VERIFIER),
-            ("client_id", "app"),
-        ];
-        let (status, _, body) = smart.post("/token", &exchange, None).await;
-        assert_eq!(StatusCode::OK, status, "{body}");
-        let body: Value = serde_json::from_str(&body).expect("JSON");
+        let body = smart.redeem(&back).await;
         assert_eq!(json!("p-1"), body["patient"]);
         person = jwt_claims(&body, "access_token")["sub"].clone();
         assert_eq!(
@@ -2655,18 +2663,18 @@ async fn a_patient_gets_their_own_record_in_context_with_no_picker_and_no_role()
 async fn a_patient_whose_own_record_cannot_be_read_is_told_so_and_never_picks() {
     let (smart, fhir, _) = picker_launch().await;
     let base = format!("{}/fhir", fhir.uri());
-    let (_, (status, headers, page)) = as_patient(
+    let (_, (status, headers, _)) = as_patient(
         &smart,
         &base,
         "openid fhirUser launch/patient patient/Observation.rs",
         "Patient/p-2",
     )
     .await;
-    assert_eq!(StatusCode::FORBIDDEN, status, "{page}");
-    assert!(headers.get(header::LOCATION).is_none(), "never the picker");
-    assert!(
-        page.contains("Your own record cannot be opened here"),
-        "{page}"
+    let shown = error_challenge(&smart, status, &headers).await;
+    assert_eq!(
+        json!("no_own_record"),
+        shown["error"],
+        "never the picker: {shown}"
     );
     smart.stop().await;
 }
@@ -2701,7 +2709,7 @@ async fn a_patient_at_another_server_s_record_still_picks() {
 async fn a_standalone_patient_scope_without_launch_patient_goes_to_the_picker() {
     let (smart, fhir, _) = picker_launch().await;
     let base = format!("{}/fhir", fhir.uri());
-    let cookie = to_picker_asking(
+    let (cookie, challenge) = to_picker_asking(
         &smart,
         &base,
         "openid fhirUser patient/Observation.rs",
@@ -2709,44 +2717,21 @@ async fn a_standalone_patient_scope_without_launch_patient_goes_to_the_picker() 
         "Practitioner/synthetic-1",
     )
     .await;
-    let (_, _, page) = smart.get("/picker?name=Synthetic", Some(&cookie)).await;
-    let token = form_token(&page);
-    let (_, headers, _) = smart
-        .post(
-            "/picker",
-            &[("form_token", &token), ("patient", "p-1")],
-            Some(&cookie),
+    let shown = smart.shown(&challenge).await;
+    assert_eq!(json!(["patient"]), shown["needs"], "{shown}");
+    assert!(
+        offered(&shown).contains(&"patient/Observation.rs"),
+        "{shown}"
+    );
+    let (status, found) = search(&smart, &challenge, "name=Synthetic").await;
+    assert_eq!(StatusCode::OK, status, "{found}");
+    let back = smart
+        .accept(
+            (&cookie, &challenge),
+            &json!({ "patient": "p-1", "scope": "patient/Observation.rs" }),
         )
         .await;
-    assert_eq!("/consent", location(&headers).path());
-    let (_, _, page) = smart.get("/consent", Some(&cookie)).await;
-    assert!(page.contains("value=\"patient/Observation.rs\""), "{page}");
-    let token = form_token(&page);
-    let (_, headers, _) = smart
-        .post(
-            "/consent",
-            &[
-                ("form_token", token.as_str()),
-                ("decision", "approve"),
-                ("scope", "openid"),
-                ("scope", "fhirUser"),
-                ("scope", "launch/patient"),
-                ("scope", "patient/Observation.rs"),
-            ],
-            Some(&cookie),
-        )
-        .await;
-    let code = param(&location(&headers), "code").expect("a code");
-    let exchange = [
-        ("grant_type", "authorization_code"),
-        ("code", code.as_str()),
-        ("redirect_uri", REDIRECT),
-        ("code_verifier", VERIFIER),
-        ("client_id", "app"),
-    ];
-    let (status, _, body) = smart.post("/token", &exchange, None).await;
-    assert_eq!(StatusCode::OK, status, "{body}");
-    let body: Value = serde_json::from_str(&body).expect("JSON");
+    let body = smart.redeem(&back).await;
     assert_eq!(
         json!("openid fhirUser patient/Observation.rs launch/patient"),
         body["scope"],
@@ -2764,58 +2749,26 @@ async fn a_standalone_patient_scope_without_launch_patient_goes_to_the_picker() 
 async fn a_standalone_launch_picks_a_patient_the_person_may_see() {
     let (smart, fhir, seen) = picker_launch().await;
     let base = format!("{}/fhir", fhir.uri());
-    let cookie = to_picker(
+    let (cookie, challenge) = to_picker(
         &smart,
         &base,
         "synthetic-person",
         "Practitioner/synthetic-1",
     )
     .await;
-    let (status, _, page) = smart.get("/picker", Some(&cookie)).await;
-    assert_eq!(StatusCode::OK, status, "{page}");
-    assert!(page.contains("<h1 class=\"fui-page-card-title\">Choose a patient</h1>"));
-    let (status, _, page) = smart.get("/picker?name=Synthetic", Some(&cookie)).await;
-    assert_eq!(StatusCode::OK, status, "{page}");
-    assert!(
-        page.contains("value=\"p-1\"") && page.contains("Synthetic Patient"),
-        "{page}"
-    );
-    let token = form_token(&page);
-    let (status, headers, _) = smart
-        .post(
-            "/picker",
-            &[("form_token", &token), ("patient", "p-1")],
-            Some(&cookie),
+    let shown = smart.shown(&challenge).await;
+    assert_eq!(json!(["patient"]), shown["needs"], "a patient to choose");
+    let (status, found) = search(&smart, &challenge, "name=Synthetic").await;
+    assert_eq!(StatusCode::OK, status, "{found}");
+    assert_eq!(vec!["p-1"], ids(&found["patients"]), "{found}");
+    assert_eq!(json!("Synthetic Patient"), found["patients"][0]["name"]);
+    let back = smart
+        .accept(
+            (&cookie, &challenge),
+            &json!({ "patient": "p-1", "scope": "patient/Observation.rs" }),
         )
         .await;
-    assert_eq!(StatusCode::SEE_OTHER, status);
-    assert_eq!("/consent", location(&headers).path());
-    let (_, _, page) = smart.get("/consent", Some(&cookie)).await;
-    let token = form_token(&page);
-    let (_, headers, _) = smart
-        .post(
-            "/consent",
-            &[
-                ("form_token", token.as_str()),
-                ("decision", "approve"),
-                ("scope", "openid"),
-                ("scope", "launch/patient"),
-                ("scope", "patient/Observation.rs"),
-            ],
-            Some(&cookie),
-        )
-        .await;
-    let code = param(&location(&headers), "code").expect("a code");
-    let exchange = [
-        ("grant_type", "authorization_code"),
-        ("code", code.as_str()),
-        ("redirect_uri", REDIRECT),
-        ("code_verifier", VERIFIER),
-        ("client_id", "app"),
-    ];
-    let (status, _, body) = smart.post("/token", &exchange, None).await;
-    assert_eq!(StatusCode::OK, status, "{body}");
-    let body: Value = serde_json::from_str(&body).expect("JSON");
+    let body = smart.redeem(&back).await;
     // NOTE: SMART App Launch 2.2.0, Launch context arrives with your access_token.
     assert_eq!(json!("p-1"), body["patient"]);
     let access: Value = jsonwebtoken::dangerous::insecure_decode_claims(
@@ -2865,6 +2818,7 @@ async fn a_standalone_launch_picks_a_patient_the_person_may_see() {
     smart.stop().await;
 }
 
+// TODO(#1291): the mark of the server-drawn pages goes with the pages.
 // NOTE: FerroHEALTH/FerroUI#686: FerroSMART's own mark, the shield with the
 // keyhole, drawn by FerroUI on the consent, picker and error pages.
 #[tokio::test]
@@ -2878,17 +2832,51 @@ async fn every_page_draws_the_ferrosmart_mark() {
     assert!(status.is_client_error(), "{status}");
     assert!(fault.contains(mark), "an error page: {fault}");
     smart.stop().await;
-    let (smart, fhir, _seen) = picker_launch().await;
+    let fhir = MockServer::start().await;
+    Mock::given(matchers::method("GET"))
+        .respond_with(Fhir {
+            seen: Arc::new(std::sync::Mutex::new(Vec::new())),
+        })
+        .mount(&fhir)
+        .await;
     let base = format!("{}/fhir", fhir.uri());
-    let cookie = to_picker(
-        &smart,
-        &base,
-        "synthetic-person",
-        "Practitioner/synthetic-1",
+    let smart = Smart::start_on(
+        "[\"authorization_code\"]",
+        "[\"openid\", \"fhirUser\", \"launch/patient\", \"patient/Observation.rs\"]",
+        "[\"patient/Observation.rs\"]",
+        Some(&base),
     )
     .await;
+    let path = authorize_path(&[
+        ("aud", &base),
+        (
+            "scope",
+            "openid fhirUser launch/patient patient/Observation.rs",
+        ),
+    ]);
+    let (_, headers, _) = smart.get(&path, None).await;
+    let upstream = location(&headers);
+    let cookie = set_cookie(&headers);
+    smart
+        .provider
+        .answer_as(
+            &param(&upstream, "nonce").expect("a nonce"),
+            &["clinician"],
+            "synthetic-person",
+            "Practitioner/synthetic-1",
+        )
+        .await;
+    let callback = format!(
+        "/callback?code=c&state={}",
+        param(&upstream, "state").expect("a state")
+    );
+    smart.get(&callback, Some(&cookie)).await;
     let (_, _, picker) = smart.get("/picker", Some(&cookie)).await;
     assert!(picker.contains(mark), "the picker: {picker}");
+    assert!(
+        picker.contains("<h1 class=\"fui-page-card-title\">Choose a patient</h1>"),
+        "{picker}"
+    );
     smart.stop().await;
 }
 
@@ -2981,70 +2969,68 @@ async fn the_built_in_pages_draw_their_own_markup() {
     smart.stop().await;
 }
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_person_never_sees_or_picks_a_patient_they_may_not_see() {
     let (smart, fhir, _seen) = picker_launch().await;
     let base = format!("{}/fhir", fhir.uri());
-    let cookie = to_picker(&smart, &base, "other-person", "Practitioner/synthetic-2").await;
-    let (status, _, page) = smart.get("/picker?name=Synthetic", Some(&cookie)).await;
-    assert_eq!(StatusCode::OK, status, "{page}");
+    let (_cookie, challenge) =
+        to_picker(&smart, &base, "other-person", "Practitioner/synthetic-2").await;
+    let (status, found) = search(&smart, &challenge, "name=Synthetic").await;
+    assert_eq!(StatusCode::OK, status, "{found}");
     assert!(
-        !page.contains("p-1"),
-        "the server shows them no such patient: {page}"
+        ids(&found["patients"]).is_empty(),
+        "the server shows them no such patient: {found}"
     );
-    assert!(page.contains("No patient you may see matches the search."));
-    let token = smart
-        .store
-        .pending(&cookie)
-        .await
-        .expect("read")
-        .expect("pending")
-        .form_token;
-    let (status, _, _) = smart
-        .post(
-            "/picker",
-            &[("form_token", &token), ("patient", "p-1")],
-            Some(&cookie),
+    let ui = smart.token("ui", "system/interaction").await;
+    let (status, _, refused) = smart
+        .api(
+            &route(&challenge, "/accept"),
+            Some(&ui),
+            Some(&json!({ "patient": "p-1", "scope": "patient/Observation.rs" })),
         )
         .await;
     assert_eq!(
-        StatusCode::BAD_REQUEST,
+        StatusCode::FORBIDDEN,
         status,
-        "a forged choice is refused"
+        "a forged choice is refused: {refused}"
     );
-    let (_, headers, _) = smart.get("/consent", Some(&cookie)).await;
+    assert_eq!(json!("access_denied"), refused["error"]);
+    let shown = smart.shown(&challenge).await;
     assert_eq!(
-        "/picker",
-        location(&headers).path(),
+        Value::Null,
+        shown["patient"],
         "no patient entered the context"
     );
     smart.stop().await;
 }
 
 #[tokio::test]
-async fn a_failed_search_is_an_error_page_never_an_empty_context() {
+async fn a_failed_search_is_an_error_never_an_empty_context() {
     let fhir = MockServer::start().await;
     Mock::given(matchers::method("GET"))
         .respond_with(ResponseTemplate::new(500))
         .mount(&fhir)
         .await;
     let base = format!("{}/fhir", fhir.uri());
-    let smart = Smart::start_on(
-        "[\"authorization_code\"]",
-        "[\"openid\", \"fhirUser\", \"launch/patient\", \"patient/Observation.rs\"]",
-        "[\"patient/Observation.rs\"]",
-        Some(&base),
-    )
-    .await;
-    let cookie = to_picker(
+    let smart = over_fhir(&base).await;
+    let (cookie, challenge) = to_picker(
         &smart,
         &base,
         "synthetic-person",
         "Practitioner/synthetic-1",
     )
     .await;
-    let (status, _, page) = smart.get("/picker?name=Synthetic", Some(&cookie)).await;
-    assert_eq!(StatusCode::INTERNAL_SERVER_ERROR, status, "{page}");
-    assert!(!page.contains("No patient"), "a failure is no empty result");
+    let (status, found) = search(&smart, &challenge, "name=Synthetic").await;
+    // NOTE: RFC 9110 §15.6.3, the resource server's failure is a bad gateway.
+    assert_eq!(StatusCode::BAD_GATEWAY, status, "{found}");
+    assert_eq!(
+        Value::Null,
+        found["patients"],
+        "a failure is no empty result"
+    );
     let pending = smart
         .store
         .pending(&cookie)
