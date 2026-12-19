@@ -14,12 +14,36 @@ export const en = {
         titleNoApp: 'Sign in',
         line: 'Choose the account you use for this app.',
         legend: 'Account',
-        wallet: 'Your European Digital Identity Wallet, on this device or your phone',
+        wallet: 'Your European Digital Identity Wallet on this device',
         continue: 'Continue',
         hint: 'You sign in at your own organisation. This server never sees your password.',
         logged: 'Every sign-in is logged.',
         registeredBy: (app: string, organisation: string) => `${app} is registered by ${organisation}.`,
         registeredBySelf: (app: string) => `${app} registered itself.`,
+    },
+    wallet: {
+        title: 'Sign in with your EUDI Wallet',
+        line: (app: string | null) =>
+            app
+                ? `Share your person identification data from your wallet to sign in to ${app}.`
+                : 'Share your person identification data from your wallet.',
+        stepOpen: 'Open your wallet app on this device.',
+        stepCheck: 'Check what is asked.',
+        stepShare: 'Share it. Your wallet brings you back here.',
+        asked: 'Your wallet is asked for',
+        claims: {
+            family_name: 'Family name',
+            given_name: 'Given name',
+            birthdate: 'Birth date',
+            birth_date: 'Birth date',
+            personal_administrative_number: 'Personal identifier',
+            issuing_country: 'Issuing country',
+        } as Record<string, string>,
+        open: 'Open wallet on this device',
+        waiting: (until: string) => `Waiting for your wallet until ${until}`,
+        presentedTitle: 'Your wallet shared your data',
+        presentedLine: 'Your sign-in goes on in the window your wallet opened. You can close this one.',
+        checked: "The wallet's signature and the issuer's trust list are checked before you are signed in.",
     },
     consent: {
         title: (app: string) => `Allow ${app} to use your data?`,
@@ -126,7 +150,7 @@ export const en = {
         needed: 'Needed',
         unknown: 'Not known',
         legend: 'Sign in again with',
-        wallet: 'Your European Digital Identity Wallet, on this device or your phone',
+        wallet: 'Your European Digital Identity Wallet on this device',
         continue: 'Continue',
         cancel: 'Cancel',
         secondStep:

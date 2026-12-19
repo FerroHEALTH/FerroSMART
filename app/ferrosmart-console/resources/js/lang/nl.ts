@@ -11,12 +11,37 @@ export const nl: ConsoleMessages = {
         titleNoApp: 'Inloggen',
         line: 'Kies het account dat u voor deze app gebruikt.',
         legend: 'Account',
-        wallet: 'Uw Europese digitale identiteitswallet, op dit apparaat of uw telefoon',
+        wallet: 'Uw Europese digitale identiteitswallet op dit apparaat',
         continue: 'Doorgaan',
         hint: 'U logt in bij uw eigen organisatie. Deze server ziet uw wachtwoord nooit.',
         logged: 'Elke inlog wordt vastgelegd.',
         registeredBy: (app, organisation) => `${app} is geregistreerd door ${organisation}.`,
         registeredBySelf: (app) => `${app} heeft zichzelf geregistreerd.`,
+    },
+    wallet: {
+        title: 'Inloggen met uw EUDI Wallet',
+        line: (app) =>
+            app
+                ? `Deel uw persoonsidentificatiegegevens uit uw wallet om in te loggen bij ${app}.`
+                : 'Deel uw persoonsidentificatiegegevens uit uw wallet.',
+        stepOpen: 'Open uw wallet-app op dit apparaat.',
+        stepCheck: 'Controleer wat er gevraagd wordt.',
+        stepShare: 'Deel het. Uw wallet brengt u hier terug.',
+        asked: 'Uw wallet wordt gevraagd om',
+        claims: {
+            family_name: 'Achternaam',
+            given_name: 'Voornaam',
+            birthdate: 'Geboortedatum',
+            birth_date: 'Geboortedatum',
+            personal_administrative_number: 'Persoonlijk identificatienummer',
+            issuing_country: 'Land van uitgifte',
+        },
+        open: 'Wallet openen op dit apparaat',
+        waiting: (until) => `Wachten op uw wallet tot ${until}`,
+        presentedTitle: 'Uw wallet heeft uw gegevens gedeeld',
+        presentedLine: 'Uw inlog gaat verder in het venster dat uw wallet opende. U kunt dit venster sluiten.',
+        checked:
+            'De handtekening van de wallet en de vertrouwenslijst van de uitgever worden gecontroleerd voordat u bent ingelogd.',
     },
     consent: {
         title: (app) => `${app} toegang geven tot uw gegevens?`,
@@ -124,7 +149,7 @@ export const nl: ConsoleMessages = {
         needed: 'Nodig',
         unknown: 'Niet bekend',
         legend: 'Opnieuw inloggen met',
-        wallet: 'Uw Europese digitale identiteitswallet, op dit apparaat of uw telefoon',
+        wallet: 'Uw Europese digitale identiteitswallet op dit apparaat',
         continue: 'Doorgaan',
         cancel: 'Annuleren',
         secondStep:

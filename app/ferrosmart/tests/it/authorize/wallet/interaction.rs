@@ -228,6 +228,13 @@ async fn the_ui_starts_the_wallet_on_the_same_device_and_the_cookie_ends_it() {
     let (_, shown) = case.api(&route(&challenge, ""), &ui, None).await;
     assert_eq!(json!("waiting"), shown["presentation"]["state"]);
     assert_eq!(json!(link), shown["presentation"]["link"]);
+    assert_eq!(json!(page), shown["presentation"]["page"]);
+    assert!(
+        shown["presentation"]["claims"]
+            .as_array()
+            .is_some_and(|claims| claims.contains(&json!("family_name"))),
+        "the claims asked for: {shown}"
+    );
 
     let begun = case.fetched(&cookie, &link).await;
     let presentation = case.wallet.presentation(&Credential::pid(), &begun);

@@ -33,7 +33,7 @@ export default function SignIn({ signIn }: Readonly<{ signIn: SignInProps }>) {
             : t.registeredBySelf(app.name)
         : '';
     return (
-        <AuthLayout {...useAuthFrame()} hint={`${t.hint} ${t.logged} ${registered}`.trim()}>
+        <AuthLayout {...useAuthFrame()} size="md" hint={`${t.hint} ${t.logged} ${registered}`.trim()}>
             <Head title={title} />
             <AuthHeading title={title} line={t.line} />
             <Notice />

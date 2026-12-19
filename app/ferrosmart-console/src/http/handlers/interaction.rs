@@ -16,10 +16,12 @@ use laravel::prelude::*;
 
 use crate::http::middleware::content_security_policy::ImageSource;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
-use crate::interaction::{Allowance, Challenge, Choice, Document, Interaction, InteractionError};
+use crate::interaction::{
+    Allowance, Challenge, Choice, Document, Interaction, InteractionError, Next,
+};
 use crate::preferences::{Locale, Preferences};
 use crate::views::manage::ConnectedApps;
-use crate::views::{App, ConsentPage, LogoutConfirm, Refused, SignIn, StepUp};
+use crate::views::{App, ConsentPage, LogoutConfirm, Refused, SignIn, StepUp, WalletSignIn};
 
 /// The query FerroSMART sends the browser with.
 #[laravel::query]
@@ -228,7 +230,11 @@ async fn pass_on(
     match interaction.choose(&challenge, choice).await {
         // NOTE: laravel-rust 0.4 inertia.md, "Redirects": an Inertia visit follows a
         // redirect to another origin only as a location visit.
-        Ok(next) => Ok(Outcome::Away(inertia::location(next.as_str())?)),
+        Ok(Next::Away(next)) => Ok(Outcome::Away(inertia::location(next.as_str())?)),
+        Ok(Next::Wallet) => {
+            let again = format!("/interaction?challenge={}", challenge.as_str());
+            Ok(Outcome::Again(Redirect::to(again)))
+        }
         Err(InteractionError::Refused { error, .. }) => {
             // NOTE: 13.34, The patient, encounter and purpose: `access_denied` refuses a
             // patient or encounter the person may not choose.
@@ -251,12 +257,19 @@ fn page(challenge: &Challenge, document: Document, request: &Request) -> laravel
     let posted = challenge.as_str().to_owned();
     let images = request.extension::<ImageSource>();
     match document {
-        Document::Login(login) => {
+        Document::Login(mut login) => {
             let asked = login
                 .ui_locales
                 .as_deref()
                 .and_then(|locales| locales.split(' ').find_map(Locale::parse));
             let locale = language(request, asked);
+            if let Some(presentation) = login.presentation.take() {
+                let wallet = WalletSignIn::new(login, presentation, images);
+                return Ok(inertia::render(
+                    "Auth/Wallet",
+                    props! { wallet => wallet, locale => locale },
+                ));
+            }
             let step = login.step_up;
             let sign_in = SignIn::new(posted, login, images);
             if let Some(step) = step {

@@ -30,7 +30,7 @@ export default function StepUp({ stepUp }: Readonly<{ stepUp: StepUpProps }>) {
     const [way, setWay] = useState(stepUp.ways[0]?.name ?? '');
     const levels = useConsoleMessages().levels;
     return (
-        <AuthLayout {...useAuthFrame()} hint={`${t.secondStep} ${t.eidas}`}>
+        <AuthLayout {...useAuthFrame()} size="md" hint={`${t.secondStep} ${t.eidas}`}>
             <Head title={t.title} />
             <AuthHeading
                 icon={<ShieldAlertIcon aria-hidden />}

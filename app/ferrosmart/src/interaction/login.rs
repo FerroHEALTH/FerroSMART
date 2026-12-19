@@ -148,7 +148,8 @@ fn wallet(start: &crate::authorize::choose::WalletStart) -> Value {
 
 /// Returns the state of the wallet presentation the request of `held`
 /// waits for at the provider `chosen`: `presented` once the response URI
-/// admitted one, `waiting` before, with the links that invoke the wallet.
+/// admitted one, `waiting` before, with the links that invoke the wallet
+/// and the claims it is asked for.
 async fn presentation(
     state: &AppState,
     held: &Held,
@@ -159,15 +160,19 @@ async fn presentation(
         .store()
         .wallet_answered(&pending.upstream_nonce)
         .await?;
-    let link = state
+    let wallet = state
         .providers()
         .named(chosen)
-        .and_then(LoginProvider::wallet)
-        .and_then(|login| login.invocation(&pending.upstream_state).ok());
+        .and_then(LoginProvider::wallet);
+    let link = wallet.and_then(|login| login.invocation(&pending.upstream_state).ok());
+    let page = wallet.and_then(|login| login.upstream().page());
+    let claims = wallet.map_or(&[][..], |login| login.upstream().claims());
     Ok(json!({
         "upstream": chosen,
         "state": if answered { "presented" } else { "waiting" },
         "link": link.as_ref().map(url::Url::as_str),
+        "page": page.map(url::Url::as_str),
+        "claims": claims,
     }))
 }
 
