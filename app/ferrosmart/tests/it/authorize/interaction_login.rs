@@ -19,7 +19,7 @@ const HINT: &str = "synthetic.person@example.org";
 
 /// A case whose app may log in at two providers, `patients` and `idp`, with
 /// the second provider and its key kept alive.
-async fn over_two() -> (Case, Provider, TempDir) {
+pub(super) async fn over_two() -> (Case, Provider, TempDir) {
     let patients = Provider::start().await;
     let dir = tempfile::tempdir().expect("a directory");
     let assertion = crate::support::upstream_assertion(dir.path());
@@ -43,7 +43,7 @@ async fn over_two() -> (Case, Provider, TempDir) {
 
 /// Runs a request with the `login_hint` to the UI's login challenge and
 /// returns the cookie and the challenge.
-async fn to_login(case: &Case) -> (String, String) {
+pub(super) async fn to_login(case: &Case) -> (String, String) {
     let path = authorize_path(&[
         ("scope", "openid fhirUser user/Observation.rs"),
         ("login_hint", HINT),

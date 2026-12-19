@@ -20,6 +20,7 @@ mod oidc;
 pub mod par;
 pub mod request;
 pub mod saml;
+pub mod step_up;
 pub mod wallet;
 
 use axum::response::{IntoResponse, Response};

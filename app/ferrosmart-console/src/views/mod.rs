@@ -14,7 +14,8 @@ use url::Url;
 
 use crate::http::middleware::content_security_policy::ImageSource;
 use crate::interaction::{
-    ClientDisplay, ConsentChallenge, Fault, LoginChallenge, LogoutChallenge, Protocol, RegisteredBy,
+    ClientDisplay, ConsentChallenge, Fault, Level, LoginChallenge, LogoutChallenge, Protocol,
+    RegisteredBy, StepUpDocument,
 };
 
 /// The app a page names, from its RFC 7591 §2 display metadata.
@@ -100,6 +101,37 @@ impl SignIn {
                     label: upstream.label,
                 })
                 .collect(),
+        }
+    }
+}
+
+/// The step-up page's props: the chooser of a login too weak for its
+/// request, with the level reached and the level needed (13.28).
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct StepUp {
+    /// The challenge the choice posts back.
+    pub challenge: String,
+    /// The app that asked, or none for a management visit.
+    pub app: Option<App>,
+    /// The level the login reached, none for a value no map names.
+    pub reached: Option<Level>,
+    /// The level the request needs.
+    pub needed: Level,
+    /// The providers that reach it.
+    pub ways: Vec<Way>,
+}
+
+impl StepUp {
+    /// The step-up of the chooser `sign_in` at the levels of `step`.
+    #[must_use]
+    pub fn new(sign_in: SignIn, step: StepUpDocument) -> Self {
+        Self {
+            challenge: sign_in.challenge,
+            app: sign_in.app,
+            reached: step.reached,
+            needed: step.needed,
+            ways: sign_in.ways,
         }
     }
 }

@@ -16,6 +16,7 @@ pub fn web(route: &mut Router) {
     route.post("/interaction/login", interaction::login);
     route.post("/interaction/consent", interaction::consent);
     route.post("/interaction/logout", interaction::logout);
+    route.post("/interaction/step-up", interaction::step_up);
     route.get("/signed-out", ended::signed_out);
     route.get("/error", ended::fault);
     route.put("/language", preferences::language);

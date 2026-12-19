@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import type { Fault } from '@/types/global';
+import type { Fault, Level } from '@/types/global';
 
 /** The words of a fault's page: its title for the app it names, and one line. */
 type FaultWords = { title: (app: string) => string; line: string };
@@ -45,6 +45,22 @@ export const en = {
         deny: 'Deny',
         logged: 'Every access is logged in the audit trail.',
     },
+    stepUp: {
+        title: 'Your login is not strong enough here',
+        line: (app: string) => `${app} needs a stronger login than the one you used.`,
+        lineNoApp: 'This page needs a stronger login than the one you used.',
+        yours: 'Your login',
+        needed: 'Needed',
+        unknown: 'Not known',
+        legend: 'Sign in again with',
+        wallet: 'Your European Digital Identity Wallet, on this device or your phone',
+        continue: 'Continue',
+        cancel: 'Cancel',
+        secondStep:
+            "A second step, such as a code from an authenticator app, is asked by your organisation's sign-in page.",
+        eidas: 'Levels follow eIDAS.',
+    },
+    levels: { low: 'Low', substantial: 'Substantial', high: 'High' } as Record<Level, string>,
     appLogo: (app: string) => `Logo of ${app}`,
     appLinks: {
         label: (app: string) => `About ${app}`,

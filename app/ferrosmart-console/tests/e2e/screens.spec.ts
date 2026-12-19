@@ -99,3 +99,16 @@ test('an unticked scope is counted on Allow, and Allow goes back to FerroSMART',
     await page.getByRole('button', { name: 'Allow 3 of 4' }).click();
     await expect(page).toHaveURL('http://127.0.0.1:18080/returned');
 });
+
+test('the step-up page', async ({ page }) => {
+    await page.goto(challenge('stepup'));
+    await expect(page.getByRole('heading', { level: 1, name: 'Your login is not strong enough here' })).toBeVisible();
+    await expect(page.getByRole('radio', { name: /Hospital account with second step/ })).toBeChecked();
+    await capture(page, 'step-up');
+});
+
+test('cancel on the step-up goes back to FerroSMART', async ({ page }) => {
+    await page.goto(challenge('stepup'));
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page).toHaveURL('http://127.0.0.1:18080/returned');
+});

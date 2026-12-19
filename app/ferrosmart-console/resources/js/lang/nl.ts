@@ -42,6 +42,22 @@ export const nl: ConsoleMessages = {
         deny: 'Weigeren',
         logged: 'Elke toegang wordt vastgelegd in het auditlog.',
     },
+    stepUp: {
+        title: 'Uw inlog is hier niet sterk genoeg',
+        line: (app) => `${app} vraagt een sterkere inlog dan die u gebruikte.`,
+        lineNoApp: 'Deze pagina vraagt een sterkere inlog dan die u gebruikte.',
+        yours: 'Uw inlog',
+        needed: 'Nodig',
+        unknown: 'Niet bekend',
+        legend: 'Opnieuw inloggen met',
+        wallet: 'Uw Europese digitale identiteitswallet, op dit apparaat of uw telefoon',
+        continue: 'Doorgaan',
+        cancel: 'Annuleren',
+        secondStep:
+            'Een tweede stap, zoals een code uit een authenticator-app, vraagt de inlogpagina van uw organisatie.',
+        eidas: 'De niveaus volgen eIDAS.',
+    },
+    levels: { low: 'Laag', substantial: 'Substantieel', high: 'Hoog' },
     appLogo: (app) => `Logo van ${app}`,
     appLinks: {
         label: (app) => `Over ${app}`,

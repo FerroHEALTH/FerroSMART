@@ -22,6 +22,9 @@ export type App = {
     registeredByAdmin: boolean;
 };
 
+/** An eIDAS level of assurance (`interaction::Level`). */
+export type Level = 'low' | 'substantial' | 'high';
+
 /** A fault FerroSMART names (`interaction::Fault`). */
 export type Fault =
     | 'unknown_client'

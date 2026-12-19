@@ -5204,7 +5204,10 @@ FerroHEALTH/FerroEHR#6419, #784).
   `access_denied` (`rfc6749 §4.1.2.1`); one below the request's level
   `unmet_authentication_requirements` (`rfc9470 §5`). Each refusal is a
   failed DICOM `110122` Login record naming its check, and the management
-  page shows its own refusal page.
+  page shows its own refusal page. With an external UI (13.34) and a
+  provider the client may use that reaches the level needed, the request
+  goes back to the chooser first, and the refusal goes to the app only if
+  the person turns the second login down.
 - **The tokens.** The level travels with the pending request, the code and
   the grant. The ID Token and the access token carry `acr` as the level's
   eIDAS URI, `http://eidas.europa.eu/LoA/low`, `/substantial` or `/high`,
@@ -5924,6 +5927,19 @@ sequenceDiagram
   draws no chooser: with one provider, account selection belongs to that
   provider, which receives the prompt. A `login` challenge takes no
   accept, reject or search, and a `consent` challenge takes no `login`.
+- **The step-up** (#1305). Where the check of 13.28 refuses a login and a
+  provider the client may use, other than the one just used, has a level
+  that reaches the level needed, FerroSMART keeps the request, returns it
+  to the chooser under fresh upstream values, and hands the UI a `login`
+  challenge whose `step_up` names the level reached and the level needed
+  (the higher of the provider's minimum with the floor, and the request's
+  level). Its `upstreams` are only those providers. A choice goes on as at
+  the chooser; `POST .../reject` ends the request with the refusal of the
+  check (`access_denied` or `unmet_authentication_requirements`), or the
+  management page's refusal page on a management visit. With no such
+  provider the refusal goes to the app at once. A `login` challenge
+  without `step_up` still takes no reject. No specification governs the
+  second chance: our own design.
 - **The patient, encounter and purpose** (#827). A standalone launch that
   needs context (`smart app-launch`, Obtain authorization code: "the EHR
   may provide the end-user with a patient selection widget"; `smart
@@ -5956,8 +5972,9 @@ sequenceDiagram
   encounter. No specification governs the four rules: our own design
   (owner decisions on #827).
 
-The tests are `app/ferrosmart/tests/it/authorize/interaction.rs`, the
-OpenAPI cases of `openapi.rs` and the configuration case of `config.rs`.
+The tests are `app/ferrosmart/tests/it/authorize/interaction.rs` and
+`interaction_step_up.rs`, the OpenAPI cases of `openapi.rs` and the
+configuration case of `config.rs`.
 
 ### 13.35 The token exchange of a trusted issuer's assertion
 

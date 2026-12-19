@@ -117,6 +117,31 @@ pub struct LoginChallenge {
     pub upstreams: Vec<Upstream>,
     /// The request's `ui_locales` (OpenID Connect Core 1.0 §3.1.2.1).
     pub ui_locales: Option<String>,
+    /// Set when the person's login fell short of the level of assurance
+    /// the request needs (13.28), and only stronger providers are offered.
+    #[serde(default)]
+    pub step_up: Option<StepUpDocument>,
+}
+
+/// An eIDAS level of assurance (Regulation (EU) No 910/2014 Article 8(2)).
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Level {
+    /// Low.
+    Low,
+    /// Substantial.
+    Substantial,
+    /// High.
+    High,
+}
+
+/// The levels of a step-up.
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
+pub struct StepUpDocument {
+    /// The level the login reached, none for a value no map names.
+    pub reached: Option<Level>,
+    /// The level the request needs.
+    pub needed: Level,
 }
 
 /// The confirmation of a logout (13.34, Logout).

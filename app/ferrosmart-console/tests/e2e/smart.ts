@@ -96,6 +96,19 @@ const challenges: Record<string, object> = {
         purposes: [],
         patients: null,
     },
+    stepup: {
+        kind: 'login',
+        client: app,
+        upstreams: [
+            { name: 'strong', label: 'Hospital account with second step', protocol: 'oidc' },
+            { name: 'wallet', label: 'EUDI Wallet', protocol: 'openid4vp' },
+        ],
+        login_hint: null,
+        ui_locales: null,
+        expires_at: 1_900_000_000,
+        presentation: null,
+        step_up: { reached: 'low', needed: 'substantial' },
+    },
     noscope: {
         kind: 'error',
         error: 'no_scope',
