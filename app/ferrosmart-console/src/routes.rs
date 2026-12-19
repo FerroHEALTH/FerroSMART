@@ -14,6 +14,7 @@ use crate::http::handlers::{ended, errors, interaction, preferences};
 pub fn web(route: &mut Router) {
     route.get("/interaction", interaction::show);
     route.post("/interaction/login", interaction::login);
+    route.post("/interaction/consent", interaction::consent);
     route.post("/interaction/logout", interaction::logout);
     route.get("/signed-out", ended::signed_out);
     route.get("/error", ended::fault);

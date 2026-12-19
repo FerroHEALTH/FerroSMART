@@ -145,3 +145,35 @@ pub(crate) fn carried(response: &TestResponse) -> String {
         response.text()
     )
 }
+
+/// A `consent` challenge offering two resource scopes and the fixed ones,
+/// the app's logo at `logo`.
+pub(crate) fn consent(logo: Option<&str>) -> serde_json::Value {
+    let mut client = app();
+    client["logo_uri"] = serde_json::json!(logo);
+    client["policy_uri"] = serde_json::json!("https://wardboard.example/privacy");
+    serde_json::json!({
+        "kind": "consent",
+        "consent": true,
+        "client": client,
+        "person": { "name": "Sam Example" },
+        "aud": "https://fhir.example.org/r4",
+        "locale": "nl",
+        "scopes": [
+            { "scope": "openid", "fixed": true, "words": "Uw naam", "operations": [] },
+            { "scope": "online_access", "fixed": true, "words": "Zolang u bent ingelogd", "operations": [] },
+            { "scope": "patient/Observation.rs", "fixed": false, "words": "Patiënt · Metingen", "operations": ["lezen", "zoeken"] },
+            { "scope": "patient/Condition.rs", "fixed": false, "words": "Patiënt · Problemen", "operations": ["lezen", "zoeken"] },
+        ],
+        "remembered": false,
+        "remember_allowed": true,
+        "prompt": [],
+        "consent_text": "Synthetic consent text.",
+        "expires_at": 1_900_000_000,
+        "needs": [],
+        "patient": null,
+        "purpose": null,
+        "purposes": [],
+        "patients": null,
+    })
+}

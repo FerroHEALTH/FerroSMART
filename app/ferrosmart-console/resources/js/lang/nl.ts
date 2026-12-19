@@ -18,6 +18,37 @@ export const nl: ConsoleMessages = {
         registeredBy: (app, organisation) => `${app} is geregistreerd door ${organisation}.`,
         registeredBySelf: (app) => `${app} heeft zichzelf geregistreerd.`,
     },
+    consent: {
+        title: (app) => `${app} toegang geven tot uw gegevens?`,
+        signedInAs: (person) => `Ingelogd als ${person}`,
+        access: 'Toegang tot uw gegevens',
+        untick: 'Vink uit wat u niet wilt geven.',
+        operations: (operations) => operations.join(', '),
+        lasting: {
+            online: {
+                title: 'Werkt zolang u bent ingelogd',
+                line: (app) => `${app} kan deze toegang gebruiken tot u uitlogt.`,
+            },
+            offline: {
+                title: 'Werkt ook nadat u uitlogt',
+                line: (app) => `${app} kan deze toegang gebruiken tot u die intrekt onder Verbonden apps.`,
+            },
+        },
+        alwaysShared: (app) => `Altijd gedeeld als u inlogt bij ${app}`,
+        remember: (app) => `Deze keuze onthouden voor ${app}`,
+        withdraw: 'U kunt die intrekken onder Verbonden apps.',
+        allow: 'Toestaan',
+        allowSome: (kept, offered) => `${kept} van ${offered} toestaan`,
+        deny: 'Weigeren',
+        logged: 'Elke toegang wordt vastgelegd in het auditlog.',
+    },
+    appLogo: (app) => `Logo van ${app}`,
+    appLinks: {
+        label: (app) => `Over ${app}`,
+        about: (app) => `Over ${app}`,
+        policy: 'Privacybeleid',
+        terms: 'Gebruiksvoorwaarden',
+    },
     logout: {
         title: (organisation) => `Uitloggen bij ${organisation}?`,
         line: 'Apps waarbij u met deze inlog bent ingelogd, werken pas weer als u opnieuw inlogt.',
@@ -96,6 +127,7 @@ export const nl: ConsoleMessages = {
     notices: {
         pageExpired: 'De pagina is verlopen. Probeer het opnieuw.',
         choiceRefused: 'Deze manier van inloggen staat niet open voor deze app. Kies een andere.',
+        consentRefused: 'Die keuze kan niet aan de app worden gegeven. Controleer die en probeer het opnieuw.',
     },
     error: {
         notFound: 'Deze pagina bestaat niet',
