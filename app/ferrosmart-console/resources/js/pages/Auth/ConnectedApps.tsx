@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
-    AuthHeading,
-    AuthLayout,
     Avatar,
     AvatarFallback,
     Button,
+    Card,
+    CardContent,
     ConfirmDialog,
     CopyButton,
     Item,
@@ -16,11 +16,13 @@ import {
     ItemGroup,
     ItemMedia,
     ItemTitle,
+    OpenPageLayout,
+    PageHeader,
     Separator,
     StatusBadge,
     Toaster,
 } from '@ferrohealth/ui';
-import { Form, Head, router } from '@inertiajs/react';
+import { Form, Head, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { Notice } from '@/components/Notice';
@@ -52,7 +54,10 @@ export type ConnectedAppsProps = {
  * identifier at this server. Done ends the visit (13.34, The management page).
  */
 export default function ConnectedApps({ apps }: Readonly<{ apps: ConnectedAppsProps }>) {
-    const t = useConsoleMessages().manage;
+    const words = useConsoleMessages();
+    const t = words.manage;
+    const { product, language } = useAuthFrame();
+    const organisation = usePage().props.site?.organisation;
     const [leaving, setLeaving] = useState<ConnectedApp | null>(null);
     const [processing, setProcessing] = useState(false);
     const note = (app: ConnectedApp) =>
@@ -76,91 +81,105 @@ export default function ConnectedApps({ apps }: Readonly<{ apps: ConnectedAppsPr
             },
         );
     return (
-        <AuthLayout {...useAuthFrame()} size="lg" hint={t.logged}>
+        <OpenPageLayout
+            product={{ ...product, name: words.product }}
+            organisation={organisation || undefined}
+            language={language}
+        >
             <Head title={t.title} />
-            <AuthHeading title={t.title} line={t.line} />
+            <PageHeader title={t.title} description={t.line} />
             <Notice />
-            {apps.apps.length > 0 ? (
-                <ItemGroup className="gap-2">
-                    {apps.apps.map((app) => (
-                        <Item
-                            key={app.clientId}
-                            role="listitem"
-                            variant="outline"
-                            size="sm"
-                            className="flex-nowrap items-start"
-                        >
-                            <ItemMedia>
-                                <Avatar className="size-8 rounded-lg">
-                                    <AvatarFallback className="rounded-lg">
-                                        {app.name.slice(0, 1).toUpperCase()}
-                                    </AvatarFallback>
-                                </Avatar>
-                            </ItemMedia>
-                            <ItemContent className="min-w-0">
-                                <ItemTitle className="line-clamp-none flex-wrap">
-                                    {app.name}
-                                    <StatusBadge tone={app.access ? 'ok' : 'neutral'}>
-                                        {app.access ? t.connected : t.remembered}
-                                    </StatusBadge>
-                                </ItemTitle>
-                                {app.scopes.length > 0 ? (
-                                    <ItemDescription className="line-clamp-none">
-                                        {app.scopes.map((scope) => scope.words).join(', ')}
-                                    </ItemDescription>
-                                ) : null}
-                                <ItemDescription className="line-clamp-none">{note(app)}</ItemDescription>
-                            </ItemContent>
-                            <ItemActions className="shrink-0">
-                                <Button type="button" variant="outline" size="sm" onClick={() => setLeaving(app)}>
-                                    {t.disconnect}
-                                </Button>
-                            </ItemActions>
-                        </Item>
-                    ))}
-                </ItemGroup>
-            ) : (
-                <p className="text-sm text-muted-foreground">{t.none}</p>
-            )}
-            <Separator />
-            <div className="flex items-start justify-between gap-3">
-                <div className="flex min-w-0 flex-col gap-1 text-sm">
-                    <span className="font-medium">{t.recent}</span>
-                    <span className="text-muted-foreground">
-                        {apps.recentPatients > 0 ? t.recentLine(apps.recentPatients) : t.recentNone}
-                    </span>
-                </div>
-                {apps.recentPatients > 0 ? (
-                    <Form action="/interaction/forget" method="post">
-                        {({ processing: forgetting }) => (
+            <Card>
+                <CardContent className="flex flex-col gap-4">
+                    {apps.apps.length > 0 ? (
+                        <ItemGroup className="gap-2">
+                            {apps.apps.map((app) => (
+                                <Item
+                                    key={app.clientId}
+                                    role="listitem"
+                                    variant="outline"
+                                    size="sm"
+                                    className="flex-nowrap items-start"
+                                >
+                                    <ItemMedia>
+                                        <Avatar className="size-8 rounded-lg">
+                                            <AvatarFallback className="rounded-lg">
+                                                {app.name.slice(0, 1).toUpperCase()}
+                                            </AvatarFallback>
+                                        </Avatar>
+                                    </ItemMedia>
+                                    <ItemContent className="min-w-0">
+                                        <ItemTitle className="line-clamp-none flex-wrap gap-2">
+                                            {app.name}
+                                            <StatusBadge tone={app.access ? 'ok' : 'neutral'}>
+                                                {app.access ? t.connected : t.remembered}
+                                            </StatusBadge>
+                                        </ItemTitle>
+                                        {app.scopes.length > 0 ? (
+                                            <ItemDescription className="line-clamp-none">
+                                                {app.scopes.map((scope) => scope.words).join(', ')}
+                                            </ItemDescription>
+                                        ) : null}
+                                        <ItemDescription className="line-clamp-none">{note(app)}</ItemDescription>
+                                    </ItemContent>
+                                    <ItemActions className="shrink-0">
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() => setLeaving(app)}
+                                        >
+                                            {t.disconnect}
+                                        </Button>
+                                    </ItemActions>
+                                </Item>
+                            ))}
+                        </ItemGroup>
+                    ) : (
+                        <p className="text-sm text-muted-foreground">{t.none}</p>
+                    )}
+                    <Separator />
+                    <div className="flex items-start justify-between gap-3">
+                        <div className="flex min-w-0 flex-col gap-1 text-sm">
+                            <span className="font-medium">{t.recent}</span>
+                            <span className="text-muted-foreground">
+                                {apps.recentPatients > 0 ? t.recentLine(apps.recentPatients) : t.recentNone}
+                            </span>
+                        </div>
+                        {apps.recentPatients > 0 ? (
+                            <Form action="/interaction/forget" method="post">
+                                {({ processing: forgetting }) => (
+                                    <>
+                                        <input type="hidden" name="challenge" value={apps.challenge} />
+                                        <Button type="submit" variant="outline" size="sm" disabled={forgetting}>
+                                            {t.forget}
+                                        </Button>
+                                    </>
+                                )}
+                            </Form>
+                        ) : null}
+                    </div>
+                    <div className="flex flex-col gap-1 text-sm">
+                        <span className="font-medium">{t.subject}</span>
+                        <span className="text-muted-foreground">{t.subjectLine}</span>
+                        <span className="flex min-w-0 items-center gap-2">
+                            <code className="truncate font-mono text-xs">{apps.subject}</code>
+                            <CopyButton text={apps.subject} label={t.copy} iconOnly />
+                        </span>
+                    </div>
+                    <Form action="/interaction/done" method="post">
+                        {({ processing: ending }) => (
                             <>
                                 <input type="hidden" name="challenge" value={apps.challenge} />
-                                <Button type="submit" variant="outline" size="sm" disabled={forgetting}>
-                                    {t.forget}
+                                <Button type="submit" className="w-full" disabled={ending}>
+                                    {t.done}
                                 </Button>
                             </>
                         )}
                     </Form>
-                ) : null}
-            </div>
-            <div className="flex flex-col gap-1 text-sm">
-                <span className="font-medium">{t.subject}</span>
-                <span className="text-muted-foreground">{t.subjectLine}</span>
-                <span className="flex min-w-0 items-center gap-2">
-                    <code className="truncate font-mono text-xs">{apps.subject}</code>
-                    <CopyButton text={apps.subject} label={t.copy} iconOnly />
-                </span>
-            </div>
-            <Form action="/interaction/done" method="post">
-                {({ processing: ending }) => (
-                    <>
-                        <input type="hidden" name="challenge" value={apps.challenge} />
-                        <Button type="submit" className="w-full" disabled={ending}>
-                            {t.done}
-                        </Button>
-                    </>
-                )}
-            </Form>
+                </CardContent>
+            </Card>
+            <p className="text-sm text-muted-foreground">{t.logged}</p>
             <ConfirmDialog
                 open={leaving !== null}
                 onOpenChange={(open) => {
@@ -176,6 +195,6 @@ export default function ConnectedApps({ apps }: Readonly<{ apps: ConnectedAppsPr
                 processing={processing}
             />
             <Toaster />
-        </AuthLayout>
+        </OpenPageLayout>
     );
 }

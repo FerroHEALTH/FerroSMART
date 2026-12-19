@@ -1,6 +1,6 @@
 ---
 name: ui-reviewer
-description: 'Read-only reviewer for a FerroHEALTH console (app/<product>-console): checks a diff or a page against WCAG 2.2 AA, the console rules (.claude/rules/console-laravel.md and the product''s console-ui.md), "less text", the privacy of Inertia props (no prop the page may not show, no identifier in a URL, no prefetch) and the words in every catalog. Reads CI''s screenshots and Playwright reports, never a local browser. Returns ranked findings with citations and a verdict. Use before committing a change under resources/ or a handler that renders a page, and on every console pull request.'
+description: 'Read-only reviewer for a FerroHEALTH console (an app/<name>/ folder with a package.json and a Cargo.toml requiring laravel-rust): checks a diff or a page against WCAG 2.2 AA, the console rules (.claude/rules/console-laravel.md and the product''s console-ui.md), "less text", the privacy of Inertia props (no prop the page may not show, no identifier in a URL, no prefetch) and the words in every catalog. Reads CI''s screenshots and Playwright reports, never a local browser. Returns ranked findings with citations and a verdict. Use before committing a change under resources/ or a handler that renders a page, and on every console pull request.'
 tools: Read, Grep, Glob, Bash
 disallowedTools: Write, Edit, NotebookEdit
 model: opus
