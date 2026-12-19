@@ -14,10 +14,11 @@
 use laravel::inertia::{self, HttpResponse, Page, props};
 use laravel::prelude::*;
 
+use crate::http::middleware::content_security_policy::ImageSource;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
-use crate::interaction::{Challenge, Choice, Document, Interaction, InteractionError};
+use crate::interaction::{Allowance, Challenge, Choice, Document, Interaction, InteractionError};
 use crate::preferences::{Locale, Preferences};
-use crate::views::{LogoutConfirm, Refused, SignIn};
+use crate::views::{App, ConsentPage, LogoutConfirm, Refused, SignIn};
 
 /// The query FerroSMART sends the browser with.
 #[laravel::query]
@@ -51,6 +52,26 @@ pub struct DecisionInput {
     /// Whether the person confirmed.
     #[validate(required.message("decision"))]
     decision: Decision,
+}
+
+/// A decision on a consent.
+#[laravel::input]
+#[validate(anyone)]
+#[derive(Debug)]
+pub struct ConsentInput {
+    /// The challenge the page was drawn for.
+    #[validate(required.message("challenge"))]
+    challenge: String,
+    /// Whether the person allowed.
+    #[validate(required.message("decision"))]
+    decision: Decision,
+    /// The resource scopes the person kept.
+    #[serde(default)]
+    #[validate(each(required.message("scope")))]
+    scope: Vec<String>,
+    /// Whether the person asked to remember the consent.
+    #[serde(default)]
+    remember: bool,
 }
 
 /// What the person decided.
@@ -108,6 +129,26 @@ pub async fn logout(
     pass_on(&interaction, &input.challenge, choice).await
 }
 
+/// `POST /interaction/consent`: passes the person's decision on a consent
+/// on: Allow with the resource scopes they kept, or Deny.
+///
+/// # Errors
+/// Fails validation when the input is not a decision.
+pub async fn consent(
+    interaction: Inject<Interaction>,
+    Valid(input): Valid<ConsentInput>,
+) -> laravel::Result<Outcome> {
+    let scope = input.scope.join(" ");
+    let choice = match input.decision {
+        Decision::Accept => Choice::Allow(Allowance {
+            scope: &scope,
+            remember: input.remember,
+        }),
+        Decision::Reject => Choice::Reject,
+    };
+    pass_on(&interaction, &input.challenge, choice).await
+}
+
 /// What a decision answers: the browser sent on, back to the page with a
 /// notice, or a page of its own.
 #[derive(Debug)]
@@ -141,15 +182,17 @@ async fn pass_on(
     let Some(challenge) = Challenge::parse(posted) else {
         return Ok(Outcome::Page(ended()));
     };
+    let notice = match choice {
+        Choice::Allow(_) => "consentRefused",
+        Choice::Login { .. } | Choice::Accept | Choice::Reject => "choiceRefused",
+    };
     match interaction.choose(&challenge, choice).await {
         // NOTE: laravel-rust 0.4 inertia.md, "Redirects": an Inertia visit follows a
         // redirect to another origin only as a location visit.
         Ok(next) => Ok(Outcome::Away(inertia::location(next.as_str())?)),
         Err(InteractionError::Refused { .. }) => {
             let again = format!("/interaction?challenge={}", challenge.as_str());
-            Ok(Outcome::Again(
-                Redirect::to(again).with(NOTICE, "choiceRefused"),
-            ))
+            Ok(Outcome::Again(Redirect::to(again).with(NOTICE, notice)))
         }
         Err(error) => Ok(Outcome::Page(failed(&error))),
     }
@@ -160,20 +203,26 @@ async fn pass_on(
 /// §3.1.2.1).
 fn page(challenge: &Challenge, document: Document, request: &Request) -> Page {
     let challenge = challenge.as_str().to_owned();
+    let images = request.extension::<ImageSource>();
     match document {
         Document::Login(login) => {
             let asked = login
                 .ui_locales
                 .as_deref()
                 .and_then(|locales| locales.split(' ').find_map(Locale::parse));
-            let locale = Preferences::of(request)
-                .language
-                .or(asked)
-                .unwrap_or_else(|| Locale::of(request));
-            let sign_in = SignIn::new(challenge, login);
+            let locale = language(request, asked);
+            let sign_in = SignIn::new(challenge, login, images);
             inertia::render(
                 "Auth/SignIn",
                 props! { signIn => sign_in, locale => locale },
+            )
+        }
+        Document::Consent(consent) => {
+            let locale = language(request, Locale::parse(&consent.locale));
+            let consent = ConsentPage::new(challenge, consent, images);
+            inertia::render(
+                "Auth/Consent",
+                props! { consent => consent, locale => locale },
             )
         }
         Document::Logout(logout) => {
@@ -183,18 +232,24 @@ fn page(challenge: &Challenge, document: Document, request: &Request) -> Page {
         Document::Error(error) => {
             let refused = Refused {
                 fault: error.error,
-                app: error.client.into(),
+                app: App::new(error.client, images),
                 roles: error.roles,
                 back: error.redirect_to,
             };
             inertia::render("Auth/Refused", props! { refused => refused })
         }
-        // TODO(#1286): the consent and launch picker pages.
         // TODO(#1288): the connected apps page.
-        Document::Consent {} | Document::Manage {} => {
-            inertia::render("Auth/Unavailable", props! { reason => "notYet" })
-        }
+        Document::Manage {} => inertia::render("Auth/Unavailable", props! { reason => "notYet" }),
     }
+}
+
+/// The language of a page: the person's choice, else the one the request
+/// `asked` for (OpenID Connect Core 1.0 §3.1.2.1), else the browser's.
+fn language(request: &Request, asked: Option<Locale>) -> Locale {
+    Preferences::of(request)
+        .language
+        .or(asked)
+        .unwrap_or_else(|| Locale::of(request))
 }
 
 /// The page that says the request ended: the challenge is unknown,

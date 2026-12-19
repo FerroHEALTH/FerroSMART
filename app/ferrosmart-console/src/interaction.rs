@@ -171,6 +171,59 @@ pub enum Fault {
     NoScope,
 }
 
+/// A scope FerroSMART offered, in the plain words of the request's
+/// language.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct OfferedScope {
+    /// The scope (RFC 6749 §3.3).
+    pub scope: String,
+    /// Whether it is granted with every login, so the person cannot untick
+    /// it (13.6 item 3).
+    pub fixed: bool,
+    /// What the scope reaches or asks for.
+    pub words: String,
+    /// The operations a resource scope permits, in words.
+    pub operations: Vec<String>,
+}
+
+/// The person a consent names. Their name is a claim of their login, so
+/// its `Debug` names no part of it.
+#[derive(Clone, Deserialize, PartialEq, Eq)]
+pub struct Person {
+    /// Their name, as their login states it.
+    pub name: Option<String>,
+}
+
+impl std::fmt::Debug for Person {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Person(..)")
+    }
+}
+
+/// A consent (13.34, The decision).
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct ConsentChallenge {
+    /// Whether the person decides the consent; false when a basis of 13.6
+    /// item 6 already answers it.
+    pub consent: bool,
+    /// The app that asked.
+    pub client: ClientDisplay,
+    /// The person.
+    pub person: Person,
+    /// The server the app's tokens are for.
+    pub aud: String,
+    /// The language the scopes are worded in.
+    pub locale: String,
+    /// The offered scopes.
+    pub scopes: Vec<OfferedScope>,
+    /// Whether the person's consent to the app is remembered.
+    pub remembered: bool,
+    /// Whether the person may ask to remember it.
+    pub remember_allowed: bool,
+    /// The deployment's own words on consent.
+    pub consent_text: Option<String>,
+}
+
 /// A challenge, by its kind.
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -181,8 +234,8 @@ pub enum Document {
     Logout(LogoutChallenge),
     /// A fault.
     Error(ErrorChallenge),
-    /// A consent or a launch context to choose.
-    Consent {},
+    /// A consent, with the launch context it may need first.
+    Consent(ConsentChallenge),
     /// The management visit.
     Manage {},
 }
@@ -203,14 +256,34 @@ pub enum Choice<'a> {
     },
     /// Go on, for a `logout` challenge.
     Accept,
-    /// Stay, for a `logout` challenge.
+    /// The consent given, for a `consent` challenge.
+    Allow(Allowance<'a>),
+    /// Stay, for a `logout` challenge, or deny, for a `consent` one.
     Reject,
+}
+
+/// What a person allowed on a consent: the body of its `accept`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Allowance<'a> {
+    /// The resource scopes the person kept, space-separated (RFC 6749
+    /// §3.3); the fixed scopes are granted either way.
+    pub scope: &'a str,
+    /// Whether the person asked to remember the consent.
+    pub remember: bool,
 }
 
 /// The body of a `login` choice.
 #[derive(Debug, Serialize)]
 struct LoginChoice<'a> {
     upstream: &'a str,
+}
+
+/// The body a choice posts.
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+enum Body<'a> {
+    Login(LoginChoice<'a>),
+    Allow(Allowance<'a>),
 }
 
 /// An OAuth error body (RFC 6749 §5.2), as FerroSMART refuses a choice.
@@ -372,8 +445,9 @@ impl Interaction {
         choice: Choice<'_>,
     ) -> Result<Url, InteractionError> {
         let (tail, body) = match choice {
-            Choice::Login { upstream } => ("login", Some(LoginChoice { upstream })),
+            Choice::Login { upstream } => ("login", Some(Body::Login(LoginChoice { upstream }))),
             Choice::Accept => ("accept", None),
+            Choice::Allow(allowance) => ("accept", Some(Body::Allow(allowance))),
             Choice::Reject => ("reject", None),
         };
         let url = self.url(challenge, Some(tail));
