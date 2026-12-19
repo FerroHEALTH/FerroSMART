@@ -323,11 +323,10 @@ async fn a_professional_s_picker_search_and_ehr_lookup_run_as_them_through_the_e
     let (status, found) = search(smart, &challenge, "name=Synthetic").await;
     assert_eq!(StatusCode::OK, status, "{found}");
     assert_eq!(vec!["p-1"], ids(&found["patients"]), "{found}");
+    // NOTE: docs/architecture.md §13.6 item 4, a professional's patient/ scope
+    // needs a role that grants it, which `clinician` does not, so the fixed lines alone.
     let back = smart
-        .accept(
-            (&cookie, &challenge),
-            &json!({ "patient": "p-1", "scope": "patient/composition-*.r" }),
-        )
+        .accept((&cookie, &challenge), &json!({ "patient": "p-1" }))
         .await;
     assert!(param(&back, "code").is_some(), "{back}");
     let routes = platform.bridge.routes();
