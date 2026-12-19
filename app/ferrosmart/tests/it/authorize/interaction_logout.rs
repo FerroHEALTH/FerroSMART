@@ -10,12 +10,9 @@
 
 use ferrosmart::logout::end_session::LOGOUT_COOKIE;
 
-use super::interaction::{Case, Over, error_code, recorded, route};
+use super::interaction::{error_code, recorded, route};
 use super::interaction_context::holds_answer;
 use super::*;
-
-/// The scope of an authorization with no refresh access.
-const SCOPE: &str = "openid fhirUser user/Observation.rs";
 
 /// Runs an authorization for `scope` through the UI and returns the ID Token
 /// issued.
@@ -23,12 +20,12 @@ const SCOPE: &str = "openid fhirUser user/Observation.rs";
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-async fn id_token(case: &Case, ui: &str, scope: &str) -> String {
+async fn id_token(smart: &Smart, ui: &str, scope: &str) -> String {
     let path = authorize_path(&[("scope", scope)]);
-    let (_, headers, _) = case.smart.get(&path, None).await;
+    let (_, headers, _) = smart.get(&path, None).await;
     let upstream = location(&headers);
     let cookie = set_cookie(&headers);
-    case.smart
+    smart
         .provider
         .answer(&param(&upstream, "nonce").expect("a nonce"), &["clinician"])
         .await;
@@ -36,17 +33,17 @@ async fn id_token(case: &Case, ui: &str, scope: &str) -> String {
         "/callback?code=c&state={}",
         param(&upstream, "state").expect("a state")
     );
-    case.smart.get(&callback, Some(&cookie)).await;
-    let (_, headers, _) = case.smart.get("/consent", Some(&cookie)).await;
+    smart.get(&callback, Some(&cookie)).await;
+    let (_, headers, _) = smart.get("/consent", Some(&cookie)).await;
     let challenge = param(&location(&headers), "challenge").expect("a challenge");
-    let (_, _, decided) = case
+    let (_, _, decided) = smart
         .api(
             &route(&challenge, "/accept"),
             Some(ui),
             Some(&json!({ "scope": "user/Observation.rs" })),
         )
         .await;
-    let (_, headers) = case
+    let (_, headers) = smart
         .back(
             decided.get("redirect_to").expect("a redirect_to"),
             Some(&cookie),
@@ -60,7 +57,7 @@ async fn id_token(case: &Case, ui: &str, scope: &str) -> String {
         ("code_verifier", VERIFIER),
         ("client_id", "app"),
     ];
-    let (status, _, body) = case.smart.post("/token", &exchange, None).await;
+    let (status, _, body) = smart.post("/token", &exchange, None).await;
     assert_eq!(StatusCode::OK, status, "{body}");
     let body: Value = serde_json::from_str(&body).expect("JSON");
     body.get("id_token")
@@ -71,7 +68,7 @@ async fn id_token(case: &Case, ui: &str, scope: &str) -> String {
 
 /// Asks for the logout with `hint` and returns the logout cookie and the
 /// challenge the browser carries to the UI.
-async fn to_logout(case: &Case, hint: &str) -> (String, String) {
+async fn to_logout(smart: &Smart, hint: &str) -> (String, String) {
     let path = format!(
         "/logout?{}",
         url::form_urlencoded::Serializer::new(String::new())
@@ -82,7 +79,7 @@ async fn to_logout(case: &Case, hint: &str) -> (String, String) {
             ])
             .finish()
     );
-    let (status, headers, page) = case.smart.get(&path, None).await;
+    let (status, headers, page) = smart.get(&path, None).await;
     assert_eq!(StatusCode::SEE_OTHER, status, "never the page: {page}");
     let ui = location(&headers);
     assert!(
@@ -106,7 +103,7 @@ async fn to_logout(case: &Case, hint: &str) -> (String, String) {
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn back(
-    case: &Case,
+    smart: &Smart,
     redirect_to: &Value,
     cookie: Option<&str>,
 ) -> (StatusCode, http::HeaderMap) {
@@ -116,8 +113,7 @@ async fn back(
     if let Some(cookie) = cookie {
         request = request.header(header::COOKIE, format!("{LOGOUT_COOKIE}={cookie}"));
     }
-    let (status, headers, _) = case
-        .smart
+    let (status, headers, _) = smart
         .send(request.body(Body::empty()).expect("a request"))
         .await;
     (status, headers)
@@ -129,15 +125,15 @@ async fn back(
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn an_accepted_logout_goes_on_to_the_upstream_logout() {
-    let case = Case::start().await;
-    let ui = case.token("ui", "system/interaction").await;
-    let hint = id_token(&case, &ui, SCOPE).await;
-    let (cookie, challenge) = to_logout(&case, &hint).await;
+    let smart = Smart::serving(Over::default()).await;
+    let ui = smart.token("ui", "system/interaction").await;
+    let hint = id_token(&smart, &ui, SCOPE).await;
+    let (cookie, challenge) = to_logout(&smart, &hint).await;
 
-    let (status, _, shown) = case.api(&route(&challenge, ""), Some(&ui), None).await;
+    let (status, _, shown) = smart.api(&route(&challenge, ""), Some(&ui), None).await;
     assert_eq!(StatusCode::OK, status, "{shown}");
     holds_answer(
-        &case,
+        &smart,
         ("get", "/interaction/challenges/{challenge}"),
         (status, shown.clone()),
     )
@@ -148,7 +144,7 @@ async fn an_accepted_logout_goes_on_to_the_upstream_logout() {
     assert_eq!(json!(true), shown["returns_to_app"]);
     for suffix in ["/patients?name=x", "/login"] {
         let body = (suffix == "/login").then(|| json!({ "upstream": "idp" }));
-        let (status, _, _) = case
+        let (status, _, _) = smart
             .api(&route(&challenge, suffix), Some(&ui), body.as_ref())
             .await;
         assert_eq!(
@@ -158,54 +154,52 @@ async fn an_accepted_logout_goes_on_to_the_upstream_logout() {
         );
     }
 
-    let (status, _, decided) = case
+    let (status, _, decided) = smart
         .api(&route(&challenge, "/accept"), Some(&ui), Some(&json!({})))
         .await;
     assert_eq!(StatusCode::OK, status, "{decided}");
     let redirect_to = decided.get("redirect_to").expect("a redirect_to");
-    let (status, headers) = back(&case, redirect_to, None).await;
+    let (status, headers) = back(&smart, redirect_to, None).await;
     assert_eq!(
         "other_browser",
         error_code(status, &headers),
         "another browser"
     );
-    let (status, headers) = back(&case, redirect_to, Some(&cookie)).await;
+    let (status, headers) = back(&smart, redirect_to, Some(&cookie)).await;
     assert_eq!(StatusCode::SEE_OTHER, status);
     let upstream = location(&headers);
     assert!(
-        upstream
-            .as_str()
-            .starts_with(&case.smart.provider.server.uri()),
+        upstream.as_str().starts_with(&smart.provider.server.uri()),
         "on to the provider's logout: {upstream}"
     );
-    let (status, headers) = back(&case, redirect_to, Some(&cookie)).await;
+    let (status, headers) = back(&smart, redirect_to, Some(&cookie)).await;
     assert_eq!(
         "lapsed",
         error_code(status, &headers),
         "a verifier is used once"
     );
-    let (status, _, _) = case.api(&route(&challenge, ""), Some(&ui), None).await;
+    let (status, _, _) = smart.api(&route(&challenge, ""), Some(&ui), None).await;
     assert_eq!(StatusCode::NOT_FOUND, status, "a used challenge");
     assert!(
-        events(&records(&case.smart.store).await).contains(&String::from("logged-out")),
+        events(&records(&smart.store).await).contains(&String::from("logged-out")),
         "the logout is recorded"
     );
-    assert_eq!(2, recorded(&case.smart, "interaction-accepted").await.len());
-    case.smart.stop().await;
+    assert_eq!(2, recorded(&smart, "interaction-accepted").await.len());
+    smart.stop().await;
 }
 
 #[tokio::test]
 async fn a_rejected_logout_keeps_the_grants() {
-    let case = Case::start().await;
-    let ui = case.token("ui", "system/interaction").await;
-    let hint = id_token(&case, &ui, SCOPE).await;
-    let (cookie, challenge) = to_logout(&case, &hint).await;
-    let (status, _, decided) = case
+    let smart = Smart::serving(Over::default()).await;
+    let ui = smart.token("ui", "system/interaction").await;
+    let hint = id_token(&smart, &ui, SCOPE).await;
+    let (cookie, challenge) = to_logout(&smart, &hint).await;
+    let (status, _, decided) = smart
         .api(&route(&challenge, "/reject"), Some(&ui), None)
         .await;
     assert_eq!(StatusCode::OK, status, "{decided}");
     let (status, headers) = back(
-        &case,
+        &smart,
         decided.get("redirect_to").expect("a redirect_to"),
         Some(&cookie),
     )
@@ -213,11 +207,11 @@ async fn a_rejected_logout_keeps_the_grants() {
     assert_eq!(StatusCode::OK, status, "the stayed page");
     assert!(headers.get(header::LOCATION).is_none());
     assert!(
-        !events(&records(&case.smart.store).await).contains(&String::from("logged-out")),
+        !events(&records(&smart.store).await).contains(&String::from("logged-out")),
         "nothing ended"
     );
-    assert_eq!(1, recorded(&case.smart, "interaction-rejected").await.len());
-    case.smart.stop().await;
+    assert_eq!(1, recorded(&smart, "interaction-rejected").await.len());
+    smart.stop().await;
 }
 
 #[tokio::test]
@@ -227,22 +221,20 @@ async fn a_rejected_logout_keeps_the_grants() {
 )]
 async fn the_logout_challenge_lists_each_app_and_whether_the_logout_stops_it() {
     for (refresh, stops) in [("online_access", true), ("offline_access", false)] {
-        let case = Case::start_over(&Over {
+        let smart = Smart::serving(Over {
             grants: "[\"authorization_code\", \"refresh_token\"]",
             ceiling: "[\"openid\", \"fhirUser\", \"online_access\", \"offline_access\", \
                       \"user/Observation.rs\"]",
             role: "[\"user/Observation.rs\"]",
-            resource: "",
-            base: RESOURCE,
             scope: SCOPE,
-            extra: "",
+            ..Over::default()
         })
         .await;
-        let ui = case.token("ui", "system/interaction").await;
+        let ui = smart.token("ui", "system/interaction").await;
         let scope = format!("{SCOPE} {refresh}");
-        let hint = id_token(&case, &ui, &scope).await;
-        let (_, challenge) = to_logout(&case, &hint).await;
-        let (status, _, shown) = case.api(&route(&challenge, ""), Some(&ui), None).await;
+        let hint = id_token(&smart, &ui, &scope).await;
+        let (_, challenge) = to_logout(&smart, &hint).await;
+        let (status, _, shown) = smart.api(&route(&challenge, ""), Some(&ui), None).await;
         assert_eq!(StatusCode::OK, status, "{shown}");
         assert_eq!(
             json!([{ "client_id": "app", "client_name": "Synthetic App", "stops": stops }]),
@@ -250,24 +242,24 @@ async fn the_logout_challenge_lists_each_app_and_whether_the_logout_stops_it() {
             "{refresh}"
         );
         holds_answer(
-            &case,
+            &smart,
             ("get", "/interaction/challenges/{challenge}"),
             (status, shown),
         )
         .await;
-        case.smart.stop().await;
+        smart.stop().await;
     }
 }
 
 #[tokio::test]
 async fn a_logout_with_no_hint_lists_no_app() {
-    let case = Case::start().await;
-    let ui = case.token("ui", "system/interaction").await;
-    id_token(&case, &ui, SCOPE).await;
-    let (status, headers, page) = case.smart.get("/logout", None).await;
+    let smart = Smart::serving(Over::default()).await;
+    let ui = smart.token("ui", "system/interaction").await;
+    id_token(&smart, &ui, SCOPE).await;
+    let (status, headers, page) = smart.get("/logout", None).await;
     assert_eq!(StatusCode::SEE_OTHER, status, "never the page: {page}");
     let challenge = param(&location(&headers), "challenge").expect("a challenge");
-    let (status, _, shown) = case.api(&route(&challenge, ""), Some(&ui), None).await;
+    let (status, _, shown) = smart.api(&route(&challenge, ""), Some(&ui), None).await;
     assert_eq!(StatusCode::OK, status, "{shown}");
     assert_eq!(json!(false), shown["person_known"]);
     assert_eq!(
@@ -275,5 +267,5 @@ async fn a_logout_with_no_hint_lists_no_app() {
         shown["apps"],
         "an unknown person's apps stay unnamed"
     );
-    case.smart.stop().await;
+    smart.stop().await;
 }

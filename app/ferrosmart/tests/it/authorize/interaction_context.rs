@@ -10,7 +10,7 @@
 
 use super::ehr_picker::{EHR_ID, NAMESPACE, OpenEhr};
 use super::encounter_picker::{ALLOWED, Fhir};
-use super::interaction::{Case, Over, recorded, route};
+use super::interaction::{recorded, route};
 use super::picker_purpose::{Declaring, tables};
 use super::*;
 
@@ -25,7 +25,7 @@ const SUBJECT: &str = "ins01";
 
 /// A case over a FHIR server holding `p-1` with the encounters `e-1`,
 /// `e-2` and `e-9` of another patient, with the server kept alive.
-async fn over_fhir() -> (Case, MockServer) {
+async fn over_fhir() -> (Smart, MockServer) {
     let fhir = MockServer::start().await;
     Mock::given(matchers::method("GET"))
         .respond_with(Fhir {
@@ -35,22 +35,21 @@ async fn over_fhir() -> (Case, MockServer) {
         .await;
     let base = format!("{}/fhir", fhir.uri());
     let resource = format!("[[ferrosmart.resource]]\nbase = {base:?}\n");
-    let case = Case::start_over(&Over {
-        grants: "[\"authorization_code\"]",
+    let smart = Smart::serving(Over {
         ceiling: "[\"openid\", \"fhirUser\", \"launch/patient\", \"launch/encounter\", \"patient/Observation.rs\"]",
         role: "[\"patient/Observation.rs\"]",
         resource: &resource,
-        base: &base,
+        aud: &base,
         scope: FHIR_SCOPE,
-        extra: "",
+        ..Over::default()
     })
     .await;
-    (case, fhir)
+    (smart, fhir)
 }
 
 /// A case over an openEHR server holding the EHR of [`SUBJECT`] that lists
 /// two purposes of use, with the server kept alive.
-async fn over_openehr() -> (Case, MockServer) {
+async fn over_openehr() -> (Smart, MockServer) {
     let openehr = MockServer::start().await;
     Mock::given(matchers::method("GET"))
         .and(matchers::path("/openehr/v1/ehr"))
@@ -70,17 +69,16 @@ async fn over_openehr() -> (Case, MockServer) {
         "[[ferrosmart.resource]]\nbase = {base:?}\nkind = \"openehr\"\n\
          subject_namespace = {NAMESPACE:?}\n{purposes}"
     );
-    let case = Case::start_over(&Over {
-        grants: "[\"authorization_code\"]",
+    let smart = Smart::serving(Over {
         ceiling: "[\"openid\", \"fhirUser\", \"launch/patient\", \"patient/composition-*.r\"]",
         role: "[\"patient/composition-*.r\"]",
         resource: &resource,
-        base: &base,
+        aud: &base,
         scope: OPENEHR_SCOPE,
-        extra: "",
+        ..Over::default()
     })
     .await;
-    (case, openehr)
+    (smart, openehr)
 }
 
 /// Returns the token response the code in `back` redeems for.
@@ -88,7 +86,7 @@ async fn over_openehr() -> (Case, MockServer) {
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-async fn redeemed(case: &Case, back: &Url) -> Value {
+async fn redeemed(smart: &Smart, back: &Url) -> Value {
     let code = param(back, "code").expect("a code");
     let exchange = [
         ("grant_type", "authorization_code"),
@@ -97,7 +95,7 @@ async fn redeemed(case: &Case, back: &Url) -> Value {
         ("code_verifier", VERIFIER),
         ("client_id", "app"),
     ];
-    let (status, _, body) = case.smart.post("/token", &exchange, None).await;
+    let (status, _, body) = smart.post("/token", &exchange, None).await;
     assert_eq!(StatusCode::OK, status, "{body}");
     serde_json::from_str(&body).expect("JSON")
 }
@@ -108,12 +106,12 @@ async fn redeemed(case: &Case, back: &Url) -> Value {
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-async fn accepted(case: &Case, ui: &str, (cookie, challenge): (&str, &str), body: &Value) -> Url {
-    let (status, _, decided) = case
+async fn accepted(smart: &Smart, ui: &str, (cookie, challenge): (&str, &str), body: &Value) -> Url {
+    let (status, _, decided) = smart
         .api(&route(challenge, "/accept"), Some(ui), Some(body))
         .await;
     assert_eq!(StatusCode::OK, status, "{decided}");
-    let (status, headers) = case
+    let (status, headers) = smart
         .back(
             decided.get("redirect_to").expect("a redirect_to"),
             Some(cookie),
@@ -130,11 +128,11 @@ async fn accepted(case: &Case, ui: &str, (cookie, challenge): (&str, &str), body
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 pub(super) async fn holds_answer(
-    case: &Case,
+    smart: &Smart,
     (method, template): (&str, &str),
     answer: (StatusCode, Value),
 ) {
-    let (_, _, document) = case.smart.get("/admin/openapi.json", None).await;
+    let (_, _, document) = smart.get("/admin/openapi.json", None).await;
     let document: Value = serde_json::from_str(&document).expect("the OpenAPI document");
     let (status, body) = answer;
     let answer = (status, http::HeaderMap::new(), body);
@@ -147,13 +145,13 @@ pub(super) async fn holds_answer(
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn a_fhir_launch_chooses_its_patient_and_encounter_through_the_ui() {
-    let (case, _fhir) = over_fhir().await;
-    let ui = case.token("ui", "system/interaction").await;
-    let (cookie, challenge) = case.to_ui_as(&[], ALLOWED).await;
+    let (smart, _fhir) = over_fhir().await;
+    let ui = smart.token("ui", "system/interaction").await;
+    let (cookie, challenge) = smart.to_challenge_as(&[], ALLOWED).await;
 
-    let (status, _, shown) = case.api(&route(&challenge, ""), Some(&ui), None).await;
+    let (status, _, shown) = smart.api(&route(&challenge, ""), Some(&ui), None).await;
     let template = "/interaction/challenges/{challenge}";
-    holds_answer(&case, ("get", template), (status, shown.clone())).await;
+    holds_answer(&smart, ("get", template), (status, shown.clone())).await;
     assert_eq!(StatusCode::OK, status, "{shown}");
     assert_eq!(json!(["patient", "encounter"]), shown["needs"]);
     assert_eq!(json!(["name", "identifier"]), shown["search_by"]);
@@ -164,7 +162,7 @@ async fn a_fhir_launch_chooses_its_patient_and_encounter_through_the_ui() {
     );
     assert_eq!(json!([]), shown["purposes"]);
 
-    let (status, _, found) = case
+    let (status, _, found) = smart
         .api(
             &route(&challenge, "/patients?name=Synthetic"),
             Some(&ui),
@@ -173,10 +171,10 @@ async fn a_fhir_launch_chooses_its_patient_and_encounter_through_the_ui() {
         .await;
     assert_eq!(StatusCode::OK, status, "{found}");
     let template = "/interaction/challenges/{challenge}/patients";
-    holds_answer(&case, ("get", template), (status, found.clone())).await;
+    holds_answer(&smart, ("get", template), (status, found.clone())).await;
     assert_eq!(json!("p-1"), found["patients"][0]["id"]);
     assert_eq!(json!("Synthetic Patient"), found["patients"][0]["name"]);
-    let (status, _, refused) = case
+    let (status, _, refused) = smart
         .api(&route(&challenge, "/patients"), Some(&ui), None)
         .await;
     assert_eq!(
@@ -186,7 +184,7 @@ async fn a_fhir_launch_chooses_its_patient_and_encounter_through_the_ui() {
     );
     assert_eq!(json!("invalid_request"), refused["error"]);
 
-    let (status, _, found) = case
+    let (status, _, found) = smart
         .api(
             &route(&challenge, "/patients/p-1/encounters"),
             Some(&ui),
@@ -195,7 +193,7 @@ async fn a_fhir_launch_chooses_its_patient_and_encounter_through_the_ui() {
         .await;
     assert_eq!(StatusCode::OK, status, "{found}");
     let template = "/interaction/challenges/{challenge}/patients/{patient}/encounters";
-    holds_answer(&case, ("get", template), (status, found.clone())).await;
+    holds_answer(&smart, ("get", template), (status, found.clone())).await;
     let ids: Vec<&Value> = found["encounters"]
         .as_array()
         .expect("encounters")
@@ -209,13 +207,13 @@ async fn a_fhir_launch_chooses_its_patient_and_encounter_through_the_ui() {
     );
 
     let back = accepted(
-        &case,
+        &smart,
         &ui,
         (&cookie, &challenge),
         &json!({ "patient": "p-1", "encounter": "e-2" }),
     )
     .await;
-    let body = redeemed(&case, &back).await;
+    let body = redeemed(&smart, &back).await;
     assert_eq!(json!("p-1"), body["patient"]);
     assert_eq!(json!("e-2"), body["encounter"]);
     let scope = body["scope"].as_str().expect("a scope");
@@ -225,9 +223,9 @@ async fn a_fhir_launch_chooses_its_patient_and_encounter_through_the_ui() {
     );
     assert_eq!(
         vec![String::from("administrative")],
-        bases(&records(&case.smart.store).await)
+        bases(&records(&smart.store).await)
     );
-    case.smart.stop().await;
+    smart.stop().await;
 }
 
 #[tokio::test]
@@ -236,22 +234,22 @@ async fn a_fhir_launch_chooses_its_patient_and_encounter_through_the_ui() {
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn an_accept_without_an_encounter_narrows_the_offer() {
-    let (case, _fhir) = over_fhir().await;
-    let ui = case.token("ui", "system/interaction").await;
-    let (cookie, challenge) = case.to_ui_as(&[], ALLOWED).await;
+    let (smart, _fhir) = over_fhir().await;
+    let ui = smart.token("ui", "system/interaction").await;
+    let (cookie, challenge) = smart.to_challenge_as(&[], ALLOWED).await;
     let back = accepted(
-        &case,
+        &smart,
         &ui,
         (&cookie, &challenge),
         &json!({ "patient": "p-1" }),
     )
     .await;
-    let body = redeemed(&case, &back).await;
+    let body = redeemed(&smart, &back).await;
     assert_eq!(json!("p-1"), body["patient"]);
     assert_eq!(Value::Null, body["encounter"]);
     let scope = body["scope"].as_str().expect("a scope");
     assert!(!scope.contains("launch/encounter"), "{scope}");
-    case.smart.stop().await;
+    smart.stop().await;
 }
 
 #[tokio::test]
@@ -260,9 +258,9 @@ async fn an_accept_without_an_encounter_narrows_the_offer() {
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn a_choice_the_request_does_not_allow_is_refused_and_recorded() {
-    let (case, _fhir) = over_fhir().await;
-    let ui = case.token("ui", "system/interaction").await;
-    let (_, challenge) = case.to_ui_as(&[], ALLOWED).await;
+    let (smart, _fhir) = over_fhir().await;
+    let ui = smart.token("ui", "system/interaction").await;
+    let (_, challenge) = smart.to_challenge_as(&[], ALLOWED).await;
     let accept = route(&challenge, "/accept");
     let refusals = [
         (json!({}), StatusCode::BAD_REQUEST, "invalid_request"),
@@ -283,16 +281,16 @@ async fn a_choice_the_request_does_not_allow_is_refused_and_recorded() {
         ),
     ];
     for (body, status, error) in &refusals {
-        let (answered, _, refused) = case.api(&accept, Some(&ui), Some(body)).await;
+        let (answered, _, refused) = smart.api(&accept, Some(&ui), Some(body)).await;
         assert_eq!(*status, answered, "{body}: {refused}");
         assert_eq!(json!(error), refused["error"], "{body}");
     }
     assert_eq!(
         refusals.len(),
-        recorded(&case.smart, "interaction-refused").await.len(),
+        recorded(&smart, "interaction-refused").await.len(),
         "each refusal is recorded"
     );
-    let (status, _, _) = case
+    let (status, _, _) = smart
         .api(
             &accept,
             Some(&ui),
@@ -300,7 +298,7 @@ async fn a_choice_the_request_does_not_allow_is_refused_and_recorded() {
         )
         .await;
     assert_eq!(StatusCode::OK, status, "the challenge stayed live");
-    case.smart.stop().await;
+    smart.stop().await;
 }
 
 #[tokio::test]
@@ -309,10 +307,10 @@ async fn a_choice_the_request_does_not_allow_is_refused_and_recorded() {
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn a_patient_the_person_cannot_read_is_refused() {
-    let (case, _fhir) = over_fhir().await;
-    let ui = case.token("ui", "system/interaction").await;
-    let (_, challenge) = case.to_ui_as(&[], "Practitioner/synthetic-2").await;
-    let (status, _, refused) = case
+    let (smart, _fhir) = over_fhir().await;
+    let ui = smart.token("ui", "system/interaction").await;
+    let (_, challenge) = smart.to_challenge_as(&[], "Practitioner/synthetic-2").await;
+    let (status, _, refused) = smart
         .api(
             &route(&challenge, "/accept"),
             Some(&ui),
@@ -321,8 +319,8 @@ async fn a_patient_the_person_cannot_read_is_refused() {
         .await;
     assert_eq!(StatusCode::FORBIDDEN, status, "{refused}");
     assert_eq!(json!("access_denied"), refused["error"]);
-    assert_eq!(1, recorded(&case.smart, "interaction-refused").await.len());
-    case.smart.stop().await;
+    assert_eq!(1, recorded(&smart, "interaction-refused").await.len());
+    smart.stop().await;
 }
 
 #[tokio::test]
@@ -331,12 +329,12 @@ async fn a_patient_the_person_cannot_read_is_refused() {
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn an_openehr_launch_chooses_its_ehr_and_purpose_through_the_ui() {
-    let (case, _openehr) = over_openehr().await;
-    let ui = case.token("ui", "system/interaction").await;
-    let (cookie, challenge) = case
-        .to_ui_as(&[("prompt", "consent")], "Practitioner/synthetic-1")
+    let (smart, _openehr) = over_openehr().await;
+    let ui = smart.token("ui", "system/interaction").await;
+    let (cookie, challenge) = smart
+        .to_challenge_as(&[("prompt", "consent")], "Practitioner/synthetic-1")
         .await;
-    let (_, _, shown) = case.api(&route(&challenge, ""), Some(&ui), None).await;
+    let (_, _, shown) = smart.api(&route(&challenge, ""), Some(&ui), None).await;
     assert_eq!(json!(["patient", "purpose"]), shown["needs"]);
     assert_eq!(
         json!(["identifier"]),
@@ -352,10 +350,10 @@ async fn an_openehr_launch_chooses_its_ehr_and_purpose_through_the_ui() {
         String::from("name=Synthetic&purpose=TREAT"),
         format!("identifier={SUBJECT}&purpose=UNLISTED"),
     ] {
-        let (status, _, refused) = case.api(&search(&query), Some(&ui), None).await;
+        let (status, _, refused) = smart.api(&search(&query), Some(&ui), None).await;
         assert_eq!(StatusCode::BAD_REQUEST, status, "{query}: {refused}");
     }
-    let (status, _, found) = case
+    let (status, _, found) = smart
         .api(
             &search(&format!("identifier={SUBJECT}&purpose=TREAT")),
             Some(&ui),
@@ -372,7 +370,7 @@ async fn an_openehr_launch_chooses_its_ehr_and_purpose_through_the_ui() {
             .unwrap_or(Value::Null)
     );
 
-    let (status, _, refused) = case
+    let (status, _, refused) = smart
         .api(
             &route(&challenge, "/accept"),
             Some(&ui),
@@ -385,13 +383,13 @@ async fn an_openehr_launch_chooses_its_ehr_and_purpose_through_the_ui() {
         "the purpose was fixed: {refused}"
     );
     let back = accepted(
-        &case,
+        &smart,
         &ui,
         (&cookie, &challenge),
         &json!({ "patient": SUBJECT, "scope": "patient/composition-*.r" }),
     )
     .await;
-    let body = redeemed(&case, &back).await;
+    let body = redeemed(&smart, &back).await;
     assert_eq!(json!(EHR_ID), body["ehrId"]);
-    case.smart.stop().await;
+    smart.stop().await;
 }

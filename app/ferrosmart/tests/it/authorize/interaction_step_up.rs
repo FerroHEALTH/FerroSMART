@@ -7,7 +7,7 @@
 //! login there, and the reject that sends the app the refusal of the check.
 //! No specification governs the second chance: our own design.
 
-use super::interaction::{Case, recorded, route};
+use super::interaction::{recorded, route};
 use super::interaction_context::holds_answer;
 use super::interaction_login::{over_two, to_login};
 use super::*;
@@ -20,11 +20,11 @@ use super::*;
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn logged_in(
-    case: &Case,
+    smart: &Smart,
     (cookie, challenge, ui): (&str, &str, &str),
     (upstream, provider, acr): (&str, &Provider, &str),
 ) -> Url {
-    let (status, _, decided) = case
+    let (status, _, decided) = smart
         .api(
             &route(challenge, "/login"),
             Some(ui),
@@ -32,7 +32,7 @@ async fn logged_in(
         )
         .await;
     assert_eq!(StatusCode::OK, status, "{decided}");
-    let (status, headers) = case
+    let (status, headers) = smart
         .back(
             decided.get("redirect_to").expect("a redirect_to"),
             Some(cookie),
@@ -52,7 +52,7 @@ async fn logged_in(
         "/callback?code=synthetic-upstream-code&state={}",
         param(&departed, "state").expect("a state")
     );
-    let (status, headers, page) = case.smart.get(&callback, Some(cookie)).await;
+    let (status, headers, page) = smart.get(&callback, Some(cookie)).await;
     assert_eq!(StatusCode::SEE_OTHER, status, "{page}");
     location(&headers)
 }
@@ -63,22 +63,22 @@ async fn logged_in(
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn a_weak_login_is_offered_a_stronger_provider_and_a_login_there_goes_on() {
-    let (case, patients, _dir) = over_two().await;
-    let ui = case.token("ui", "system/interaction").await;
-    let (cookie, challenge) = to_login(&case).await;
+    let (smart, patients, _dir) = over_two().await;
+    let ui = smart.token("ui", "system/interaction").await;
+    let (cookie, challenge) = to_login(&smart).await;
     let held = (cookie.as_str(), challenge.as_str(), ui.as_str());
-    let weak = ("idp", &case.smart.provider, "urn:synthetic:loa:low");
-    let back = logged_in(&case, held, weak).await;
+    let weak = ("idp", &smart.provider, "urn:synthetic:loa:low");
+    let back = logged_in(&smart, held, weak).await;
     assert!(
         back.as_str().starts_with("https://ui.example.org/consent"),
         "back to the UI, never the app: {back}"
     );
     let stepping = param(&back, "challenge").expect("a step-up challenge");
 
-    let (status, _, shown) = case.api(&route(&stepping, ""), Some(&ui), None).await;
+    let (status, _, shown) = smart.api(&route(&stepping, ""), Some(&ui), None).await;
     assert_eq!(StatusCode::OK, status, "{shown}");
     holds_answer(
-        &case,
+        &smart,
         ("get", "/interaction/challenges/{challenge}"),
         (status, shown.clone()),
     )
@@ -100,7 +100,7 @@ async fn a_weak_login_is_offered_a_stronger_provider_and_a_login_there_goes_on()
         "the provider used is left out"
     );
 
-    let (status, _, refused) = case
+    let (status, _, refused) = smart
         .api(
             &route(&stepping, "/login"),
             Some(&ui),
@@ -115,25 +115,25 @@ async fn a_weak_login_is_offered_a_stronger_provider_and_a_login_there_goes_on()
 
     let stronger = ("patients", &patients, "urn:synthetic:loa:substantial");
     let held = (cookie.as_str(), stepping.as_str(), ui.as_str());
-    let next = logged_in(&case, held, stronger).await;
+    let next = logged_in(&smart, held, stronger).await;
     assert_eq!("/consent", next.path(), "the stronger login goes on");
-    case.smart.stop().await;
+    smart.stop().await;
 }
 
 #[tokio::test]
 async fn a_rejected_step_up_sends_the_app_the_refusal_of_the_check() {
-    let (case, _patients, _dir) = over_two().await;
-    let ui = case.token("ui", "system/interaction").await;
-    let (cookie, challenge) = to_login(&case).await;
+    let (smart, _patients, _dir) = over_two().await;
+    let ui = smart.token("ui", "system/interaction").await;
+    let (cookie, challenge) = to_login(&smart).await;
     let held = (cookie.as_str(), challenge.as_str(), ui.as_str());
-    let weak = ("idp", &case.smart.provider, "urn:synthetic:loa:low");
-    let back = logged_in(&case, held, weak).await;
+    let weak = ("idp", &smart.provider, "urn:synthetic:loa:low");
+    let back = logged_in(&smart, held, weak).await;
     let stepping = param(&back, "challenge").expect("a step-up challenge");
-    let (status, _, decided) = case
+    let (status, _, decided) = smart
         .api(&route(&stepping, "/reject"), Some(&ui), None)
         .await;
     assert_eq!(StatusCode::OK, status, "{decided}");
-    let (status, headers) = case
+    let (status, headers) = smart
         .back(
             decided.get("redirect_to").expect("a redirect_to"),
             Some(&cookie),
@@ -147,8 +147,8 @@ async fn a_rejected_step_up_sends_the_app_the_refusal_of_the_check() {
     );
     // NOTE: RFC 6749 §4.1.2.1, the deployment's floor unmet is a denial of access.
     assert_eq!(Some(String::from("access_denied")), param(&app, "error"));
-    assert_eq!(1, recorded(&case.smart, "interaction-rejected").await.len());
-    case.smart.stop().await;
+    assert_eq!(1, recorded(&smart, "interaction-rejected").await.len());
+    smart.stop().await;
 }
 
 #[tokio::test]
@@ -157,13 +157,13 @@ async fn a_rejected_step_up_sends_the_app_the_refusal_of_the_check() {
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn a_weak_login_with_no_stronger_provider_is_refused_at_once() {
-    let case = Case::start().await;
+    let smart = Smart::serving(Over::default()).await;
     let path = authorize_path(&[("scope", "openid fhirUser user/Observation.rs")]);
-    let (status, headers, body) = case.smart.get(&path, None).await;
+    let (status, headers, body) = smart.get(&path, None).await;
     assert_eq!(StatusCode::SEE_OTHER, status, "{body}");
     let upstream = location(&headers);
     let cookie = set_cookie(&headers);
-    case.smart
+    smart
         .provider
         .answer_claims(&json!({
             "sub": "synthetic-person", "roles": ["clinician"],
@@ -176,7 +176,7 @@ async fn a_weak_login_with_no_stronger_provider_is_refused_at_once() {
         "/callback?code=synthetic-upstream-code&state={}",
         param(&upstream, "state").expect("a state")
     );
-    let (status, headers, page) = case.smart.get(&callback, Some(&cookie)).await;
+    let (status, headers, page) = smart.get(&callback, Some(&cookie)).await;
     assert_eq!(StatusCode::SEE_OTHER, status, "{page}");
     let app = location(&headers);
     assert_eq!(
@@ -185,5 +185,5 @@ async fn a_weak_login_with_no_stronger_provider_is_refused_at_once() {
         "one provider, so the app hears at once"
     );
     assert_eq!(Some(String::from("access_denied")), param(&app, "error"));
-    case.smart.stop().await;
+    smart.stop().await;
 }
