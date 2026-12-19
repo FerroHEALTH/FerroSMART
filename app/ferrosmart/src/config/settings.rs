@@ -128,6 +128,9 @@ pub struct Settings {
 pub struct Interaction {
     /// Where the browser is sent with `?challenge=`.
     pub url: Url,
+    /// The UI's error page, `error` resolved against [`Self::url`]: a
+    /// fault with no live request is sent there with its code alone.
+    pub error_url: Url,
     /// The client the UI's back end calls the interaction API as.
     pub client_id: String,
 }
@@ -424,8 +427,15 @@ fn interaction(
     if section.client_id.trim().is_empty() {
         return Err(rule("`client_id` names the UI's registered client"));
     }
+    // NOTE: RFC 3986 §5.2, the error page is the reference `error` resolved
+    // against the UI's URL, so it sits beside the challenge page.
+    let error_url = url
+        .join("error")
+        .ok()
+        .ok_or(rule("`url` takes the relative reference `error`"))?;
     Ok(Some(Interaction {
         url,
+        error_url,
         client_id: section.client_id.clone(),
     }))
 }

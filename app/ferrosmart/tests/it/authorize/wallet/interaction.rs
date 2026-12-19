@@ -12,6 +12,7 @@
 
 use ferrohealth_smart::client::assertion::AssertionKey;
 
+use super::super::interaction::error_code;
 use super::*;
 
 /// Where the UI answers.
@@ -287,16 +288,20 @@ async fn a_presentation_brought_back_in_another_browser_is_refused() {
     let begun = case.fetched(&cookie, &link).await;
     let presentation = case.wallet.presentation(&Credential::pid(), &begun);
     let (_, body) = case.wallet.answer(&begun, &presentation).await;
-    let (status, _, _) = case.wallet.come_back(&body, None).await;
-    assert_eq!(StatusCode::FORBIDDEN, status, "no request cookie");
-    let (status, _, _) = case
+    let (status, headers, _) = case.wallet.come_back(&body, None).await;
+    assert_eq!(
+        "other_browser",
+        error_code(status, &headers),
+        "no request cookie"
+    );
+    let (status, headers, _) = case
         .wallet
         .come_back(&body, Some("synthetic-other-request"))
         .await;
-    assert_ne!(
-        StatusCode::SEE_OTHER,
-        status,
-        "never a login in another browser"
+    assert_eq!(
+        "lapsed",
+        error_code(status, &headers),
+        "the answer was taken, never a login in another browser"
     );
     case.wallet.stop().await;
 }
