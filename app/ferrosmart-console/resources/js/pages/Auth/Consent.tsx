@@ -15,18 +15,23 @@ import {
     FieldLegend,
     FieldSet,
     AuthLayout,
+    Stepper,
     Switch,
+    type Step,
 } from '@ferrohealth/ui';
 import { Form, Head, usePage } from '@inertiajs/react';
 import { ChevronDownIcon, ClockIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { AppMark } from '@/components/AppMark';
 import { AppLinks } from '@/components/AppLinks';
+import { EncounterStep } from '@/components/EncounterStep';
 import { Notice } from '@/components/Notice';
+import { PatientBanner } from '@/components/PatientBanner';
+import { PatientStep } from '@/components/PatientStep';
 import { useConsoleMessages } from '@/lang';
 import { useAuthFrame } from '@/lib/auth';
-import type { App } from '@/types/global';
+import type { App, PatientShown, Picker } from '@/types/global';
 
 /** A scope as the consent page shows it (`views::Scope`). */
 export type Scope = { scope: string; words: string; operations: string[] };
@@ -44,14 +49,119 @@ export type ConsentProps = {
     rememberAllowed: boolean;
     remembered: boolean;
     consentText: string | null;
+    picker: Picker | null;
 };
 
+/** A step of the consent: the patient, the encounter, and the decision. */
+type StepName = 'patient' | 'encounter' | 'allow';
+
 /**
- * Asks the person whether an app may use their data: each resource scope with a box they may untick,
- * the scopes every login shares behind a disclosure, how long the access lasts, and whether to
- * remember the choice. Allow is the one primary button (13.34, The decision; 13.6 item 3).
+ * Asks the person whether an app may use their data. A launch that needs context first walks the
+ * person through the patient and the encounter (13.34, The patient, encounter and purpose); then
+ * each resource scope has a box they may untick, the scopes every login shares sit behind a
+ * disclosure, and the page says how long the access lasts and whether to remember the choice.
+ * Allow is the one primary button (13.34, The decision; 13.6 item 3).
  */
 export default function Consent({ consent }: Readonly<{ consent: ConsentProps }>) {
+    const t = useConsoleMessages();
+    const picker = consent.picker;
+    const steps: StepName[] = [
+        ...(picker?.needsPatient ? (['patient'] as const) : []),
+        ...(picker?.needsEncounter ? (['encounter'] as const) : []),
+        'allow',
+    ];
+    const [step, setStep] = useState<StepName>(steps[0] ?? 'allow');
+    const [purpose, setPurpose] = useState(picker?.purpose?.code ?? '');
+    const [patient, setPatient] = useState<PatientShown | null>(null);
+    const [encounter, setEncounter] = useState('');
+    const purposeWords =
+        picker?.purposes.find((option) => option.code === purpose)?.display ?? picker?.purpose?.display ?? null;
+    const patientId = patient?.id ?? picker?.patient ?? '';
+    const banner = patient ? (
+        <PatientBanner patient={patient} purpose={purposeWords} onChange={() => setStep('patient')} />
+    ) : null;
+    const deny = (
+        <Form action="/interaction/consent" method="post">
+            {({ processing }) => (
+                <>
+                    <input type="hidden" name="challenge" value={consent.challenge} />
+                    <input type="hidden" name="decision" value="reject" />
+                    <Button type="submit" variant="outline" className="w-full" disabled={processing}>
+                        {step === 'allow' ? t.consent.deny : t.picker.cancel}
+                    </Button>
+                </>
+            )}
+        </Form>
+    );
+    const position = steps.indexOf(step);
+    const stepper: Step[] = steps.map((name, index) => ({
+        id: name,
+        title: t.picker.step[name],
+        state: index < position ? 'done' : index === position ? 'current' : 'todo',
+    }));
+    const hint = step === 'patient' ? t.picker.searchLogged : patientId ? t.picker.logged : t.consent.logged;
+    return (
+        <AuthLayout {...useAuthFrame()} hint={hint}>
+            {steps.length > 1 ? <Stepper label={t.picker.steps} steps={stepper} /> : null}
+            {step === 'patient' && picker ? (
+                <>
+                    <Head title={t.picker.patientTitle} />
+                    <Notice />
+                    <PatientStep
+                        challenge={consent.challenge}
+                        app={consent.app.name}
+                        picker={picker}
+                        purpose={purpose}
+                        onPurpose={setPurpose}
+                        chosen={patient}
+                        onChoose={(chosen) => {
+                            setPatient(chosen);
+                            setEncounter('');
+                        }}
+                        onContinue={() => setStep(picker.needsEncounter ? 'encounter' : 'allow')}
+                        cancel={deny}
+                    />
+                </>
+            ) : step === 'encounter' ? (
+                <>
+                    <Head title={t.picker.encounterTitle} />
+                    <EncounterStep
+                        challenge={consent.challenge}
+                        app={consent.app.name}
+                        patient={patientId}
+                        banner={banner}
+                        chosen={encounter}
+                        onChoose={setEncounter}
+                        onContinue={(chosen) => {
+                            setEncounter(chosen);
+                            setStep('allow');
+                        }}
+                    />
+                </>
+            ) : (
+                <Decision
+                    consent={consent}
+                    banner={banner}
+                    deny={deny}
+                    chosen={{ patient: patientId, encounter, purpose }}
+                />
+            )}
+        </AuthLayout>
+    );
+}
+
+/** The decision itself: the scopes, how long the access lasts, remember, Deny and Allow. */
+function Decision({
+    consent,
+    banner,
+    deny,
+    chosen,
+}: Readonly<{
+    consent: ConsentProps;
+    banner: ReactNode;
+    deny: ReactNode;
+    chosen: { patient: string; encounter: string; purpose: string };
+}>) {
     const t = useConsoleMessages().consent;
     const organisation = usePage().props.site?.organisation ?? '';
     const [off, setOff] = useState<ReadonlySet<string>>(new Set());
@@ -60,7 +170,10 @@ export default function Consent({ consent }: Readonly<{ consent: ConsentProps }>
     const kept = consent.asksConsent ? consent.scopes.filter((scope) => !off.has(scope.scope)) : [];
     const title = t.title(app.name);
     const signedIn = [consent.person ? t.signedInAs(consent.person) : '', organisation].filter(Boolean).join(' · ');
-    const allow = kept.length === consent.scopes.length ? t.allow : t.allowSome(kept.length, consent.scopes.length);
+    const allow =
+        !consent.asksConsent || kept.length === consent.scopes.length
+            ? t.allow
+            : t.allowSome(kept.length, consent.scopes.length);
     const flip = (scope: string, checked: boolean) =>
         setOff((now) => {
             const next = new Set(now);
@@ -69,7 +182,7 @@ export default function Consent({ consent }: Readonly<{ consent: ConsentProps }>
             return next;
         });
     return (
-        <AuthLayout {...useAuthFrame()} hint={t.logged}>
+        <>
             <Head title={title} />
             <div className="flex items-start gap-3">
                 <AppMark app={app} />
@@ -79,6 +192,7 @@ export default function Consent({ consent }: Readonly<{ consent: ConsentProps }>
                 </div>
             </div>
             <Notice />
+            {banner}
             {consent.asksConsent && consent.scopes.length > 0 ? (
                 <FieldSet>
                     <FieldLegend variant="label">{t.access}</FieldLegend>
@@ -158,22 +272,18 @@ export default function Consent({ consent }: Readonly<{ consent: ConsentProps }>
             ) : null}
             {consent.consentText ? <p className="text-sm text-muted-foreground">{consent.consentText}</p> : null}
             <div className="sticky bottom-0 -mx-6 flex flex-col-reverse gap-3 border-t bg-card px-6 pt-4 sm:static sm:mx-0 sm:flex-row sm:justify-end sm:border-0 sm:px-0 sm:pt-0">
-                <Form action="/interaction/consent" method="post">
-                    {({ processing }) => (
-                        <>
-                            <input type="hidden" name="challenge" value={consent.challenge} />
-                            <input type="hidden" name="decision" value="reject" />
-                            <Button type="submit" variant="outline" className="w-full" disabled={processing}>
-                                {t.deny}
-                            </Button>
-                        </>
-                    )}
-                </Form>
+                {deny}
                 <Form action="/interaction/consent" method="post">
                     {({ processing }) => (
                         <>
                             <input type="hidden" name="challenge" value={consent.challenge} />
                             <input type="hidden" name="decision" value="accept" />
+                            {consent.asksConsent ? <input type="hidden" name="decides" value="1" /> : null}
+                            {chosen.patient ? <input type="hidden" name="patient" value={chosen.patient} /> : null}
+                            {chosen.encounter ? (
+                                <input type="hidden" name="encounter" value={chosen.encounter} />
+                            ) : null}
+                            {chosen.purpose ? <input type="hidden" name="purpose" value={chosen.purpose} /> : null}
                             {kept.map((scope) => (
                                 <input key={scope.scope} type="hidden" name="scope[]" value={scope.scope} />
                             ))}
@@ -188,6 +298,6 @@ export default function Consent({ consent }: Readonly<{ consent: ConsentProps }>
                 </Form>
             </div>
             <AppLinks app={app} />
-        </AuthLayout>
+        </>
     );
 }

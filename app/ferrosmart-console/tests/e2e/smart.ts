@@ -11,6 +11,20 @@ import { createServer } from 'node:http';
 /** Where FerroSMART listens; the console's `[ferrosmart]` names the same address. */
 const BASE = 'http://127.0.0.1:18080';
 
+/** The invented patients the picker's stub answers, by name, birth date and sex. */
+const patients = [
+    { id: 'pat-1', name: 'Jordan Sample', birth_date: '1958-03-12', gender: 'female', identifier: 'MRN-400-118' },
+    { id: 'pat-2', name: 'Robin Sample', birth_date: '1984-07-02', gender: 'male', identifier: 'MRN-400-562' },
+    { id: 'pat-3', name: 'Alex Sampleton', birth_date: '2011-01-30', gender: 'female', identifier: 'MRN-401-007' },
+    { id: 'pat-4', name: 'Kim Sample-Test', birth_date: '1947-09-09', gender: 'male', identifier: 'MRN-399-871' },
+];
+
+/** The encounters of every invented patient. */
+const encounters = [
+    { id: 'enc-1', kind: 'Inpatient stay, Ward 4B', start: '2026-12-17T08:12:00Z', status: 'in-progress' },
+    { id: 'enc-2', kind: 'Outpatient visit', start: '2026-11-02T10:30:00Z', status: 'finished' },
+];
+
 const app = {
     client_id: 'ward-board',
     client_name: 'Ward Board',
@@ -95,6 +109,40 @@ const challenges: Record<string, object> = {
         purpose: null,
         purposes: [],
         patients: null,
+        search_by: [],
+    },
+    picker: {
+        kind: 'consent',
+        consent: false,
+        client: app,
+        person: { name: 'Sam Example' },
+        aud: `${BASE}/fhir`,
+        locale: 'en',
+        scopes: [
+            { scope: 'openid', fixed: true, words: 'Your name, from your hospital account', operations: [] },
+            { scope: 'launch/patient', fixed: true, words: 'The patient you choose', operations: [] },
+            {
+                scope: 'patient/Observation.rs',
+                fixed: false,
+                words: 'Patient · Measurements and test results',
+                operations: ['Read', 'Search'],
+            },
+        ],
+        remembered: false,
+        remember_allowed: true,
+        prompt: [],
+        consent_text: null,
+        expires_at: 1_900_000_000,
+        needs: ['patient', 'encounter', 'purpose'],
+        patient: null,
+        purpose: null,
+        purposes: [
+            { code: 'TREAT', display: 'Treatment' },
+            { code: 'ETREAT', display: 'Emergency treatment' },
+            { code: 'COC', display: 'Care coordination' },
+        ],
+        patients: { recent: patients.slice(0, 3), assigned: patients.slice(1) },
+        search_by: ['name', 'identifier'],
     },
     stepup: {
         kind: 'login',
@@ -155,6 +203,10 @@ const server = createServer((request, response) => {
             json(response, 404, { error: 'not_found' });
         } else if (request.method === 'GET' && parts.length === 3) {
             json(response, 200, document);
+        } else if (request.method === 'GET' && parts[3] === 'patients' && parts.length === 4) {
+            json(response, 200, { patients });
+        } else if (request.method === 'GET' && parts[3] === 'patients' && parts[5] === 'encounters') {
+            json(response, 200, { encounters });
         } else if (request.method === 'POST' && parts.length === 4) {
             json(response, 200, { redirect_to: `${BASE}/returned` });
         } else {

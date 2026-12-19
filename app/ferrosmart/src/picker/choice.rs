@@ -155,13 +155,30 @@ pub async fn shown(
     } else {
         Value::Null
     };
+    // NOTE: our own design (`docs/architecture.md` 13.34): an openEHR base without a
+    // pairing looks a patient up by their subject id alone, so its search takes no name.
+    let search_by: &[&str] = if !needed.patient {
+        &[]
+    } else if by_subject_id(state, &pending.audience) {
+        &["identifier"]
+    } else {
+        &["name", "identifier"]
+    };
     Ok(json!({
         "needs": needed.names(),
         "patient": pending.launch_context.as_ref().and_then(|context| context.patient.as_deref()),
         "purpose": pending.purpose_of_use,
         "purposes": purposes,
         "patients": patients,
+        "search_by": search_by,
     }))
+}
+
+/// Returns whether a patient at `audience` is looked up by their openEHR
+/// subject id: an openEHR base with a subject namespace and no pairing.
+fn by_subject_id(state: &AppState, audience: &str) -> bool {
+    !state.settings().pairings.contains_key(audience)
+        && openehr_namespace(state, audience).is_some()
 }
 
 /// Returns the recent and assigned patients the built-in picker would

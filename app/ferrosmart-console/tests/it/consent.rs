@@ -102,6 +102,7 @@ async fn allow_posts_the_kept_scopes_and_remember_and_sends_the_browser_on() {
             ("scope[]", "patient/Observation.rs"),
             ("scope[]", "patient/Condition.rs"),
             ("remember", "1"),
+            ("decides", "1"),
         ])
         .await;
     answer.assert_header("x-inertia-location", BACK);
@@ -128,6 +129,7 @@ async fn allow_with_every_scope_unticked_posts_an_empty_scope_and_no_remember() 
         .form(BTreeMap::from([
             ("challenge", CHALLENGE),
             ("decision", "accept"),
+            ("decides", "1"),
         ]))
         .await;
     answer.assert_header("x-inertia-location", BACK);

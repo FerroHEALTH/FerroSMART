@@ -6,4 +6,5 @@
 pub mod ended;
 pub mod errors;
 pub mod interaction;
+pub mod picker;
 pub mod preferences;
