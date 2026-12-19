@@ -7,6 +7,7 @@
 use ferrosmart::clients::{ClientError, Material};
 use ferrosmart::logout::end_session::LOGOUT_COOKIE;
 
+use super::interaction::route;
 use super::*;
 
 /// The upstream session id the cases give the login.
@@ -182,19 +183,49 @@ fn end_session_path(pairs: &[(&str, &str)]) -> String {
     )
 }
 
+/// Decides the logout `challenge` as the UI, logging out when `logout`, and
+/// follows the browser back with the logout cookie `cookie`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn decide(
+    smart: &Smart,
+    (cookie, challenge): (&str, &str),
+    logout: bool,
+) -> (StatusCode, http::HeaderMap) {
+    let ui = smart.token("ui", "system/interaction").await;
+    let (path, body) = if logout {
+        ("/accept", Some(json!({})))
+    } else {
+        ("/reject", None)
+    };
+    let (status, _, decided) = smart
+        .api(&route(challenge, path), Some(&ui), body.as_ref())
+        .await;
+    assert_eq!(StatusCode::OK, status, "{decided}");
+    interaction_logout::back(
+        smart,
+        decided.get("redirect_to").expect("a redirect_to"),
+        Some(cookie),
+    )
+    .await
+}
+
 #[tokio::test]
 async fn a_confirmed_logout_ends_the_online_grants_and_returns_through_the_provider() {
     let (smart, body) = launch_with("online_access").await;
     let token = body["refresh_token"].as_str().expect("a refresh token");
     let hint = body["id_token"].as_str().expect("an ID Token");
-    let path = end_session_path(&[
-        ("id_token_hint", hint),
-        ("post_logout_redirect_uri", POST_LOGOUT),
-        ("state", "synthetic-logout-state"),
-    ]);
-    let (status, headers, page) = smart.get(&path, None).await;
-    assert_eq!(StatusCode::OK, status, "{page}");
-    assert!(page.contains("Log out?"), "{page}");
+    let (cookie, challenge) = interaction_logout::to_logout_with(
+        &smart,
+        &[
+            ("id_token_hint", hint),
+            ("post_logout_redirect_uri", POST_LOGOUT),
+            ("state", "synthetic-logout-state"),
+        ],
+    )
+    .await;
     // NOTE: RP-Initiated Logout 1.0 §2, nothing ends before the person says yes.
     let (status, _) = refresh(&smart, token).await;
     assert_eq!(
@@ -202,13 +233,7 @@ async fn a_confirmed_logout_ends_the_online_grants_and_returns_through_the_provi
         status,
         "the grant lives until the person confirms"
     );
-    let policy = text(&headers, &header::CONTENT_SECURITY_POLICY);
-    assert!(
-        policy.contains(&smart.provider.server.uri()) && policy.contains("https://app.example.org"),
-        "the form's answer may go on to the provider and the app: {policy}"
-    );
-    let cookie = logout_cookie(&headers);
-    let (status, headers, _) = confirm(&smart, &cookie, &form_token(&page), "logout").await;
+    let (status, headers) = decide(&smart, (&cookie, &challenge), true).await;
     assert_eq!(StatusCode::SEE_OTHER, status);
     let upstream = location(&headers);
     assert_eq!(
@@ -259,15 +284,16 @@ async fn a_confirmed_logout_ends_the_online_grants_and_returns_through_the_provi
 async fn a_logout_without_a_hint_never_redirects_to_the_app() {
     let (smart, body) = launch_with("online_access").await;
     let token = body["refresh_token"].as_str().expect("a refresh token");
-    let path = end_session_path(&[
-        ("client_id", "app"),
-        ("post_logout_redirect_uri", POST_LOGOUT),
-        ("state", "synthetic-logout-state"),
-    ]);
-    let (status, headers, page) = smart.get(&path, None).await;
-    assert_eq!(StatusCode::OK, status, "{page}");
-    let cookie = logout_cookie(&headers);
-    let (_, headers, _) = confirm(&smart, &cookie, &form_token(&page), "logout").await;
+    let (cookie, challenge) = interaction_logout::to_logout_with(
+        &smart,
+        &[
+            ("client_id", "app"),
+            ("post_logout_redirect_uri", POST_LOGOUT),
+            ("state", "synthetic-logout-state"),
+        ],
+    )
+    .await;
+    let (_, headers) = decide(&smart, (&cookie, &challenge), true).await;
     let upstream_state = param(&location(&headers), "state").expect("a state");
     let back = format!("/logout/return?state={upstream_state}");
     let (status, headers, page) =
@@ -296,14 +322,11 @@ async fn a_person_who_stays_signed_in_keeps_their_grants() {
     let (smart, body) = launch_with("online_access").await;
     let token = body["refresh_token"].as_str().expect("a refresh token");
     let hint = body["id_token"].as_str().expect("an ID Token");
-    let (_, headers, page) = smart
-        .get(&end_session_path(&[("id_token_hint", hint)]), None)
-        .await;
-    let cookie = logout_cookie(&headers);
-    let (status, headers, page) = confirm(&smart, &cookie, &form_token(&page), "stay").await;
-    assert_eq!(StatusCode::OK, status, "{page}");
+    let (cookie, challenge) =
+        interaction_logout::to_logout_with(&smart, &[("id_token_hint", hint)]).await;
+    let (status, headers) = decide(&smart, (&cookie, &challenge), false).await;
+    assert_eq!(StatusCode::OK, status, "the stayed page");
     assert!(headers.get(header::LOCATION).is_none());
-    assert!(page.contains("You are still signed in"), "{page}");
     let (status, renewed) = refresh(&smart, token).await;
     assert_eq!(StatusCode::OK, status, "{renewed}");
     assert_eq!(0, recorded(&smart, "logged-out").await);
@@ -311,19 +334,40 @@ async fn a_person_who_stays_signed_in_keeps_their_grants() {
 }
 
 #[tokio::test]
-async fn a_confirmation_with_another_form_token_is_refused() {
+async fn a_logout_return_with_another_verifier_is_refused() {
     let (smart, body) = launch_with("online_access").await;
     let token = body["refresh_token"].as_str().expect("a refresh token");
     let hint = body["id_token"].as_str().expect("an ID Token");
-    let (_, headers, _) = smart
-        .get(&end_session_path(&[("id_token_hint", hint)]), None)
-        .await;
+    let (cookie, _challenge) =
+        interaction_logout::to_logout_with(&smart, &[("id_token_hint", hint)]).await;
+    let (status, headers, _) = with_logout_cookie(
+        &smart,
+        Request::get("/interaction/return?verifier=synthetic-forged"),
+        Some(&cookie),
+        Body::empty(),
+    )
+    .await;
+    assert_eq!("lapsed", interaction::error_code(status, &headers));
+    let (status, _) = refresh(&smart, token).await;
+    assert_eq!(StatusCode::OK, status, "nothing ended");
+    smart.stop().await;
+}
+
+// TODO(#1291): the confirmation page's markup goes with the server-drawn pages.
+#[tokio::test]
+async fn the_built_in_logout_page_draws_its_form() {
+    let smart = Smart::start().await;
+    let path = end_session_path(&[
+        ("client_id", "app"),
+        ("post_logout_redirect_uri", POST_LOGOUT),
+    ]);
+    let (status, headers, page) = smart.get(&path, None).await;
+    assert_eq!(StatusCode::OK, status, "{page}");
+    assert!(page.contains("Log out?"), "{page}");
     let cookie = logout_cookie(&headers);
     let (status, headers, _) = confirm(&smart, &cookie, "synthetic-forged", "logout").await;
     assert_eq!(StatusCode::BAD_REQUEST, status);
     assert!(headers.get(header::LOCATION).is_none());
-    let (status, _) = refresh(&smart, token).await;
-    assert_eq!(StatusCode::OK, status, "nothing ended");
     smart.stop().await;
 }
 

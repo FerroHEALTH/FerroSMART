@@ -27,6 +27,7 @@ use tower::ServiceExt as _;
 use url::Url;
 use wiremock::{Mock, MockServer, ResponseTemplate, matchers};
 
+use self::interaction::route;
 use crate::support::{
     ASSURANCE, Database, Keys, RESOURCE, SUBSTANTIAL_ACR, audit, bases, commit, config, events,
     from_client, iua_71, records,
@@ -512,6 +513,19 @@ impl Smart {
     /// whose `fhirUser` is `fhir_user`, and returns the cookie and where the
     /// callback sends the browser.
     async fn login_as(&self, overrides: &[(&str, &str)], fhir_user: &str) -> (String, Url) {
+        self.login_holding(overrides, &["clinician"], ("synthetic-person", fhir_user))
+            .await
+    }
+
+    /// Runs a request with `overrides` past the login of the person whose
+    /// upstream `sub` and `fhirUser` are `person`, holding `roles`, and
+    /// returns the cookie and where the callback sends the browser.
+    async fn login_holding(
+        &self,
+        overrides: &[(&str, &str)],
+        roles: &[&str],
+        (subject, fhir_user): (&str, &str),
+    ) -> (String, Url) {
         let mut asked = vec![
             ("scope", self.ui.scope.as_str()),
             ("aud", self.ui.aud.as_str()),
@@ -524,8 +538,8 @@ impl Smart {
         self.provider
             .answer_as(
                 &param(&upstream, "nonce").expect("a nonce"),
-                &["clinician"],
-                "synthetic-person",
+                roles,
+                subject,
                 fhir_user,
             )
             .await;
@@ -553,11 +567,19 @@ impl Smart {
         fhir_user: &str,
     ) -> (String, String) {
         let (cookie, back) = self.login_as(overrides, fhir_user).await;
+        let challenge = self.challenged(&cookie, &back).await;
+        (cookie, challenge)
+    }
+
+    /// Follows the browser with `cookie` from the callback's `back` to the
+    /// consent step or the picker, which hands it to the UI, and returns the
+    /// challenge it carries there.
+    async fn challenged(&self, cookie: &str, back: &Url) -> String {
         assert!(
             ["/consent", "/picker"].contains(&back.path()),
             "on to the consent step or the picker: {back}"
         );
-        let (status, headers, page) = self.get(back.path(), Some(&cookie)).await;
+        let (status, headers, page) = self.get(back.path(), Some(cookie)).await;
         assert_eq!(StatusCode::SEE_OTHER, status, "never the page: {page}");
         let ui = location(&headers);
         assert!(ui.as_str().starts_with(UI), "to the UI: {ui}");
@@ -568,7 +590,71 @@ impl Smart {
                 .and_then(|value| value.to_str().ok()),
             "the challenge leaves in no Referer"
         );
-        (cookie, param(&ui, "challenge").expect("a challenge"))
+        param(&ui, "challenge").expect("a challenge")
+    }
+
+    /// Returns what the UI reads of `challenge`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
+    async fn shown(&self, challenge: &str) -> Value {
+        let ui = self.token("ui", "system/interaction").await;
+        let (status, _, shown) = self.api(&route(challenge, ""), Some(&ui), None).await;
+        assert_eq!(StatusCode::OK, status, "{shown}");
+        shown
+    }
+
+    /// Accepts `challenge` with `body` as the UI and follows the browser
+    /// back with `cookie`, returning where it lands.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
+    async fn accept(&self, (cookie, challenge): (&str, &str), body: &Value) -> Url {
+        let ui = self.token("ui", "system/interaction").await;
+        let (status, _, decided) = self
+            .api(&route(challenge, "/accept"), Some(&ui), Some(body))
+            .await;
+        assert_eq!(StatusCode::OK, status, "{decided}");
+        let redirect_to = decided.get("redirect_to").expect("a redirect_to");
+        let (status, headers) = self.back(redirect_to, Some(cookie)).await;
+        assert_eq!(StatusCode::SEE_OTHER, status, "back to the app");
+        location(&headers)
+    }
+
+    /// Rejects `challenge` as the UI and follows the browser back with
+    /// `cookie`, returning where it lands.
+    async fn reject(&self, (cookie, challenge): (&str, &str)) -> Url {
+        let ui = self.token("ui", "system/interaction").await;
+        let (status, _, decided) = self
+            .api(&route(challenge, "/reject"), Some(&ui), None)
+            .await;
+        assert_eq!(StatusCode::OK, status, "{decided}");
+        let redirect_to = decided.get("redirect_to").expect("a redirect_to");
+        let (status, headers) = self.back(redirect_to, Some(cookie)).await;
+        assert_eq!(StatusCode::SEE_OTHER, status, "back to the app");
+        location(&headers)
+    }
+
+    /// Redeems the code the app's redirect `back` carries and returns the
+    /// token response.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
+    async fn redeem(&self, back: &Url) -> Value {
+        let code = param(back, "code").expect("a code");
+        let exchange = [
+            ("grant_type", "authorization_code"),
+            ("code", code.as_str()),
+            ("redirect_uri", REDIRECT),
+            ("code_verifier", VERIFIER),
+            ("client_id", "app"),
+        ];
+        let (status, _, body) = self.post("/token", &exchange, None).await;
+        assert_eq!(StatusCode::OK, status, "{body}");
+        serde_json::from_str(&body).expect("JSON")
     }
 
     /// Follows `redirect_to` with the request cookie `cookie`, if any.
@@ -742,6 +828,20 @@ fn ui_clients(key: &AssertionKey, resource: &str) -> String {
     )
 }
 
+/// Returns the scopes the consent challenge `shown` offers.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+fn offered(shown: &Value) -> Vec<&str> {
+    shown["scopes"]
+        .as_array()
+        .expect("the offered scopes")
+        .iter()
+        .filter_map(|offered| offered["scope"].as_str())
+        .collect()
+}
+
 /// Returns the location of a `303`, parsed.
 pub(crate) fn location(headers: &http::HeaderMap) -> Url {
     let location = headers
@@ -804,9 +904,13 @@ async fn login_and_token_recorded(smart: &Smart, claims: &Value, access: &Value)
         !login.contains("synthetic-person"),
         "no upstream sub: {login}"
     );
+    // The UI's own client credentials tokens are recorded too, so the
+    // person's is the one that names the token's jti.
+    let jti = access.get("jti").and_then(Value::as_str).expect("a jti");
     let token_record = stored
         .iter()
-        .find(|record| record.pointer("/subtype/0/code") == Some(&json!("ITI-71")))
+        .filter(|record| record.pointer("/subtype/0/code") == Some(&json!("ITI-71")))
+        .find(|record| record.to_string().contains(jti))
         .expect("the token is recorded");
     // NOTE: BALP 1.1.4 IHE.IUA.71, with the person as agent:user.
     let verdict = iua_71(token_record);
@@ -814,9 +918,7 @@ async fn login_and_token_recorded(smart: &Smart, claims: &Value, access: &Value)
         verdict.is_ok(),
         "the token record breaks IHE.IUA.71: {verdict:?}"
     );
-    let issued = of("ITI-71").expect("the token is recorded");
-    let jti = access.get("jti").and_then(Value::as_str).expect("a jti");
-    assert!(issued.contains(jti), "the token's jti: {issued}");
+    let issued = token_record.to_string();
     assert!(issued.contains(subject), "the person: {issued}");
 }
 
@@ -892,44 +994,29 @@ async fn to_consent_at(smart: &Smart, roles: &[&str], path: &str) -> (String, St
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn a_standalone_launch_logs_in_upstream_asks_consent_and_issues_tokens() {
-    let smart = Smart::start().await;
-    let (cookie, token) = to_consent(&smart, &["clinician"]).await;
-    let (_, _, page) = smart.get("/consent", Some(&cookie)).await;
-    assert!(page.contains("Synthetic App") && page.contains("Synthetic Clinician"));
-    assert_eq!(
-        1,
-        page.matches("<h1").count(),
-        "the page card titles the page: {page}"
-    );
+    let smart = Smart::serving(Over::default()).await;
+    let asked = "openid fhirUser user/Observation.rs user/Patient.rs launch/patient";
+    let (cookie, challenge) = smart.to_challenge(&[("scope", asked)]).await;
+    let shown = smart.shown(&challenge).await;
+    assert_eq!(json!("Synthetic App"), shown["client"]["client_name"]);
+    assert_eq!(json!("Synthetic Clinician"), shown["person"]["name"]);
+    let offered = offered(&shown);
     assert!(
-        page.contains("<h1 class=\"fui-page-card-title\">Allow"),
-        "{page}"
+        offered.contains(&"user/Observation.rs"),
+        "the role grants it"
     );
-    assert!(page.contains("user/Observation.rs"), "the role grants it");
+    assert!(!offered.contains(&"user/Patient.rs"), "no role grants it");
     assert!(
-        !page.contains("value=\"user/Patient.rs\""),
-        "no role grants it"
-    );
-    assert!(
-        !page.contains("value=\"launch/patient\""),
-        "the picker arrives with #516"
+        !offered.contains(&"launch/patient"),
+        "the ceiling leaves it out: {shown}"
     );
 
-    let (status, headers, _) = smart
-        .post(
-            "/consent",
-            &[
-                ("form_token", &token),
-                ("decision", "approve"),
-                ("scope", "openid"),
-                ("scope", "fhirUser"),
-                ("scope", "user/Observation.rs"),
-            ],
-            Some(&cookie),
+    let back = smart
+        .accept(
+            (&cookie, &challenge),
+            &json!({ "scope": "user/Observation.rs" }),
         )
         .await;
-    assert_eq!(StatusCode::SEE_OTHER, status);
-    let back = location(&headers);
     assert!(back.as_str().starts_with(REDIRECT));
     // NOTE: RFC 6749 §4.1.2, the state; RFC 9207 §2, the iss.
     assert_eq!(Some(String::from("synthetic-state")), param(&back, "state"));
@@ -1024,37 +1111,40 @@ async fn through_callback(
     smart.get(&callback, Some(&cookie)).await
 }
 
-// NOTE: RFC 6749 §4.1.2.1, access_denied; the page that names the missing role
-// first is our own design (owner, 2026-11-19, #672).
+/// Returns the `error` challenge the callback's answer `status` and
+/// `headers` hands the UI, as the UI reads it.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn error_challenge(smart: &Smart, status: StatusCode, headers: &http::HeaderMap) -> Value {
+    assert_eq!(StatusCode::SEE_OTHER, status, "the fault goes to the UI");
+    let ui = location(headers);
+    assert!(ui.as_str().starts_with(UI), "{ui}");
+    let shown = smart
+        .shown(&param(&ui, "challenge").expect("a challenge"))
+        .await;
+    assert_eq!(Some(&json!("error")), shown.get("kind"), "{shown}");
+    shown
+}
+
+// NOTE: RFC 6749 §4.1.2.1, access_denied; naming the missing role first is our
+// own design (owner, 2026-11-19, #672).
 #[tokio::test]
 async fn a_person_without_a_granting_role_sees_which_role_is_missing() {
-    let smart = Smart::start().await;
-    let (status, headers, page) = through_callback(&smart, &[], "user/Observation.rs").await;
-    assert_eq!(StatusCode::FORBIDDEN, status, "{page}");
+    let smart = Smart::serving(Over::default()).await;
+    let (status, headers, _) = through_callback(&smart, &[], "user/Observation.rs").await;
+    let shown = error_challenge(&smart, status, &headers).await;
+    assert_eq!(json!("no_scope"), shown["error"]);
+    assert_eq!(json!("Synthetic App"), shown["client"]["client_name"]);
+    assert_eq!(json!(["clinician"]), shown["roles"], "a role that would");
+    let text = shown.to_string();
     assert!(
-        page.contains("Synthetic App cannot be given any access for your account"),
-        "{page}"
+        !text.contains("synthetic-person") && !text.contains(PERSON),
+        "no claim value: {text}"
     );
-    assert!(page.contains("A role that would: clinician."), "{page}");
-    assert!(
-        !page.contains("synthetic-person") && !page.contains(PERSON),
-        "no claim value: {page}"
-    );
-    assert!(
-        headers.get(header::LOCATION).is_none(),
-        "the page, no redirect"
-    );
-    let back = page
-        .split("href=\"")
-        .map(|rest| {
-            rest.split('"')
-                .next()
-                .unwrap_or_default()
-                .replace("&#38;", "&")
-        })
-        .find(|href| href.starts_with(REDIRECT))
-        .expect("the way back to the app");
-    let back = Url::parse(&back).expect("a URL");
+    let back = Url::parse(shown["redirect_to"].as_str().expect("the way back")).expect("a URL");
+    assert!(back.as_str().starts_with(REDIRECT), "{back}");
     // NOTE: RFC 6749 §4.1.2.1 the error and state; RFC 9207 §2 the iss.
     assert_eq!(Some(String::from("access_denied")), param(&back, "error"));
     assert_eq!(Some(String::from("synthetic-state")), param(&back, "state"));
@@ -1065,54 +1155,48 @@ async fn a_person_without_a_granting_role_sees_which_role_is_missing() {
 
 #[tokio::test]
 async fn a_request_the_client_may_never_be_granted_names_no_role() {
-    let smart = Smart::start().await;
-    let (status, _, page) = through_callback(&smart, &["clinician"], "user/Encounter.rs").await;
-    assert_eq!(StatusCode::FORBIDDEN, status, "{page}");
-    assert!(
-        page.contains("Synthetic App asks for access this server does not give it."),
-        "{page}"
-    );
+    let smart = Smart::serving(Over::default()).await;
+    let (status, headers, _) = through_callback(&smart, &["clinician"], "user/Encounter.rs").await;
+    let shown = error_challenge(&smart, status, &headers).await;
+    assert_eq!(json!("no_scope"), shown["error"]);
+    assert_eq!(json!([]), shown["roles"], "no role would: {shown}");
     smart.stop().await;
 }
 
 // NOTE: docs/architecture.md §13.6 item 3 (owner, 2026-11-19, #668): identity,
 // launch and refresh scopes are fixed lines; resource scopes keep their boxes.
 #[tokio::test]
-async fn the_consent_page_draws_identity_scopes_as_fixed_lines_and_the_app_s_links() {
-    let smart = Smart::start().await;
-    let (cookie, _token) = to_consent(&smart, &["clinician"]).await;
-    let (_, headers, page) = smart.get("/consent", Some(&cookie)).await;
-    for fixed in ["openid", "fhirUser"] {
-        assert!(
-            !page.contains(&format!("value=\"{fixed}\"")),
-            "no box: {page}"
-        );
-        assert!(
-            page.contains(&format!("<code class=\"fui-scope-raw\">{fixed}</code>")),
-            "a fixed line: {page}"
-        );
+async fn the_consent_step_offers_identity_scopes_as_fixed_lines_and_the_app_s_links() {
+    let smart = Smart::serving(Over::default()).await;
+    let (_, challenge) = smart.to_challenge(&[]).await;
+    let shown = smart.shown(&challenge).await;
+    let fixed = |scope: &str| {
+        shown["scopes"]
+            .as_array()
+            .and_then(|scopes| {
+                scopes
+                    .iter()
+                    .find(|offered| offered["scope"] == json!(scope))
+            })
+            .map(|offered| offered["fixed"].clone())
+    };
+    for scope in ["openid", "fhirUser"] {
+        assert_eq!(Some(json!(true)), fixed(scope), "a fixed line: {shown}");
     }
-    assert!(
-        page.contains("value=\"user/Observation.rs\" checked"),
-        "{page}"
+    assert_eq!(
+        Some(json!(false)),
+        fixed("user/Observation.rs"),
+        "a box: {shown}"
     );
     // NOTE: RFC 7591 §2, client_uri, logo_uri, policy_uri and tos_uri.
-    for link in [
-        "href=\"https://app.example.org/\"",
-        "href=\"https://app.example.org/privacy\"",
-        "href=\"https://app.example.org/terms\"",
-        "<img src=\"https://cdn.example.org/app.png\" alt=\"Logo of Synthetic App\"",
+    for (member, link) in [
+        ("client_uri", "https://app.example.org/"),
+        ("policy_uri", "https://app.example.org/privacy"),
+        ("tos_uri", "https://app.example.org/terms"),
+        ("logo_uri", "https://cdn.example.org/app.png"),
     ] {
-        assert!(page.contains(link), "{link}: {page}");
+        assert_eq!(json!(link), shown["client"][member], "{member}: {shown}");
     }
-    let policy = headers
-        .get(header::CONTENT_SECURITY_POLICY)
-        .and_then(|value| value.to_str().ok())
-        .expect("a policy");
-    assert!(
-        policy.contains("img-src 'self' https://cdn.example.org;"),
-        "the logo's origin alone: {policy}"
-    );
     smart.stop().await;
 }
 
@@ -1121,28 +1205,15 @@ async fn the_consent_page_draws_identity_scopes_as_fixed_lines_and_the_app_s_lin
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-async fn a_consent_form_without_its_fixed_scopes_still_grants_them() {
-    let smart = Smart::start().await;
-    let (cookie, token) = to_consent(&smart, &["clinician"]).await;
-    let (status, headers, _) = smart
-        .post(
-            "/consent",
-            &[("form_token", &token), ("decision", "approve")],
-            Some(&cookie),
-        )
-        .await;
-    assert_eq!(StatusCode::SEE_OTHER, status);
-    let code = param(&location(&headers), "code").expect("a code: the fixed scopes are granted");
-    let exchange = [
-        ("grant_type", "authorization_code"),
-        ("code", code.as_str()),
-        ("redirect_uri", REDIRECT),
-        ("code_verifier", VERIFIER),
-        ("client_id", "app"),
-    ];
-    let (status, _, body) = smart.post("/token", &exchange, None).await;
-    assert_eq!(StatusCode::OK, status, "{body}");
-    let body: Value = serde_json::from_str(&body).expect("JSON");
+async fn a_consent_without_its_fixed_scopes_still_grants_them() {
+    let smart = Smart::serving(Over::default()).await;
+    let (cookie, challenge) = smart.to_challenge(&[]).await;
+    let back = smart.accept((&cookie, &challenge), &json!({})).await;
+    assert!(
+        param(&back, "code").is_some(),
+        "a code: the fixed scopes are granted"
+    );
+    let body = smart.redeem(&back).await;
     assert_eq!(
         json!("openid fhirUser"),
         body["scope"],
@@ -1156,31 +1227,21 @@ async fn a_consent_form_without_its_fixed_scopes_still_grants_them() {
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-async fn a_consent_form_cannot_add_a_scope_that_was_not_offered() {
-    let smart = Smart::start().await;
-    let (cookie, token) = to_consent(&smart, &["clinician"]).await;
-    let (_, headers, _) = smart
-        .post(
-            "/consent",
-            &[
-                ("form_token", &token),
-                ("decision", "approve"),
-                ("scope", "user/Patient.rs"),
-                ("scope", "offline_access"),
-            ],
-            Some(&cookie),
+async fn a_consent_cannot_add_a_scope_that_was_not_offered() {
+    let smart = Smart::serving(Over::default()).await;
+    let (cookie, challenge) = smart.to_challenge(&[]).await;
+    let ui = smart.token("ui", "system/interaction").await;
+    let (status, _, refused) = smart
+        .api(
+            &route(&challenge, "/accept"),
+            Some(&ui),
+            Some(&json!({ "scope": "user/Patient.rs offline_access" })),
         )
         .await;
-    let code = param(&location(&headers), "code").expect("a code");
-    let exchange = [
-        ("grant_type", "authorization_code"),
-        ("code", code.as_str()),
-        ("redirect_uri", REDIRECT),
-        ("code_verifier", VERIFIER),
-        ("client_id", "app"),
-    ];
-    let (_, _, body) = smart.post("/token", &exchange, None).await;
-    let body: Value = serde_json::from_str(&body).expect("JSON");
+    assert_eq!(StatusCode::BAD_REQUEST, status, "{refused}");
+    assert_eq!(json!("invalid_scope"), refused["error"]);
+    let back = smart.accept((&cookie, &challenge), &json!({})).await;
+    let body = smart.redeem(&back).await;
     assert_eq!(json!("openid fhirUser"), body["scope"], "{body}");
     smart.stop().await;
 }
@@ -1208,27 +1269,10 @@ async fn with_claims(smart: &Smart, scope: &str, extra: &Value) -> Value {
         "/callback?code=synthetic-upstream-code&state={}",
         param(&upstream, "state").expect("a state")
     );
-    smart.get(&callback, Some(&cookie)).await;
-    let (_, _, page) = smart.get("/consent", Some(&cookie)).await;
-    let token = form_token(&page);
-    let (_, headers, _) = smart
-        .post(
-            "/consent",
-            &[("form_token", token.as_str()), ("decision", "approve")],
-            Some(&cookie),
-        )
-        .await;
-    let code = param(&location(&headers), "code").expect("a code");
-    let exchange = [
-        ("grant_type", "authorization_code"),
-        ("code", code.as_str()),
-        ("redirect_uri", REDIRECT),
-        ("code_verifier", VERIFIER),
-        ("client_id", "app"),
-    ];
-    let (status, _, body) = smart.post("/token", &exchange, None).await;
-    assert_eq!(StatusCode::OK, status, "{body}");
-    serde_json::from_str(&body).expect("JSON")
+    let (_, headers, _) = smart.get(&callback, Some(&cookie)).await;
+    let challenge = smart.challenged(&cookie, &location(&headers)).await;
+    let back = smart.accept((&cookie, &challenge), &json!({})).await;
+    smart.redeem(&back).await
 }
 
 /// Returns the claims of the JWT `name` of the token response `body`.
@@ -1249,11 +1293,10 @@ fn jwt_claims(body: &Value, name: &str) -> Value {
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn profile_and_email_pass_the_upstream_claims_into_the_id_token() {
-    let smart = Smart::start_with(
-        "[\"authorization_code\"]",
-        "[\"openid\", \"fhirUser\", \"profile\", \"email\", \"user/Observation.rs\"]",
-        "[\"user/Observation.rs\"]",
-    )
+    let smart = Smart::serving(Over {
+        ceiling: "[\"openid\", \"fhirUser\", \"profile\", \"email\", \"user/Observation.rs\"]",
+        ..Over::default()
+    })
     .await;
     let upstream = json!({
         "name": "Synthetic Clinician", "preferred_username": "sclinician",
@@ -1306,7 +1349,7 @@ async fn profile_and_email_pass_the_upstream_claims_into_the_id_token() {
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn profile_and_email_are_offered_within_the_ceiling_and_listed_in_discovery() {
-    let smart = Smart::start().await;
+    let smart = Smart::serving(Over::default()).await;
     let (_, _, document) = smart.get("/.well-known/openid-configuration", None).await;
     let document: Value = serde_json::from_str(&document).expect("JSON");
     for scope in ["profile", "email"] {
@@ -1333,55 +1376,46 @@ async fn profile_and_email_are_offered_within_the_ceiling_and_listed_in_discover
 
 #[tokio::test]
 async fn a_declined_consent_sends_access_denied_back() {
-    let smart = Smart::start().await;
-    let (cookie, token) = to_consent(&smart, &["clinician"]).await;
-    let (status, headers, _) = smart
-        .post(
-            "/consent",
-            &[("form_token", &token), ("decision", "deny")],
-            Some(&cookie),
-        )
-        .await;
-    assert_eq!(StatusCode::SEE_OTHER, status);
-    let back = location(&headers);
+    let smart = Smart::serving(Over::default()).await;
+    let (cookie, challenge) = smart.to_challenge(&[]).await;
+    let back = smart.reject((&cookie, &challenge)).await;
     assert_eq!(Some(String::from("access_denied")), param(&back, "error"));
     assert_eq!(Some(String::from("synthetic-state")), param(&back, "state"));
-    let (status, _, _) = smart.get("/consent", Some(&cookie)).await;
-    assert_eq!(StatusCode::NOT_FOUND, status, "decided once");
+    let (status, headers, _) = smart.get("/consent", Some(&cookie)).await;
+    assert_eq!(
+        "lapsed",
+        interaction::error_code(status, &headers),
+        "decided once"
+    );
     smart.stop().await;
 }
 
 #[tokio::test]
-async fn a_consent_post_without_its_page_s_token_or_cookie_is_refused() {
-    let smart = Smart::start().await;
-    let (cookie, _token) = to_consent(&smart, &["clinician"]).await;
-    let (status, _, _) = smart
-        .post(
-            "/consent",
-            &[("form_token", "forged"), ("decision", "approve")],
-            Some(&cookie),
-        )
-        .await;
-    assert_eq!(StatusCode::BAD_REQUEST, status, "RFC 6749 §10.12");
-    let (status, _, _) = smart.get("/consent", Some("another-browser")).await;
-    assert_eq!(StatusCode::NOT_FOUND, status);
+async fn a_consent_step_without_its_request_cookie_is_refused() {
+    let smart = Smart::serving(Over::default()).await;
+    let (_cookie, _challenge) = smart.to_challenge(&[]).await;
+    let (status, headers, _) = smart.get("/consent", Some("another-browser")).await;
+    assert_eq!("lapsed", interaction::error_code(status, &headers));
     smart.stop().await;
 }
 
 #[tokio::test]
 async fn a_request_the_endpoint_cannot_trust_is_shown_never_redirected() {
-    let smart = Smart::start().await;
-    for overrides in [
-        &[("client_id", "unknown")][..],
-        &[("redirect_uri", "https://evil.example.org/cb")][..],
-        &[("redirect_uri", "")][..],
+    let smart = Smart::serving(Over::default()).await;
+    for (overrides, code) in [
+        (&[("client_id", "unknown")][..], "unknown_client"),
+        (
+            &[("redirect_uri", "https://evil.example.org/cb")][..],
+            "unknown_redirect",
+        ),
+        (&[("redirect_uri", "")][..], "unknown_redirect"),
     ] {
-        let (status, headers, page) = smart.get(&authorize_path(overrides), None).await;
-        assert_eq!(StatusCode::BAD_REQUEST, status, "{overrides:?}");
-        assert!(headers.get(header::LOCATION).is_none(), "RFC 6749 §4.1.2.1");
-        assert!(
-            page.contains("Bad request · 400") && page.contains("<h1>"),
-            "the error page of a 400: {page}"
+        let (status, headers, _) = smart.get(&authorize_path(overrides), None).await;
+        // NOTE: RFC 6749 §4.1.2.1, never back to the client: the UI's error page.
+        assert_eq!(
+            code,
+            interaction::error_code(status, &headers),
+            "{overrides:?}"
         );
     }
     smart.stop().await;
@@ -1506,15 +1540,19 @@ async fn a_login_declined_at_the_provider_is_recorded_and_sent_back() {
 
 #[tokio::test]
 async fn a_callback_from_another_browser_is_refused() {
-    let smart = Smart::start().await;
+    let smart = Smart::serving(Over::default()).await;
     let (_, headers, _) = smart.get(&authorize_path(&[]), None).await;
     let upstream = location(&headers);
     let callback = format!(
         "/callback?code=x&state={}",
         param(&upstream, "state").expect("a state")
     );
-    let (status, _, _) = smart.get(&callback, Some("another-browser")).await;
-    assert_eq!(StatusCode::FORBIDDEN, status, "RFC 9700 §4.7");
+    let (status, headers, _) = smart.get(&callback, Some("another-browser")).await;
+    assert_eq!(
+        "other_browser",
+        interaction::error_code(status, &headers),
+        "RFC 9700 §4.7"
+    );
     smart.stop().await;
 }
 
@@ -1524,20 +1562,15 @@ async fn a_callback_from_another_browser_is_refused() {
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn a_code_exchange_that_does_not_hold_is_refused_and_burns_nothing() {
-    let smart = Smart::start().await;
-    let (cookie, token) = to_consent(&smart, &["clinician"]).await;
-    let (_, headers, _) = smart
-        .post(
-            "/consent",
-            &[
-                ("form_token", &token),
-                ("decision", "approve"),
-                ("scope", "user/Observation.rs"),
-            ],
-            Some(&cookie),
+    let smart = Smart::serving(Over::default()).await;
+    let (cookie, challenge) = smart.to_challenge(&[]).await;
+    let back = smart
+        .accept(
+            (&cookie, &challenge),
+            &json!({ "scope": "user/Observation.rs" }),
         )
         .await;
-    let code = param(&location(&headers), "code").expect("a code");
+    let code = param(&back, "code").expect("a code");
     for (name, value, error) in [
         (
             "code_verifier",
@@ -1576,7 +1609,7 @@ async fn a_code_exchange_that_does_not_hold_is_refused_and_burns_nothing() {
     assert_eq!(StatusCode::OK, status, "{body}");
     let body: Value = serde_json::from_str(&body).expect("JSON");
     // NOTE: docs/architecture.md §13.6 item 3, openid is a fixed line, granted
-    // with the app though the form left it out.
+    // with the app though the accept left it out.
     assert!(
         body.get("id_token").is_some(),
         "openid is granted, so an ID Token"
@@ -1634,11 +1667,11 @@ async fn the_documents_describe_the_login_once_it_is_configured() {
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn a_person_is_granted_an_extension_scope_that_the_ceiling_and_a_role_list() {
-    let smart = Smart::start_with(
-        "[\"authorization_code\"]",
-        "[\"openid\", \"fhirUser\", \"user/Observation.rs\", \"__ferroehr.platform\", \"admin\"]",
-        "[\"user/Observation.rs\", \"__ferroehr.platform\"]",
-    )
+    let smart = Smart::serving(Over {
+        ceiling: "[\"openid\", \"fhirUser\", \"user/Observation.rs\", \"__ferroehr.platform\", \"admin\"]",
+        role: "[\"user/Observation.rs\", \"__ferroehr.platform\"]",
+        ..Over::default()
+    })
     .await;
     let (_, _, document) = smart.get("/.well-known/smart-configuration", None).await;
     let document: Value = serde_json::from_str(&document).expect("JSON");
@@ -1649,40 +1682,31 @@ async fn a_person_is_granted_an_extension_scope_that_the_ceiling_and_a_role_list
         "the server advertises its extension scope"
     );
     let scope = "openid fhirUser user/Observation.rs __ferroehr.platform admin";
-    let (cookie, token) = to_consent_with(&smart, &["clinician"], &[("scope", scope)]).await;
-    let (_, _, page) = smart.get("/consent", Some(&cookie)).await;
-    assert!(
-        page.contains("value=\"__ferroehr.platform\""),
-        "shown on the consent page: {page}"
+    let (cookie, challenge) = smart.to_challenge(&[("scope", scope)]).await;
+    let shown = smart.shown(&challenge).await;
+    let extension = shown["scopes"]
+        .as_array()
+        .and_then(|scopes| {
+            scopes
+                .iter()
+                .find(|offered| offered["scope"] == json!("__ferroehr.platform"))
+        })
+        .unwrap_or_else(|| panic!("offered at the consent step: {shown}"));
+    assert_eq!(
+        json!("Access this server defines for its own use: __ferroehr.platform"),
+        extension["words"]
     );
     assert!(
-        page.contains("Access this server defines for its own use: __ferroehr.platform"),
-        "{page}"
-    );
-    assert!(
-        !page.contains("value=\"admin\""),
+        !offered(&shown).contains(&"admin"),
         "a scope outside the SMART set and not __-prefixed is never offered"
     );
-    let approve = [
-        ("form_token", token.as_str()),
-        ("decision", "approve"),
-        ("scope", "openid"),
-        ("scope", "user/Observation.rs"),
-        ("scope", "__ferroehr.platform"),
-    ];
-    let (status, headers, _) = smart.post("/consent", &approve, Some(&cookie)).await;
-    assert_eq!(StatusCode::SEE_OTHER, status);
-    let code = param(&location(&headers), "code").expect("a code");
-    let exchange = [
-        ("grant_type", "authorization_code"),
-        ("code", code.as_str()),
-        ("redirect_uri", REDIRECT),
-        ("code_verifier", VERIFIER),
-        ("client_id", "app"),
-    ];
-    let (status, _, body) = smart.post("/token", &exchange, None).await;
-    assert_eq!(StatusCode::OK, status, "{body}");
-    let body: Value = serde_json::from_str(&body).expect("JSON");
+    let back = smart
+        .accept(
+            (&cookie, &challenge),
+            &json!({ "scope": "user/Observation.rs __ferroehr.platform" }),
+        )
+        .await;
+    let body = smart.redeem(&back).await;
     assert_eq!(
         json!("openid fhirUser user/Observation.rs __ferroehr.platform"),
         body["scope"]
@@ -1840,90 +1864,60 @@ fn the_consent_page_offers_what_the_ceiling_and_the_roles_allow() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_remembered_consent_answers_again_until_it_is_withdrawn() {
-    let smart = Smart::start().await;
-    let (cookie, token) = to_consent(&smart, &["clinician"]).await;
-    let (_, _, page) = smart.get("/consent", Some(&cookie)).await;
-    assert!(
-        page.contains("name=\"remember\""),
+    let smart = Smart::serving(Over::default()).await;
+    let (cookie, challenge) = smart.to_challenge(&[]).await;
+    let shown = smart.shown(&challenge).await;
+    assert_eq!(
+        json!(true),
+        shown["remember_allowed"],
         "the person may choose to remember"
     );
-    let granted = [
-        ("form_token", token.as_str()),
-        ("decision", "approve"),
-        ("scope", "openid"),
-        ("scope", "fhirUser"),
-        ("scope", "user/Observation.rs"),
-        ("remember", "yes"),
-    ];
-    let (status, _, _) = smart.post("/consent", &granted, Some(&cookie)).await;
-    assert_eq!(StatusCode::SEE_OTHER, status);
+    let back = smart
+        .accept(
+            (&cookie, &challenge),
+            &json!({ "scope": "user/Observation.rs", "remember": true }),
+        )
+        .await;
+    assert!(param(&back, "code").is_some(), "{back}");
 
     // NOTE: docs/architecture.md §13.6 item 6, the remembered consent covers
     // the same request, so the browser goes back with a code at once.
-    let (_, headers, _) = smart.get(&authorize_path(&[]), None).await;
-    let upstream = location(&headers);
-    let cookie = set_cookie(&headers);
-    smart
-        .provider
-        .answer(&param(&upstream, "nonce").expect("a nonce"), &["clinician"])
-        .await;
-    let callback = format!(
-        "/callback?code=c&state={}",
-        param(&upstream, "state").expect("a state")
-    );
-    let (status, headers, _) = smart.get(&callback, Some(&cookie)).await;
-    assert_eq!(StatusCode::SEE_OTHER, status);
-    let back = location(&headers);
+    let (_, back) = smart.login(&[]).await;
     assert!(back.as_str().starts_with(REDIRECT), "{back}");
-    assert!(param(&back, "code").is_some(), "no consent page this time");
+    assert!(param(&back, "code").is_some(), "no consent step this time");
 
     // NOTE: SMART App Launch 2.2.0, Conformance, management_endpoint.
-    let (cookie, page) = manage_visit(&smart).await;
-    assert!(page.contains("Synthetic App"));
-    assert!(
-        page.contains("<h1 class=\"fui-page-card-title\">Apps you allowed</h1>"),
-        "{page}"
-    );
-    // NOTE: docs/architecture.md §13.6 item 9, the page shows the person their own
+    let manage = interaction_manage::to_manage(&smart).await;
+    let shown = smart.shown(&manage).await;
+    assert_eq!(json!("manage"), shown["kind"]);
+    assert_eq!(json!("Synthetic App"), shown["apps"][0]["client_name"]);
+    // NOTE: docs/architecture.md §13.6 item 9, the person sees their own
     // pairwise sub, the one `ferrosmart subject` prints (#733).
     let own = ferrosmart::upstream::pairwise(&smart.provider.server.uri(), "synthetic-person");
-    assert!(page.contains(&format!("<code>{own}</code>")), "{page}");
+    assert_eq!(json!(own), shown["person"]["sub"]);
     assert!(
-        !page.contains("synthetic-person"),
-        "no upstream sub: {page}"
+        !shown.to_string().contains("synthetic-person"),
+        "no upstream sub: {shown}"
     );
-    let form_token = page
-        .split("name=\"form_token\" value=\"")
-        .nth(1)
-        .and_then(|rest| rest.split('"').next())
-        .expect("a form token")
-        .to_owned();
-    let (status, _, _) = smart
-        .post(
-            "/manage",
-            &[("form_token", &form_token), ("client_id", "app")],
-            Some(&cookie),
+    let ui = smart.token("ui", "system/interaction").await;
+    let (status, _, after) = smart
+        .api(
+            &route(&manage, "/disconnect"),
+            Some(&ui),
+            Some(&json!({ "client_id": "app" })),
         )
         .await;
-    assert_eq!(StatusCode::SEE_OTHER, status);
-    let (_, _, page) = smart.get("/manage", Some(&cookie)).await;
-    assert!(!page.contains("Synthetic App"), "withdrawn");
+    assert_eq!(StatusCode::OK, status, "{after}");
+    assert_eq!(json!([]), after["apps"], "withdrawn");
 
     // The next request asks again.
-    let (_, headers, _) = smart.get(&authorize_path(&[]), None).await;
-    let upstream = location(&headers);
-    let cookie = set_cookie(&headers);
-    smart
-        .provider
-        .answer(&param(&upstream, "nonce").expect("a nonce"), &["clinician"])
-        .await;
-    let callback = format!(
-        "/callback?code=d&state={}",
-        param(&upstream, "state").expect("a state")
-    );
-    let (_, headers, _) = smart.get(&callback, Some(&cookie)).await;
-    assert_eq!("/consent", location(&headers).path(), "asked again");
+    let (_, back) = smart.login(&[]).await;
+    assert_eq!("/consent", back.path(), "asked again");
     // NOTE: docs/architecture.md §13.2, each code and each consent change commits
     // with its record.
     let happened = events(&records(&smart.store).await);
@@ -1968,39 +1962,43 @@ async fn manage_visit(smart: &Smart) -> (String, String) {
 }
 
 // NOTE: SMART App Launch 2.2.0, Best Practices, remind users which apps have offline
-// access; the management page lists a live refresh grant that no consent remembered.
+// access; the management step lists a live refresh grant that no consent remembered.
 #[tokio::test]
-async fn the_management_page_lists_an_app_with_offline_access_and_withdraws_it() {
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn the_management_step_lists_an_app_with_offline_access_and_withdraws_it() {
     let (smart, body) = launch_with("offline_access").await;
     let token = body["refresh_token"].as_str().expect("a refresh token");
-    let (_cookie, page) = manage_visit(&smart).await;
-    assert!(
-        page.contains("Synthetic App")
-            && page.contains("This app stays connected after you sign out"),
-        "{page}"
+    let manage = interaction_manage::to_manage(&smart).await;
+    let shown = smart.shown(&manage).await;
+    assert_eq!(json!("Synthetic App"), shown["apps"][0]["client_name"]);
+    assert_eq!(
+        json!("offline"),
+        shown["apps"][0]["access"],
+        "the app stays connected after the person signs out: {shown}"
     );
     // NOTE: SMART App Launch 2.2.0, Best Practices, Considerations for Scope
     // Consent: plain words before the resource type.
     assert!(
-        page.contains("Measurements and test results (Observation)"),
-        "{page}"
+        shown
+            .to_string()
+            .contains("Measurements and test results (Observation)"),
+        "{shown}"
     );
-    let (cookie, page) = manage_visit(&smart).await;
-    let (status, _, _) = smart
-        .post(
-            "/manage",
-            &[
-                ("form_token", form_token(&page).as_str()),
-                ("client_id", "app"),
-            ],
-            Some(&cookie),
+    let ui = smart.token("ui", "system/interaction").await;
+    let (status, _, after) = smart
+        .api(
+            &route(&manage, "/disconnect"),
+            Some(&ui),
+            Some(&json!({ "client_id": "app" })),
         )
         .await;
-    assert_eq!(StatusCode::SEE_OTHER, status);
+    assert_eq!(StatusCode::OK, status, "{after}");
     let (status, refused) = refresh(&smart, token).await;
     assert_eq!(StatusCode::BAD_REQUEST, status, "withdrawn: {refused}");
-    let (_, _, page) = smart.get("/manage", Some(&cookie)).await;
-    assert!(page.contains("No app keeps access to your data."), "{page}");
+    assert_eq!(json!([]), after["apps"], "no app keeps access: {after}");
     smart.stop().await;
 }
 /// Starts FerroSMART whose app may refresh, and runs a launch asking for
@@ -2019,44 +2017,25 @@ async fn launch_with(access: &str) -> (Smart, Value) {
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn launch_holding(access: &str, roles: &[&str]) -> (Smart, Value) {
-    let smart = Smart::start_with(
-        "[\"authorization_code\", \"refresh_token\"]",
-        "[\"openid\", \"fhirUser\", \"user/Observation.rs\", \"offline_access\", \"online_access\"]",
-        "[\"user/Observation.rs\"]",
-    )
+    let smart = Smart::serving(Over {
+        grants: "[\"authorization_code\", \"refresh_token\"]",
+        ceiling: "[\"openid\", \"fhirUser\", \"user/Observation.rs\", \"offline_access\", \"online_access\"]",
+        ..Over::default()
+    })
     .await;
     let scope = format!("openid fhirUser user/Observation.rs {access}");
-    let (cookie, token) = to_consent_with(&smart, roles, &[("scope", &scope)]).await;
-    let (status, headers, _) = smart
-        .post(
-            "/consent",
-            &[
-                ("form_token", &token),
-                ("decision", "approve"),
-                ("scope", "openid"),
-                ("scope", "fhirUser"),
-                ("scope", "user/Observation.rs"),
-                ("scope", access),
-            ],
-            Some(&cookie),
+    let (cookie, back) = smart
+        .login_holding(&[("scope", &scope)], roles, ("synthetic-person", PERSON))
+        .await;
+    let challenge = smart.challenged(&cookie, &back).await;
+    let back = smart
+        .accept(
+            (&cookie, &challenge),
+            &json!({ "scope": "user/Observation.rs" }),
         )
         .await;
-    assert_eq!(
-        StatusCode::SEE_OTHER,
-        status,
-        "the consent sends the browser back"
-    );
-    let code = param(&location(&headers), "code").expect("a code");
-    let exchange = [
-        ("grant_type", "authorization_code"),
-        ("code", code.as_str()),
-        ("redirect_uri", REDIRECT),
-        ("code_verifier", VERIFIER),
-        ("client_id", "app"),
-    ];
-    let (status, _, body) = smart.post("/token", &exchange, None).await;
-    assert_eq!(StatusCode::OK, status, "{body}");
-    (smart, serde_json::from_str(&body).expect("JSON"))
+    let body = smart.redeem(&back).await;
+    (smart, body)
 }
 
 /// Refreshes with `token` as the public app and returns the status and
@@ -2913,6 +2892,94 @@ async fn every_page_draws_the_ferrosmart_mark() {
     smart.stop().await;
 }
 
+// TODO(#1291): the markup of the server-drawn pages goes with the pages; each
+// behaviour it shows is pinned through the interaction API beside it.
+#[tokio::test]
+async fn the_built_in_pages_draw_their_own_markup() {
+    let smart = Smart::start().await;
+    let (cookie, _token) = to_consent(&smart, &["clinician"]).await;
+    let (_, headers, page) = smart.get("/consent", Some(&cookie)).await;
+    assert_eq!(
+        1,
+        page.matches("<h1").count(),
+        "the page card titles the page: {page}"
+    );
+    assert!(
+        page.contains("<h1 class=\"fui-page-card-title\">Allow"),
+        "{page}"
+    );
+    assert!(page.contains("name=\"remember\""), "{page}");
+    for fixed in ["openid", "fhirUser"] {
+        assert!(
+            !page.contains(&format!("value=\"{fixed}\"")),
+            "no box: {page}"
+        );
+        assert!(
+            page.contains(&format!("<code class=\"fui-scope-raw\">{fixed}</code>")),
+            "a fixed line: {page}"
+        );
+    }
+    assert!(
+        page.contains("value=\"user/Observation.rs\" checked"),
+        "{page}"
+    );
+    for link in [
+        "href=\"https://app.example.org/\"",
+        "href=\"https://app.example.org/privacy\"",
+        "href=\"https://app.example.org/terms\"",
+        "<img src=\"https://cdn.example.org/app.png\" alt=\"Logo of Synthetic App\"",
+    ] {
+        assert!(page.contains(link), "{link}: {page}");
+    }
+    let policy = headers
+        .get(header::CONTENT_SECURITY_POLICY)
+        .and_then(|value| value.to_str().ok())
+        .expect("a policy");
+    assert!(
+        policy.contains("img-src 'self' https://cdn.example.org;"),
+        "the logo's origin alone: {policy}"
+    );
+    let (status, _, _) = smart
+        .post(
+            "/consent",
+            &[("form_token", "forged"), ("decision", "approve")],
+            Some(&cookie),
+        )
+        .await;
+    assert_eq!(StatusCode::BAD_REQUEST, status, "RFC 6749 §10.12");
+    for overrides in [
+        &[("client_id", "unknown")][..],
+        &[("redirect_uri", "https://evil.example.org/cb")][..],
+    ] {
+        let (status, headers, page) = smart.get(&authorize_path(overrides), None).await;
+        assert_eq!(StatusCode::BAD_REQUEST, status, "{overrides:?}");
+        assert!(headers.get(header::LOCATION).is_none(), "RFC 6749 §4.1.2.1");
+        assert!(
+            page.contains("Bad request · 400") && page.contains("<h1>"),
+            "the error page of a 400: {page}"
+        );
+    }
+    let (status, _, page) = through_callback(&smart, &[], "user/Observation.rs").await;
+    assert_eq!(StatusCode::FORBIDDEN, status, "{page}");
+    assert!(
+        page.contains("Synthetic App cannot be given any access for your account")
+            && page.contains("A role that would: clinician."),
+        "{page}"
+    );
+    let (status, _, page) = through_callback(&smart, &["clinician"], "user/Encounter.rs").await;
+    assert_eq!(StatusCode::FORBIDDEN, status, "{page}");
+    assert!(
+        page.contains("Synthetic App asks for access this server does not give it."),
+        "{page}"
+    );
+    let (_cookie, page) = manage_visit(&smart).await;
+    assert!(
+        page.contains("<h1 class=\"fui-page-card-title\">Apps you allowed</h1>")
+            && page.contains("No app keeps access to your data."),
+        "{page}"
+    );
+    smart.stop().await;
+}
 #[tokio::test]
 async fn a_person_never_sees_or_picks_a_patient_they_may_not_see() {
     let (smart, fhir, _seen) = picker_launch().await;
@@ -2991,22 +3058,20 @@ async fn a_failed_search_is_an_error_page_never_an_empty_context() {
 // NOTE: SMART App Launch 2.2.0, App Launch, Considerations for CORS support: the token
 // endpoint is readable from a client's registered origins and from no other.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_token_response_is_readable_from_the_app_s_origin_alone() {
-    let smart = Smart::start().await;
-    let (cookie, token) = to_consent(&smart, &["clinician"]).await;
-    let (_, headers, _) = smart
-        .post(
-            "/consent",
-            &[
-                ("form_token", &token),
-                ("decision", "approve"),
-                ("scope", "openid"),
-                ("scope", "user/Observation.rs"),
-            ],
-            Some(&cookie),
+    let smart = Smart::serving(Over::default()).await;
+    let (cookie, challenge) = smart.to_challenge(&[]).await;
+    let back = smart
+        .accept(
+            (&cookie, &challenge),
+            &json!({ "scope": "user/Observation.rs" }),
         )
         .await;
-    let code = param(&location(&headers), "code").expect("a code");
+    let code = param(&back, "code").expect("a code");
     let exchange = [
         ("grant_type", "authorization_code"),
         ("code", code.as_str()),

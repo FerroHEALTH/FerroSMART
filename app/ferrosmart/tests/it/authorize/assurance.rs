@@ -67,7 +67,7 @@ async fn log_in(smart: &Smart, overrides: &[(&str, &str)], acr: Option<&str>) ->
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn a_login_carries_its_eidas_level_and_auth_time_into_both_tokens() {
-    let smart = Smart::start().await;
+    let smart = Smart::serving(Over::default()).await;
     let before = jiff::Timestamp::now().as_second();
     let body = with_claims(&smart, SCOPE, &json!({})).await;
     let access = jwt_claims(&body, "access_token");
