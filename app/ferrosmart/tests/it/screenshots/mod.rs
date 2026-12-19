@@ -349,6 +349,8 @@ async fn reach(stack: &Stack, visit: Visit) -> (String, Option<String>) {
     }
 }
 
+// TODO(#1291): the pages' screenshots go with the pages, and the console's
+// screenshots show the UI.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[expect(
     clippy::disallowed_methods,
@@ -402,6 +404,7 @@ fn book() -> String {
     text
 }
 
+// TODO(#1291): the guard goes with the pages' screenshots.
 #[test]
 fn every_page_route_has_a_screenshot_in_light_and_dark() {
     for route in ferrosmart::server::PAGES {
