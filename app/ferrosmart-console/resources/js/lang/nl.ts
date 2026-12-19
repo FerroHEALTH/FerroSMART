@@ -170,6 +170,10 @@ export const nl: ConsoleMessages = {
         confirm: 'Uitloggen',
         stay: 'Ingelogd blijven',
         asked: 'Een app vroeg om u uit te loggen.',
+        askedBy: (app) => `${app} vroeg om u uit te loggen.`,
+        apps: 'Uw apps',
+        stops: 'Stopt nu',
+        keeps: 'Blijft werken terwijl u weg bent',
         returns: 'Daarna gaat u terug naar de app.',
     },
     signedOut: {

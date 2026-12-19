@@ -262,9 +262,18 @@ your UI to confirm, with a challenge of kind `logout`:
   "deployment": "Example Hospital",
   "person_known": true,
   "returns_to_app": true,
+  "apps": [
+    { "client_id": "app", "client_name": "Example App", "stops": true },
+    { "client_id": "reports", "client_name": "Monthly Reports", "stops": false }
+  ],
   "expires_at": 1764763200
 }
 ```
+
+`apps` lists each app with live access to the person's data when an ID
+Token hint names them, and is empty otherwise. `stops` is `true` when the
+logout ends all of the app's access, and `false` for an app holding
+`offline_access`, which keeps working while the person is away.
 
 Accept with `POST {issuer}/interaction/challenges/<c>/accept` and an empty
 JSON object to log the person out: their `online_access` grants end and

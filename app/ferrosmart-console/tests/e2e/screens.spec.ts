@@ -36,6 +36,13 @@ test('the sign-in chooser works from the keyboard', async ({ page }, info) => {
 test('the logout confirmation', async ({ page }) => {
     await page.goto(challenge('logout'));
     await expect(page.getByRole('heading', { level: 1, name: 'Log out of Example Hospital?' })).toBeVisible();
+    const apps = page.getByRole('list', { name: 'Your apps' });
+    await expect(apps.getByRole('listitem')).toHaveCount(3);
+    await expect(apps.getByRole('listitem').filter({ hasText: 'Ward Board' })).toContainText('Stops now');
+    await expect(apps.getByRole('listitem').filter({ hasText: 'Medication Review' })).toContainText(
+        'Keeps working while you are away',
+    );
+    await expect(page.getByText('Ward Board asked to log you out.')).toBeVisible();
     await capture(page, 'logout-confirm');
 });
 

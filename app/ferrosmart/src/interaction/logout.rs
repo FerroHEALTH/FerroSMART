@@ -60,19 +60,39 @@ impl OnLogout {
 }
 
 /// Returns the `logout` challenge of `on`: the app that asked, when one,
-/// whether the person is known by an ID Token hint, and whether the browser
-/// goes back to the app afterwards.
-pub(super) fn document(on: &OnLogout) -> Response {
+/// whether the person is known by an ID Token hint, whether the browser
+/// goes back to the app afterwards, and for a known person each app with
+/// live access and whether the logout stops it.
+///
+/// # Errors
+/// Returns [`InteractionError::Store`] when the store cannot be read.
+pub(super) async fn document(on: &OnLogout) -> Result<Response, InteractionError> {
     let logout = &on.logout;
+    let held = match &logout.subject {
+        Some(subject) => on.state.store().logout_apps(subject).await?,
+        None => Vec::new(),
+    };
+    let mut apps = Vec::with_capacity(held.len());
+    for (client_id, stops) in held {
+        // NOTE: RFC 7591 §2, the app is named by its registered `client_name`.
+        let client_name = on
+            .state
+            .store()
+            .client(&client_id)
+            .await?
+            .map_or_else(|| client_id.clone(), |client| client.name);
+        apps.push(json!({ "client_id": client_id, "client_name": client_name, "stops": stops }));
+    }
     let document = json!({
         "kind": Kind::Logout.as_str(),
         "client_id": logout.client_id,
         "deployment": on.state.settings().name,
         "person_known": logout.subject.is_some(),
         "returns_to_app": logout.redirect_uri.is_some(),
+        "apps": apps,
         "expires_at": logout.expires_at,
     });
-    crate::admin::no_store(Json(document).into_response())
+    Ok(crate::admin::no_store(Json(document).into_response()))
 }
 
 /// Answers the logout of `on` with `choice`: an accept ends the person's

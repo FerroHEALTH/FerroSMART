@@ -12,6 +12,7 @@
 
 use sqlx::Row as _;
 
+use crate::store::grant::HOLDS_LIVE_ACCESS;
 use crate::store::{Store, StoreError, Transaction};
 
 /// A logout waiting for the person's answer.
@@ -146,6 +147,27 @@ impl Store {
         .fetch_optional(&self.pool)
         .await?;
         row.as_ref().map(read).transpose()
+    }
+
+    /// Returns each client that holds live access to `subject`'s data, by
+    /// `client_id`, with whether a logout ends all of it: every live grant
+    /// it holds is an `online_access` one, which [`Transaction::log_out_person`]
+    /// revokes.
+    ///
+    /// # Errors
+    /// Returns [`StoreError::Database`] when the query fails.
+    pub async fn logout_apps(&self, subject: &str) -> Result<Vec<(String, bool)>, StoreError> {
+        let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+            "SELECT g.client_id, bool_and(g.access IS NOT DISTINCT FROM 'online') AS stops \
+             FROM authorization_grant g WHERE g.subject = $1 AND {HOLDS_LIVE_ACCESS} \
+             GROUP BY g.client_id ORDER BY g.client_id"
+        )))
+        .bind(subject)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.iter()
+            .map(|row| Ok((row.try_get("client_id")?, row.try_get("stops")?)))
+            .collect()
     }
 }
 

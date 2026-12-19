@@ -5883,8 +5883,17 @@ sequenceDiagram
   FerroSMART would ask the person to confirm, it hands the UI a `logout`
   challenge on the pending logout (`interaction_challenge.pending_logout_id`,
   exactly one of it and `pending_id` set): the app that asked, the
-  deployment's name, whether a hint names the person and whether the
-  browser goes back to the app. An accept, which takes no body, ends the
+  deployment's name, whether a hint names the person, whether the
+  browser goes back to the app, and `apps`: for a person a hint names,
+  each client holding live access to their data with its registered
+  `client_name` (`rfc7591 §2`) and `stops`, true when every live grant it
+  holds is an `online_access` one, which the accept ends
+  (`smart scopes-and-launch-context`, Scopes for requesting a refresh
+  token: an `offline_access` grant outlives the login). The list is empty
+  when no hint names the person; no scope, grant or token reaches the UI.
+  The signed-out page offers no way to sign in again: with a
+  `post_logout_redirect_uri` the browser goes to the app (`rpinitiated
+  §3`), and without one no app is named to go to. An accept, which takes no body, ends the
   person's `online_access` grants and goes on to the upstream logout or
   the app; a reject keeps them and ends on the stayed page. Each is
   recorded as `interaction-accepted` or `interaction-rejected`, and the

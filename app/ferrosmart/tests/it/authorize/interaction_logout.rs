@@ -10,17 +10,21 @@
 
 use ferrosmart::logout::end_session::LOGOUT_COOKIE;
 
-use super::interaction::{Case, recorded, route};
+use super::interaction::{Case, Over, recorded, route};
 use super::interaction_context::holds_answer;
 use super::*;
 
-/// Runs an authorization through the UI and returns the ID Token issued.
+/// The scope of an authorization with no refresh access.
+const SCOPE: &str = "openid fhirUser user/Observation.rs";
+
+/// Runs an authorization for `scope` through the UI and returns the ID Token
+/// issued.
 #[expect(
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-async fn id_token(case: &Case, ui: &str) -> String {
-    let path = authorize_path(&[("scope", "openid fhirUser user/Observation.rs")]);
+async fn id_token(case: &Case, ui: &str, scope: &str) -> String {
+    let path = authorize_path(&[("scope", scope)]);
     let (_, headers, _) = case.smart.get(&path, None).await;
     let upstream = location(&headers);
     let cookie = set_cookie(&headers);
@@ -127,7 +131,7 @@ async fn back(
 async fn an_accepted_logout_goes_on_to_the_upstream_logout() {
     let case = Case::start().await;
     let ui = case.token("ui", "system/interaction").await;
-    let hint = id_token(&case, &ui).await;
+    let hint = id_token(&case, &ui, SCOPE).await;
     let (cookie, challenge) = to_logout(&case, &hint).await;
 
     let (status, _, shown) = case.api(&route(&challenge, ""), Some(&ui), None).await;
@@ -186,7 +190,7 @@ async fn an_accepted_logout_goes_on_to_the_upstream_logout() {
 async fn a_rejected_logout_keeps_the_grants() {
     let case = Case::start().await;
     let ui = case.token("ui", "system/interaction").await;
-    let hint = id_token(&case, &ui).await;
+    let hint = id_token(&case, &ui, SCOPE).await;
     let (cookie, challenge) = to_logout(&case, &hint).await;
     let (status, _, decided) = case
         .api(&route(&challenge, "/reject"), Some(&ui), None)
@@ -205,5 +209,62 @@ async fn a_rejected_logout_keeps_the_grants() {
         "nothing ended"
     );
     assert_eq!(1, recorded(&case.smart, "interaction-rejected").await.len());
+    case.smart.stop().await;
+}
+
+#[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn the_logout_challenge_lists_each_app_and_whether_the_logout_stops_it() {
+    for (refresh, stops) in [("online_access", true), ("offline_access", false)] {
+        let case = Case::start_over(&Over {
+            ceiling: "[\"openid\", \"fhirUser\", \"online_access\", \"offline_access\", \
+                      \"user/Observation.rs\"]",
+            role: "[\"user/Observation.rs\"]",
+            resource: "",
+            base: RESOURCE,
+            scope: SCOPE,
+            extra: "",
+        })
+        .await;
+        let ui = case.token("ui", "system/interaction").await;
+        let scope = format!("{SCOPE} {refresh}");
+        let hint = id_token(&case, &ui, &scope).await;
+        let (_, challenge) = to_logout(&case, &hint).await;
+        let (status, _, shown) = case.api(&route(&challenge, ""), Some(&ui), None).await;
+        assert_eq!(StatusCode::OK, status, "{shown}");
+        assert_eq!(
+            json!([{ "client_id": "app", "client_name": "Synthetic App", "stops": stops }]),
+            shown["apps"],
+            "{refresh}"
+        );
+        holds_answer(
+            &case,
+            ("get", "/interaction/challenges/{challenge}"),
+            (status, shown),
+        )
+        .await;
+        case.smart.stop().await;
+    }
+}
+
+#[tokio::test]
+async fn a_logout_with_no_hint_lists_no_app() {
+    let case = Case::start().await;
+    let ui = case.token("ui", "system/interaction").await;
+    id_token(&case, &ui, SCOPE).await;
+    let (status, headers, page) = case.smart.get("/logout", None).await;
+    assert_eq!(StatusCode::SEE_OTHER, status, "never the page: {page}");
+    let challenge = param(&location(&headers), "challenge").expect("a challenge");
+    let (status, _, shown) = case.api(&route(&challenge, ""), Some(&ui), None).await;
+    assert_eq!(StatusCode::OK, status, "{shown}");
+    assert_eq!(json!(false), shown["person_known"]);
+    assert_eq!(
+        json!([]),
+        shown["apps"],
+        "an unknown person's apps stay unnamed"
+    );
     case.smart.stop().await;
 }
