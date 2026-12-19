@@ -6,10 +6,10 @@
 //! live authorization request becomes an `error` challenge, the no-scope
 //! fault with the roles that would grant a scope and the way back to the
 //! app with `access_denied` (RFC 6749 §4.1.2.1); a fault with no such
-//! request stays the built-in page. No specification governs the API: our
-//! own design.
+//! request, and every fault at the return, goes to the UI's error page with
+//! its code alone. No specification governs the API: our own design.
 
-use super::interaction::{Case, route};
+use super::interaction::{Case, error_code, route};
 use super::interaction_context::holds_answer;
 use super::*;
 
@@ -84,16 +84,15 @@ async fn a_person_without_a_granting_role_gets_the_no_scope_challenge() {
 }
 
 #[tokio::test]
-async fn a_fault_of_a_live_request_is_a_challenge_and_one_without_is_the_page() {
+async fn a_fault_of_a_live_request_is_a_challenge_and_one_without_is_the_error_page() {
     let case = Case::start().await;
     let ui = case.token("ui", "system/interaction").await;
-    let (status, headers, page) = case.smart.get("/consent", None).await;
+    let (status, headers, _) = case.smart.get("/consent", None).await;
     assert_eq!(
-        StatusCode::NOT_FOUND,
-        status,
-        "no request, so the built-in page"
+        "lapsed",
+        error_code(status, &headers),
+        "no request, so the error page"
     );
-    assert!(headers.get(header::LOCATION).is_none(), "{page}");
 
     let (cookie, back) = case_login(&case).await;
     assert_eq!("/consent", back.path());
@@ -106,6 +105,30 @@ async fn a_fault_of_a_live_request_is_a_challenge_and_one_without_is_the_page() 
     assert_eq!(json!("bad_request"), shown["error"]);
     assert_eq!(json!([]), shown["roles"]);
     assert_eq!(Value::Null, shown["redirect_to"]);
+    case.smart.stop().await;
+}
+
+#[tokio::test]
+async fn a_fault_with_no_request_goes_to_the_error_page_with_its_code() {
+    let case = Case::start().await;
+    for (path, code) in [
+        (
+            authorize_path(&[("client_id", "synthetic-unknown")]),
+            "unknown_client",
+        ),
+        (
+            authorize_path(&[("redirect_uri", "https://elsewhere.example.org/cb")]),
+            "unknown_redirect",
+        ),
+        (String::from("/interaction/return"), "bad_request"),
+        (
+            String::from("/interaction/return?verifier=synthetic-unknown"),
+            "lapsed",
+        ),
+    ] {
+        let (status, headers, _) = case.smart.get(&path, None).await;
+        assert_eq!(code, error_code(status, &headers), "{path}");
+    }
     case.smart.stop().await;
 }
 

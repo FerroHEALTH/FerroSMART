@@ -246,8 +246,15 @@ UI with a challenge of kind `error` in place of its own error page:
 
 `error` names the fault. On `no_scope`, `roles` names the roles that would
 grant a scope the app asked for, and `redirect_to` sends the browser back
-to the app with `access_denied`. A failure with no request in the browser
-still shows FerroSMART's own page.
+to the app with `access_denied`.
+
+A failure with no live request in the browser, and every failure when the
+browser comes back to `/interaction/return`, goes to your UI's error page:
+`error` beside your `url`, with the fault's code alone as `code`. With
+`url = "https://ui.example.org/interaction"`, a lapsed request lands on
+`https://ui.example.org/error?code=lapsed`. The codes are `unknown_client`,
+`unknown_redirect`, `lapsed`, `other_browser`, `bad_request`,
+`no_own_record`, `assurance`, `refused`, `server_error` and `no_scope`.
 
 ## Logout
 

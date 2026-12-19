@@ -10,7 +10,7 @@
 
 use ferrosmart::logout::end_session::LOGOUT_COOKIE;
 
-use super::interaction::{Case, Over, recorded, route};
+use super::interaction::{Case, Over, error_code, recorded, route};
 use super::interaction_context::holds_answer;
 use super::*;
 
@@ -163,8 +163,12 @@ async fn an_accepted_logout_goes_on_to_the_upstream_logout() {
         .await;
     assert_eq!(StatusCode::OK, status, "{decided}");
     let redirect_to = decided.get("redirect_to").expect("a redirect_to");
-    let (status, _) = back(&case, redirect_to, None).await;
-    assert_eq!(StatusCode::FORBIDDEN, status, "another browser");
+    let (status, headers) = back(&case, redirect_to, None).await;
+    assert_eq!(
+        "other_browser",
+        error_code(status, &headers),
+        "another browser"
+    );
     let (status, headers) = back(&case, redirect_to, Some(&cookie)).await;
     assert_eq!(StatusCode::SEE_OTHER, status);
     let upstream = location(&headers);
@@ -174,8 +178,12 @@ async fn an_accepted_logout_goes_on_to_the_upstream_logout() {
             .starts_with(&case.smart.provider.server.uri()),
         "on to the provider's logout: {upstream}"
     );
-    let (status, _) = back(&case, redirect_to, Some(&cookie)).await;
-    assert_eq!(StatusCode::NOT_FOUND, status, "a verifier is used once");
+    let (status, headers) = back(&case, redirect_to, Some(&cookie)).await;
+    assert_eq!(
+        "lapsed",
+        error_code(status, &headers),
+        "a verifier is used once"
+    );
     let (status, _, _) = case.api(&route(&challenge, ""), Some(&ui), None).await;
     assert_eq!(StatusCode::NOT_FOUND, status, "a used challenge");
     assert!(

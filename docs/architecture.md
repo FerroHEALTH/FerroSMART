@@ -5809,7 +5809,8 @@ sequenceDiagram
 ```
 
 - **The configuration.** `[ferrosmart.interaction]` names the UI's `url`,
-  an `https` URL with no fragment (`rfc6749 §3.1`), and its `client_id`.
+  an `https` URL with no fragment (`rfc6749 §3.1`), and its `client_id`;
+  the UI's error page is `error` beside `url` (The error pages).
   Without the table the built-in pages answer. The UI's back end calls as
   that client: an administrator's registration with `private_key_jwt`,
   the client credentials grant and `system/interaction` in its ceiling,
@@ -5924,8 +5925,14 @@ sequenceDiagram
   metadata, and on the no-scope page (13.6 item 5) the roles that would
   grant a scope and a `redirect_to` that sends `access_denied` to the app
   (`rfc6749 §4.1.2.1`). A fault with no live request, or whose challenge
-  cannot be stored, is the built-in page; so is a fault at the return,
-  which answers the verifier. The no-scope request is kept, its upstream
+  cannot be stored, and every fault at the return, which answers a
+  verifier and no request, go to the UI's error page: a `303` with
+  `no-store` and `Referrer-Policy: no-referrer` to `error` resolved
+  against the UI's `url` (`rfc3986 §5.2`), with the fault's code alone as
+  `code` and never a client name, a subject or a detail. The console
+  serves `/interaction` and `/error` side by side, so
+  `https://console.example.org/interaction` sends a fault to
+  `https://console.example.org/error?code=lapsed`. The no-scope request is kept, its upstream
   `state` replaced so no login answer finds it again, for the challenge
   that ends it; it lapses with its 600 s. An `error` challenge takes no
   accept, reject, search or login.

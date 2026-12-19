@@ -97,11 +97,12 @@ pub(super) async fn challenge_url(
     Ok(url)
 }
 
-/// The layer that turns a fault page into an `error` challenge for the UI.
+/// The layer that sends a fault page to the UI.
 ///
-/// It does so when the browser's request cookie names a live authorization
-/// request; every other response, and a fault with no such request or whose
-/// challenge cannot be stored, goes out as it is.
+/// When the browser's request cookie names a live authorization request,
+/// the fault becomes an `error` challenge; a fault with no such request, or
+/// whose challenge cannot be stored, goes to the UI's error page with its
+/// code alone. Every other response goes out as it is.
 pub async fn faults(
     State(state): State<Arc<AppState>>,
     request: axum::extract::Request,
@@ -109,15 +110,24 @@ pub async fn faults(
 ) -> Response {
     let id = cookie(request.headers(), COOKIE);
     let response = next.run(request).await;
-    let (Some(ui), Some(id), Some(faulted)) = (
+    let (Some(ui), Some(faulted)) = (
         &state.settings().interaction,
-        id,
         response.extensions().get::<pages::Faulted>(),
     ) else {
         return response;
     };
-    let Ok(Some(pending)) = state.store().pending(&id).await else {
-        return response;
+    let pending = match id {
+        Some(id) => match state.store().pending(&id).await {
+            Ok(pending) => pending,
+            Err(error) => {
+                tracing::warn!(error = %ferrohealth_server::run::chain(&error), "the request of a fault could not be read");
+                None
+            }
+        },
+        None => None,
+    };
+    let Some(pending) = pending else {
+        return error_page(ui, faulted.error);
     };
     let detail = json!({
         "error": faulted.error,
@@ -128,28 +138,65 @@ pub async fn faults(
         Ok(url) => see_other(url.as_str()),
         Err(error) => {
             tracing::warn!(error = %ferrohealth_server::run::chain(error.as_ref()), "no error challenge could be stored");
-            response
+            error_page(ui, faulted.error)
         }
     }
 }
 
-/// `GET {issuer}/interaction/return?verifier=<v>`: the browser back from
-/// the UI with the verifier of its decision.
+/// Returns `response`, or the `303` to the UI's error page when an external
+/// UI answers and `response` is a fault page.
 ///
-/// An unknown, expired or used verifier is the page that says the request
-/// lapsed; a browser without the request's cookie is refused before the
-/// verifier is used, so the browser that began the request can still
-/// return with it.
+/// The return answers a verifier, never a live request, so its faults take
+/// no `error` challenge.
+fn sent_to_ui(state: &AppState, response: Response) -> Response {
+    match (
+        &state.settings().interaction,
+        response.extensions().get::<pages::Faulted>(),
+    ) {
+        (Some(ui), Some(faulted)) => error_page(ui, faulted.error),
+        _ => response,
+    }
+}
+
+/// Returns the `303` to the error page of the UI `ui` with the fault's
+/// `code` alone in the query, never a client name, a subject or a detail.
+/// No specification governs the page: our own design.
+fn error_page(ui: &Interaction, code: &str) -> Response {
+    let mut url = ui.error_url.clone();
+    url.query_pairs_mut().append_pair("code", code);
+    see_other(url.as_str())
+}
+
+/// `GET {issuer}/interaction/return?verifier=<v>`: the browser back from
+/// the UI with the verifier of its decision; with an external UI, a fault
+/// goes to the UI's error page.
 pub async fn interaction_return(
     State(state): State<Arc<AppState>>,
     Connected(from): Connected,
     headers: HeaderMap,
     RawQuery(query): RawQuery,
 ) -> Response {
-    let Some(hash) = presented(query.as_deref()).map(|verifier| sha256(&verifier)) else {
-        return pages::fault(&state, Fault::BadRequest);
+    let response = come_back(&state, from, &headers, query.as_deref()).await;
+    sent_to_ui(&state, response)
+}
+
+/// Answers the browser back from the UI with the verifier of its decision
+/// in the raw `query`.
+///
+/// An unknown, expired or used verifier is the page that says the request
+/// lapsed; a browser without the request's cookie is refused before the
+/// verifier is used, so the browser that began the request can still
+/// return with it.
+async fn come_back(
+    state: &AppState,
+    from: std::net::IpAddr,
+    headers: &HeaderMap,
+    query: Option<&str>,
+) -> Response {
+    let Some(hash) = presented(query).map(|verifier| sha256(&verifier)) else {
+        return pages::fault(state, Fault::BadRequest);
     };
-    let returned = match found(&state, state.store().verified(&hash).await) {
+    let returned = match found(state, state.store().verified(&hash).await) {
         Ok(returned) => returned,
         Err(response) => return *response,
     };
@@ -160,34 +207,34 @@ pub async fn interaction_return(
         Target::Logout(id) => (id.as_str(), crate::logout::end_session::LOGOUT_COOKIE),
     };
     let ours =
-        cookie(&headers, named).is_some_and(|id| constant_eq(id.as_bytes(), target.as_bytes()));
+        cookie(headers, named).is_some_and(|id| constant_eq(id.as_bytes(), target.as_bytes()));
     if !ours {
-        return pages::fault(&state, Fault::OtherBrowser);
+        return pages::fault(state, Fault::OtherBrowser);
     }
     match state.store().use_verifier(&hash).await {
         Ok(true) => {}
-        Ok(false) => return pages::fault(&state, Fault::Lapsed),
-        Err(error) => return pages::server_error(&state, &error),
+        Ok(false) => return pages::fault(state, Fault::Lapsed),
+        Err(error) => return pages::server_error(state, &error),
     }
     if let Target::Logout(id) = &returned.target {
         let confirmed = returned.decision.choice == Choice::Accept;
-        return crate::logout::end_session::concluded(&state, id, confirmed, from).await;
+        return crate::logout::end_session::concluded(state, id, confirmed, from).await;
     }
     if returned.decision.choice == Choice::Login {
-        return log_in(&state, target, returned.decision.upstream.as_deref()).await;
+        return log_in(state, target, returned.decision.upstream.as_deref()).await;
     }
-    let pending = match found(&state, state.store().finish(target).await) {
+    let pending = match found(state, state.store().finish(target).await) {
         Ok(pending) => pending,
         Err(response) => return *response,
     };
-    let back = Back::of(&state, &pending);
+    let back = Back::of(state, &pending);
     let stepped_up = super::step_up::refusal(returned.detail.as_ref());
     let decision = returned.decision;
     let mut response = match decision.choice {
         Choice::Accept => {
             let code = decision.basis.as_deref().unwrap_or("page");
             let Some(basis) = Basis::of(code, decision.remember) else {
-                return pages::fault(&state, Fault::Server);
+                return pages::fault(state, Fault::Server);
             };
             // NOTE: docs/architecture.md §13.6 item 6, a code on another basis than the
             // person's decision grants every scope offered.
@@ -198,13 +245,13 @@ pub async fn interaction_return(
             };
             let kept: Vec<&str> = kept.into_iter().filter(|scope| !scope.is_empty()).collect();
             let through = Some(decision.interaction_client.as_str());
-            approve(&state, &pending, &kept, basis, &back, from, through).await
+            approve(state, &pending, &kept, basis, &back, from, through).await
         }
-        Choice::Login => pages::fault(&state, Fault::Server),
+        Choice::Login => pages::fault(state, Fault::Server),
         // NOTE: docs/architecture.md §13.28, a step-up the person turns down ends the
         // request with the refusal of the check that found the login too weak.
         Choice::Reject if pending.purpose == Purpose::Manage => {
-            pages::fault(&state, Fault::Assurance)
+            pages::fault(state, Fault::Assurance)
         }
         Choice::Reject if let Some(refusal) = stepped_up => back.deny(refusal),
         Choice::Reject => {
@@ -220,7 +267,7 @@ pub async fn interaction_return(
             })
         }
     };
-    set_cookie(&state, &mut response, COOKIE, "", 0);
+    set_cookie(state, &mut response, COOKIE, "", 0);
     response
 }
 
@@ -256,4 +303,73 @@ fn presented(query: Option<&str>) -> Option<String> {
         .get("verifier")
         .filter(|value| !value.is_empty())
         .map(str::to_owned)
+}
+
+#[cfg(test)]
+mod tests {
+    use http::{StatusCode, header};
+
+    use super::{Interaction, error_page};
+    use crate::pages::Fault;
+
+    /// Returns `fault`; the match names every marker, so a new one stops the
+    /// build until it joins the list of the case.
+    fn every(fault: Fault) -> Fault {
+        match fault {
+            Fault::UnknownClient
+            | Fault::UnknownRedirect
+            | Fault::Lapsed
+            | Fault::OtherBrowser
+            | Fault::BadRequest
+            | Fault::NoOwnRecord
+            | Fault::Assurance
+            | Fault::Refused
+            | Fault::Server => fault,
+        }
+    }
+
+    #[test]
+    fn every_fault_goes_to_the_error_page_beside_the_ui_with_its_code_alone() {
+        let url = url::Url::parse("https://console.example.org/smart/interaction").expect("a URL");
+        let ui = Interaction {
+            error_url: url.join("error").expect("the error page"),
+            url,
+            client_id: String::from("ui"),
+        };
+        let faults = [
+            Fault::UnknownClient,
+            Fault::UnknownRedirect,
+            Fault::Lapsed,
+            Fault::OtherBrowser,
+            Fault::BadRequest,
+            Fault::NoOwnRecord,
+            Fault::Assurance,
+            Fault::Refused,
+            Fault::Server,
+        ];
+        let codes = faults.map(|fault| every(fault).code());
+        for code in codes.into_iter().chain(["no_scope"]) {
+            let response = error_page(&ui, code);
+            assert_eq!(StatusCode::SEE_OTHER, response.status(), "{code}");
+            let headers = response.headers();
+            assert_eq!(
+                Some(format!("https://console.example.org/smart/error?code={code}").as_str()),
+                headers
+                    .get(header::LOCATION)
+                    .and_then(|value| value.to_str().ok()),
+            );
+            assert_eq!(
+                Some("no-store"),
+                headers
+                    .get(header::CACHE_CONTROL)
+                    .and_then(|value| value.to_str().ok())
+            );
+            assert_eq!(
+                Some("no-referrer"),
+                headers
+                    .get(header::REFERRER_POLICY)
+                    .and_then(|value| value.to_str().ok())
+            );
+        }
+    }
 }

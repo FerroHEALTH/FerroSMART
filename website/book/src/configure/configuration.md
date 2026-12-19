@@ -238,7 +238,7 @@ FerroSMART draws its own consent page.
 
 | Key | What it is |
 |---|---|
-| `url` | Where the browser goes with `?challenge=`: an `https` URL with no fragment |
+| `url` | Where the browser goes with `?challenge=`: an `https` URL with no fragment. A fault with no live request goes to `error` beside it, with `?code=` |
 | `client_id` | The UI's client: an administrator's `private_key_jwt` client with the client credentials grant and `system/interaction` in its ceiling |
 
 ## `[[ferrosmart.assertion_issuer]]`
