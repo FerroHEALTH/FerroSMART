@@ -18,7 +18,7 @@ use crate::http::middleware::content_security_policy::ImageSource;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::interaction::{Allowance, Challenge, Choice, Document, Interaction, InteractionError};
 use crate::preferences::{Locale, Preferences};
-use crate::views::{App, ConsentPage, LogoutConfirm, Refused, SignIn};
+use crate::views::{App, ConsentPage, LogoutConfirm, Refused, SignIn, StepUp};
 
 /// The query FerroSMART sends the browser with.
 #[laravel::query]
@@ -112,6 +112,28 @@ pub async fn login(
         upstream: &input.upstream,
     };
     pass_on(&interaction, &input.challenge, choice).await
+}
+
+/// The person turning a step-up down.
+#[laravel::input]
+#[validate(anyone)]
+#[derive(Debug)]
+pub struct StepUpInput {
+    /// The challenge the page was drawn for.
+    #[validate(required.message("challenge"))]
+    challenge: String,
+}
+
+/// `POST /interaction/step-up`: the person turns down a stronger login,
+/// and FerroSMART tells the app the login was too weak (13.28).
+///
+/// # Errors
+/// Fails validation when the input names no challenge.
+pub async fn step_up(
+    interaction: Inject<Interaction>,
+    Valid(input): Valid<StepUpInput>,
+) -> laravel::Result<Outcome> {
+    pass_on(&interaction, &input.challenge, Choice::Reject).await
 }
 
 /// `POST /interaction/logout`: passes the person's decision on a logout on.
@@ -211,7 +233,15 @@ fn page(challenge: &Challenge, document: Document, request: &Request) -> Page {
                 .as_deref()
                 .and_then(|locales| locales.split(' ').find_map(Locale::parse));
             let locale = language(request, asked);
+            let step = login.step_up;
             let sign_in = SignIn::new(challenge, login, images);
+            if let Some(step) = step {
+                let step_up = StepUp::new(sign_in, step);
+                return inertia::render(
+                    "Auth/StepUp",
+                    props! { stepUp => step_up, locale => locale },
+                );
+            }
             inertia::render(
                 "Auth/SignIn",
                 props! { signIn => sign_in, locale => locale },

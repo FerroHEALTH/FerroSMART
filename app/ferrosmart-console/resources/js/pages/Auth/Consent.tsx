@@ -100,10 +100,12 @@ export default function Consent({ consent }: Readonly<{ consent: ConsentProps }>
                                     >
                                         {scope.words}
                                     </FieldLabel>
-                                    {scope.operations.length > 0 ? (
-                                        <FieldDescription>{t.operations(scope.operations)}</FieldDescription>
-                                    ) : null}
                                 </FieldContent>
+                                {scope.operations.length > 0 ? (
+                                    <span className="shrink-0 text-right text-sm text-muted-foreground">
+                                        {t.operations(scope.operations)}
+                                    </span>
+                                ) : null}
                             </Field>
                         ))}
                     </FieldGroup>
