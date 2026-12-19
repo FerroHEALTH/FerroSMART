@@ -108,6 +108,34 @@ pub enum Protocol {
     Openid4vp,
 }
 
+/// Where a wallet presentation stands (13.34, The EUDI Wallet).
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum PresentationState {
+    /// The wallet has not presented yet.
+    Waiting,
+    /// The response URI admitted the wallet's presentation.
+    Presented,
+}
+
+/// The wallet presentation a `login` challenge waits for once the person
+/// chose the EUDI Wallet.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct Presentation {
+    /// The wallet provider chosen.
+    pub upstream: String,
+    /// Where it stands.
+    pub state: PresentationState,
+    /// The link that invokes the wallet on this device (OpenID4VP 1.0
+    /// §5.10).
+    pub link: Option<String>,
+    /// FerroSMART's page that offers the wallet through the Digital
+    /// Credentials API (HAIP 1.0 §5.2), when the entry does.
+    pub page: Option<String>,
+    /// The claims the wallet is asked for.
+    pub claims: Vec<String>,
+}
+
 /// The choice of a provider, before the person logs in (13.34, The chooser).
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 pub struct LoginChallenge {
@@ -121,6 +149,10 @@ pub struct LoginChallenge {
     /// the request needs (13.28), and only stronger providers are offered.
     #[serde(default)]
     pub step_up: Option<StepUpDocument>,
+    /// The wallet presentation, once the person chose the EUDI Wallet.
+    pub presentation: Option<Presentation>,
+    /// When the request lapses, in seconds since the epoch.
+    pub expires_at: i64,
 }
 
 /// An eIDAS level of assurance (Regulation (EU) No 910/2014 Article 8(2)).
@@ -470,10 +502,31 @@ pub enum Document {
     Manage(ManageChallenge),
 }
 
-/// FerroSMART's answer to a choice.
+/// FerroSMART's answer to a choice: where the browser goes, or, for the
+/// EUDI Wallet, the links that begin its presentation, which the challenge
+/// reports again (13.34, The EUDI Wallet).
 #[derive(Debug, Deserialize)]
-struct Redirect {
-    redirect_to: String,
+#[serde(untagged)]
+enum Answer {
+    Redirect {
+        redirect_to: String,
+    },
+    Wallet {
+        #[expect(
+            dead_code,
+            reason = "the challenge reports the links again, so only the member's presence is read"
+        )]
+        wallet: serde::de::IgnoredAny,
+    },
+}
+
+/// Where a choice leads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Next {
+    /// The browser goes on to this URL.
+    Away(Url),
+    /// The wallet presentation began; the challenge waits for it.
+    Wallet,
 }
 
 /// A person's choice on a challenge.
@@ -780,8 +833,8 @@ impl Interaction {
             .map(drop)
     }
 
-    /// Posts `choice` on `challenge` and reads the `redirect_to` FerroSMART
-    /// answers.
+    /// Posts `choice` on `challenge` and reads where FerroSMART answers it
+    /// leads.
     ///
     /// # Errors
     /// As [`Interaction::challenge`], and [`InteractionError::Refused`]
@@ -790,20 +843,25 @@ impl Interaction {
         &self,
         challenge: &Challenge,
         choice: Choice<'_>,
-    ) -> Result<Url, InteractionError> {
+    ) -> Result<Next, InteractionError> {
         let (tail, body) = match choice {
             Choice::Login { upstream } => ("login", Some(Body::Login(LoginChoice { upstream }))),
             Choice::Accept => ("accept", None),
             Choice::Allow(allowance) => ("accept", Some(Body::Allow(allowance))),
             Choice::Reject => ("reject", None),
         };
-        let redirect = self
+        let answer = self
             .post(self.url(challenge, Some(tail)), body.as_ref())
             .await?
-            .json::<Redirect>()
+            .json::<Answer>()
             .await
             .map_err(InteractionError::Decode)?;
-        Url::parse(&redirect.redirect_to).map_err(InteractionError::Redirect)
+        match answer {
+            Answer::Redirect { redirect_to } => Url::parse(&redirect_to)
+                .map(Next::Away)
+                .map_err(InteractionError::Redirect),
+            Answer::Wallet { .. } => Ok(Next::Wallet),
+        }
     }
 }
 

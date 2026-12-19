@@ -18,7 +18,7 @@ use url::Url;
 use crate::http::middleware::content_security_policy::ImageSource;
 use crate::interaction::{
     Challenge, ClientDisplay, ConsentChallenge, Fault, Level, LoginChallenge, LogoutChallenge,
-    Protocol, RegisteredBy, StepUpDocument,
+    Presentation, PresentationState, Protocol, RegisteredBy, StepUpDocument,
 };
 
 /// The app a page names, from its RFC 7591 §2 display metadata.
@@ -104,6 +104,53 @@ impl SignIn {
                     label: upstream.label,
                 })
                 .collect(),
+        }
+    }
+}
+
+/// The EUDI Wallet sign-in's props, once the person chose the wallet (13.34,
+/// The EUDI Wallet).
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct WalletSignIn {
+    /// The app that asked, or none for a management visit.
+    pub app: Option<App>,
+    /// The words the deployment gave the wallet provider.
+    pub label: String,
+    /// Where the presentation stands.
+    pub state: PresentationState,
+    /// The link that invokes the wallet on this device.
+    pub link: Option<String>,
+    /// FerroSMART's page for the Digital Credentials API, when offered.
+    pub page: Option<String>,
+    /// The claims the wallet is asked for, by name.
+    pub claims: Vec<String>,
+    /// When the request lapses, in seconds since the epoch.
+    pub expires_at: i64,
+}
+
+impl WalletSignIn {
+    /// The wallet sign-in of `document`'s `presentation`, its logo
+    /// admitted by `images`.
+    #[must_use]
+    pub fn new(
+        document: LoginChallenge,
+        presentation: Presentation,
+        images: Option<&ImageSource>,
+    ) -> Self {
+        let label = document
+            .upstreams
+            .into_iter()
+            .find(|upstream| upstream.name == presentation.upstream)
+            .map_or(presentation.upstream, |upstream| upstream.label);
+        Self {
+            app: document.client.map(|client| App::new(client, images)),
+            label,
+            state: presentation.state,
+            link: presentation.link,
+            page: presentation.page,
+            claims: presentation.claims,
+            expires_at: document.expires_at,
         }
     }
 }

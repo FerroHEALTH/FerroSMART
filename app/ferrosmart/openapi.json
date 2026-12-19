@@ -3075,7 +3075,9 @@
                 "required": [
                   "upstream",
                   "state",
-                  "link"
+                  "link",
+                  "page",
+                  "claims"
                 ],
                 "properties": {
                   "upstream": {
@@ -3097,6 +3099,21 @@
                     ],
                     "format": "uri",
                     "description": "The link that invokes the wallet on the same device."
+                  },
+                  "page": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uri",
+                    "description": "FerroSMART's `/wallet` page, which offers the wallet through the Digital Credentials API (HAIP 1.0 §5.2), when the entry does."
+                  },
+                  "claims": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The claims the wallet is asked for, by their SD-JWT VC names."
                   }
                 }
               }

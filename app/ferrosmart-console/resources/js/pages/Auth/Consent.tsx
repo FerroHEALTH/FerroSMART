@@ -101,8 +101,16 @@ export default function Consent({ consent }: Readonly<{ consent: ConsentProps }>
     }));
     const hint = step === 'patient' ? t.picker.searchLogged : patientId ? t.picker.logged : t.consent.logged;
     return (
-        <AuthLayout {...useAuthFrame()} hint={hint}>
-            {steps.length > 1 ? <Stepper label={t.picker.steps} steps={stepper} /> : null}
+        <AuthLayout
+            {...useAuthFrame()}
+            hint={hint}
+            size="lg"
+            above={
+                steps.length > 1 ? (
+                    <Stepper label={t.picker.steps} steps={stepper} orientation="horizontal" />
+                ) : undefined
+            }
+        >
             {step === 'patient' && picker ? (
                 <>
                     <Head title={t.picker.patientTitle} />
