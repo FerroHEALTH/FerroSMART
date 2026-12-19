@@ -41,14 +41,14 @@ export default function LogoutConfirm({ confirm }: Readonly<{ confirm: LogoutCon
                             key={`${index}-${app.name}`}
                             role="listitem"
                             size="sm"
-                            className="flex-nowrap rounded-none border-0 not-last:border-b not-last:border-border"
+                            className="flex-nowrap gap-3 rounded-none border-0 not-last:border-b not-last:border-border"
                         >
                             <ItemContent className="min-w-0">
                                 <ItemTitle className="line-clamp-none text-muted-foreground font-normal">
                                     {app.name}
                                 </ItemTitle>
                             </ItemContent>
-                            <span className="shrink-0 text-sm">{app.stops ? t.stops : t.keeps}</span>
+                            <span className="max-w-1/2 text-right text-sm">{app.stops ? t.stops : t.keeps}</span>
                         </Item>
                     ))}
                 </ItemGroup>
