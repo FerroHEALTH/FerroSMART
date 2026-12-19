@@ -179,9 +179,12 @@ async fn refused(
 async fn a_standalone_launch_at_a_paired_openehr_base_picks_the_patient_and_their_ehr() {
     let platform = platform_holding(RECORD, SYSTEM).await;
     let smart = &platform.smart;
-    let (_, status, answer) = choose(&platform).await;
+    let ((cookie, _), status, answer) = choose(&platform).await;
     assert_eq!(StatusCode::OK, status, "{answer}");
-    let back = Url::parse(answer["redirect_to"].as_str().expect("a redirect_to")).expect("a URL");
+    let redirect_to = answer.get("redirect_to").expect("a redirect_to");
+    let (status, headers) = smart.back(redirect_to, Some(&cookie)).await;
+    assert_eq!(StatusCode::SEE_OTHER, status, "back to the app");
+    let back = location(&headers);
     let body = smart.redeem(&back).await;
     // NOTE: SMART on openEHR draft, Context Selection, `launch/patient` asks for
     // "both FHIR Patient resource and corresponding openEHR EHR instance".
