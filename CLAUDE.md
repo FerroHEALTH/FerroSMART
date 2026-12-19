@@ -281,9 +281,15 @@ upstream terms, recorded beside them.
 
 - Rules: `writing-style`, `rust-style`, `reliability`, `comments`, `testing`,
   `spec-adherence`, `vendored-inputs`, `ci-cd`, `crates-publishing`,
-  `changelog`,
-  `issue-workflow`, `issue-relationships`, `project-board`.
-- Agents: `implementer`, `spec-researcher`. Skills: `next-task`,
-  `phase-done`, `phase-status`.
+  `changelog`, `issue-workflow`, `issue-relationships`, `project-board`,
+  and `console-laravel`, the playbook of the console.
+- Agents: `implementer`, `spec-researcher`, `ui-implementer`,
+  `ui-reviewer`. Skills: `next-task`, `phase-done`, `phase-status`, the
+  Laravel for Rust skills (verbatim in `.agents/skills/`, linked into
+  `.claude/skills/`) and the family console skills.
+- `AGENTS.md` and `.claude/rules/console-laravel.md` come from FerroUI's
+  agent kit (`agent-kit/` at the release the console pins), and its hooks
+  `framework_skills_guard.sh`, `format_edit.sh` and
+  `console_pins_guard.sh` are registered in `.claude/settings.json`.
 - Memory: `.claude/memory/MEMORY.md` is the index; every learning is a
   tracked file there.
