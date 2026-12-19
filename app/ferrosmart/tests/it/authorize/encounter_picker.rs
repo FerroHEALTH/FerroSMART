@@ -214,8 +214,9 @@ async fn a_standalone_launch_picks_an_encounter_of_the_chosen_patient() {
             .is_some_and(|scope| scope.split(' ').any(|scope| scope == "launch/encounter")),
         "{body}"
     );
-    // The patient search, the encounter listing's patient read and encounter
-    // search, and the accept's patient and encounter reads, each as the person.
+    // The patient search, the encounter listing's encounter search, and the
+    // accept's patient and encounter reads, each as the person: the listing
+    // reads no patient, which the accept reads before it takes the choice.
     let shown = seen.lock().expect("held").clone();
     let scopes: Vec<&str> = shown
         .iter()
@@ -223,7 +224,6 @@ async fn a_standalone_launch_picks_an_encounter_of_the_chosen_patient() {
         .collect();
     assert_eq!(
         vec![
-            "user/Patient.rs",
             "user/Patient.rs",
             "user/Encounter.rs",
             "user/Patient.rs",
