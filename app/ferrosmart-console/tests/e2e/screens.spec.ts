@@ -188,3 +188,20 @@ test('the picker walks the patient, the encounter and the decision, and Allow go
     await page.getByRole('button', { name: 'Allow', exact: true }).click();
     await expect(page).toHaveURL('http://127.0.0.1:18080/returned');
 });
+
+test('the wallet sign-in waits for the wallet on this device', async ({ page }) => {
+    await page.goto(challenge('wallet'));
+    await expect(page.getByRole('heading', { level: 1, name: 'Sign in with your EUDI Wallet' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Open wallet on this device' })).toHaveAttribute(
+        'href',
+        'http://127.0.0.1:18080/wallet',
+    );
+    await expect(page.locator('canvas, svg[aria-label*="QR"]')).toHaveCount(0);
+    await capture(page, 'wallet');
+});
+
+test('the wallet sign-in says when the wallet presented', async ({ page }) => {
+    await page.goto(challenge('presented'));
+    await expect(page.getByRole('heading', { level: 1, name: 'Your wallet shared your data' })).toBeVisible();
+    await capture(page, 'wallet-presented');
+});

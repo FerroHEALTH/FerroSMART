@@ -5563,14 +5563,18 @@ the issuer's origin, and with no `response_uri` and no `state`
 answer to `POST {issuer}/wallet/dc`, in the browser that began the request,
 with the page's form token. The presentation is checked as above, with the
 Key Binding JWT's `aud` set to `origin:` and the page's origin, never the
-client identifier (`openid4vp` Appendix A.4, B.3.6). The answer takes the
-nonce the same way, so a presentation is admitted once whichever lane
-carries it. A refusal or a wallet's error there ends the request with
-`access_denied` for the app and is recorded. The page's `form-action`
-names the app's origin, since that redirect follows the post (CSP Level 3
-§6.4.2). A browser without the API, or a person who cancels its dialog,
-follows the link. With `digital_credentials_api` off, the browser goes
-straight to the wallet endpoint.
+client identifier (`openid4vp` Appendix A.4, B.3.6). The page stays on
+FerroSMART when an external UI draws the sign-in (13.34): the Wallet
+compares `expected_origins` to the Origin of the page that calls the API
+(`openid4vp` Appendix A.2), so the UI links to the page and never calls
+the API itself. The answer takes the nonce the same way, so a
+presentation is admitted once whichever lane carries it. A refusal or a
+wallet's error there ends the request with `access_denied` for the app
+and is recorded. The page's `form-action` names the app's origin, since
+that redirect follows the post (CSP Level 3 §6.4.2). A browser without
+the API, or a person who cancels its dialog, follows the link. With
+`digital_credentials_api` off, the browser goes straight to the wallet
+endpoint.
 
 **The list of PID providers.** Implementing Regulation (EU) 2024/2980
 Art 5(2), as amended by 2026/1731, has the Commission publish the list of
@@ -5891,17 +5895,19 @@ sequenceDiagram
   once and answers, in place of `redirect_to`, the link that invokes the
   wallet on the same device (`openid4vp §5.10`) and, where the entry
   offers the Digital Credentials API, FerroSMART's `/wallet` page (`haip
-  §5.2`). The challenge stays live and reports the presentation's state,
-  `waiting` until the response URI admitted it, then `presented`. The
-  wallet's `redirect_uri` with its response code returns the browser to
-  `/wallet/complete`, which checks the request cookie (`openid4vp §8.2`,
-  `§13.3`, `§14.2`; `haip §5.1`); the presentation checks of 13.32 are
-  unchanged. No cross-device flow (a QR code) is offered for a remote
-  login, a security decision (owner on #833): `haip §5.1` recommends the
-  same-device flow alone where the Verifier relies on session binding, and
-  the response-code protection of `openid4vp §14.2` "is not applicable to
-  cross-device scenarios", so a relayed QR code would let a victim's PID log
-  in an attacker's browser, which holds the request cookie.
+  §5.2`). The challenge stays live and reports the presentation: its
+  state, `waiting` until the response URI admitted it, then `presented`,
+  the link, the `/wallet` page when the entry offers it, and the claims
+  asked for. The wallet's `redirect_uri` with its response code returns
+  the browser to `/wallet/complete`, which checks the request cookie
+  (`openid4vp §8.2`, `§13.3`, `§14.2`; `haip §5.1`); the presentation
+  checks of 13.32 are unchanged. No cross-device flow (a QR code) is
+  offered for a remote login, a security decision (owner on #833): `haip
+  §5.1` recommends the same-device flow alone where the Verifier relies on
+  session binding, and the response-code protection of `openid4vp §14.2`
+  "is not applicable to cross-device scenarios", so a relayed QR code
+  would let a victim's PID log in an attacker's browser, which holds the
+  request cookie.
 - **The error pages** (#828). Every fault page carries a typed marker, and
   one response layer on the browser routes turns a marked page into an
   `error` challenge when the browser's request cookie names a live

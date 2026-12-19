@@ -308,6 +308,19 @@ impl WalletUpstream {
         self.digital_credentials_api
     }
 
+    /// Returns the login page that offers the wallet through the Digital
+    /// Credentials API, when it does (HAIP 1.0 §5.2).
+    #[must_use]
+    pub fn page(&self) -> Option<&Url> {
+        self.digital_credentials_api.then_some(&self.page)
+    }
+
+    /// Returns the claims asked for of an SD-JWT VC, by name.
+    #[must_use]
+    pub fn claims(&self) -> &[String] {
+        &self.claims
+    }
+
     /// Returns the URI the wallet posts its response to.
     #[must_use]
     pub fn response_uri(&self) -> &str {

@@ -52,3 +52,9 @@ mod step_up;
     reason = "the stub FerroSMART answers JSON documents written inline, a test's wire seam"
 )]
 mod support;
+#[cfg(test)]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the stub FerroSMART answers JSON documents written inline, a test's wire seam"
+)]
+mod wallet;
