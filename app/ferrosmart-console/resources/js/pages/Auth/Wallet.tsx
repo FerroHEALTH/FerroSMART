@@ -74,7 +74,7 @@ export default function Wallet({ wallet }: Readonly<{ wallet: WalletSignInProps 
                 </Item>
             ) : null}
             {open ? (
-                <Button className="w-full" render={<a href={open} />} nativeButton={false}>
+                <Button className="w-full" render={<a href={open} />}>
                     {t.open}
                 </Button>
             ) : null}
