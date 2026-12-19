@@ -83,7 +83,7 @@ export default function ConnectedApps({ apps }: Readonly<{ apps: ConnectedAppsPr
             {apps.apps.length > 0 ? (
                 <ItemGroup className="gap-2">
                     {apps.apps.map((app) => (
-                        <Item key={app.clientId} variant="outline" size="sm" className="items-start">
+                        <Item key={app.clientId} role="listitem" variant="outline" size="sm" className="items-start">
                             <ItemMedia>
                                 <Avatar className="size-8 rounded-lg">
                                     <AvatarFallback className="rounded-lg">
