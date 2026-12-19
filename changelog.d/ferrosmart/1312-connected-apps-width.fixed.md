@@ -1,0 +1,1 @@
+- The connected apps page shows each app's note and scope words in full, in a wider column, with Disconnect beside the app on every screen size.
