@@ -158,6 +158,12 @@ jobs:
       - name: The attribution hook reads only the commit and pull request text
         if: ${{ !cancelled() }}
         run: bash .claude/hooks/no_attribution_guard.sh --self-test
+      - name: The console pin guard refuses what it claims to
+        if: ${{ !cancelled() }}
+        run: bash .claude/hooks/console_pins_guard.sh --self-test
+      - name: Every console's laravel-rust pin matches its framework skills
+        if: ${{ !cancelled() }}
+        run: bash .claude/hooks/console_pins_guard.sh --all
       - name: The manual crate publish refuses a run off its release tag
         if: ${{ !cancelled() }}
         run: bash scripts/release/publish-crates.sh --self-test
