@@ -1,0 +1,30 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The console's integration suite: each page of a challenge and each
+//! decision over a `wiremock` FerroSMART, and the privacy guarantees every
+//! answer keeps.
+//!
+//! The modules carry `#[cfg(test)]`, which an integration test always has, so
+//! the test-scoped relaxations of `clippy.toml` reach their helpers too.
+
+#[cfg(test)]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the stub FerroSMART answers JSON documents written inline, a test's wire seam"
+)]
+mod challenge;
+#[cfg(test)]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the stub FerroSMART answers JSON documents written inline, a test's wire seam"
+)]
+mod decision;
+#[cfg(test)]
+mod privacy;
+#[cfg(test)]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the stub FerroSMART answers JSON documents written inline, a test's wire seam"
+)]
+mod support;
