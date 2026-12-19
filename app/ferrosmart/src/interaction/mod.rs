@@ -466,19 +466,7 @@ async fn challenge(answering: Answering) -> Result<Response, InteractionError> {
         .await?
         .is_some();
     let offered: Vec<&str> = offered(&pending);
-    let (locale, words) = crate::pages::scope_words(&pending, &offered);
-    let scopes: Vec<Value> = offered
-        .iter()
-        .zip(words)
-        .map(|(scope, words)| {
-            json!({
-                "scope": scope,
-                "fixed": crate::scopes::is_fixed(scope),
-                "words": words.words,
-                "operations": words.operations,
-            })
-        })
-        .collect();
+    let (locale, scopes) = worded(&pending, &offered);
     let consent_text = &state.settings().branding.consent_text;
     let mut document = json!({
         "kind": Kind::Consent.as_str(),
@@ -848,4 +836,23 @@ async fn decide(
     Ok(crate::admin::no_store(
         Json(json!({ "redirect_to": redirect_to.as_str() })).into_response(),
     ))
+}
+
+/// Returns the language of `pending` and each of `scopes` in its words, as
+/// a challenge answers them (`docs/architecture.md` 13.34).
+pub(super) fn worded(pending: &Pending, scopes: &[&str]) -> (String, Vec<Value>) {
+    let (locale, words) = crate::pages::scope_words(pending, scopes);
+    let worded = scopes
+        .iter()
+        .zip(words)
+        .map(|(scope, words)| {
+            json!({
+                "scope": scope,
+                "fixed": crate::scopes::is_fixed(scope),
+                "words": words.words,
+                "operations": words.operations,
+            })
+        })
+        .collect();
+    (locale, worded)
 }

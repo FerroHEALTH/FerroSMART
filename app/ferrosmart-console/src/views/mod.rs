@@ -9,6 +9,7 @@
 //! it belongs to, because the page posts it back; it never reaches a URL
 //! path or a log line. No specification governs the shape: our own design.
 
+pub mod manage;
 pub mod picker;
 
 use serde::Serialize;

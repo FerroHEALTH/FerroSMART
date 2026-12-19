@@ -45,6 +45,39 @@ export const en = {
         deny: 'Deny',
         logged: 'Every access is logged in the audit trail.',
     },
+    manage: {
+        title: 'Connected apps',
+        line: 'These apps can reach your data. Disconnect one and its access ends at once.',
+        none: 'No app keeps access to your data.',
+        connected: 'Connected now',
+        remembered: 'Remembered',
+        notes: {
+            offline: 'Stays connected after you sign out, until you disconnect it.',
+            online: 'Stays connected while you are signed in.',
+            remembered: 'Your choice is remembered, so it does not ask again.',
+            organisation:
+                'Your organisation registered this app for its staff. Disconnect ends its access now; it works again the next time you sign in to it.',
+            firstParty:
+                "Your organisation's own app. Disconnect ends its access now; it works again the next time you sign in to it.",
+        },
+        disconnect: 'Disconnect',
+        disconnectTitle: (app: string) => `Disconnect ${app}?`,
+        disconnectLine: 'Its access to your data ends now, on every device, and your remembered choice is withdrawn.',
+        recent: 'Patients you chose lately',
+        recentLine: (count: number) =>
+            count === 1
+                ? 'The patient picker keeps 1 patient to offer again.'
+                : `The patient picker keeps ${count} patients to offer again.`,
+        recentNone: 'The patient picker keeps no patients to offer again.',
+        forget: 'Forget them',
+        subject: 'Your identifier at this server',
+        subjectLine: 'An administrator may ask for it to link you to your records.',
+        copy: 'Copy identifier',
+        done: 'Done',
+        doneTitle: 'Your choices are saved',
+        doneLine: 'You can close this window.',
+        logged: 'Every change is logged in the audit trail.',
+    },
     picker: {
         steps: 'Steps',
         step: { patient: 'Patient', encounter: 'Encounter', allow: 'Allow' },
@@ -129,7 +162,6 @@ export const en = {
     unavailable: {
         title: 'FerroSMART is not available',
         unreachable: 'Your sign-in could not continue. Try again in a moment.',
-        notYet: 'This step of your sign-in cannot be shown here.',
         retry: 'Try again',
     },
     refused: {
@@ -187,6 +219,10 @@ export const en = {
         pageExpired: 'The page expired. Please try again.',
         choiceRefused: 'That way to sign in is not open to this app. Choose another.',
         consentRefused: 'The app cannot be given that choice. Check it and try again.',
+        disconnected: 'The app is disconnected.',
+        forgotten: 'Your recent patients are forgotten.',
+        nothingHeld: 'That app holds nothing of yours any more.',
+        changeRefused: 'That change could not be made. Try again.',
         patientRefused: 'You may not open that patient or encounter in this app. Choose another.',
     } as Record<string, string>,
     error: {
