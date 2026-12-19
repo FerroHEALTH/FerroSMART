@@ -274,9 +274,13 @@ async fn a_confirmed_logout_ends_the_online_grants_and_returns_through_the_provi
         Some(String::from("synthetic-logout-state")),
         param(&app, "state")
     );
-    let (status, _, _) =
+    let (status, headers, _) =
         with_logout_cookie(&smart, Request::get(&back), Some(&cookie), Body::empty()).await;
-    assert_eq!(StatusCode::NOT_FOUND, status, "the return is taken once");
+    assert_eq!(
+        "lapsed",
+        interaction::error_code(status, &headers),
+        "the return is taken once, never the app again"
+    );
     smart.stop().await;
 }
 
