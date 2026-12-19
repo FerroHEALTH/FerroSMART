@@ -228,6 +228,7 @@ async fn a_rejected_logout_keeps_the_grants() {
 async fn the_logout_challenge_lists_each_app_and_whether_the_logout_stops_it() {
     for (refresh, stops) in [("online_access", true), ("offline_access", false)] {
         let case = Case::start_over(&Over {
+            grants: "[\"authorization_code\", \"refresh_token\"]",
             ceiling: "[\"openid\", \"fhirUser\", \"online_access\", \"offline_access\", \
                       \"user/Observation.rs\"]",
             role: "[\"user/Observation.rs\"]",

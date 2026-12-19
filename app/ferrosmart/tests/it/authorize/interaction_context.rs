@@ -36,6 +36,7 @@ async fn over_fhir() -> (Case, MockServer) {
     let base = format!("{}/fhir", fhir.uri());
     let resource = format!("[[ferrosmart.resource]]\nbase = {base:?}\n");
     let case = Case::start_over(&Over {
+        grants: "[\"authorization_code\"]",
         ceiling: "[\"openid\", \"fhirUser\", \"launch/patient\", \"launch/encounter\", \"patient/Observation.rs\"]",
         role: "[\"patient/Observation.rs\"]",
         resource: &resource,
@@ -70,6 +71,7 @@ async fn over_openehr() -> (Case, MockServer) {
          subject_namespace = {NAMESPACE:?}\n{purposes}"
     );
     let case = Case::start_over(&Over {
+        grants: "[\"authorization_code\"]",
         ceiling: "[\"openid\", \"fhirUser\", \"launch/patient\", \"patient/composition-*.r\"]",
         role: "[\"patient/composition-*.r\"]",
         resource: &resource,

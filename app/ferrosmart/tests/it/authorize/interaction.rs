@@ -45,6 +45,8 @@ pub(super) struct Case {
 /// role's scopes as TOML arrays, the `[[ferrosmart.resource]]` tables and
 /// the base the UI's clients name, and the scope every request asks for.
 pub(super) struct Over<'a> {
+    /// The app's grant types, as a TOML array.
+    pub(super) grants: &'a str,
     /// The app's ceiling.
     pub(super) ceiling: &'a str,
     /// The clinician role's scopes.
@@ -63,6 +65,7 @@ impl Case {
     /// Starts the case over the default resource server.
     pub(super) async fn start() -> Self {
         Self::start_over(&Over {
+            grants: "[\"authorization_code\"]",
             ceiling: "[\"openid\", \"fhirUser\", \"user/Observation.rs\", \"user/Patient.rs\"]",
             role: "[\"user/Observation.rs\"]",
             resource: "",
@@ -100,7 +103,7 @@ impl Case {
             resource = over.resource
         );
         let smart = Smart::start_setting(
-            "[\"authorization_code\"]",
+            over.grants,
             over.ceiling,
             over.role,
             &clients,
