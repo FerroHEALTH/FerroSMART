@@ -219,6 +219,11 @@ differences:
   `compose.yaml` pulls `ghcr.io/ferrohealth/ferrosmart` at the version being
   released (`check_compose_pin`), so the release pull request moves the
   quickstart's default tag with the version.
+- **The book shows the console as it ships.** The release pull request
+  takes the book's screens from the newest CI run of `main`
+  (`scripts/site/screens.sh`), and you look at each changed image and its
+  alt text. `scripts/checks/book-screens.sh` holds the book to every screen
+  the console's Playwright run captures, light and dark.
 - **The artefacts are tarballs and an image of each package**, the server
   `ferrosmart` and its console `ferrosmart-console`. The lane runs:
 

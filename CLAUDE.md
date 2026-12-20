@@ -191,8 +191,9 @@ pinned in `docs/VERSIONS.md` and held to their provenance by
   the release cut assembles into the package's changelog.
 - `scripts/`: `vendor/` (the corpus fetchers), `checks/` (the committed
   guards), `release/` (the release plan, the changelog fragment tool
-  `changelog.sh`, the crate publish, the Trivy
-  install and the Chrome install of the screenshot capture), `gh/` (the tracker helpers).
+  `changelog.sh`, the crate publish and the Trivy install), `site/` (the
+  site's assembly and `screens.sh`, which takes the book's screens from
+  CI's console run), `gh/` (the tracker helpers).
 - `.github/`: CI with a single required `conclusion` job, the vendored
   specification guard, CodeQL, Scorecard, Dependabot, the release lane with
   crates.io Trusted Publishing (`release.yml`, `release-crate.yml`,

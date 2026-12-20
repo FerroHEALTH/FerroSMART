@@ -78,38 +78,60 @@ what FerroSMART weighs at each step.
    the `code_verifier`, a public client with its `client_id`, a confidential
    one with its client assertion.
 
-![The patient picker: a search by name or identifier, and the three synthetic patients it found, each with its birth date, gender and record number](img/picker.png)
+The console draws each step's screen ([Run your own consent UI](consent-ui.md)).
+
+![The patient picker, step 1 of 3: the purpose of use Treatment, a search by name, and four synthetic patients it found, each with their birth date and sex and an identifier masked behind Reveal, one of them chosen](img/picker.png)
 
 The patient picker, with a search and its results.
 [Dark theme](img/picker-dark.png).
 
-![The consent page of a patient app: who is signed in, the app's name, each scope it asks for in words, a tick box per scope, the choice to remember the decision, and Allow and Deny](img/consent-patient.png)
+![The patient picker's Chosen lately tab: the three patients the person chose at this server lately, each with their birth date and sex and a masked identifier](img/picker-recent.png)
 
-The consent page of an app that reads one patient's record.
-[Dark theme](img/consent-patient-dark.png).
+The patients the person chose lately.
+[Dark theme](img/picker-recent-dark.png).
 
-![The consent page of a clinician app: who is signed in, the app's name, each scope it asks for in words, a tick box per scope, the choice to remember the decision, and Allow and Deny](img/consent-clinician.png)
+![The patient picker's Assigned to you tab: the three patients on the person's care team, each with their birth date and sex and a masked identifier](img/picker-assigned.png)
 
-The consent page of an app a clinician uses across patients.
-[Dark theme](img/consent-clinician-dark.png).
+The patients assigned to the person.
+[Dark theme](img/picker-assigned-dark.png).
 
-When a request cannot go on, FerroSMART tells the person on a page of its
-own and never redirects to an address it has not checked.
+![Step 2 of 3, Choose an encounter: the chosen patient with a Change link, two encounters with their start time and status, Continue without an encounter and Continue](img/picker-encounter.png)
 
-![The page titled "This app is not registered here", a bad request: the app named a client or a return address the server does not know](img/error-unknown-client.png)
+The encounters of the chosen patient.
+[Dark theme](img/picker-encounter-dark.png).
 
-A request from an app nobody registered.
-[Dark theme](img/error-unknown-client-dark.png).
+![Step 3 of 3, Allow Ward Board to use your data: who is signed in, the chosen patient and purpose with a Change link, and Allow and Deny](img/picker-consent.png)
 
-![The page titled "This request has ended": the sign-in took too long or was already finished, and the person starts again at the app](img/error-lapsed.png)
+The consent step that ends the picker.
+[Dark theme](img/picker-consent-dark.png).
 
-The consent page reached after the request lapsed.
-[Dark theme](img/error-lapsed-dark.png).
+![The consent page, Allow Ward Board to use your data: who is signed in, each scope the app asks for in words with a tick box and its actions, how long the access lasts, the choice to remember it, and Allow and Deny](img/consent.png)
 
-![The page titled "This sign-in began elsewhere": the sign-in did not begin in this browser, so it cannot finish here](img/error-other-browser.png)
+The consent page of an app that reads the person's record.
+[Dark theme](img/consent-dark.png).
 
-A login that came back to a browser that did not begin it.
-[Dark theme](img/error-other-browser-dark.png).
+When a request cannot go on, the console tells the person and never sends
+them to an address FerroSMART has not checked.
+
+![The page titled "This app is not registered here": the app asked to be sent back to an address the server does not know, with the details for the app's supplier behind a disclosure](img/error.png)
+
+A request from an app with a return address nobody registered.
+[Dark theme](img/error-dark.png).
+
+![The page titled "This sign-in has ended": it took longer than 10 minutes or was already finished, nothing was shared, and a reference and time to give the service desk](img/expired.png)
+
+A sign-in that lapsed.
+[Dark theme](img/expired-dark.png).
+
+![The page titled "Ward Board needs a role you do not have": the person holds no role that grants what the app asks for, the roles that would, and Return to Ward Board](img/no-access.png)
+
+A person no role grants a scope the app asked for.
+[Dark theme](img/no-access-dark.png).
+
+![The page titled "This page does not exist", with a reference and time to give the service desk](img/not-found.png)
+
+An address the console does not know.
+[Dark theme](img/not-found-dark.png).
 
 The token response carries `access_token`, `token_type: Bearer` (a value
 compared without regard to case, RFC 6749 §5.1),
@@ -260,26 +282,45 @@ confirm, ends their `online_access` grants (an `offline_access` grant
 lives on), and sends the browser to the identity provider's own logout
 when it has one. The browser then comes back to the app's
 `post_logout_redirect_uri` with the `state`, or, when the app sent no
-`id_token_hint`, to FerroSMART's own logged-out page. A hint FerroSMART did
+`id_token_hint`, to the console's signed-out page. A hint FerroSMART did
 not issue, a `client_id` that is not the hint's audience, or a redirect URI
 the client did not register is a page and no redirect.
 
-![The page titled "Log out?": it asks whether to log out of the deployment, says every app signed in with this login stops working until the person signs in again, and offers Log out and Stay signed in](img/logout-confirm.png)
+![The page titled "Log out of Example Hospital?": the apps signed in with this login, two that stop now and one that keeps working while the person is away, the app that asked, and Log out and Stay signed in](img/logout-confirm.png)
 
 The end-session endpoint's confirmation.
 [Dark theme](img/logout-confirm-dark.png).
 
-![The page titled "Choose how to sign in": one button per identity provider the app's people may use, here Hospital staff and Patient portal](img/chooser.png)
+![The page titled "You are logged out": the person's apps stopped working on this device, with the advice to close the browser on a shared computer](img/signed-out.png)
 
-The chooser of an app whose people log in at either of two providers.
-[Dark theme](img/chooser-dark.png).
+The page after a logout the app sent no `id_token_hint` with.
+[Dark theme](img/signed-out-dark.png).
 
-![The page titled "Sign in with your EUDI Wallet": it asks the person to share their person identification data from their European Digital Identity Wallet and offers Open your wallet](img/wallet.png)
+![The page titled "You are still logged in": nothing changed, and the person's apps keep working on this device](img/stayed.png)
+
+The page after Stay signed in.
+[Dark theme](img/stayed-dark.png).
+
+![The page titled "Sign in to Ward Board": the accounts the app's people may use, here a hospital account, the EUDI Wallet and a partner region login, and Continue](img/sign-in.png)
+
+The chooser of an app whose people log in at more than one provider.
+[Dark theme](img/sign-in-dark.png).
+
+![The page titled "Your login is not strong enough here": the login's level Low beside the Substantial the app needs, the ways to sign in again, Continue and Cancel](img/step-up.png)
+
+The page of a login below the level of assurance the app asks for.
+[Dark theme](img/step-up-dark.png).
+
+![The page titled "Sign in with your EUDI Wallet": the three steps, the person identification data the wallet is asked for, Open wallet on this device, and how long the page waits for the wallet](img/wallet.png)
 
 The page of an app whose people log in with their EUDI Wallet. Its link
-opens the wallet; where the browser has the Digital Credentials API, the
-press asks the browser instead.
+opens the wallet on the same device.
 [Dark theme](img/wallet-dark.png).
+
+![The page titled "Your wallet shared your data": the sign-in goes on in the window the wallet opened, and this one can be closed](img/wallet-presented.png)
+
+The page left behind once the wallet presented.
+[Dark theme](img/wallet-presented-dark.png).
 
 **Introspection.** `POST {issuer}/introspect` (RFC 7662) answers for any
 token FerroSMART issued. The caller is a confidential client that

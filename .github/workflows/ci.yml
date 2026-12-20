@@ -243,6 +243,14 @@ jobs:
       - name: No tracked file keeps a conflict marker
         if: ${{ !cancelled() }}
         run: bash scripts/checks/conflict-markers.sh
+      # The book shows every screen the console's Playwright run captures,
+      # light and dark, and no other image (#1338).
+      - name: The book screens guard refuses each gap
+        if: ${{ !cancelled() }}
+        run: bash scripts/checks/book-screens.sh --self-test
+      - name: The book shows every screen of the console
+        if: ${{ !cancelled() }}
+        run: bash scripts/checks/book-screens.sh
       - name: Comment style
         if: ${{ !cancelled() }}
         run: bash scripts/checks/comment-style.sh --all
