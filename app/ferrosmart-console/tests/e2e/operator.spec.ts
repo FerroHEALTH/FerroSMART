@@ -14,7 +14,7 @@ async function signIn(page: Page) {
 test('the overview', async ({ page }) => {
     await signIn(page);
     await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
-    await expect(page.locator('dt', { hasText: 'Sign-ins, last 24 hours' })).toBeVisible();
+    await expect(page.getByText('1,842', { exact: true })).toBeVisible();
     await expect(page.getByText(/Partner region login certificate expires in/)).toBeVisible();
     await expect(page.getByRole('cell', { name: 'rs-2027-02' })).toBeVisible();
     await capture(page, 'overview');
