@@ -14,7 +14,7 @@ async function signIn(page: Page) {
 test('the overview', async ({ page }) => {
     await signIn(page);
     await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
-    await expect(page.locator('div').filter({ hasText: /^1,842$/ })).toBeVisible();
+    await expect(page.getByText('1,842', { exact: true }).filter({ visible: true })).toHaveCount(1);
     await expect(page.getByText(/Partner region login certificate expires in/)).toBeVisible();
     await expect(page.getByRole('cell', { name: 'rs-2027-02' })).toBeVisible();
     await capture(page, 'overview');

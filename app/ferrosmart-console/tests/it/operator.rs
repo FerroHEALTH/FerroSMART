@@ -270,10 +270,14 @@ async fn the_overview_reads_the_admin_api_with_the_operators_token_and_no_answer
     answers.push(page);
     for answer in &answers {
         let carried = carried(answer);
-        for secret in [OPERATOR, "synthetic failure text", "synthetic-x"] {
+        for (kept, secret) in [OPERATOR, "synthetic failure text", "synthetic-x"]
+            .into_iter()
+            .enumerate()
+        {
             assert!(
                 !carried.contains(secret),
-                "{secret} reached the browser: {carried}"
+                "kept value {kept} reached the browser at {}",
+                answer.status()
             );
         }
     }
