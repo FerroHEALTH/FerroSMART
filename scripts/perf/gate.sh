@@ -226,6 +226,9 @@ wait_for() {
 
 # arm_env NAME PORT: the environment of the arm NAME and its port, one
 # NAME=VALUE a line; the arm reads its database URL from its db-url file.
+# The interaction URL is an https one on a .invalid host (RFC 6761 §6.4):
+# no phase of the plan reaches it, and https is the form every release
+# since the section takes, so the base reads it too.
 arm_env() {
   local dir="$WORK/$1" port="$2"
   printf '%s\n' \
@@ -243,7 +246,7 @@ arm_env() {
     "FERROSMART__FERROSMART__BACKEND__ALGORITHM=ES384" \
     "FERROSMART__FERROSMART__BACKEND__KEYS__PRIVATE_KEY_FILE=$root/$WORK/backend.pem" \
     "FERROSMART__FERROSMART__ACCESS_TOKEN_LIFETIME=1h" \
-    "FERROSMART__FERROSMART__INTERACTION__URL=http://localhost:8081/interaction" \
+    "FERROSMART__FERROSMART__INTERACTION__URL=https://console.invalid/interaction" \
     "FERROSMART__FERROSMART__INTERACTION__CLIENT_ID=ferrosmart-console" \
     "FERROSMART__TELEMETRY__FILTER=warn"
 }
@@ -455,6 +458,9 @@ self_test() {
   check "TCP is admitted over TLS alone" "hostssl" "$(awk '$1 != "local" { print $1 }' "$work/pg-tls/pg_hba.conf")"
   check "every database URL is verified in full against the run's CA" 2 \
     "$({ server_url db; echo; admin_url db; echo; } | grep -c "^postgresql://[a-z]*:perf@localhost:5432/db?sslmode=verify-full&sslrootcert=$root/$WORK/pg-tls/ca.pem\$")"
+  check "the interaction URL is https, which the base and the head both take" \
+    "https://console.invalid/interaction" \
+    "$(arm_env base1 8081 | sed -n 's/^FERROSMART__FERROSMART__INTERACTION__URL=//p')"
   check "the plan's cycle is an odd count of requests, so neither arm pays for the order" 1 \
     "$(($(grep -c '^\[\[requests\]\]$' "$root/$PLAN") % 2))"
   mkdir -p "$work/flags/i1" "$work/flags/i2"
