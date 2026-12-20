@@ -416,6 +416,12 @@ want="$(pin_digest "FerroSMART console image base")"
 [[ -n "$want" ]] || fail "docs/VERSIONS.md pins no FerroSMART console image base digest"
 grep -qF "@$want" docker/ferrosmart-console/Dockerfile ||
   fail "docker/ferrosmart-console/Dockerfile is not built on the base $want"
+# The base's Node.js major is the console's, which scripts/ci/node-major.sh
+# holds the pinned base to in CI (#1366).
+want="$(grep -oE 'the Node\.js [0-9]+ runtime' <<< "$(corpus_pin_cell "FerroSMART console image base")" | grep -oE '[0-9]+' | head -n1 || true)"
+node_major="$(cut -d. -f1 app/ferrosmart-console/.node-version)"
+[[ -n "$want" && "$want" == "$node_major" ]] ||
+  fail "docs/VERSIONS.md records Node.js major '${want}' for the console image base, app/ferrosmart-console/.node-version major ${node_major}"
 want="$(first_word "$(corpus_pin_cell "Trivy")")"
 for workflow in .github/workflows/release-ferrosmart.yml .github/workflows/release-ferrosmart-scan.yml .github/workflows/image-scan.yml; do
   grep -qF "TRIVY_VERSION: \"$want\"" "$workflow" ||
