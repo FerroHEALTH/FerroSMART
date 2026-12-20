@@ -173,9 +173,15 @@ async fn the_next_link_reads_every_record_once() {
         assert_eq!(StatusCode::OK, status, "{body}");
         page = body;
     }
+    let (first, rest) = paged.split_first().expect("a record");
     assert_eq!(
-        every, paged,
-        "the pages read the records once, newest first"
+        json!("110101"),
+        first["type"]["code"],
+        "the first page's own read is recorded before it is answered: {first}"
+    );
+    assert_eq!(
+        every, rest,
+        "the pages read the records once, newest first, and the reads of later pages are newer than the first page"
     );
     let (_, filtered) = search(&server, "client=export&_count=3", &token).await;
     let next = link(&filtered, "next").expect("a next page");
@@ -287,5 +293,76 @@ async fn a_symmetric_client_gets_a_new_secret_once_and_others_are_refused() {
         !issued.to_string().contains(secret),
         "the record never holds the secret"
     );
+    server.stop().await;
+}
+
+#[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn every_bearer_read_of_the_records_is_recorded() {
+    let (server, _admin, token) = audited().await;
+    let (status, body) = search(&server, "client=export&_count=2", &token).await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+    let (status, body) = search(&server, "event=token", &token).await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+    let (status, _) = search(&server, "outcome=5", &token).await;
+    assert_eq!(StatusCode::BAD_REQUEST, status);
+
+    let kept = records(&server.store).await;
+    let used: Vec<&Value> = kept
+        .iter()
+        .filter(|record| events(std::slice::from_ref(*record)) == ["audit-log-used"])
+        .collect();
+    assert_eq!(
+        2,
+        used.len(),
+        "each answered read is recorded, and a refused query reads nothing"
+    );
+    for record in &used {
+        assert_eq!(
+            json!("110101"),
+            record["type"]["code"],
+            "DICOM Audit Log Used"
+        );
+        assert_eq!(json!("R"), record["action"], "a read");
+        assert!(
+            record["agent"].to_string().contains("auditor"),
+            "the reading client is named: {record}"
+        );
+        assert!(!record.to_string().contains(&token), "no token in a record");
+    }
+    let details = used[0]["entity"][0]["detail"].to_string();
+    assert!(
+        details.contains("export"),
+        "the record names the filters of the read: {details}"
+    );
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn a_bearer_read_whose_record_cannot_be_kept_is_refused() {
+    let (server, _admin, token) = audited().await;
+    let pool = sqlx::PgPool::connect(&server.database_url())
+        .await
+        .expect("connects");
+    sqlx::raw_sql(
+        "CREATE FUNCTION refuse_record() RETURNS trigger LANGUAGE plpgsql AS \
+         $$ BEGIN RAISE EXCEPTION 'the record is refused'; END $$; \
+         CREATE TRIGGER refuse_record BEFORE INSERT ON audit_record \
+         FOR EACH ROW EXECUTE FUNCTION refuse_record();",
+    )
+    .execute(&pool)
+    .await
+    .expect("the records are refused");
+    pool.close().await;
+
+    let answer = server
+        .call(Method::GET, "/audit?client=export", None, Some(&token))
+        .await;
+    let (status, _, body) = answer;
+    assert_eq!(StatusCode::INTERNAL_SERVER_ERROR, status, "{body}");
+    assert!(body.get("entry").is_none(), "no record is answered: {body}");
     server.stop().await;
 }

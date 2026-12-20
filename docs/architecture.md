@@ -2613,7 +2613,10 @@ discovery and token shapes for the two SaaS providers.
   (FHIR R4 Bundle.link), with a bearer token
   FerroSMART issued for its own issuer with `system/AuditEvent.rs`
   (Regulation (EU) 2025/327 Art 9 has the logs accessible; the parameters
-  are our own design).
+  are our own design). Every read of the records, through this endpoint
+  or the admin API, is itself recorded as `audit-log-used` before it is
+  answered, naming the reader and its filters, and a read whose record
+  cannot be kept is refused.
 
   The other writes FerroSMART makes for a person or a client each commit
   with a record of their own in one transaction, through the store's
@@ -2649,7 +2652,7 @@ discovery and token shapes for the two SaaS providers.
   | a client changed through the admin API | `110113` | `110137`, `client-updated` | `U` |
   | a client disabled, with every grant and token it held | `110113` | `110137`, `client-disabled` | `D` |
   | a disabled client enabled | `110113` | `110137`, `client-enabled` | `U` |
-  | the audit records read through the admin API, naming the filters or the record read (DICOM PS3.15 A.5.3.2, 13.27) | `110101` Audit Log Used | `audit-log-used` | `R` |
+  | the audit records read through `GET {issuer}/audit` or the admin API, naming the filters or the record read (DICOM PS3.15 A.5.3.2, 13.27) | `110101` Audit Log Used | `audit-log-used` | `R` |
 
   None of these events is an access to personal electronic health data,
   so none is an access record of Annex II 3.2; the patient

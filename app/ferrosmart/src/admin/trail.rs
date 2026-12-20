@@ -7,8 +7,9 @@
 //!
 //! The list takes the filters of `GET {issuer}/audit` and pages by
 //! position with the number of records that match, so the trail can name
-//! its pages. Every read is itself recorded, as DICOM Audit Log Used (DICOM
-//! PS3.15 A.5.3.2), and a read whose record cannot be kept is refused.
+//! its pages. Every read is itself recorded through
+//! [`crate::audit_log::record_read`], as a read of `GET {issuer}/audit` is,
+//! and a read whose record cannot be kept is refused.
 //! No specification governs the routes: our own design.
 
 #![expect(
@@ -26,8 +27,8 @@ use serde_json::{Value, json};
 
 use super::document::instant;
 use super::{AdminError, no_store};
-use crate::audit::{Connected, Event, Happening};
-use crate::audit_log::read_filters;
+use crate::audit::Connected;
+use crate::audit_log::{Reader, read_filters, record_read};
 use crate::server::AppState;
 use crate::store::audit::AuditEntry;
 
@@ -65,7 +66,9 @@ pub(super) async fn list(
         .map(|(name, value)| (name, value.to_owned()))
         .collect();
     details.push(("offset", offset.to_string()));
-    used(&state, &access, from, AUDIT_ROUTE, details).await?;
+    record_read(&state, reader(&access), from, AUDIT_ROUTE, details)
+        .await
+        .map_err(AdminError::Record)?;
     let window = state.store().audit_window(&asked, offset).await?;
     let events: Vec<Value> = window.entries.iter().map(entry).collect();
     Ok(no_store(
@@ -85,7 +88,9 @@ pub(super) async fn record(
         .parse::<i64>()
         .map_err(|_not_an_id| AdminError::NoRecord)?;
     let route = format!("{AUDIT_ROUTE}/{seq}");
-    used(&state, &access, from, &route, vec![("record", id)]).await?;
+    record_read(&state, reader(&access), from, &route, vec![("record", id)])
+        .await
+        .map_err(AdminError::Record)?;
     let record = state
         .store()
         .audit_record(seq)
@@ -128,31 +133,11 @@ fn entry(entry: &AuditEntry) -> Value {
     answer
 }
 
-/// Keeps the record of a read of the records at `route` by `access` from
-/// `from`, holding `details`.
-async fn used(
-    state: &AppState,
-    access: &Access,
-    from: std::net::IpAddr,
-    route: &str,
-    details: Vec<(&'static str, String)>,
-) -> Result<(), AdminError> {
-    let endpoint = state.settings().endpoint_url(route);
-    let tx = state.store().begin().await?;
-    state
-        .audit()
-        .commit_happening(
-            tx,
-            &Happening {
-                event: Event::AuditLogUsed,
-                issuer: state.settings().issuer.as_str(),
-                client_id: access.caller().and_then(|caller| caller.client_id()),
-                subject: super::guard::person(access),
-                from,
-                endpoint: &endpoint,
-                details,
-            },
-        )
-        .await
-        .map_err(AdminError::Record)
+/// Returns the reader `access` names: its client and, when one, the
+/// person.
+fn reader(access: &Access) -> Reader<'_> {
+    Reader {
+        client_id: access.caller().and_then(|caller| caller.client_id()),
+        subject: super::guard::person(access),
+    }
 }
