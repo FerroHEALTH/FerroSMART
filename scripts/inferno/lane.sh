@@ -14,7 +14,7 @@
 #   scripts/inferno/lane.sh run       start everything, run the suite, record
 #                                     the results and list the pending groups
 #
-# `run` expects, as the `nextest (core and axum)` job of ci.yml provides
+# `run` expects, as the `lane (inferno)` job of ci.yml provides
 # them: a built `target/debug/ferrosmart`; the kit checked out at the
 # pinned commit in INFERNO_KIT; PostgreSQL at
 # LANE_PG (a superuser URL without a database); docker, openssl, psql, jq
