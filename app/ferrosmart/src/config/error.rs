@@ -61,6 +61,15 @@ pub enum Error {
         /// The rule broken.
         rule: &'static str,
     },
+    /// `[ferrosmart.interaction] url` is outside the issuer's rule.
+    #[error(
+        "`ferrosmart.interaction` url is no https URL (http on a loopback host) without a query or a fragment"
+    )]
+    InteractionUrl {
+        /// Why.
+        #[source]
+        source: ferrohealth_smart::metadata::DiscoveryError,
+    },
     /// An upstream provider's table breaks a rule.
     #[error("`ferrosmart.upstream`: {rule}")]
     Upstream {

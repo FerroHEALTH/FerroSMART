@@ -14,8 +14,9 @@
 #      case, and where it reaches FerroSMART, the standalone launch through
 #      Keycloak and the Inferno SMART App Launch lane.
 #   4. `cargo-semver-checks` runs on a pull request only.
-#   5. `quickstart` builds the FerroSMART image from a static binary and runs
-#      a standalone launch through `compose.yaml` with `compose.keycloak.yaml`,
+#   5. `quickstart` builds the FerroSMART and console images from static
+#      binaries and runs a standalone launch, consented on the console,
+#      through `compose.yaml` with `compose.keycloak.yaml`,
 #      then brings up ZITADEL through `compose.zitadel.yaml` and checks its
 #      database sessions are TLS 1.3, where a change reaches the image or the
 #      quickstart.
@@ -762,7 +763,8 @@ jobs:
           run=false
           while IFS= read -r path; do
             case "$path" in
-              app/ferrosmart/* | crates/ferrohealth-smart/src/* | docker/ferrosmart/* | .dockerignore | \
+              app/ferrosmart/* | app/ferrosmart-console/* | crates/ferrohealth-smart/src/* | \
+                docker/ferrosmart/* | docker/ferrosmart-console/* | .dockerignore | \
                 compose.yaml | compose.keycloak.yaml | compose.zitadel.yaml | docker/quickstart/* | \
                 scripts/idp/* | scripts/ci/* | .github/workflows/ci.yml | docs/VERSIONS.md)
                 echo "reaches the quickstart: $path"
@@ -786,17 +788,31 @@ jobs:
       - if: steps.reach.outputs.run == 'true'
         name: Install the musl toolchain
         run: bash scripts/ci/apt-install.sh musl-tools
+      # The console's pages, built as the release lane builds them
+      # (release-ferrosmart-build.yml), which its image serves from public/.
       - if: steps.reach.outputs.run == 'true'
-        name: Build the static binary the image copies
-        run: cargo build -p ferrosmart --locked --target x86_64-unknown-linux-musl
-      # The quickstart end to end (#519): the image built from that binary,
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: app/ferrosmart-console/.node-version
+          package-manager-cache: false
+      - if: steps.reach.outputs.run == 'true'
+        name: Build the console's pages
+        working-directory: app/ferrosmart-console
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+      - if: steps.reach.outputs.run == 'true'
+        name: Build the static binaries the images copy
+        run: cargo build -p ferrosmart -p ferrosmart-console --locked --target x86_64-unknown-linux-musl
+      # The quickstart end to end (#519): the images built from those binaries,
       # compose.yaml with compose.keycloak.yaml on it, and a standalone launch
-      # through them (scripts/idp/compose-launch.sh).
+      # through them, consented on the console (scripts/idp/compose-launch.sh).
       - if: steps.reach.outputs.run == 'true'
         name: A standalone launch through the quickstart
         env:
           LANE_DIR: ${{ runner.temp }}/compose-launch
           FERROSMART_BINARY: target/x86_64-unknown-linux-musl/debug/ferrosmart
+          FERROSMART_CONSOLE_BINARY: target/x86_64-unknown-linux-musl/debug/ferrosmart-console
         run: scripts/idp/compose-launch.sh
       - if: failure() && steps.reach.outputs.run == 'true'
         name: Keep the quickstart's logs

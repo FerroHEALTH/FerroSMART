@@ -6,15 +6,18 @@
 **For:** operators trying FerroSMART for the first time, on one machine.
 
 The quickstart is one file, `compose.yaml`, which runs the FerroSMART image
-beside PostgreSQL. It needs Docker with Compose and no checkout of the
-repository. It pulls `ghcr.io/ferrohealth/ferrosmart` at the release the
-file shipped with, v{{version:ferrosmart}} ([the image](image.md)).
+and its console beside PostgreSQL. It needs Docker with Compose and no
+checkout of the repository. It pulls `ghcr.io/ferrohealth/ferrosmart` and
+`ghcr.io/ferrohealth/ferrosmart-console` at the release the file shipped
+with, v{{version:ferrosmart}} ([the images](image.md)). The console draws
+every page a person sees during an authorization: the sign-in choice, the
+consent, the launch picker and the connected apps.
 
 ## Run it
 
 Download `compose.yaml` from the repository or from a release, and create
-the three secret files beside it. FerroSMART runs as uid 65532, so the two
-files it reads must be readable by that user:
+the five secret files beside it. FerroSMART and its console run as uid
+65532, so the four files they read must be readable by that user:
 
 ```sh
 mkdir -p secrets
@@ -22,7 +25,9 @@ openssl rand -hex 24 > secrets/postgres_password
 printf 'postgresql://ferrosmart:%s@postgres:5432/ferrosmart?sslmode=verify-full&sslrootcert=/etc/postgres-ca/ca.pem' \
   "$(cat secrets/postgres_password)" > secrets/database_url
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out secrets/signing_key.pem
-chmod 0644 secrets/database_url secrets/signing_key.pem
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out secrets/console_key.pem
+printf 'APP_KEY=base64:%s\n' "$(openssl rand -base64 32)" > secrets/console.env
+chmod 0644 secrets/database_url secrets/signing_key.pem secrets/console_key.pem secrets/console.env
 docker compose up
 ```
 
@@ -35,16 +40,25 @@ curl http://localhost:8080/.well-known/smart-configuration
 With no identity provider configured, this is the Backend Services document:
 FerroSMART issues tokens to registered systems and nobody logs in.
 
+The console key signs the console's client assertions when it calls
+FerroSMART's interaction API, and `console.env` holds the key the console
+seals its cookies with. The console answers on `http://localhost:8081`
+once FerroSMART has its client (Add the clients, below).
+
 ## What the file sets
 
 The environment of the `ferrosmart` service sets the issuer, the signing
-key, the database URL and one FHIR server. Two variables change the
+key, the database URL, one FHIR server and the console as the interaction
+UI ([the interaction API](../integrate/consent-ui.md)). The environment of
+the `ferrosmart-console` service sets FerroSMART's issuer and the console's
+client. Two variables change the
 defaults, in your shell or a `.env` file beside `compose.yaml`:
 
 | Variable | Default | What it is |
 |---|---|---|
 | `FERROSMART_ISSUER` | `http://localhost:8080` | The URL clients and resource servers reach FerroSMART by: `https`, or `http` on a loopback host |
 | `FERROSMART_RESOURCE` | `http://localhost:8090/fhir` | The base URL of the FHIR server the tokens are for, their `aud` |
+| `FERROSMART_CONSOLE_URL` | `http://localhost:8081` | The URL the browser reaches the console by; FerroSMART sends the browser to its `/interaction` page |
 
 Everything else goes in a configuration file in the `config` directory,
 which `FERROSMART_CONFIG` names (`FERROSMART_CONFIG=/etc/ferrosmart/ferrosmart.toml`).
@@ -73,6 +87,28 @@ JSON
 docker compose run --rm ferrosmart client apply /etc/ferrosmart/admin.json
 ```
 
+The console is the second, a client whose `system/interaction` scope
+reaches the interaction API. Its document carries the public half of the
+console key by value: the P-256 point is the last 64 bytes of the key's DER
+form, `x` then `y` (RFC 7518 §6.2.1):
+
+```sh
+b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+point() { openssl pkey -in secrets/console_key.pem -pubout -outform DER | tail -c 64; }
+cat > config/console.json <<JSON
+{
+  "client_id": "ferrosmart-console",
+  "client_name": "FerroSMART console",
+  "token_endpoint_auth_method": "private_key_jwt",
+  "jwks": { "keys": [{ "kty": "EC", "crv": "P-256", "kid": "console",
+    "x": "$(point | head -c 32 | b64url)", "y": "$(point | tail -c 32 | b64url)" }] },
+  "scope": "system/interaction",
+  "grant_types": ["client_credentials"]
+}
+JSON
+docker compose run --rm ferrosmart client apply /etc/ferrosmart/console.json
+```
+
 `client apply` creates the client or replaces the one with its
 `client_id`. [Clients, roles and consent](../configure/clients.md) describes
 the document.
@@ -93,13 +129,15 @@ checkout of the repository for its realm file or bootstrap script.
 
 ## The hardening the file applies
 
-- **The port binds loopback.** A published port on `0.0.0.0` is reachable
+- **The ports bind loopback.** A published port on `0.0.0.0` is reachable
   from the network even when the host firewall says otherwise, so the file
   binds `127.0.0.1`. To serve other machines, put a reverse proxy that
-  terminates TLS in front and set `FERROSMART_ISSUER` to its `https` URL.
-- **A read-only root.** Every piece of state is in PostgreSQL and every
-  secret is read once at start, so the container's filesystem is read-only.
-- **No capabilities.** FerroSMART drops every Linux capability and cannot
+  terminates TLS in front and set `FERROSMART_ISSUER` and
+  `FERROSMART_CONSOLE_URL` to its `https` URLs.
+- **A read-only root.** Every piece of state is in PostgreSQL or, for the
+  console, in sealed cookies, and every secret is read once at start, so
+  both containers' filesystems are read-only.
+- **No capabilities.** FerroSMART and its console drop every Linux capability and cannot
   gain new privileges. PostgreSQL keeps the five its entrypoint needs to
   hand its data directory to the `postgres` user, and publishes no port.
 - **The database connection is verified TLS.** PostgreSQL runs with TLS
@@ -110,8 +148,9 @@ checkout of the repository for its realm file or bootstrap script.
   name `postgres` and discards the CA's key. It is not for anything real:
   a deployment names its own PostgreSQL and its CA's certificate in
   `sslrootcert`.
-- **Secrets as files.** The database password, the database URL and the
-  signing key are Compose secrets, never environment values.
+- **Secrets as files.** The database password, the database URL, the
+  signing key, the console key and the console's cookie key are Compose
+  secrets, never environment values.
 
 ## The whole file
 

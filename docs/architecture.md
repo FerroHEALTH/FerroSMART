@@ -3688,7 +3688,7 @@ smart_style_url = "https://ehr.example.org/smart-style.json"  # an app's token r
 consent_text = "We log every access in your record's audit trail."  # the deployment's own words
 
 # [ferrosmart.interaction]                    # optional: an external consent UI over the interaction API (13.34)
-# url = "https://consent.example.org/"        # https, no fragment; the browser arrives with ?challenge=
+# url = "https://consent.example.org/"        # https (http on loopback), no query or fragment; the browser arrives with ?challenge=
 # client_id = "consent-ui"                    # an administrator's private_key_jwt client with system/interaction
 
 [ferrosmart.brand]                             # optional: the User Access Brands Bundle at {issuer}/brands (13.23, §8)
@@ -5810,7 +5810,8 @@ sequenceDiagram
 ```
 
 - **The configuration.** `[ferrosmart.interaction]` names the UI's `url`,
-  an `https` URL with no fragment (`rfc6749 §3.1`), and its `client_id`;
+  an `https` URL with no query and no fragment (`rfc6749 §3.1`), or
+  plain `http` on a loopback host as the issuer may be, and its `client_id`;
   the UI's error page is `error` beside `url` (The error pages).
   Without the table the built-in pages answer. The UI's back end calls as
   that client: an administrator's registration with `private_key_jwt`,

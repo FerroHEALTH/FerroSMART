@@ -81,6 +81,26 @@ fn error(answer: &Answer) -> Value {
 }
 
 #[tokio::test]
+async fn the_issuer_is_a_resource_with_or_without_its_closing_slash() {
+    let server = two_servers().await;
+    // NOTE: RFC 3986 §6.2.3, a root URL with and without its closing slash.
+    for named in [ISSUER.to_owned(), format!("{ISSUER}/")] {
+        let token = server.token("admin", "system/admin", &named).await;
+        assert_eq!(
+            json!(ISSUER),
+            crate::support::claims(&token)["aud"],
+            "the configured issuer is the audience: {named}"
+        );
+    }
+    assert_eq!(
+        json!("invalid_target"),
+        error(&backend(&server, Some(&format!("{ISSUER}/other"))).await),
+        "a path below the issuer is no resource"
+    );
+    server.stop().await;
+}
+
+#[tokio::test]
 async fn a_backend_token_names_only_a_base_the_client_lists() {
     let server = two_servers().await;
     let answer = backend(&server, Some(OTHER)).await;

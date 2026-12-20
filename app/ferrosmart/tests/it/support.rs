@@ -798,3 +798,18 @@ pub(crate) fn jws_algorithm(
         .and_then(|name| name.as_str().and_then(|name| name.parse().ok()))
         .expect("an algorithm both modules name")
 }
+
+/// Returns the claims of the JWT `token`, unverified.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+pub(crate) fn claims(token: &str) -> Value {
+    let payload = token.split('.').nth(1).expect("a JWT");
+    serde_json::from_slice(
+        &base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .decode(payload)
+            .expect("base64url"),
+    )
+    .expect("JSON")
+}

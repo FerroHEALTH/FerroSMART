@@ -558,7 +558,8 @@ impl Default for BackendSection {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct InteractionSection {
-    /// The `https` URL the browser is sent to with `?challenge=`.
+    /// The URL the browser is sent to with `?challenge=`: `https`, or
+    /// `http` on a loopback host, with no query and no fragment.
     pub url: String,
     /// The administrator-registered `private_key_jwt` client the UI's back
     /// end calls the interaction API as, with the client credentials grant

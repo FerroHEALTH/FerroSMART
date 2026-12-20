@@ -110,7 +110,7 @@ fn a_style_url_other_than_https_is_refused() {
 }
 
 #[test]
-fn the_interaction_ui_is_an_https_url_and_names_its_client() {
+fn the_interaction_ui_takes_the_issuer_url_rule_and_names_its_client() {
     let keys = Keys::new();
     let with = |url: &str, client_id: &str| {
         config(
@@ -122,7 +122,12 @@ fn the_interaction_ui_is_an_https_url_and_names_its_client() {
         )
         .resolve()
         .map(|settings| settings.interaction)
-        .map_err(|refused| matches!(refused, Error::Interaction { .. }))
+        .map_err(|refused| {
+            matches!(
+                refused,
+                Error::Interaction { .. } | Error::InteractionUrl { .. }
+            )
+        })
     };
     let resolved = with("https://ui.example.org/consent", "ui").expect("resolves");
     let ui = resolved.expect("an interaction UI");
@@ -133,13 +138,28 @@ fn the_interaction_ui_is_an_https_url_and_names_its_client() {
         "the error page beside the UI"
     );
     assert_eq!("ui", ui.client_id);
-    // NOTE: RFC 6749 §3.1, TLS and no fragment.
+    // NOTE: RFC 6749 §3.1, TLS, no query and no fragment, plain http on a
+    // loopback host alone, as for the issuer.
     for url in [
         "http://ui.example.org/consent",
+        "http://ui.localhost/consent",
         "https://ui.example.org/consent#screen",
+        "https://ui.example.org/consent?tenant=1",
         "consent",
     ] {
         assert_eq!(Err(true), with(url, "ui"), "{url}");
+    }
+    for url in [
+        "http://localhost:8081/interaction",
+        "http://127.0.0.1:8081/interaction",
+        "http://[::1]:8081/interaction",
+    ] {
+        let loopback = with(url, "ui").expect("a loopback UI resolves");
+        assert_eq!(
+            url,
+            loopback.expect("an interaction UI").url.as_str(),
+            "plain http on a loopback host"
+        );
     }
     assert_eq!(
         Err(true),

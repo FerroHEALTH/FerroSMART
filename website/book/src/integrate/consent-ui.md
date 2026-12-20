@@ -50,7 +50,8 @@ url = "https://consent.example.org/"
 client_id = "consent-ui"
 ```
 
-`url` is an `https` URL with no fragment. FerroSMART refuses the client's
+`url` is an `https` URL with no query and no fragment, or plain `http` on
+a loopback host, as the issuer may be. FerroSMART refuses the client's
 calls when the client is not an administrator's `private_key_jwt` client.
 
 ## Get a token

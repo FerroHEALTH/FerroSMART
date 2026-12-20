@@ -36,10 +36,11 @@
 #   docker compose -f compose.yaml -f compose.zitadel.yaml run --rm \
 #     ferrosmart client apply /zitadel/bootstrap/out/example-app.json
 #
-# NETWORK. FerroSMART, the Login UI, the target and the bootstrap share
-# ZITADEL's network namespace, so every party reaches the others on
-# `localhost`, exactly as the browser does through the published ports:
-# http://localhost:8080 is FerroSMART, http://localhost:8280 ZITADEL and
+# NETWORK. FerroSMART, its console, the Login UI, the target and the
+# bootstrap share ZITADEL's network namespace, so every party reaches the
+# others on `localhost`, exactly as the browser does through the published
+# ports: http://localhost:8080 is FerroSMART, http://localhost:8081 its
+# console, http://localhost:8280 ZITADEL and
 # http://localhost:3000/ui/v2/login its login. `ferrohealth-smart` accepts a
 # plain `http` issuer on a loopback host only, so this is a local example: a
 # deployment serves ZITADEL and FerroSMART over TLS on their own names.
@@ -143,10 +144,11 @@ services:
     volumes:
       - zitadel-bootstrap:/zitadel/bootstrap
       - zitadel-postgres-ca:/etc/zitadel-postgres-ca:ro
-    # FerroSMART's and the login's ports are published here, since they share
-    # this namespace.
+    # FerroSMART's, its console's and the login's ports are published here,
+    # since they share this namespace.
     ports:
       - "${FERROSMART_BIND_HOST:-127.0.0.1}:${FERROSMART_PORT:-8080}:8080"
+      - "${FERROSMART_BIND_HOST:-127.0.0.1}:8081:8081"
       - "${FERROSMART_BIND_HOST:-127.0.0.1}:8280:8280"
       - "${FERROSMART_BIND_HOST:-127.0.0.1}:3000:3000"
     healthcheck:
@@ -241,6 +243,9 @@ services:
       - backend_assertion_key
     volumes:
       - zitadel-bootstrap:/zitadel/bootstrap:ro
+
+  ferrosmart-console:
+    network_mode: service:zitadel
 
 secrets:
   zitadel_masterkey:

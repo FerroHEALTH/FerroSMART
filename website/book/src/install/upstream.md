@@ -127,7 +127,7 @@ deployment serves both over TLS on their own names.
 | Client authentication | confidential, client authenticator `client-jwt` with a JWKS URL: FerroSMART's `{issuer}/upstream-jwks`, signed `RS256` |
 | `fhirUser` | a user attribute mapper writes the attribute `fhir_user` into the ID Token |
 | Roles | a realm role mapper, multivalued, writes `roles` into the ID Token; the realm role `clinician` |
-| Tested by | a standalone launch in CI through Keycloak's login form, and the compose quickstart lane |
+| Tested by | a standalone launch in CI through Keycloak's login form, and the compose quickstart lane, which consents on the console |
 
 The `keycloak` preset holds the scope `openid`, the claims `fhir_user`
 and `roles`, and `RS256`.

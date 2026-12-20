@@ -7,28 +7,35 @@
 #   docker compose up
 #   curl http://localhost:8080/.well-known/smart-configuration
 #
-# It pulls the published image (ghcr.io/ferrohealth/ferrosmart, pinned to the
-# release this file shipped with) beside PostgreSQL, and needs no repository
-# checkout. The release plan refuses a tag whose version differs from the
-# default below (scripts/release/plan.sh, check_compose_pin).
+# It pulls the published images (ghcr.io/ferrohealth/ferrosmart and its
+# console ghcr.io/ferrohealth/ferrosmart-console, pinned to the release this
+# file shipped with) beside PostgreSQL, and needs no repository checkout. The
+# release plan refuses a tag whose version differs from the defaults below
+# (scripts/release/plan.sh, check_compose_pin).
 #
-# SECRETS. Three files under ./secrets are yours to create before the first
+# SECRETS. Five files under ./secrets are yours to create before the first
 # `docker compose up`; compose refuses to start a service whose secret is
-# missing. Compose mounts each file as it is on the host, and FerroSMART runs
-# as uid 65532, so make the two it reads readable to that user. Never commit
-# them.
+# missing. Compose mounts each file as it is on the host, and FerroSMART and
+# its console run as uid 65532, so make the four they read readable to that
+# user. Never commit them.
 #
 #   mkdir -p secrets
 #   openssl rand -hex 24 > secrets/postgres_password
 #   printf 'postgresql://ferrosmart:%s@postgres:5432/ferrosmart?sslmode=verify-full&sslrootcert=/etc/postgres-ca/ca.pem' \
 #     "$(cat secrets/postgres_password)" > secrets/database_url
 #   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out secrets/signing_key.pem
-#   chmod 0644 secrets/database_url secrets/signing_key.pem
+#   openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out secrets/console_key.pem
+#   printf 'APP_KEY=base64:%s\n' "$(openssl rand -base64 32)" > secrets/console.env
+#   chmod 0644 secrets/database_url secrets/signing_key.pem secrets/console_key.pem secrets/console.env
 #
 # The signing key signs every access token under RS256 and is published,
 # public half only, at the `jwks_uri` of the SMART configuration. Rotation
 # takes a second key file in the list (FERROSMART__FERROSMART__KEYS__PRIVATE_KEY_FILES,
 # comma separated) and hands over every `rotation_period`.
+#
+# The console key signs the console's client assertions (RFC 7523 §2.2) when
+# it calls FerroSMART's interaction API, and console.env holds the key the
+# console seals its cookies with.
 #
 # CONFIGURATION. The environment below sets what the quickstart needs, and
 # every key of the configuration tree is reachable the same way, as
@@ -40,6 +47,8 @@
 #                         (default http://localhost:8080)
 #   FERROSMART_RESOURCE   the base URL of the FHIR server the tokens are for,
 #                         their `aud` (default http://localhost:8090/fhir)
+#   FERROSMART_CONSOLE_URL the URL the browser reaches the console by
+#                         (default http://localhost:8081)
 #
 # More resource servers and the rest of the policy go in a configuration
 # file in the ./config directory beside this one, which FERROSMART_CONFIG
@@ -64,17 +73,38 @@
 #   JSON
 #   docker compose run --rm ferrosmart client apply /etc/ferrosmart/admin.json
 #
+# The console is the second, a Backend Services client whose
+# `system/interaction` scope reaches the interaction API, with the public
+# half of its key by value (RFC 7518 §6.2.1: the P-256 point is the last 64
+# bytes of the key's DER form, x then y):
+#
+#   b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+#   point() { openssl pkey -in secrets/console_key.pem -pubout -outform DER | tail -c 64; }
+#   cat > config/console.json <<JSON
+#   {
+#     "client_id": "ferrosmart-console",
+#     "client_name": "FerroSMART console",
+#     "token_endpoint_auth_method": "private_key_jwt",
+#     "jwks": { "keys": [{ "kty": "EC", "crv": "P-256", "kid": "console",
+#       "x": "$(point | head -c 32 | b64url)", "y": "$(point | tail -c 32 | b64url)" }] },
+#     "scope": "system/interaction",
+#     "grant_types": ["client_credentials"]
+#   }
+#   JSON
+#   docker compose run --rm ferrosmart client apply /etc/ferrosmart/console.json
+#
 # Every other client goes the same way, or through the admin API.
 #
 # The environment wins over the file. `docker compose run --rm ferrosmart
 # config check` prints the resolved configuration with every secret masked.
 #
-# PORTS. The published port binds the loopback interface by default. A
-# published port is DNAT'd ahead of the host firewall's own chains, so a port
-# on 0.0.0.0 is reachable from the network even when the firewall says
-# otherwise (https://docs.docker.com/engine/network/packet-filtering-firewalls/).
+# PORTS. The published ports, 8080 for FerroSMART and 8081 for its console,
+# bind the loopback interface by default. A published port is DNAT'd ahead
+# of the host firewall's own chains, so a port on 0.0.0.0 is reachable from
+# the network even when the firewall says otherwise
+# (https://docs.docker.com/engine/network/packet-filtering-firewalls/).
 # To serve another machine, put a reverse proxy that terminates TLS in front
-# and set FERROSMART_ISSUER to its https URL.
+# and set FERROSMART_ISSUER and FERROSMART_CONSOLE_URL to its https URLs.
 #
 # DATABASE TLS. FerroSMART reaches PostgreSQL over TLS 1.3 and verifies its
 # certificate and host name (sslmode=verify-full), under a development CA
@@ -86,6 +116,8 @@
 # server for GET /health/readiness on loopback and exits 0 only on 200, so
 # `docker compose ps` shows FerroSMART healthy once it serves and its database
 # answers.
+# The console image runs `ferrosmart-console healthcheck`, which asks it for
+# GET /up on loopback.
 
 # Without this the project is named after the directory the file sits in.
 name: ferrosmart
@@ -98,13 +130,18 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    # The console's port is published here, since it shares this namespace.
     ports:
       - "${FERROSMART_BIND_HOST:-127.0.0.1}:${FERROSMART_PORT:-8080}:8080"
+      - "${FERROSMART_BIND_HOST:-127.0.0.1}:8081:8081"
     environment:
       # A key with no value passes the variable through only when your shell
       # or .env sets it, so no file is read until you write one.
       FERROSMART_CONFIG:
       FERROSMART__FERROSMART__ISSUER: ${FERROSMART_ISSUER:-http://localhost:8080}
+      # The console answers every screen of an authorization.
+      FERROSMART__FERROSMART__INTERACTION__URL: ${FERROSMART_CONSOLE_URL:-http://localhost:8081}/interaction
+      FERROSMART__FERROSMART__INTERACTION__CLIENT_ID: ferrosmart-console
       FERROSMART__FERROSMART__KEYS__PRIVATE_KEY_FILES: /run/secrets/signing_key
       FERROSMART__FERROSMART__DATABASE__URL_FILE: /run/secrets/database_url
       FERROSMART__FERROSMART__RESOURCE__0__BASE: ${FERROSMART_RESOURCE:-http://localhost:8090/fhir}
@@ -129,6 +166,46 @@ services:
       # The certificate of PostgreSQL's development CA, which the
       # postgres-tls service writes and the database URL's sslrootcert names.
       - postgres-ca:/etc/postgres-ca:ro
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  # The console: the pages a person sees during an authorization (sign-in,
+  # consent, the launch picker, connected apps), which FerroSMART sends the
+  # browser to over its interaction API (docs/architecture.md §13.34). It
+  # calls FerroSMART at the issuer, so it shares FerroSMART's network
+  # namespace, where http://localhost:8080 is FerroSMART for the browser and
+  # the console alike, and its port is published on the ferrosmart service.
+  ferrosmart-console:
+    image: ghcr.io/ferrohealth/ferrosmart-console:${FERROSMART_VERSION:-0.13.0}
+    container_name: ferrosmart-console
+    restart: unless-stopped
+    network_mode: service:ferrosmart
+    depends_on:
+      ferrosmart:
+        condition: service_started
+    environment:
+      APP_URL: ${FERROSMART_CONSOLE_URL:-http://localhost:8081}
+      SERVER_PORT: "8081"
+      FERROSMART_CONSOLE__FERROSMART__ISSUER: ${FERROSMART_ISSUER:-http://localhost:8080}
+      FERROSMART_CONSOLE__FERROSMART__OAUTH__TOKEN_ENDPOINT: ${FERROSMART_ISSUER:-http://localhost:8080}/token
+      FERROSMART_CONSOLE__FERROSMART__OAUTH__CLIENT_ID: ferrosmart-console
+      FERROSMART_CONSOLE__FERROSMART__OAUTH__CLIENT_AUTH: private_key_jwt
+      FERROSMART_CONSOLE__FERROSMART__OAUTH__PRIVATE_KEY_FILE: /run/secrets/console_key
+      FERROSMART_CONSOLE__FERROSMART__OAUTH__KID: console
+      FERROSMART_CONSOLE__FERROSMART__OAUTH__SCOPE: system/interaction
+      FERROSMART_CONSOLE__FERROSMART__OAUTH__RESOURCE: ${FERROSMART_ISSUER:-http://localhost:8080}
+      OTEL_SDK_DISABLED: "true"
+    secrets:
+      - console_key
+      # The console reads APP_KEY, the key its cookies are sealed with, from
+      # the .env file in its working directory, so the secret is that file.
+      - source: console_env
+        target: /app/.env
+    # Its sessions live in sealed cookies and it writes nothing, so the root
+    # filesystem is read-only.
+    read_only: true
     cap_drop:
       - ALL
     security_opt:
@@ -261,6 +338,10 @@ secrets:
     file: ./secrets/database_url
   signing_key:
     file: ./secrets/signing_key.pem
+  console_key:
+    file: ./secrets/console_key.pem
+  console_env:
+    file: ./secrets/console.env
 
 volumes:
   postgres-data:
