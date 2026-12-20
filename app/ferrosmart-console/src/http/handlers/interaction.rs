@@ -18,11 +18,11 @@ use crate::http::handlers::manage::CONFIRMING;
 use crate::http::middleware::content_security_policy::ImageSource;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::interaction::{
-    Allowance, Challenge, Choice, Document, Interaction, InteractionError, Next,
+    Allowance, Challenge, Choice, Document, Interaction, InteractionError, Next, Patient,
 };
 use crate::preferences::{Locale, Preferences};
 use crate::views::manage::ConnectedApps;
-use crate::views::{App, ConsentPage, LogoutConfirm, Refused, SignIn, StepUp, WalletSignIn};
+use crate::views::{App, LogoutConfirm, Refused, SignIn, StepUp, WalletSignIn};
 
 /// The query FerroSMART sends the browser with.
 #[laravel::query]
@@ -80,7 +80,7 @@ pub struct ConsentInput {
     /// kept and the remember choice.
     #[serde(default)]
     decides: bool,
-    /// The patient chosen.
+    /// The patient chosen, sealed.
     patient: Option<String>,
     /// The encounter chosen.
     encounter: Option<String>,
@@ -111,7 +111,7 @@ pub async fn show(
         return Ok(ended());
     };
     match interaction.challenge(&challenge).await {
-        Ok(document) => page(&challenge, document, &request),
+        Ok(document) => page(&interaction, &challenge, document, &request).await,
         Err(error) => Ok(failed(&error)),
     }
 }
@@ -177,12 +177,27 @@ pub async fn consent(
     interaction: Inject<Interaction>,
     Valid(input): Valid<ConsentInput>,
 ) -> laravel::Result<Outcome> {
+    let Some(challenge) = Challenge::parse(&input.challenge) else {
+        return Ok(Outcome::Page(ended()));
+    };
+    let sealed = input.patient.as_deref().filter(|sealed| !sealed.is_empty());
+    let patient =
+        sealed.and_then(|sealed| crate::views::picker::open::<Patient>(&challenge, sealed));
+    // NOTE: our own design: a patient whose seal does not open for the challenge is a
+    // patient the person may not choose.
+    if sealed.is_some() && patient.is_none() {
+        let again = format!("/interaction?challenge={}", challenge.as_str());
+        return Ok(Outcome::Again(
+            Redirect::to(again).with(NOTICE, "patientRefused"),
+        ));
+    }
+    let patient = patient.map(|patient| patient.id);
     let scope = input.scope.join(" ");
     let choice = match input.decision {
         Decision::Accept => Choice::Allow(Allowance {
             scope: input.decides.then_some(scope.as_str()),
             remember: input.decides.then_some(input.remember),
-            patient: input.patient.as_deref(),
+            patient: patient.as_deref(),
             encounter: input.encounter.as_deref(),
             purpose: input.purpose.as_deref(),
         }),
@@ -254,7 +269,12 @@ async fn pass_on(
 /// The page `document`'s kind names. A request's `ui_locales` picks the
 /// language when the person chose none (OpenID Connect Core 1.0
 /// §3.1.2.1).
-fn page(challenge: &Challenge, document: Document, request: &Request) -> laravel::Result<Page> {
+pub(crate) async fn page(
+    interaction: &Interaction,
+    challenge: &Challenge,
+    document: Document,
+    request: &Request,
+) -> laravel::Result<Page> {
     let posted = challenge.as_str().to_owned();
     let images = request.extension::<ImageSource>();
     match document {
@@ -286,12 +306,8 @@ fn page(challenge: &Challenge, document: Document, request: &Request) -> laravel
             ))
         }
         Document::Consent(consent) => {
-            let locale = language(request, Locale::parse(&consent.locale));
-            let consent = ConsentPage::new(challenge, *consent, images)?;
-            Ok(inertia::render(
-                "Auth/Consent",
-                props! { consent => consent, locale => locale },
-            ))
+            crate::http::handlers::picker::consent(interaction, challenge, *consent, None, request)
+                .await
         }
         Document::Logout(logout) => {
             let confirm = LogoutConfirm::new(posted, logout);
@@ -330,7 +346,7 @@ fn page(challenge: &Challenge, document: Document, request: &Request) -> laravel
 
 /// The language of a page: the person's choice, else the one the request
 /// `asked` for (OpenID Connect Core 1.0 §3.1.2.1), else the browser's.
-fn language(request: &Request, asked: Option<Locale>) -> Locale {
+pub(crate) fn language(request: &Request, asked: Option<Locale>) -> Locale {
     Preferences::of(request)
         .language
         .or(asked)

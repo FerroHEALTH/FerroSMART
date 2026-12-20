@@ -15,7 +15,7 @@ import {
 import { useId } from 'react';
 
 import { useConsoleMessages } from '@/lang';
-import { lookup } from '@/lib/lookup';
+import { reveal } from '@/lib/reveal';
 import type { PatientShown } from '@/types/global';
 
 /** A patient's words as every list names them: the name, then birth date and sex. */
@@ -36,8 +36,9 @@ export function usePatientWords(): (patient: PatientShown) => { name: string; bi
 }
 
 /**
- * The patients to choose from, one radio row each: the patient as every list names them, and their
- * identifier masked behind Reveal, which the console opens and logs.
+ * The patients to choose from, one radio row each, posted as the step's `patient` field: the patient
+ * as every list names them, and their identifier masked behind Reveal, which the console opens and
+ * logs.
  */
 export function PatientChoices({
     challenge,
@@ -58,9 +59,10 @@ export function PatientChoices({
     return (
         <RadioGroup
             aria-label={label}
+            name="patient"
             value={value}
             onValueChange={(next) => {
-                const patient = patients.find((candidate) => candidate.id === next);
+                const patient = patients.find((candidate) => candidate.sealed === next);
                 if (patient) onChange(patient);
             }}
             className="gap-2"
@@ -70,14 +72,14 @@ export function PatientChoices({
                 const shown = words(patient);
                 return (
                     <Item
-                        key={patient.id}
+                        key={patient.sealed}
                         variant="outline"
                         size="sm"
-                        data-checked={patient.id === value ? '' : undefined}
+                        data-checked={patient.sealed === value ? '' : undefined}
                         className="data-checked:bg-muted"
                     >
                         <ItemMedia>
-                            <RadioGroupItem id={id} value={patient.id} aria-labelledby={`${id}-label`} />
+                            <RadioGroupItem id={id} value={patient.sealed} aria-labelledby={`${id}-label`} />
                         </ItemMedia>
                         <ItemContent>
                             <label id={`${id}-label`} htmlFor={id} className="cursor-pointer">
@@ -89,13 +91,7 @@ export function PatientChoices({
                                 <MaskedIdentifier
                                     last={patient.identifier.last}
                                     label={t.identifierOf(shown.name)}
-                                    reveal={async () => {
-                                        const answer = await lookup<{ value: string }>('/interaction/reveal', {
-                                            challenge,
-                                            sealed: patient.identifier?.sealed ?? '',
-                                        });
-                                        return 'found' in answer ? answer.found.value : null;
-                                    }}
+                                    reveal={() => reveal(challenge, patient.identifier?.sealed ?? '')}
                                 />
                             </ItemActions>
                         ) : null}

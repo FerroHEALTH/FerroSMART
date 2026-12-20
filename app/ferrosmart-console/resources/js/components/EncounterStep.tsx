@@ -1,58 +1,35 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { Alert, AlertDescription, AuthHeading, Button, ChoiceField, Skeleton, useFormat } from '@ferrohealth/ui';
-import { router } from '@inertiajs/react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { AuthHeading, Button, ChoiceField, useFormat } from '@ferrohealth/ui';
+import { Form } from '@inertiajs/react';
+import { useId, useState, type ReactNode } from 'react';
 
+import { CsrfField } from '@/components/CsrfField';
+import { PickerProblemNotice } from '@/components/PickerProblemNotice';
 import { useConsoleMessages } from '@/lang';
-import { lookup, type Unanswered } from '@/lib/lookup';
-import type { EncounterShown } from '@/types/global';
+import type { ConsentStep, EncounterShown } from '@/types/global';
 
 /**
- * The step of a launch that needs an encounter: the chosen patient's encounters the person may see,
- * the latest first. Going on without one takes `launch/encounter` out of the offer (13.34).
+ * The step of a launch that needs an encounter: the patient's encounters the person may see, the
+ * latest first, as the console listed them. Its form posts the chosen patient sealed, never in
+ * words; going on without an encounter takes `launch/encounter` out of the offer (13.34).
  */
 export function EncounterStep({
     challenge,
     app,
-    patient,
+    step,
     banner,
-    chosen,
-    onChoose,
-    onContinue,
 }: Readonly<{
     challenge: string;
     app: string;
-    patient: string;
+    step: Extract<ConsentStep, { name: 'encounter' }>;
     banner: ReactNode;
-    chosen: string;
-    onChoose: (encounter: string) => void;
-    onContinue: (encounter: string) => void;
 }>) {
     const t = useConsoleMessages().picker;
     const format = useFormat();
-    const [found, setFound] = useState<EncounterShown[] | null>(null);
-    const [problem, setProblem] = useState<Exclude<Unanswered, 'ended'> | null>(null);
-    useEffect(() => {
-        let live = true;
-        void lookup<{ encounters: EncounterShown[] }>('/interaction/encounters', { challenge, patient }).then(
-            (answer) => {
-                if (!live) return;
-                if ('found' in answer) {
-                    setFound(answer.found.encounters);
-                } else if (answer.unanswered === 'ended') {
-                    router.reload();
-                } else {
-                    setProblem(answer.unanswered);
-                    setFound([]);
-                }
-            },
-        );
-        return () => {
-            live = false;
-        };
-    }, [challenge, patient]);
+    const form = useId();
+    const [chosen, setChosen] = useState('');
     const line = (encounter: EncounterShown) =>
         [encounter.start ? t.started(format.moment(encounter.start)) : null, encounter.status]
             .filter(Boolean)
@@ -61,38 +38,42 @@ export function EncounterStep({
         <>
             <AuthHeading title={t.encounterTitle} line={t.encounterLine(app)} />
             {banner}
-            {problem ? (
-                <Alert role="status">
-                    <AlertDescription>{problem === 'refused' ? t.refused : t.unavailable}</AlertDescription>
-                </Alert>
-            ) : null}
-            {found === null ? (
-                <div className="flex flex-col gap-2" aria-busy="true">
-                    <Skeleton className="h-14 w-full" />
-                    <Skeleton className="h-14 w-full" />
-                </div>
-            ) : found.length > 0 ? (
-                <ChoiceField
-                    legend={t.encounters}
-                    name="encounter-choice"
-                    choices={found.map((encounter) => ({
-                        value: encounter.id,
-                        title: encounter.kind,
-                        description: line(encounter) || undefined,
-                    }))}
-                    value={chosen}
-                    onChange={onChoose}
-                />
-            ) : problem ? null : (
-                <p className="text-sm text-muted-foreground">{t.noEncounters}</p>
-            )}
+            <Form
+                id={form}
+                action={`/interaction?challenge=${encodeURIComponent(challenge)}`}
+                method="post"
+                className="flex flex-col gap-4"
+            >
+                <CsrfField />
+                <input type="hidden" name="challenge" value={challenge} />
+                {step.patient ? <input type="hidden" name="patient" value={step.patient.sealed} /> : null}
+                {step.purpose ? <input type="hidden" name="purpose" value={step.purpose} /> : null}
+                <PickerProblemNotice problem={step.problem} />
+                {step.encounters.length > 0 ? (
+                    <ChoiceField
+                        legend={t.encounters}
+                        name="encounter"
+                        choices={step.encounters.map((encounter) => ({
+                            value: encounter.id,
+                            title: encounter.kind,
+                            description: line(encounter) || undefined,
+                        }))}
+                        value={chosen}
+                        onChange={setChosen}
+                    />
+                ) : step.problem === 'refused' || step.problem === 'unavailable' ? null : (
+                    <p className="text-sm text-muted-foreground">{t.noEncounters}</p>
+                )}
+            </Form>
             <div className="sticky bottom-0 -mx-6 flex flex-col-reverse gap-3 border-t bg-card px-6 pt-4 sm:static sm:mx-0 sm:flex-row sm:justify-end sm:border-0 sm:px-0 sm:pt-0">
-                <Button type="button" variant="outline" onClick={() => onContinue('')}>
+                <Button type="submit" form={form} name="step" value="noEncounter" variant="outline">
                     {t.withoutEncounter}
                 </Button>
-                <Button type="button" onClick={() => onContinue(chosen)} disabled={chosen === ''}>
-                    {t.continue}
-                </Button>
+                {step.encounters.length > 0 ? (
+                    <Button type="submit" form={form} name="step" value="encounter">
+                        {t.continue}
+                    </Button>
+                ) : null}
             </div>
         </>
     );

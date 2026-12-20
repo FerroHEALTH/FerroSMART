@@ -32,7 +32,7 @@ import { PatientBanner } from '@/components/PatientBanner';
 import { PatientStep } from '@/components/PatientStep';
 import { useConsoleMessages } from '@/lang';
 import { useAuthFrame } from '@/lib/auth';
-import type { App, PatientShown, Picker } from '@/types/global';
+import type { App, ConsentStep, Picker } from '@/types/global';
 
 /** A scope as the consent page shows it (`views::Scope`). */
 export type Scope = { scope: string; words: string; operations: string[] };
@@ -55,33 +55,27 @@ export type ConsentProps = {
     picker: Picker | null;
 };
 
-/** A step of the consent: the patient, the encounter, and the decision. */
-type StepName = 'patient' | 'encounter' | 'allow';
-
 /**
  * Asks the person whether an app may use their data. A launch that needs context first walks the
- * person through the patient and the encounter (13.34, The patient, encounter and purpose); then
- * each resource scope has a box they may untick, the scopes every login shares sit behind a
- * disclosure, and the page says how long the access lasts and whether to remember the choice.
- * Allow is the one primary button (13.34, The decision; 13.6 item 3).
+ * person through the patient and the encounter (13.34, The patient, encounter and purpose), each a
+ * form the console answers with the next step; then each resource scope has a box they may untick,
+ * the scopes every login shares sit behind a disclosure, and the page says how long the access
+ * lasts and whether to remember the choice. Allow is the one primary button (13.34, The decision;
+ * 13.6 item 3).
  */
-export default function Consent({ consent }: Readonly<{ consent: ConsentProps }>) {
+export default function Consent({ consent, step }: Readonly<{ consent: ConsentProps; step: ConsentStep }>) {
     const t = useConsoleMessages();
     const picker = consent.picker;
-    const steps: StepName[] = [
+    const steps: ConsentStep['name'][] = [
         ...(picker?.needsPatient ? (['patient'] as const) : []),
         ...(picker?.needsEncounter ? (['encounter'] as const) : []),
         'allow',
     ];
-    const [step, setStep] = useState<StepName>(steps[0] ?? 'allow');
-    const [purpose, setPurpose] = useState(picker?.purpose?.code ?? '');
-    const [patient, setPatient] = useState<PatientShown | null>(null);
-    const [encounter, setEncounter] = useState('');
+    const chosen = step.name === 'patient' ? null : step.patient;
     const purposeWords =
-        picker?.purposes.find((option) => option.code === purpose)?.display ?? picker?.purpose?.display ?? null;
-    const patientId = patient?.id ?? picker?.patient ?? '';
-    const banner = patient ? (
-        <PatientBanner patient={patient} purpose={purposeWords} onChange={() => setStep('patient')} />
+        picker?.purposes.find((option) => option.code === step.purpose)?.display ?? picker?.purpose?.display ?? null;
+    const banner = chosen ? (
+        <PatientBanner challenge={consent.challenge} patient={chosen} purpose={purposeWords} />
     ) : null;
     const deny = (
         <Form action="/interaction/consent" method="post">
@@ -91,19 +85,19 @@ export default function Consent({ consent }: Readonly<{ consent: ConsentProps }>
                     <input type="hidden" name="challenge" value={consent.challenge} />
                     <input type="hidden" name="decision" value="reject" />
                     <Button type="submit" variant="outline" className="w-full" disabled={processing}>
-                        {step === 'allow' ? t.consent.deny : t.picker.cancel}
+                        {step.name === 'allow' ? t.consent.deny : t.picker.cancel}
                     </Button>
                 </>
             )}
         </Form>
     );
-    const position = steps.indexOf(step);
+    const position = steps.indexOf(step.name);
     const stepper: Step[] = steps.map((name, index) => ({
         id: name,
         title: t.picker.step[name],
         state: index < position ? 'done' : index === position ? 'current' : 'todo',
     }));
-    const hint = step === 'patient' ? t.picker.searchLogged : patientId ? t.picker.logged : t.consent.logged;
+    const hint = step.name === 'patient' ? t.picker.searchLogged : chosen ? t.picker.logged : t.consent.logged;
     return (
         <AuthLayout
             {...useAuthFrame()}
@@ -115,7 +109,7 @@ export default function Consent({ consent }: Readonly<{ consent: ConsentProps }>
                 ) : undefined
             }
         >
-            {step === 'patient' && picker ? (
+            {step.name === 'patient' && picker ? (
                 <>
                     <Head title={t.picker.patientTitle} />
                     <Notice />
@@ -123,40 +117,17 @@ export default function Consent({ consent }: Readonly<{ consent: ConsentProps }>
                         challenge={consent.challenge}
                         app={consent.app.name}
                         picker={picker}
-                        purpose={purpose}
-                        onPurpose={setPurpose}
-                        chosen={patient}
-                        onChoose={(chosen) => {
-                            setPatient(chosen);
-                            setEncounter('');
-                        }}
-                        onContinue={() => setStep(picker.needsEncounter ? 'encounter' : 'allow')}
+                        step={step}
                         cancel={deny}
                     />
                 </>
-            ) : step === 'encounter' ? (
+            ) : step.name === 'encounter' ? (
                 <>
                     <Head title={t.picker.encounterTitle} />
-                    <EncounterStep
-                        challenge={consent.challenge}
-                        app={consent.app.name}
-                        patient={patientId}
-                        banner={banner}
-                        chosen={encounter}
-                        onChoose={setEncounter}
-                        onContinue={(chosen) => {
-                            setEncounter(chosen);
-                            setStep('allow');
-                        }}
-                    />
+                    <EncounterStep challenge={consent.challenge} app={consent.app.name} step={step} banner={banner} />
                 </>
             ) : (
-                <Decision
-                    consent={consent}
-                    banner={banner}
-                    deny={deny}
-                    chosen={{ patient: patientId, encounter, purpose }}
-                />
+                <Decision consent={consent} banner={banner} deny={deny} chosen={step.name === 'allow' ? step : null} />
             )}
         </AuthLayout>
     );
@@ -172,7 +143,7 @@ function Decision({
     consent: ConsentProps;
     banner: ReactNode;
     deny: ReactNode;
-    chosen: { patient: string; encounter: string; purpose: string };
+    chosen: Extract<ConsentStep, { name: 'allow' }> | null;
 }>) {
     const t = useConsoleMessages().consent;
     const organisation = usePage().props.site?.organisation ?? '';
@@ -314,11 +285,13 @@ function Decision({
                             <input type="hidden" name="challenge" value={consent.challenge} />
                             <input type="hidden" name="decision" value="accept" />
                             {consent.asksConsent ? <input type="hidden" name="decides" value="1" /> : null}
-                            {chosen.patient ? <input type="hidden" name="patient" value={chosen.patient} /> : null}
-                            {chosen.encounter ? (
+                            {chosen?.patient ? (
+                                <input type="hidden" name="patient" value={chosen.patient.sealed} />
+                            ) : null}
+                            {chosen?.encounter ? (
                                 <input type="hidden" name="encounter" value={chosen.encounter} />
                             ) : null}
-                            {chosen.purpose ? <input type="hidden" name="purpose" value={chosen.purpose} /> : null}
+                            {chosen?.purpose ? <input type="hidden" name="purpose" value={chosen.purpose} /> : null}
                             <Button type="submit" className="w-full" disabled={processing}>
                                 {allow}
                             </Button>

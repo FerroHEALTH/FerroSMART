@@ -162,12 +162,13 @@ test('done ends the visit', async ({ page }) => {
 test('the launch picker asks the purpose before a search', async ({ page }) => {
     await page.goto(challenge('picker'));
     await expect(page.getByRole('heading', { level: 1, name: 'Choose a patient' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Search', exact: true })).toBeDisabled();
-    await page.getByRole('combobox', { name: 'Purpose of use' }).click();
-    await page.getByRole('option', { name: 'Treatment', exact: true }).click();
     await page.getByLabel('Name').fill('Sample');
     await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(page.getByText('Choose the purpose of use before you search.')).toBeVisible();
+    await page.getByText('Treatment', { exact: true }).click();
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
     await expect(page.getByText('4 patients found')).toBeVisible();
+    await expect(page.getByLabel('Name')).toHaveValue('Sample');
     await page.getByRole('radio', { name: /Jordan Sample/ }).check();
     await expect(page.getByText('MRN-400-118')).toHaveCount(0);
     await capture(page, 'picker');
@@ -196,8 +197,7 @@ test('a reveal shows the identifier the console opens', async ({ page }) => {
 
 test('the picker walks the patient, the encounter and the decision, and Allow goes back', async ({ page }) => {
     await page.goto(challenge('picker'));
-    await page.getByRole('combobox', { name: 'Purpose of use' }).click();
-    await page.getByRole('option', { name: 'Treatment', exact: true }).click();
+    await page.getByText('Treatment', { exact: true }).click();
     await page.getByRole('tab', { name: 'Chosen lately' }).click();
     await page.getByRole('radio', { name: /Jordan Sample/ }).check();
     await page.getByRole('button', { name: 'Continue with Jordan Sample' }).click();

@@ -304,8 +304,9 @@ pub struct PurposeOfUse {
 }
 
 /// A patient a search or a shortcut list found. Every member is clinical
-/// data, so its `Debug` names none of them.
-#[derive(Clone, Deserialize, PartialEq, Eq)]
+/// data, so its `Debug` names none of them. It serializes only sealed, as
+/// the patient a page carries to its next step.
+#[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub struct Patient {
     /// What an accept names: the FHIR `Patient` id, or the subject id at an
     /// openEHR server without a pairing.

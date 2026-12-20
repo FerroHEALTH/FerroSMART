@@ -101,3 +101,50 @@ test('cancel on the disconnect confirmation keeps the app', async ({ page }) => 
     await expect(page.getByRole('region', { name: 'Disconnect Medication Review?' })).toHaveCount(0);
     await expect(page.getByText('The app is disconnected.')).toHaveCount(0);
 });
+
+test('the picker searches, chooses a patient and an encounter, and Allow posts them', async ({ page }) => {
+    const address = () => new URL(page.url());
+    await page.goto(challenge('picker'));
+    await page.getByText('Treatment', { exact: true }).click();
+    await page.getByLabel('Name').fill('Sample');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(page.getByText('4 patients found')).toBeVisible();
+    expect(address().pathname).toBe('/interaction');
+    expect(address().search).toBe('?challenge=picker-challenge-for-the-screens');
+    await page.getByText('Robin Sample', { exact: true }).first().click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Choose an encounter' })).toBeVisible();
+    await expect(page.getByText('Robin Sample')).toBeVisible();
+    await page.getByText('Outpatient visit', { exact: true }).click();
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Allow Ward Board to use your data?' })).toBeVisible();
+    expect(address().search).toBe('?challenge=picker-challenge-for-the-screens');
+    await page.getByRole('button', { name: 'Allow', exact: true }).click();
+    await expect(page).toHaveURL(returned);
+    expect(await decided(page)).toMatchObject({
+        path: 'picker/accept',
+        body: { patient: 'pat-2', encounter: 'enc-2', purpose: 'TREAT' },
+    });
+});
+
+test('the picker asks for a patient when Continue comes first', async ({ page }) => {
+    await page.goto(challenge('picker'));
+    await page.getByText('Treatment', { exact: true }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page.getByText('Choose a patient to continue.')).toBeVisible();
+});
+
+test('the picker goes on without an encounter', async ({ page }) => {
+    await page.goto(challenge('picker'));
+    await page.getByText('Treatment', { exact: true }).click();
+    await page.getByLabel('Name').fill('Sample');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await page.getByText('Jordan Sample', { exact: true }).first().click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Continue without an encounter' }).click();
+    await page.getByRole('button', { name: 'Allow', exact: true }).click();
+    await expect(page).toHaveURL(returned);
+    const { body } = await decided(page);
+    expect(body).toMatchObject({ patient: 'pat-1', purpose: 'TREAT' });
+    expect(body).not.toHaveProperty('encounter');
+});

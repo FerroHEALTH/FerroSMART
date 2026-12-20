@@ -1,18 +1,21 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { Button, Item, ItemActions, ItemContent, PersonSummary } from '@ferrohealth/ui';
+import { AppLink, Item, ItemActions, ItemContent, PersonSummary } from '@ferrohealth/ui';
 
 import { usePatientWords } from '@/components/PatientChoices';
 import { useConsoleMessages } from '@/lang';
 import type { PatientShown } from '@/types/global';
 
-/** The patient the launch is for, with the purpose of use, and Change to choose again. */
+/**
+ * The patient the launch is for, with the purpose of use, and Change, which draws the challenge's
+ * page again from its first step. The link names the challenge alone, never the patient.
+ */
 export function PatientBanner({
+    challenge,
     patient,
     purpose,
-    onChange,
-}: Readonly<{ patient: PatientShown; purpose: string | null; onChange: () => void }>) {
+}: Readonly<{ challenge: string; patient: PatientShown; purpose: string | null }>) {
     const t = useConsoleMessages().picker;
     const shown = usePatientWords()(patient);
     return (
@@ -25,9 +28,12 @@ export function PatientBanner({
                 />
             </ItemContent>
             <ItemActions>
-                <Button type="button" variant="link" size="sm" onClick={onChange}>
+                <AppLink
+                    href={`/interaction?challenge=${encodeURIComponent(challenge)}`}
+                    className="text-sm font-medium text-primary underline-offset-4 hover:underline"
+                >
                     {t.change}
-                </Button>
+                </AppLink>
             </ItemActions>
         </Item>
     );

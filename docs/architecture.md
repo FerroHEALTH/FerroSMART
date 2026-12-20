@@ -6020,9 +6020,18 @@ sequenceDiagram
   Forms), and the console answers a plain form post as it answers an
   Inertia visit, with a `303 See Other` for every redirect (`rfc9110
   §15.4.4`; RFC 9700 §4.12). A browser that runs no script, such as a
-  locked-down workstation or the OpenID Foundation suite's, still signs in,
-  allows or denies with the choices the page starts from, and logs out.
-  A page the SSR server cannot render falls back to the browser. No
+  locked-down workstation or the OpenID Foundation suite's, signs in with
+  any provider, leaves scopes unticked and remember off, chooses a patient
+  and an encounter, allows or denies, disconnects an app and logs out.
+  The patient and encounter steps are the console's server state: each
+  step is a form posted to the page's own address, `POST /interaction`,
+  which the console answers with the consent page at the next step, so
+  the address bar holds the challenge alone. The search travels in the
+  request body, and the chosen patient in a hidden field sealed to the
+  challenge with the console's key (AES-256-GCM), so no patient detail
+  reaches a URL, a request span or a log line, and a seal made for
+  another challenge does not open. A page the SSR server cannot render
+  falls back to the browser. No
   specification governs server rendering: our own design.
 
 The tests are `app/ferrosmart/tests/it/authorize/interaction.rs` and

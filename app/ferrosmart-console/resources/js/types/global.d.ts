@@ -44,7 +44,8 @@ export type SealedIdentifier = { last: string; sealed: string };
 
 /** A patient as the launch picker names them (`views::picker::PatientShown`). */
 export type PatientShown = {
-    id: string;
+    /** The patient sealed to the challenge, which a step posts. */
+    sealed: string;
     name: string | null;
     birthDate: string | null;
     sex: string | null;
@@ -67,8 +68,31 @@ export type Picker = {
     searchBy: ('name' | 'identifier')[];
     recent: PatientShown[];
     assigned: PatientShown[];
-    patient: string | null;
 };
+
+/** Why a step of the launch picker asks again (`views::picker::Problem`). */
+export type PickerProblem =
+    | 'refused'
+    | 'unavailable'
+    | 'purposeFirst'
+    | 'emptySearch'
+    | 'choosePatient'
+    | 'chooseEncounter';
+
+/** A patients search as the page shows it again (`views::picker::Searched`). */
+export type Searched = { name: string | null; identifier: string | null; found: PatientShown[] | null };
+
+/** Where a consent stands: the step drawn and what the earlier steps chose (`views::picker::Step`). */
+export type ConsentStep =
+    | { name: 'patient'; purpose: string | null; search: Searched | null; problem: PickerProblem | null }
+    | {
+          name: 'encounter';
+          patient: PatientShown | null;
+          purpose: string | null;
+          encounters: EncounterShown[];
+          problem: PickerProblem | null;
+      }
+    | { name: 'allow'; patient: PatientShown | null; encounter: string | null; purpose: string | null };
 
 declare module '@inertiajs/core' {
     export interface InertiaConfig {
