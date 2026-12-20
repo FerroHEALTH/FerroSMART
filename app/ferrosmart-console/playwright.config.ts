@@ -15,14 +15,32 @@ export default defineConfig({
     reporter: [['list'], ['html', { open: 'never' }]],
     use: { baseURL: 'http://127.0.0.1:8000', trace: 'retain-on-failure' },
     projects: [
-        { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } },
+        {
+            name: 'desktop',
+            testIgnore: /no-script/,
+            use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
+        },
         {
             name: 'desktop-dark',
+            testIgnore: /no-script/,
             use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, colorScheme: 'dark' },
         },
-        { name: 'phone', use: { ...devices['Pixel 7'] } },
+        { name: 'phone', testIgnore: /no-script/, use: { ...devices['Pixel 7'] } },
+        // A browser that runs no script, served the pages the SSR server renders.
+        {
+            name: 'no-script',
+            testMatch: /no-script/,
+            use: { ...devices['Desktop Chrome'], javaScriptEnabled: false },
+        },
     ],
     webServer: [
+        // The SSR server of `npm run build:ssr`, on 127.0.0.1:13714, where the console sends each page.
+        {
+            command: 'node bootstrap/ssr/app.js',
+            url: 'http://127.0.0.1:13714/health',
+            timeout: 30_000,
+            reuseExistingServer: false,
+        },
         {
             command: 'node tests/e2e/smart.ts',
             url: 'http://127.0.0.1:18080/up',
@@ -41,7 +59,7 @@ export default defineConfig({
                 APP_KEY: 'base64:c3ludGhldGljLXNjcmVlbnMta2V5LTMyLWJ5dGVzISE=',
                 SERVER_HOST: '127.0.0.1',
                 SERVER_PORT: '8000',
-                INERTIA_SSR: 'false',
+                INERTIA_SSR: 'true',
                 OTEL_SDK_DISABLED: 'true',
                 FERROSMART_CONSOLE_CONFIG: 'tests/e2e/console.toml',
             },

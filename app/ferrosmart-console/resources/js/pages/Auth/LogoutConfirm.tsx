@@ -5,6 +5,7 @@ import { AuthHeading, AuthLayout, Button, Item, ItemContent, ItemGroup, ItemTitl
 import { Form, Head } from '@inertiajs/react';
 import { LogOutIcon } from 'lucide-react';
 
+import { CsrfField } from '@/components/CsrfField';
 import { useConsoleMessages } from '@/lang';
 import { useAuthFrame } from '@/lib/auth';
 
@@ -72,6 +73,7 @@ function Decision({
         <Form action="/interaction/logout" method="post">
             {({ processing }) => (
                 <>
+                    <CsrfField />
                     <input type="hidden" name="challenge" value={challenge} />
                     <input type="hidden" name="decision" value={decision} />
                     <Button type="submit" variant={variant} className="w-full" disabled={processing}>

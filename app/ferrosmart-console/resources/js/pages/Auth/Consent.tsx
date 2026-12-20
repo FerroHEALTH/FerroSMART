@@ -24,6 +24,7 @@ import { ChevronDownIcon, ClockIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import { AppMark } from '@/components/AppMark';
+import { CsrfField } from '@/components/CsrfField';
 import { AppLinks } from '@/components/AppLinks';
 import { EncounterStep } from '@/components/EncounterStep';
 import { Notice } from '@/components/Notice';
@@ -86,6 +87,7 @@ export default function Consent({ consent }: Readonly<{ consent: ConsentProps }>
         <Form action="/interaction/consent" method="post">
             {({ processing }) => (
                 <>
+                    <CsrfField />
                     <input type="hidden" name="challenge" value={consent.challenge} />
                     <input type="hidden" name="decision" value="reject" />
                     <Button type="submit" variant="outline" className="w-full" disabled={processing}>
@@ -299,6 +301,7 @@ function Decision({
                 <Form action="/interaction/consent" method="post">
                     {({ processing }) => (
                         <>
+                            <CsrfField />
                             <input type="hidden" name="challenge" value={consent.challenge} />
                             <input type="hidden" name="decision" value="accept" />
                             {consent.asksConsent ? <input type="hidden" name="decides" value="1" /> : null}

@@ -112,11 +112,18 @@ case "$location" in
     page=${page%$'\n'*}
     [[ "$answered" = "200 text/html"* ]] || fail "the console answered '$answered' for the challenge's page"
     console=${location%%/interaction\?*}
-    token=$(attribute "$page" '<meta[^>]*name="csrf-token"[^>]*>' content || true)
+    # The console renders the page on the server (docs/architecture.md §13.34), so
+    # the consent form and its `_token` are in the HTML a browser without script
+    # reads, and the allow below posts that form as such a browser does.
+    grep -qF '<div data-server-rendered="true" id="app">' <<< "$page" ||
+      fail "the console's page is not rendered on the server"
+    grep -qF '<form action="/interaction/consent" method="post">' <<< "$page" ||
+      fail "the console's page carries no consent form"
+    token=$(attribute "$page" '<input[^>]*name="_token"[^>]*>' value || true)
     # NOTE: Inertia protocol, The initial page visit: the page object is the
     # JSON of the root view's `<script data-page="app">` element.
-    props=$(sed -n 's#.*<script data-page="app" type="application/json">\(.*\)</script><div id="app">.*#\1#p' <<< "$page")
-    [[ -n "$token" ]] || fail "the console's page carries no CSRF token"
+    props=$(sed -n 's#.*<script data-page="app" type="application/json">\(.*\)</script><div[^>]* id="app">.*#\1#p' <<< "$page")
+    [[ -n "$token" ]] || fail "the console's consent form carries no CSRF token"
     [[ -n "$props" ]] || fail "the console's page carries no page object"
     component=$(jq -r .component <<< "$props")
     [[ "$component" = Auth/Consent ]] || fail "the console drew $component, not the consent page"

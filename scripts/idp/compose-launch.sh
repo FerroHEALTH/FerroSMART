@@ -18,7 +18,8 @@
 #
 # It expects FERROSMART_BINARY and FERROSMART_CONSOLE_BINARY, static Linux
 # builds of `ferrosmart` and `ferrosmart-console` for the host's
-# architecture, the console's pages built into app/ferrosmart-console/public/,
+# architecture, the console's pages and SSR bundle built into
+# app/ferrosmart-console/public/ and app/ferrosmart-console/bootstrap/ssr/,
 # docker with compose, openssl, jq and curl, no `secrets/`, `dist/` or
 # `config/` directory in the checkout, and ports 8080, 8081 and 8180 free on
 # the loopback interface. It writes its logs to LANE_DIR.
@@ -55,17 +56,18 @@ cleanup() {
 trap cleanup EXIT
 
 # The images as the release lane stages them: each binary under
-# dist/<os>_<arch>/, and beside the console's its pages and root view, the
-# paths docker/ferrosmart/Dockerfile and docker/ferrosmart-console/Dockerfile
-# copy.
+# dist/<os>_<arch>/, and beside the console's its pages, root view and SSR
+# bundle, the paths docker/ferrosmart/Dockerfile and
+# docker/ferrosmart-console/Dockerfile copy.
 staged="$root/dist/linux_$arch"
-mkdir -p "$staged/resources"
+mkdir -p "$staged/resources" "$staged/bootstrap"
 install -m 0755 "$FERROSMART_BINARY" "$staged/ferrosmart"
 install -m 0755 "$FERROSMART_CONSOLE_BINARY" "$staged/ferrosmart-console"
-[[ -f "$root/app/ferrosmart-console/public/build/manifest.json" ]] ||
-  fail "the console's pages are not built (npm run build in app/ferrosmart-console)"
+[[ -f "$root/app/ferrosmart-console/public/build/manifest.json" && -f "$root/app/ferrosmart-console/bootstrap/ssr/app.js" ]] ||
+  fail "the console's pages are not built (npm run build:ssr in app/ferrosmart-console)"
 cp -R "$root/app/ferrosmart-console/public" "$staged/public"
 cp -R "$root/app/ferrosmart-console/resources/views" "$staged/resources/views"
+cp -R "$root/app/ferrosmart-console/bootstrap/ssr" "$staged/bootstrap/ssr"
 docker build --quiet -f "$root/docker/ferrosmart/Dockerfile" \
   -t "ghcr.io/ferrohealth/ferrosmart:$tag" "$root" > /dev/null
 docker build --quiet -f "$root/docker/ferrosmart-console/Dockerfile" \

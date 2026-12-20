@@ -814,7 +814,7 @@ jobs:
         working-directory: app/ferrosmart-console
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
-          npm run build
+          npm run build:ssr
       - if: steps.reach.outputs.run == 'true'
         name: Build the static binaries the images copy
         run: cargo build -p ferrosmart -p ferrosmart-console --locked --target x86_64-unknown-linux-musl
@@ -916,7 +916,8 @@ jobs:
 
   # The console (`app/ferrosmart-console`): the Node lane over its pages, then
   # the Playwright screens with axe over the stub FerroSMART of
-  # `tests/e2e/smart.ts`, light, dark and phone, uploaded as `console-screens`.
+  # `tests/e2e/smart.ts`, rendered by its SSR server, light, dark and phone,
+  # uploaded as `console-screens`, and every decision once more with script off.
   # Browsers run here only, never on a developer machine. No specification
   # governs the lane: our own design, as FerroFED and FerroPIX run it.
   console:
@@ -947,9 +948,9 @@ jobs:
       - name: Unit tests
         if: ${{ !cancelled() }}
         run: npm test
-      - name: Build the bundle
+      - name: Build the bundle and the SSR bundle
         if: ${{ !cancelled() }}
-        run: npm run build
+        run: npm run build:ssr
       - name: npm audit
         if: ${{ !cancelled() }}
         run: npm audit --omit=dev --audit-level=high

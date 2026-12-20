@@ -25,6 +25,7 @@ import {
 import { Form, Head, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { CsrfField } from '@/components/CsrfField';
 import { Notice } from '@/components/Notice';
 import { useConsoleMessages } from '@/lang';
 import { useAuthFrame } from '@/lib/auth';
@@ -150,6 +151,7 @@ export default function ConnectedApps({ apps }: Readonly<{ apps: ConnectedAppsPr
                             <Form action="/interaction/forget" method="post">
                                 {({ processing: forgetting }) => (
                                     <>
+                                        <CsrfField />
                                         <input type="hidden" name="challenge" value={apps.challenge} />
                                         <Button type="submit" variant="outline" size="sm" disabled={forgetting}>
                                             {t.forget}
@@ -170,6 +172,7 @@ export default function ConnectedApps({ apps }: Readonly<{ apps: ConnectedAppsPr
                     <Form action="/interaction/done" method="post">
                         {({ processing: ending }) => (
                             <>
+                                <CsrfField />
                                 <input type="hidden" name="challenge" value={apps.challenge} />
                                 <Button type="submit" className="w-full" disabled={ending}>
                                     {t.done}
