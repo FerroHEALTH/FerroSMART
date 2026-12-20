@@ -54,9 +54,7 @@ ciborium.workspace = true
 flate2.workspace = true
 ferrohealth-telemetry.workspace = true
 http.workspace = true
-# The consent page, the picker and the error pages, drawn on the server with
-# FerroUI, pinned exactly as a product pins it (docs/architecture.md 13.15),
-# with its asset router.
+# The plain words of each scope the interaction API hands a UI.
 fluent-templates.workspace = true
 # The signing key ring every request reads while the rotation swaps it.
 arc-swap.workspace = true
@@ -112,6 +110,9 @@ ferrobridge-validator.workspace = true
 fhir-types.workspace = true
 # Each admin answer held to its schema in the OpenAPI document (#824).
 jsonschema.workspace = true
+# The book's admin operations page lists the OpenAPI document's paths in
+# the document's own order.
+serde_json = { workspace = true, features = ["preserve_order"] }
 
 [lints]
 workspace = true
