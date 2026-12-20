@@ -59,6 +59,13 @@ private_key_file = "/run/secrets/backend-assertion.pem"
 name = "clinician"
 scopes = ["user/Patient.rs", "user/Observation.rs"]
 
+# An operator, with the realm role `ferrosmart-operator`, may be granted
+# `user/admin`, the scope of the admin API, and signs in to the console with
+# it (docs/architecture.md §13.27).
+[[ferrosmart.role]]
+name = "ferrosmart-operator"
+scopes = ["user/admin"]
+
 # The example's SMART app is the client document example-app.json beside
 # this file, which `ferrosmart client apply example-app.json` registers.
 

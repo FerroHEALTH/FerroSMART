@@ -6,7 +6,8 @@
   "loginWithEmailAllowed": false,
   "roles": {
     "realm": [
-      { "id": "3f0b2c1e-6d1a-4b8e-9b7a-1c2d3e4f5a01", "name": "clinician", "description": "A clinician, whom FerroSMART's [[ferrosmart.role]] table grants user/ scopes" }
+      { "id": "3f0b2c1e-6d1a-4b8e-9b7a-1c2d3e4f5a01", "name": "clinician", "description": "A clinician, whom FerroSMART's [[ferrosmart.role]] table grants user/ scopes" },
+      { "id": "3f0b2c1e-6d1a-4b8e-9b7a-1c2d3e4f5a02", "name": "ferrosmart-operator", "description": "An operator of FerroSMART, whom its [[ferrosmart.role]] table grants user/admin, the scope of the admin API" }
     ]
   },
   "users": [
@@ -23,6 +24,19 @@
         { "type": "password", "value": "${FERROSMART_KEYCLOAK_USER_PASSWORD}", "temporary": false }
       ],
       "realmRoles": ["clinician"]
+    },
+    {
+      "id": "3f0b2c1e-6d1a-4b8e-9b7a-1c2d3e4f5a11",
+      "username": "operator",
+      "enabled": true,
+      "email": "operator@example.org",
+      "emailVerified": true,
+      "firstName": "Example",
+      "lastName": "Operator",
+      "credentials": [
+        { "type": "password", "value": "${FERROSMART_KEYCLOAK_USER_PASSWORD}", "temporary": false }
+      ],
+      "realmRoles": ["ferrosmart-operator"]
     }
   ],
   "clients": [

@@ -9,9 +9,10 @@
 # SMART standalone launch through them (scripts/idp/standalone-launch.sh),
 # consented on the console's page,
 # to a token response whose ID Token and access token carry the person's
-# mapped `fhirUser`, and a database URL with a CA that did not sign the
-# database's certificate refused (#1131). Every secret is made for the run
-# and removed after it.
+# mapped `fhirUser`, an operator's sign-in to the console
+# (scripts/idp/operator-sign-in.sh), and a database URL with a CA that did
+# not sign the database's certificate refused (#1131). Every secret is
+# made for the run and removed after it.
 # No specification governs the check itself: our own design.
 #
 #   scripts/idp/compose-launch.sh
@@ -107,8 +108,10 @@ cat > "$root/config/console.json" << JSON
   "token_endpoint_auth_method": "private_key_jwt",
   "jwks": { "keys": [{ "kty": "EC", "crv": "P-256", "kid": "console",
     "x": "$(point | head -c 32 | b64url)", "y": "$(point | tail -c 32 | b64url)" }] },
-  "scope": "system/interaction",
-  "grant_types": ["client_credentials"]
+  "scope": "openid user/admin system/interaction",
+  "grant_types": ["client_credentials", "authorization_code"],
+  "redirect_uris": ["${FERROSMART_CONSOLE_URL:-http://localhost:8081}/auth/callback"],
+  "post_logout_redirect_uris": ["${FERROSMART_CONSOLE_URL:-http://localhost:8081}/signed-out"]
 }
 JSON
 
@@ -198,3 +201,11 @@ access=$(jq -r .access_token <<< "$answer")
 [[ "$(payload "$access" | jq -r .aud)" = "http://localhost:8090/fhir" ]] ||
   fail "the access token names another audience"
 echo "compose-launch: the quickstart image granted '$scope' with fhirUser $fhir_user"
+
+# NOTE: compose.keycloak.yaml, the operator signs in to the console at
+# http://localhost:8081 and reads its overview (docs/architecture.md §13.27).
+signed_in=$(LAUNCH_USER=operator LAUNCH_PASSWORD=$(cat "$root/secrets/keycloak_user_password") \
+  "$root/scripts/idp/operator-sign-in.sh" keycloak http://localhost:8081)
+jq -e '.status == 200 and .page.component == "Overview"' <<< "$signed_in" > /dev/null ||
+  fail "the operator did not read the overview: $(jq -c '{status, component: .page.component}' <<< "$signed_in")"
+echo "compose-launch: the operator signs in to the quickstart's console and reads the overview"
