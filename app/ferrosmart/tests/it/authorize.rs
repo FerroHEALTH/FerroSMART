@@ -2726,6 +2726,7 @@ mod interaction_step_up;
 mod logout;
 mod onward_exchange;
 mod onward_resource;
+mod operator;
 mod paired_picker;
 mod par;
 mod picker_purpose;

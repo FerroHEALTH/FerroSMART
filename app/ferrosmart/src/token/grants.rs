@@ -106,7 +106,7 @@ pub(super) async fn authorization_code(
         .await
         .map_err(|error| server_error("the code cannot be read", &error))?
         .ok_or(invalid("the code is unknown or expired"))?;
-    issued_for(&client, &grant, form)?;
+    issued_for(&client, &state.settings().issuer, &grant, form)?;
     held(&grant, verifier, presented)?;
     let first = !redeemed
         && state
@@ -179,7 +179,12 @@ pub(super) async fn authorization_code(
 /// Checks that the code `grant` was issued to `client`, for the redirect URI
 /// `form` carries, at a resource server the client's `resources` still
 /// lists.
-fn issued_for(client: &Client, grant: &crate::store::Code, form: &Params) -> Result<(), Refusal> {
+fn issued_for(
+    client: &Client,
+    issuer: &str,
+    grant: &crate::store::Code,
+    form: &Params,
+) -> Result<(), Refusal> {
     let invalid = |description| Refusal {
         error: "invalid_grant",
         description,
@@ -189,7 +194,7 @@ fn issued_for(client: &Client, grant: &crate::store::Code, form: &Params) -> Res
     }
     // NOTE: RFC 8707 §2, the client's `resources` is read again, so a base taken
     // off its list is refused from the next request on.
-    if !client.reaches(&grant.audience) {
+    if !client.may_name(issuer, &grant.audience) {
         return Err(Refusal {
             error: "invalid_target",
             description: "the client may no longer name the code's resource server",

@@ -367,6 +367,14 @@ impl Client {
     pub fn reaches(&self, base: &str) -> bool {
         crate::config::settings::base_named(&self.resources, base).is_some()
     }
+
+    /// Returns whether a token issued under a person's grant may name `base`
+    /// in `aud`: FerroSMART's own `issuer`, the admin API's audience
+    /// (`docs/architecture.md` §13.27), or a base the client [`Self::reaches`].
+    #[must_use]
+    pub fn may_name(&self, issuer: &str, base: &str) -> bool {
+        crate::config::settings::same_url(base, issuer) || self.reaches(base)
+    }
 }
 
 /// Returns whether `uri` is a claimed `https` redirect URI.
