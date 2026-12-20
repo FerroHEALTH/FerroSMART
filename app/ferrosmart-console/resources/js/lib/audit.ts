@@ -15,3 +15,9 @@ export function outcomeTone(outcome: string): Tone {
 export function eventWords(event: string, a: ConsoleMessages['audit']): string {
     return a.events[event] ?? event;
 }
+
+/** The label of a detail FerroSMART wrote, its machine name in sentence case (`client_id` reads "Client id"). */
+export function detailLabel(name: string): string {
+    const words = name.replaceAll('_', ' ');
+    return words.charAt(0).toUpperCase() + words.slice(1);
+}

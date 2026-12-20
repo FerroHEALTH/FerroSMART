@@ -16,7 +16,7 @@ import {
 import { Head, setLayoutProps } from '@inertiajs/react';
 
 import { useConsoleMessages } from '@/lang';
-import { eventWords, outcomeTone } from '@/lib/audit';
+import { detailLabel, eventWords, outcomeTone } from '@/lib/audit';
 import type { AuditEventShown } from '@/types/audit';
 
 /** One event of the audit trail: what happened, where the request came from, and where the record went. */
@@ -58,7 +58,7 @@ export default function AuditEvent({ event }: Readonly<{ event: AuditEventShown 
             : []),
         ...event.details.map((detail, index) => ({
             id: `detail-${index}`,
-            label: detail.name,
+            label: detailLabel(detail.name),
             value: <code className="text-xs">{detail.value}</code>,
         })),
     ];
