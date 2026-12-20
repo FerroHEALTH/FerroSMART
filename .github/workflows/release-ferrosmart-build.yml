@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: BUSL-1.1
 
 # The FerroSMART release build, as a REUSABLE workflow: the SLSA v1.2 Build
-# Level 3 lane, once per target.
+# Level 3 lane, once per package (the server `ferrosmart` and its console
+# `ferrosmart-console`) and target.
 #
 # It is its own file because Build L3 requires that the secret material
 # authenticating the provenance is not accessible to the environment running
@@ -15,7 +16,7 @@
 # The Fulcio certificate then names THIS workflow as the signer, which a
 # consumer can demand:
 #
-#   gh attestation verify ferrosmart-<version>-<target>.tar.gz \
+#   gh attestation verify <package>-<version>-<target>.tar.gz \
 #     --repo FerroHEALTH/FerroSMART \
 #     --signer-workflow FerroHEALTH/FerroSMART/.github/workflows/release-ferrosmart-build.yml
 name: Release FerroSMART build (reusable)
@@ -23,6 +24,10 @@ name: Release FerroSMART build (reusable)
 on:
   workflow_call:
     inputs:
+      package:
+        description: The package to build, ferrosmart or ferrosmart-console.
+        required: true
+        type: string
       tag:
         description: The ferrosmart-vX.Y.Z tag being built.
         required: true
@@ -45,6 +50,8 @@ permissions: {}
 jobs:
   build:
     runs-on: ${{ inputs.runner }}
+    env:
+      PACKAGE: ${{ inputs.package }}
     timeout-minutes: 60
     permissions:
       contents: write # attach the per-target assets to the draft release
@@ -84,10 +91,34 @@ jobs:
         with:
           tool: cargo-auditable@0.7.8
 
-      - name: Build the server
+      - name: The package is one this lane releases
+        run: |
+          case "$PACKAGE" in
+            ferrosmart | ferrosmart-console) ;;
+            *) echo "::error::unknown package $PACKAGE" >&2; exit 1 ;;
+          esac
+
+      # The console serves its pages from the bundle Vite writes to public/build/.
+      # The image runs no Node: the pages render in the browser, so no SSR
+      # bundle is built or shipped.
+      - if: ${{ inputs.package == 'ferrosmart-console' }}
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: app/ferrosmart-console/.node-version
+          package-manager-cache: false
+      - name: Build the console's pages
+        if: ${{ inputs.package == 'ferrosmart-console' }}
+        working-directory: app/ferrosmart-console
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+          test -f public/build/manifest.json
+
+      - name: Build the binary
         env:
           TARGET: ${{ inputs.target }}
-        run: cargo auditable build --release --locked -p ferrosmart --target "$TARGET"
+        run: cargo auditable build --release --locked -p "$PACKAGE" --target "$TARGET"
 
       - name: Package the binary with its licence, notice and readme
         env:
@@ -95,14 +126,25 @@ jobs:
           TARGET: ${{ inputs.target }}
         run: |
           set -euo pipefail
-          asset="ferrosmart-${VERSION}-${TARGET}.tar.gz"
+          asset="${PACKAGE}-${VERSION}-${TARGET}.tar.gz"
           mkdir -p pkg
-          cp "target/${TARGET}/release/ferrosmart" pkg/ferrosmart
+          cp "target/${TARGET}/release/${PACKAGE}" "pkg/${PACKAGE}"
           cp LICENSE NOTICE README.md pkg/
-          strip pkg/ferrosmart
-          # A flat archive: the image lane extracts the one member it needs by
-          # name, and an operator drops the binary where they want it.
-          tar -C pkg -czf "$asset" ferrosmart LICENSE NOTICE README.md
+          strip "pkg/${PACKAGE}"
+          members=("$PACKAGE" LICENSE NOTICE README.md)
+          # The console reads public/ and resources/views/ from the folder it
+          # starts in (FW deployment, What goes on the server).
+          if [ "$PACKAGE" = ferrosmart-console ]; then
+            cp -R app/ferrosmart-console/public pkg/public
+            mkdir -p pkg/resources
+            cp -R app/ferrosmart-console/resources/views pkg/resources/views
+            members+=(public resources)
+          fi
+          # A flat archive with a fixed owner, order and time: the image lane
+          # extracts the members it needs by name, and an operator drops the
+          # binary where they want it.
+          tar -C pkg --sort=name --owner=0 --group=0 --numeric-owner \
+            --mtime="@${SOURCE_DATE_EPOCH:-0}" -czf "$asset" "${members[@]}"
           # A plain checksum beside the tarball, for an operator with neither
           # `gh` nor a path to Sigstore. It detects a corrupt download and is
           # no signature; only the Sigstore bundle says who built it.
@@ -130,16 +172,16 @@ jobs:
           # and its graph. `--spec-version 1.5` is the highest cargo-cyclonedx
           # emits; its default is 1.3.
           cargo cyclonedx \
-            --manifest-path app/ferrosmart/Cargo.toml \
+            --manifest-path "app/${PACKAGE}/Cargo.toml" \
             --format json --describe binaries --spec-version 1.5
           # One document beside the manifest is the invariant: the crate
           # declares one [[bin]], so a second file would make the upload a
           # guess.
-          sbom="ferrosmart-${VERSION}-${TARGET}.cdx.json"
-          matches="$(find app/ferrosmart -maxdepth 1 -name '*.cdx.json' | sort)"
+          sbom="${PACKAGE}-${VERSION}-${TARGET}.cdx.json"
+          matches="$(find "app/${PACKAGE}" -maxdepth 1 -name '*.cdx.json' | sort)"
           count="$(printf '%s' "$matches" | grep -c . || true)"
           if [ "$count" != "1" ]; then
-            echo "::error::expected one .cdx.json beside app/ferrosmart/Cargo.toml, found ${count}" >&2
+            echo "::error::expected one .cdx.json beside app/${PACKAGE}/Cargo.toml, found ${count}" >&2
             exit 1
           fi
           mv "$matches" "$sbom"
@@ -155,8 +197,15 @@ jobs:
           TARGET: ${{ inputs.target }}
         run: |
           set -euo pipefail
-          build_sbom="ferrosmart-${VERSION}-${TARGET}.spdx.json"
-          syft scan "file:pkg/ferrosmart" -o "spdx-json=${build_sbom}"
+          build_sbom="${PACKAGE}-${VERSION}-${TARGET}.spdx.json"
+          # The console's pages carry the npm packages its lockfile pins, which
+          # syft reads from package-lock.json beside the binary.
+          mkdir -p sbom-input
+          cp "pkg/${PACKAGE}" "sbom-input/${PACKAGE}"
+          if [ "$PACKAGE" = ferrosmart-console ]; then
+            cp app/ferrosmart-console/package-lock.json sbom-input/
+          fi
+          syft scan "dir:sbom-input" -o "spdx-json=${build_sbom}"
           # A `pkg:cargo/` purl comes only from syft's rust-audit cataloger,
           # which reads the `.dep-v0` section cargo-auditable wrote. None means
           # the build lost `cargo auditable`, and the release fails.
@@ -220,7 +269,7 @@ jobs:
       - name: Hand the tarball to the image lane
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ferrosmart-${{ inputs.version }}-${{ inputs.target }}
+          name: ${{ inputs.package }}-${{ inputs.version }}-${{ inputs.target }}
           path: ${{ env.ASSET }}
           if-no-files-found: error
           retention-days: 1

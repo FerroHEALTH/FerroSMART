@@ -2668,7 +2668,8 @@ FerroSMART lives in this repository permanently: the owner chose fewer
 repositories over a new one. It ships as its own OCI image and the family's
 release artefacts (signed, with SLSA provenance and an SBOM), on its own
 version line beside the library crates: the tag `ferrosmart-vX.Y.Z`, the
-image `ghcr.io/ferrohealth/ferrosmart` on distroless static, and the
+images `ghcr.io/ferrohealth/ferrosmart` and `ghcr.io/ferrohealth/ferrosmart-console`
+(its pages, 13.34) on distroless static, and the
 `compose.yaml` quickstart beside PostgreSQL (`docs/release.md`, The
 FerroSMART release). It is licensed BUSL-1.1, like the
 rest of the family's hand-written code. The repository carries the

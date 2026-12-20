@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Cadasto B.V.
 # SPDX-License-Identifier: BUSL-1.1
 
-# The FerroSMART image gate and the tag application, as a reusable workflow
+# A FerroSMART image's gate and the tag application, as a reusable workflow
 # release-ferrosmart.yml calls once the image is pushed and the vulnerability
 # record has passed.
 #
@@ -21,8 +21,12 @@ name: Release FerroSMART scan and tag (reusable)
 on:
   workflow_call:
     inputs:
+      package:
+        description: The package whose image this is, ferrosmart or ferrosmart-console.
+        required: true
+        type: string
       digest:
-        description: The ferrosmart image's pushed index digest.
+        description: The package image's pushed index digest.
         required: true
         type: string
       tags:
@@ -35,7 +39,8 @@ permissions: {}
 env:
   # The one Trivy version of the release lane, pinned in docs/VERSIONS.md.
   TRIVY_VERSION: "0.73.0"
-  IMAGE: ghcr.io/ferrohealth/ferrosmart
+  IMAGE: ghcr.io/ferrohealth/${{ inputs.package }}
+  PACKAGE: ${{ inputs.package }}
 
 jobs:
   image-scan:
@@ -69,14 +74,14 @@ jobs:
           set -euo pipefail
           case "$DIGEST" in
             sha256:*) ;;
-            *) echo "::error::no pushed digest for ferrosmart" >&2; exit 1 ;;
+            *) echo "::error::no pushed digest for ${PACKAGE}" >&2; exit 1 ;;
           esac
           fail=0
           for platform in linux/amd64 linux/arm64; do
-            echo "::group::ferrosmart ${platform} (${DIGEST})"
+            echo "::group::${PACKAGE} ${platform} (${DIGEST})"
             if ! trivy image --config trivy.yaml --scanners vuln --exit-code 1 \
               --platform "$platform" "${IMAGE}@${DIGEST}"; then
-              echo "::error::ferrosmart ${platform} carries a fixable HIGH or CRITICAL finding" >&2
+              echo "::error::${PACKAGE} ${platform} carries a fixable HIGH or CRITICAL finding" >&2
               fail=1
             fi
             echo "::endgroup::"

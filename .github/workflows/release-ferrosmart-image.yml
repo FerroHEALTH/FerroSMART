@@ -1,8 +1,9 @@
 # SPDX-FileCopyrightText: Cadasto B.V.
 # SPDX-License-Identifier: BUSL-1.1
 
-# The FerroSMART image, as a REUSABLE workflow: the container built from the
-# attested static binaries and pushed to GHCR by digest with provenance and
+# A FerroSMART image, as a REUSABLE workflow, once per package (the server
+# `ferrosmart` and its console `ferrosmart-console`): the container built from
+# the attested static binaries and pushed to GHCR by digest with provenance and
 # SBOM attestations.
 #
 # It is a reusable workflow for the same reason release-ferrosmart-build.yml
@@ -25,7 +26,7 @@
 #     index and each platform manifest, and an SPDX SBOM per platform.
 #
 # Verify a published image:
-#   gh attestation verify oci://ghcr.io/ferrohealth/ferrosmart:<version> \
+#   gh attestation verify oci://ghcr.io/ferrohealth/<package>:<version> \
 #     --repo FerroHEALTH/FerroSMART \
 #     --signer-workflow FerroHEALTH/FerroSMART/.github/workflows/release-ferrosmart-image.yml
 name: Release FerroSMART image (reusable)
@@ -33,6 +34,18 @@ name: Release FerroSMART image (reusable)
 on:
   workflow_call:
     inputs:
+      package:
+        description: The package whose image this is, ferrosmart or ferrosmart-console.
+        required: true
+        type: string
+      title:
+        description: The image's title label.
+        required: true
+        type: string
+      description:
+        description: The image's description label.
+        required: true
+        type: string
       version:
         description: The version the tag names, which is the image tag.
         required: true
@@ -51,7 +64,8 @@ permissions: {}
 
 env:
   # NOTE: an OCI reference is lowercase and github.repository_owner is FerroHEALTH, so the owner is a literal.
-  IMAGE: ghcr.io/ferrohealth/ferrosmart
+  IMAGE: ghcr.io/ferrohealth/${{ inputs.package }}
+  PACKAGE: ${{ inputs.package }}
   # Annotate the index as well as the manifests: GHCR reads the package
   # description from the index
   # (https://docs.docker.com/build/ci/github-actions/annotations/).
@@ -71,7 +85,7 @@ jobs:
       tags: ${{ steps.meta.outputs.tags }}
     steps:
       # github.sha in a called workflow is the caller's, the commit the tag
-      # points at. docker/ferrosmart/Dockerfile is read from it.
+      # points at. docker/<package>/Dockerfile is read from it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -80,17 +94,18 @@ jobs:
       - name: Download the linux/amd64 tarball
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ferrosmart-${{ inputs.version }}-x86_64-unknown-linux-musl
+          name: ${{ inputs.package }}-${{ inputs.version }}-x86_64-unknown-linux-musl
           path: tarballs/amd64
       - name: Download the linux/arm64 tarball
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ferrosmart-${{ inputs.version }}-aarch64-unknown-linux-musl
+          name: ${{ inputs.package }}-${{ inputs.version }}-aarch64-unknown-linux-musl
           path: tarballs/arm64
 
       # Refuse any input the build lane did not attest. The staged layout is
-      # the one docker/ferrosmart/Dockerfile copies from,
-      # dist/${TARGETOS}_${TARGETARCH}/ferrosmart.
+      # the one docker/<package>/Dockerfile copies from,
+      # dist/${TARGETOS}_${TARGETARCH}/<package>, with the console's public/ and
+      # resources/ beside it.
       - name: Verify the tarballs against the build lane and stage the binaries
         env:
           GH_TOKEN: ${{ github.token }}
@@ -103,13 +118,17 @@ jobs:
               arm64) target=aarch64-unknown-linux-musl ;;
               *) echo "::error::unknown arch ${arch}" >&2; exit 1 ;;
             esac
-            tarball="tarballs/${arch}/ferrosmart-${VERSION}-${target}.tar.gz"
+            tarball="tarballs/${arch}/${PACKAGE}-${VERSION}-${target}.tar.gz"
             gh attestation verify "$tarball" \
               --repo "$GITHUB_REPOSITORY" \
               --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/release-ferrosmart-build.yml"
             mkdir -p "dist/linux_${arch}"
-            tar -C "dist/linux_${arch}" -xzf "$tarball" ferrosmart
-            test -x "dist/linux_${arch}/ferrosmart"
+            members=("$PACKAGE")
+            if [ "$PACKAGE" = ferrosmart-console ]; then
+              members+=(public resources)
+            fi
+            tar -C "dist/linux_${arch}" -xzf "$tarball" "${members[@]}"
+            test -x "dist/linux_${arch}/${PACKAGE}"
           done
 
       # No QEMU: the Dockerfile runs no command, it copies a binary already
@@ -136,19 +155,19 @@ jobs:
             type=semver,pattern={{version}},value=${{ inputs.version }}
             type=semver,pattern={{major}}.{{minor}},value=${{ inputs.version }}
           # The action adds org.opencontainers.image.version, .revision and
-          # .created; these repeat the set docker/ferrosmart/Dockerfile
+          # .created; these repeat the set docker/<package>/Dockerfile
           # carries, so the two never disagree.
           labels: |
-            org.opencontainers.image.title=FerroSMART
-            org.opencontainers.image.description=The SMART App Launch 2.x authorization server of the FerroHEALTH products, with any OpenID Connect provider upstream for login
+            org.opencontainers.image.title=${{ inputs.title }}
+            org.opencontainers.image.description=${{ inputs.description }}
             org.opencontainers.image.source=https://github.com/FerroHEALTH/FerroSMART
             org.opencontainers.image.vendor=Cadasto B.V.
             org.opencontainers.image.licenses=BUSL-1.1
           # The action derives its annotations from its own default labels
           # alone, and GHCR reads the description from the index annotation.
           annotations: |
-            org.opencontainers.image.title=FerroSMART
-            org.opencontainers.image.description=The SMART App Launch 2.x authorization server of the FerroHEALTH products, with any OpenID Connect provider upstream for login
+            org.opencontainers.image.title=${{ inputs.title }}
+            org.opencontainers.image.description=${{ inputs.description }}
             org.opencontainers.image.source=https://github.com/FerroHEALTH/FerroSMART
             org.opencontainers.image.vendor=Cadasto B.V.
             org.opencontainers.image.licenses=BUSL-1.1
@@ -162,7 +181,7 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: docker/ferrosmart/Dockerfile
+          file: docker/${{ inputs.package }}/Dockerfile
           platforms: linux/amd64,linux/arm64
           # Pushed by DIGEST only: release-ferrosmart-scan.yml applies the
           # tags once the scan passes, so a refused image is never
@@ -204,10 +223,10 @@ jobs:
         run: |
           set -euo pipefail
           syft scan "registry:${IMAGE}@${AMD64}" --platform linux/amd64 \
-            -o "spdx-json=ferrosmart-${VERSION}-image-amd64.spdx.json"
+            -o "spdx-json=${PACKAGE}-${VERSION}-image-amd64.spdx.json"
           syft scan "registry:${IMAGE}@${ARM64}" --platform linux/arm64 \
-            -o "spdx-json=ferrosmart-${VERSION}-image-arm64.spdx.json"
-          for f in "ferrosmart-${VERSION}-image-amd64.spdx.json" "ferrosmart-${VERSION}-image-arm64.spdx.json"; do
+            -o "spdx-json=${PACKAGE}-${VERSION}-image-arm64.spdx.json"
+          for f in "${PACKAGE}-${VERSION}-image-amd64.spdx.json" "${PACKAGE}-${VERSION}-image-arm64.spdx.json"; do
             if ! jq -e '[.packages[].externalRefs[]? | select(.referenceLocator | startswith("pkg:cargo/"))] | length > 0' "$f" > /dev/null; then
               echo "::error::${f} carries no pkg:cargo purl; was the binary built with cargo auditable?" >&2
               exit 1
@@ -234,7 +253,7 @@ jobs:
         with:
           subject-name: ${{ env.IMAGE }}
           subject-digest: ${{ steps.manifests.outputs.amd64 }}
-          sbom-path: ferrosmart-${{ inputs.version }}-image-amd64.spdx.json
+          sbom-path: ${{ inputs.package }}-${{ inputs.version }}-image-amd64.spdx.json
           push-to-registry: true
       - name: Attest the linux/arm64 provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -247,7 +266,7 @@ jobs:
         with:
           subject-name: ${{ env.IMAGE }}
           subject-digest: ${{ steps.manifests.outputs.arm64 }}
-          sbom-path: ferrosmart-${{ inputs.version }}-image-arm64.spdx.json
+          sbom-path: ${{ inputs.package }}-${{ inputs.version }}-image-arm64.spdx.json
           push-to-registry: true
 
       # The lane checks its own output the way a consumer would.

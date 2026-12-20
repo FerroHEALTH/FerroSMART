@@ -1,12 +1,14 @@
 # SPDX-FileCopyrightText: Cadasto B.V.
 # SPDX-License-Identifier: BUSL-1.1
 
-# The scheduled vulnerability scan of the PUBLISHED FerroSMART image.
+# The scheduled vulnerability scan of the PUBLISHED FerroSMART images, the
+# server and its console.
 #
 # The release gate (release-ferrosmart-scan.yml) scans the image when it is
 # built, which catches what was known that day and nothing after. A CVE
 # published the week after a release applies to the image people run, so this
-# lane scans `ghcr.io/ferrohealth/ferrosmart` where a user pulls it, at
+# lane scans `ghcr.io/ferrohealth/ferrosmart` and
+# `ghcr.io/ferrohealth/ferrosmart-console` where a user pulls them, at
 # `latest`, every week: the post-market vulnerability handling of Regulation
 # (EU) 2024/2847 Annex I Part II. No specification governs the lane: our own
 # design, FerroEHR's and FerroBRIDGE's weekly published-image scan.
@@ -48,7 +50,6 @@ env:
   # operator following the quickstart pulls. The resolved digest is in the
   # run summary, so a finding is attributable to exact bytes.
   SCAN_TAG: latest
-  IMAGE: ghcr.io/ferrohealth/ferrosmart
   # The one Trivy version of the release lane and this scan, pinned in
   # docs/VERSIONS.md and read back by scripts/checks/versions.sh.
   TRIVY_VERSION: "0.73.0"
@@ -90,30 +91,32 @@ jobs:
 
           total=0
           : > findings.md
-          ref="${IMAGE}:${SCAN_TAG}"
-          if ! digest="$(docker buildx imagetools inspect "$ref" --format '{{.Manifest.Digest}}' 2> inspect.err)"; then
-            if grep -q 'not found' inspect.err; then
-              echo "::warning::${ref} is not published yet; skipped"
-              echo "| \`ferrosmart\` | | not published at \`${SCAN_TAG}\` | skipped |" >> findings.md
-              digest=""
-            else
-              cat inspect.err >&2
-              exit 1
+          for package in ferrosmart ferrosmart-console; do
+            ref="ghcr.io/ferrohealth/${package}:${SCAN_TAG}"
+            if ! digest="$(docker buildx imagetools inspect "$ref" --format '{{.Manifest.Digest}}' 2> inspect.err)"; then
+              if grep -q 'not found' inspect.err; then
+                echo "::warning::${ref} is not published yet; skipped"
+                echo "| \`${package}\` | | not published at \`${SCAN_TAG}\` | skipped |" >> findings.md
+                digest=""
+              else
+                cat inspect.err >&2
+                exit 1
+              fi
             fi
-          fi
-          if [ -n "$digest" ]; then
-            for platform in linux/amd64 linux/arm64; do
-              arch="${platform##*/}"
-              echo "::group::ferrosmart ${platform} (${digest})"
-              trivy image --config trivy.yaml --scanners vuln --platform "$platform" \
-                "${vex_args[@]}" -f json -o "ferrosmart.${arch}.json" "$ref"
-              count="$(jq '[.Results[]?.Vulnerabilities // [] | .[]] | length' "ferrosmart.${arch}.json")"
-              trivy convert --format table "ferrosmart.${arch}.json"
-              echo "::endgroup::"
-              echo "| \`ferrosmart\` | \`${platform}\` | \`${digest}\` | ${count} |" >> findings.md
-              total=$((total + count))
-            done
-          fi
+            if [ -n "$digest" ]; then
+              for platform in linux/amd64 linux/arm64; do
+                arch="${platform##*/}"
+                echo "::group::${package} ${platform} (${digest})"
+                trivy image --config trivy.yaml --scanners vuln --platform "$platform" \
+                  "${vex_args[@]}" -f json -o "${package}.${arch}.json" "$ref"
+                count="$(jq '[.Results[]?.Vulnerabilities // [] | .[]] | length' "${package}.${arch}.json")"
+                trivy convert --format table "${package}.${arch}.json"
+                echo "::endgroup::"
+                echo "| \`${package}\` | \`${platform}\` | \`${digest}\` | ${count} |" >> findings.md
+                total=$((total + count))
+              done
+            fi
+          done
           echo "total=$total" >> "$GITHUB_OUTPUT"
           # shellcheck disable=SC2016 # the backticks are Markdown in the summary, not a command
           {

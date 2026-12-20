@@ -69,6 +69,7 @@ jobs:
       version: ${{ steps.tag.outputs.version }}
       is-prerelease: ${{ steps.tag.outputs.is_prerelease }}
       targets: ${{ steps.targets.outputs.targets }}
+      builds: ${{ steps.targets.outputs.builds }}
     steps:
       - id: tag
         name: Resolve and validate the release tag
@@ -132,6 +133,9 @@ jobs:
             {"runner":"ubuntu-24.04-arm","target":"aarch64-unknown-linux-musl"}
           ]}'
           echo "targets=$(printf '%s' "$targets" | tr -d '\n ')" >> "$GITHUB_OUTPUT"
+          # Each package, the server and its console, on every target.
+          builds="$(printf '%s' "$targets" | jq -c '{include: [.include[] as $t | ("ferrosmart", "ferrosmart-console") as $p | $t + {package: $p}]}')"
+          echo "builds=$builds" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -192,11 +196,11 @@ jobs:
         run: gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber compose.yaml
 
   build-binaries:
-    name: binaries (${{ matrix.target }})
+    name: binaries (${{ matrix.package }}, ${{ matrix.target }})
     needs: [plan, github-release]
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.targets) }}
+      matrix: ${{ fromJSON(needs.plan.outputs.builds) }}
     # Declared on both sides: a called workflow receives the caller's token
     # permissions, and GitHub's Build L3 guide asks for the same set in both.
     permissions:
@@ -205,6 +209,7 @@ jobs:
       attestations: write # store them against this repository
     uses: ./.github/workflows/release-ferrosmart-build.yml
     with:
+      package: ${{ matrix.package }}
       tag: ${{ needs.plan.outputs.tag }}
       version: ${{ needs.plan.outputs.version }}
       target: ${{ matrix.target }}
@@ -220,17 +225,35 @@ jobs:
       attestations: write # store them against this repository
     uses: ./.github/workflows/release-ferrosmart-image.yml
     with:
+      package: ferrosmart
+      title: FerroSMART
+      description: The SMART App Launch 2.x authorization server of the FerroHEALTH products, with any OpenID Connect provider upstream for login
+      version: ${{ needs.plan.outputs.version }}
+
+  build-console-image:
+    name: console image (linux/amd64, linux/arm64)
+    needs: [plan, build-binaries]
+    permissions:
+      contents: read # the attestations API, to verify the inputs
+      packages: write # push the image and its attestations to GHCR
+      id-token: write # Sigstore, for the provenance and SBOM attestations
+      attestations: write # store them against this repository
+    uses: ./.github/workflows/release-ferrosmart-image.yml
+    with:
+      package: ferrosmart-console
+      title: FerroSMART Console
+      description: The pages of a FerroSMART authorization, sign-in, consent, the launch picker and connected apps, over its interaction API
       version: ${{ needs.plan.outputs.version }}
 
   # CRA Annex I Part I(2)(a) (Regulation (EU) 2024/2847): products are made
   # available without known exploitable vulnerabilities. The scan-and-tag
   # gate blocks HIGH and CRITICAL findings that have a fix; this job scans the
-  # same digest and the four tarballs with no severity floor and no
+  # same digests and every tarball of both packages with no severity floor and no
   # `ignore-unfixed`, and scripts/checks/vex-coverage.sh refuses the release
   # while any finding lacks an OpenVEX statement that judges it.
   vulnerability-record:
     name: vulnerability record
-    needs: [plan, github-release, build-binaries, build-image]
+    needs: [plan, github-release, build-binaries, build-image, build-console-image]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -260,6 +283,7 @@ jobs:
           VERSION: ${{ needs.plan.outputs.version }}
           TARGETS: ${{ needs.plan.outputs.targets }}
           DIGEST: ${{ needs.build-image.outputs.digest }}
+          CONSOLE_DIGEST: ${{ needs.build-console-image.outputs.digest }}
         run: |
           set -euo pipefail
           # An explicit empty config and ignore file: trivy reads ./trivy.yaml
@@ -270,27 +294,31 @@ jobs:
           scan=(--config "$RUNNER_TEMP/empty.yaml" --ignorefile "$RUNNER_TEMP/empty.ignore"
             --scanners vuln --severity "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL"
             --ignore-unfixed=false --format json --quiet)
-          case "$DIGEST" in
-            sha256:*) ;;
-            *) echo "::error::no pushed digest for ferrosmart" >&2; exit 1 ;;
-          esac
           mkdir -p reports binaries
           targets=()
-          for platform in linux/amd64 linux/arm64; do
-            report="reports/ferrosmart-image-${platform##*/}.json"
-            trivy image "${scan[@]}" --platform "$platform" --output "$report" \
-              "ghcr.io/ferrohealth/ferrosmart@${DIGEST}"
-            targets+=("pkg:oci/ferrosmart=${report}")
+          for package in ferrosmart ferrosmart-console; do
+            digest="$DIGEST"
+            [ "$package" = ferrosmart ] || digest="$CONSOLE_DIGEST"
+            case "$digest" in
+              sha256:*) ;;
+              *) echo "::error::no pushed digest for ${package}" >&2; exit 1 ;;
+            esac
+            for platform in linux/amd64 linux/arm64; do
+              report="reports/${package}-image-${platform##*/}.json"
+              trivy image "${scan[@]}" --platform "$platform" --output "$report" \
+                "ghcr.io/ferrohealth/${package}@${digest}"
+              targets+=("pkg:oci/${package}=${report}")
+            done
+            while IFS= read -r target; do
+              tarball="${package}-${VERSION}-${target}.tar.gz"
+              gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$tarball" --dir binaries
+              mkdir -p "binaries/${package}/${target}"
+              tar -C "binaries/${package}/${target}" -xzf "binaries/${tarball}"
+              report="reports/${package}-${target}.json"
+              trivy rootfs "${scan[@]}" --output "$report" "binaries/${package}/${target}"
+              targets+=("pkg:cargo/${package}=${report}")
+            done < <(printf '%s' "$TARGETS" | jq -r '.include[].target')
           done
-          while IFS= read -r target; do
-            tarball="ferrosmart-${VERSION}-${target}.tar.gz"
-            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$tarball" --dir binaries
-            mkdir -p "binaries/${target}"
-            tar -C "binaries/${target}" -xzf "binaries/${tarball}"
-            report="reports/ferrosmart-${target}.json"
-            trivy rootfs "${scan[@]}" --output "$report" "binaries/${target}"
-            targets+=("pkg:cargo/ferrosmart=${report}")
-          done < <(printf '%s' "$TARGETS" | jq -r '.include[].target')
           printf '%s\n' "${targets[@]}" > targets.txt
       - name: Every finding carries an exploitability judgement
         env:
@@ -330,12 +358,25 @@ jobs:
       packages: write # pull the pushed digest, then tag it
     uses: ./.github/workflows/release-ferrosmart-scan.yml
     with:
+      package: ferrosmart
       digest: ${{ needs.build-image.outputs.digest }}
       tags: ${{ needs.build-image.outputs.tags }}
 
+  scan-and-tag-console:
+    name: console scan + tag
+    needs: [build-console-image, vulnerability-record]
+    permissions:
+      contents: read # check out trivy.yaml, verify the attestations
+      packages: write # pull the pushed digest, then tag it
+    uses: ./.github/workflows/release-ferrosmart-scan.yml
+    with:
+      package: ferrosmart-console
+      digest: ${{ needs.build-console-image.outputs.digest }}
+      tags: ${{ needs.build-console-image.outputs.tags }}
+
   finalize-release:
     name: github release (publish)
-    needs: [plan, github-release, build-binaries, build-image, vulnerability-record]
+    needs: [plan, github-release, build-binaries, build-image, build-console-image, vulnerability-record]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -346,16 +387,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.plan.outputs.tag }}
           VERSION: ${{ needs.plan.outputs.version }}
-          TARGETS: ${{ needs.plan.outputs.targets }}
+          BUILDS: ${{ needs.plan.outputs.builds }}
         run: |
           set -euo pipefail
           assets="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
           echo "attached assets:"
           printf '%s\n' "$assets"
           missing=""
-          # Every suffix release-ferrosmart-build.yml uploads, per target,
-          # each matched whole-line.
-          while IFS= read -r target; do
+          # Every suffix release-ferrosmart-build.yml uploads, per package and
+          # target, each matched whole-line.
+          while IFS=$'\t' read -r package target; do
             for suffix in \
               ".tar.gz" \
               ".tar.gz.sha256sum" \
@@ -365,10 +406,10 @@ jobs:
               ".tar.gz.intoto.jsonl" \
               ".cdx.json" \
               ".spdx.json"; do
-              printf '%s\n' "$assets" | grep -Fxq "ferrosmart-${VERSION}-${target}${suffix}" \
-                || missing="$missing ferrosmart-${VERSION}-${target}${suffix}"
+              printf '%s\n' "$assets" | grep -Fxq "${package}-${VERSION}-${target}${suffix}" \
+                || missing="$missing ${package}-${VERSION}-${target}${suffix}"
             done
-          done < <(printf '%s' "$TARGETS" | jq -r '.include[].target')
+          done < <(printf '%s' "$BUILDS" | jq -r '.include[] | [.package, .target] | @tsv')
           for asset in compose.yaml "ferrosmart-${VERSION}-vulnerability-record.json" "ferrosmart-${VERSION}-trivy-reports.tar.gz"; do
             printf '%s\n' "$assets" | grep -Fxq "$asset" || missing="$missing $asset"
           done
@@ -391,7 +432,7 @@ jobs:
   # milestone stays open; a re-run of the failed jobs closes it.
   milestone:
     name: close the milestone
-    needs: [plan, github-release, build-binaries, build-image, vulnerability-record, scan-and-tag, finalize-release]
+    needs: [plan, github-release, build-binaries, build-image, build-console-image, vulnerability-record, scan-and-tag, scan-and-tag-console, finalize-release]
     if: ${{ always() && needs.plan.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5

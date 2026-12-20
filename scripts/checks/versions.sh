@@ -415,8 +415,10 @@ for item in "ZITADEL image" "ZITADEL Login image" "curl image" "Rust build image
 done
 want="$(pin_digest "FerroSMART image base")"
 [[ -n "$want" ]] || fail "docs/VERSIONS.md pins no FerroSMART image base digest"
-grep -qF "@$want" docker/ferrosmart/Dockerfile ||
-  fail "docker/ferrosmart/Dockerfile is not built on the base $want"
+for dockerfile in docker/ferrosmart/Dockerfile docker/ferrosmart-console/Dockerfile; do
+  grep -qF "@$want" "$dockerfile" ||
+    fail "$dockerfile is not built on the base $want"
+done
 want="$(first_word "$(corpus_pin_cell "Trivy")")"
 for workflow in .github/workflows/release-ferrosmart.yml .github/workflows/release-ferrosmart-scan.yml .github/workflows/image-scan.yml; do
   grep -qF "TRIVY_VERSION: \"$want\"" "$workflow" ||
