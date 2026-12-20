@@ -29,6 +29,7 @@ use super::{AdminError, no_store};
 use crate::audit::{self, Connected, Happening};
 use crate::server::AppState;
 use crate::store::Transaction;
+use crate::store::subjects::{GrantsOf, LiveGrant};
 
 /// A person's FerroSMART subject, looked up by provider and upstream `sub`.
 pub const SUBJECTS_ROUTE: &str = "/admin/subjects";
@@ -80,29 +81,10 @@ pub(super) async fn grants(
 ) -> Result<Response, AdminError> {
     let store = state.store();
     let grants: Vec<Value> = store
-        .live_grants(&subject)
+        .live_grants(GrantsOf::Subject(&subject))
         .await?
         .into_iter()
-        .map(|grant| {
-            let mut entry = json!({
-                "grant_id": grant.id,
-                "client_id": grant.client_id,
-                "aud": grant.audience,
-                "scope": grant.scope,
-                "issued_at": instant(grant.issued_at),
-            });
-            if let Some(members) = entry.as_object_mut() {
-                for (name, value) in [("basis", grant.basis), ("access", grant.access)] {
-                    if let Some(value) = value {
-                        members.insert(String::from(name), Value::from(value));
-                    }
-                }
-                if let Some(used) = grant.last_used_at {
-                    members.insert(String::from("last_used_at"), Value::from(instant(used)));
-                }
-            }
-            entry
-        })
+        .map(grant_entry)
         .collect();
     let consents: Vec<Value> = store
         .remembered_consents(&subject)
@@ -120,6 +102,29 @@ pub(super) async fn grants(
     Ok(no_store(
         Json(json!({ "subject": subject, "grants": grants, "consents": consents })).into_response(),
     ))
+}
+
+/// The `Grant` of the admin API's OpenAPI document for `grant`.
+pub(super) fn grant_entry(grant: LiveGrant) -> Value {
+    let mut entry = json!({
+        "grant_id": grant.id,
+        "sub": grant.subject,
+        "client_id": grant.client_id,
+        "aud": grant.audience,
+        "scope": grant.scope,
+        "issued_at": instant(grant.issued_at),
+    });
+    if let Some(members) = entry.as_object_mut() {
+        for (name, value) in [("basis", grant.basis), ("access", grant.access)] {
+            if let Some(value) = value {
+                members.insert(String::from(name), Value::from(value));
+            }
+        }
+        if let Some(used) = grant.last_used_at {
+            members.insert(String::from("last_used_at"), Value::from(instant(used)));
+        }
+    }
+    entry
 }
 
 /// `DELETE /admin/subjects/{sub}/grants/{grant_id}`: revokes the person's

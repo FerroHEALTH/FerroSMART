@@ -15,6 +15,8 @@ use crate::store::{Store, StoreError, Transaction};
 pub struct LiveGrant {
     /// The grant's id.
     pub id: String,
+    /// The person it was issued to, their FerroSMART subject.
+    pub subject: String,
     /// The client it was issued to.
     pub client_id: String,
     /// The resource server its tokens name in `aud`.
@@ -46,6 +48,15 @@ pub struct RememberedConsent {
     pub granted_at: i64,
 }
 
+/// Whose grants [`Store::live_grants`] reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GrantsOf<'a> {
+    /// The grants issued to one person, by their FerroSMART subject.
+    Subject(&'a str),
+    /// The grants issued to one client, by its `client_id`.
+    Client(&'a str),
+}
+
 /// What ending a person's sessions ended ([`Transaction::end_sessions`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EndedSessions {
@@ -56,30 +67,35 @@ pub struct EndedSessions {
 }
 
 impl Store {
-    /// Returns the grants of `subject` that still hold live access, newest
-    /// first.
+    /// Returns the grants of `of`, a person or a client, that still hold
+    /// live access, newest first.
     ///
     /// # Errors
     /// Returns [`StoreError::Database`] when the query fails.
-    pub async fn live_grants(&self, subject: &str) -> Result<Vec<LiveGrant>, StoreError> {
+    pub async fn live_grants(&self, of: GrantsOf<'_>) -> Result<Vec<LiveGrant>, StoreError> {
+        let (column, value) = match of {
+            GrantsOf::Subject(subject) => ("subject", subject),
+            GrantsOf::Client(client_id) => ("client_id", client_id),
+        };
         let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
-            "SELECT g.id, g.client_id, g.audience, g.scope, g.basis, g.access, \
+            "SELECT g.id, g.subject, g.client_id, g.audience, g.scope, g.basis, g.access, \
              extract(epoch FROM g.created_at)::bigint AS issued_at, \
              extract(epoch FROM GREATEST( \
                (SELECT max(r.issued_at) FROM refresh_token r WHERE r.grant_id = g.id), \
                (SELECT max(a.issued_at) FROM access_token a WHERE a.grant_id = g.id)))::bigint \
                AS last_used_at \
              FROM authorization_grant g \
-             WHERE g.subject = $1 AND {HOLDS_LIVE_ACCESS} \
+             WHERE g.{column} = $1 AND {HOLDS_LIVE_ACCESS} \
              ORDER BY g.created_at DESC, g.id"
         )))
-        .bind(subject)
+        .bind(value)
         .fetch_all(&self.pool)
         .await?;
         rows.iter()
             .map(|row| {
                 Ok(LiveGrant {
                     id: row.try_get("id")?,
+                    subject: row.try_get("subject")?,
                     client_id: row.try_get("client_id")?,
                     audience: row.try_get("audience")?,
                     scope: row.try_get("scope")?,
@@ -118,6 +134,20 @@ impl Store {
                 })
             })
             .collect()
+    }
+
+    /// Returns how many consents people remembered for `client_id`, over
+    /// every resource server.
+    ///
+    /// # Errors
+    /// Returns [`StoreError::Database`] when the query fails.
+    pub async fn remembered_for_client(&self, client_id: &str) -> Result<i64, StoreError> {
+        Ok(
+            sqlx::query_scalar("SELECT count(*) FROM consent WHERE client_id = $1")
+                .bind(client_id)
+                .fetch_one(&self.pool)
+                .await?,
+        )
     }
 }
 

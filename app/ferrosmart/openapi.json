@@ -359,6 +359,56 @@
         }
       }
     },
+    "/admin/clients/{client_id}/grants": {
+      "parameters": [
+        {
+          "name": "client_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The client's `client_id`."
+        }
+      ],
+      "get": {
+        "operationId": "listClientGrants",
+        "summary": "A client's live grants, newest first, and how many consents people remembered for it.",
+        "security": [
+          {
+            "admin": [
+              "system/admin"
+            ]
+          },
+          {
+            "operator": [
+              "user/admin"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The client's grants.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientGrants"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
     "/admin/keys": {
       "get": {
         "operationId": "listSigningKeys",
@@ -2280,6 +2330,31 @@
           "registered_by"
         ]
       },
+      "ClientGrants": {
+        "type": "object",
+        "required": [
+          "client_id",
+          "grants",
+          "remembered"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "client_id": {
+            "type": "string"
+          },
+          "grants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Grant"
+            }
+          },
+          "remembered": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many consents people remembered for the client, over every resource server."
+          }
+        }
+      },
       "ClientList": {
         "type": "object",
         "required": [
@@ -2521,57 +2596,6 @@
           }
         }
       },
-      "SubjectGrant": {
-        "type": "object",
-        "required": [
-          "grant_id",
-          "client_id",
-          "aud",
-          "scope",
-          "issued_at"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "grant_id": {
-            "type": "string"
-          },
-          "client_id": {
-            "type": "string"
-          },
-          "aud": {
-            "type": "string",
-            "format": "uri"
-          },
-          "scope": {
-            "type": "string"
-          },
-          "basis": {
-            "type": "string",
-            "enum": [
-              "page",
-              "remembered",
-              "administrative",
-              "first-party"
-            ]
-          },
-          "access": {
-            "type": "string",
-            "enum": [
-              "offline",
-              "online"
-            ]
-          },
-          "issued_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "last_used_at": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When a token was last issued under the grant."
-          }
-        }
-      },
       "SubjectConsent": {
         "type": "object",
         "required": [
@@ -2613,7 +2637,7 @@
           "grants": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/SubjectGrant"
+              "$ref": "#/components/schemas/Grant"
             }
           },
           "consents": {
@@ -2933,6 +2957,62 @@
               ]
             },
             "description": "What a patients search may name: `name` and `identifier` at a FHIR server, `identifier` alone at an openEHR server without a pairing; empty when no patient is needed."
+          }
+        }
+      },
+      "Grant": {
+        "type": "object",
+        "required": [
+          "grant_id",
+          "sub",
+          "client_id",
+          "aud",
+          "scope",
+          "issued_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "grant_id": {
+            "type": "string"
+          },
+          "sub": {
+            "type": "string",
+            "description": "The person's FerroSMART subject."
+          },
+          "client_id": {
+            "type": "string"
+          },
+          "aud": {
+            "type": "string",
+            "format": "uri"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "basis": {
+            "type": "string",
+            "enum": [
+              "page",
+              "remembered",
+              "administrative",
+              "first-party"
+            ]
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "offline",
+              "online"
+            ]
+          },
+          "issued_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_used_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When a token was last issued under the grant."
           }
         }
       },

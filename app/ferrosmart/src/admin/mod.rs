@@ -41,6 +41,7 @@ use crate::audit::{self, Connected, Happening, RecordFailure};
 use crate::clients::{Client, ClientError, ClientMetadata, Material};
 use crate::server::AppState;
 use crate::store::admin::Registered;
+use crate::store::subjects::GrantsOf;
 use crate::store::{StoreError, Transaction};
 
 use document::{ClientDocument, ClientView};
@@ -54,6 +55,8 @@ pub const DISABLE_ROUTE: &str = "/admin/clients/{client_id}/disable";
 pub const ENABLE_ROUTE: &str = "/admin/clients/{client_id}/enable";
 /// A confidential symmetric client's new secret.
 pub const SECRET_ROUTE: &str = "/admin/clients/{client_id}/secret";
+/// One client's live grants and how many consents people remembered for it.
+pub const CLIENT_GRANTS_ROUTE: &str = "/admin/clients/{client_id}/grants";
 /// The signing key ring.
 pub const KEYS_ROUTE: &str = "/admin/keys";
 
@@ -71,6 +74,7 @@ fn table() -> Vec<Operation> {
         Operation::post(DISABLE_ROUTE, disable),
         Operation::post(ENABLE_ROUTE, enable),
         Operation::post(SECRET_ROUTE, secret),
+        Operation::get(CLIENT_GRANTS_ROUTE, client_grants),
         Operation::get(KEYS_ROUTE, keys),
         Operation::get(overview::OVERVIEW_ROUTE, overview::overview),
         Operation::get(upstreams::UPSTREAMS_ROUTE, upstreams::upstreams),
@@ -603,6 +607,29 @@ async fn list(State(state): State<Arc<AppState>>) -> Result<Response, AdminError
     let clients: Vec<ClientView<'_>> = registered.iter().map(ClientView::from).collect();
     Ok(no_store(
         Json(json!({ "clients": clients })).into_response(),
+    ))
+}
+
+/// `GET /admin/clients/{client_id}/grants`: the client's live grants,
+/// newest first, and how many consents people remembered for it.
+async fn client_grants(
+    State(state): State<Arc<AppState>>,
+    Path(client_id): Path<String>,
+) -> Result<Response, AdminError> {
+    let store = state.store();
+    if store.registered_client(&client_id).await?.is_none() {
+        return Err(AdminError::NotFound(client_id));
+    }
+    let grants: Vec<Value> = store
+        .live_grants(GrantsOf::Client(&client_id))
+        .await?
+        .into_iter()
+        .map(subjects::grant_entry)
+        .collect();
+    let remembered = store.remembered_for_client(&client_id).await?;
+    Ok(no_store(
+        Json(json!({ "client_id": client_id, "grants": grants, "remembered": remembered }))
+            .into_response(),
     ))
 }
 
