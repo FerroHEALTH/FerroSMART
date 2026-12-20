@@ -39,8 +39,7 @@ pub struct RegistrationInput {
     #[validate(required.message("name"))]
     name: String,
     /// The client ID asked for; empty lets FerroSMART name the app.
-    #[serde(default)]
-    client_id: String,
+    client_id: Option<String>,
     /// What the app is; a registration names it, an edit keeps it.
     shape: Option<Shape>,
     /// How a confidential app authenticates.
@@ -52,20 +51,15 @@ pub struct RegistrationInput {
     #[serde(default)]
     post_logout_redirect_uris: Vec<String>,
     /// The launch URL.
-    #[serde(default)]
-    launch_uri: String,
+    launch_uri: Option<String>,
     /// The JWK Set URL.
-    #[serde(default)]
-    jwks_uri: String,
+    jwks_uri: Option<String>,
     /// The logo URL.
-    #[serde(default)]
-    logo_uri: String,
+    logo_uri: Option<String>,
     /// The privacy policy URL.
-    #[serde(default)]
-    policy_uri: String,
+    policy_uri: Option<String>,
     /// The terms of service URL.
-    #[serde(default)]
-    tos_uri: String,
+    tos_uri: Option<String>,
     /// The scope ceiling.
     #[serde(default)]
     scopes: Vec<String>,
@@ -86,6 +80,13 @@ pub struct RegistrationInput {
     dpop: bool,
 }
 
+/// The trimmed value of an optional field; empty when the page sent none.
+fn address(value: Option<&str>) -> String {
+    // NOTE: our own design, the input layer reads an empty field as absent, so
+    // absent and empty mean the same: no address.
+    value.map_or_else(String::new, |value| value.trim().to_owned())
+}
+
 impl From<RegistrationInput> for Form {
     fn from(input: RegistrationInput) -> Self {
         let lines = |values: Vec<String>| -> Vec<String> {
@@ -100,11 +101,11 @@ impl From<RegistrationInput> for Form {
             authentication: input.authentication,
             redirect_uris: lines(input.redirect_uris),
             post_logout_redirect_uris: lines(input.post_logout_redirect_uris),
-            launch_uri: input.launch_uri.trim().to_owned(),
-            jwks_uri: input.jwks_uri.trim().to_owned(),
-            logo_uri: input.logo_uri.trim().to_owned(),
-            policy_uri: input.policy_uri.trim().to_owned(),
-            tos_uri: input.tos_uri.trim().to_owned(),
+            launch_uri: address(input.launch_uri.as_deref()),
+            jwks_uri: address(input.jwks_uri.as_deref()),
+            logo_uri: address(input.logo_uri.as_deref()),
+            policy_uri: address(input.policy_uri.as_deref()),
+            tos_uri: address(input.tos_uri.as_deref()),
             scopes: lines(input.scopes),
             resources: lines(input.resources),
             upstreams: lines(input.upstreams),
@@ -199,7 +200,7 @@ pub async fn register(
     let Some(shape) = input.shape else {
         return Submitted::Unanswered(Unanswered::Refused);
     };
-    let client_id = input.client_id.trim().to_owned();
+    let client_id = address(input.client_id.as_deref());
     let document = Form::from(input).registration(shape, &client_id);
     let submitted = Submitted::from(
         admin

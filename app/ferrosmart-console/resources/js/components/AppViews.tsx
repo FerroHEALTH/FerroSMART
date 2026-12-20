@@ -44,12 +44,13 @@ function Column({ head, values, none }: Readonly<{ head: string; values: readonl
 
 /** The app's Redirects and launch view: where its codes go, where it starts and where a sign-out ends. */
 export function RedirectsView({ app }: Readonly<{ app: AppShown }>) {
-    const p = useConsoleMessages().app;
+    const t = useConsoleMessages();
+    const p = t.app;
     return (
         <div className="grid gap-4 lg:grid-cols-2">
             <Card>
                 <CardHeader>
-                    <CardTitle>{p.redirect}</CardTitle>
+                    <CardTitle>{t.registration.redirects}</CardTitle>
                     <CardDescription>{p.redirectsLine}</CardDescription>
                 </CardHeader>
                 <CardContent>

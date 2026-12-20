@@ -28,6 +28,10 @@ fn form() -> serde_json::Value {
         "resources": ["https://fhir.example.org"],
         "upstreams": ["hospital"],
         "pushed": true,
+        "launch_uri": "",
+        "jwks_uri": "",
+        "logo_uri": "",
+        "post_logout_redirect_uris": [],
     })
 }
 
