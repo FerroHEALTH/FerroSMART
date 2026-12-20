@@ -16,6 +16,9 @@ use crate::http::handlers::interaction::{Outcome, ended, failed};
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::interaction::{Challenge, Interaction, InteractionError, Management};
 
+/// The session key of the app whose disconnect the page asks to confirm.
+pub const CONFIRMING: &str = "confirming";
+
 /// An app to disconnect.
 #[laravel::input]
 #[validate(anyone)]
@@ -27,6 +30,10 @@ pub struct DisconnectInput {
     /// The app's client id.
     #[validate(required.message("app"))]
     client_id: String,
+    /// Whether the person only asked to disconnect, from a page that runs no
+    /// script: the page is drawn again with the confirmation open.
+    #[serde(default)]
+    ask: bool,
 }
 
 /// A change that names only its challenge.
@@ -41,12 +48,22 @@ pub struct VisitInput {
 
 /// `POST /interaction/disconnect`: disconnects an app from the person.
 ///
+/// An ask from a page that runs no script goes back to the page with the
+/// confirmation open, drawn in place of the dialog.
+///
 /// # Errors
 /// Fails validation when the input names no challenge or app.
 pub async fn disconnect(
     interaction: Inject<Interaction>,
     Valid(input): Valid<DisconnectInput>,
 ) -> Outcome {
+    if input.ask {
+        let Some(challenge) = Challenge::parse(&input.challenge) else {
+            return Outcome::Page(ended());
+        };
+        let again = format!("/interaction?challenge={}", challenge.as_str());
+        return Outcome::Again(Redirect::to(again).with(CONFIRMING, input.client_id));
+    }
     let change = Management::Disconnect(&input.client_id);
     changed(&interaction, &input.challenge, change, "disconnected").await
 }

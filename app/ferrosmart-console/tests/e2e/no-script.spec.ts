@@ -45,3 +45,59 @@ test('cancel on the step-up goes back to FerroSMART', async ({ page }) => {
     await page.getByRole('button', { name: 'Cancel' }).click();
     await expect(page).toHaveURL(returned);
 });
+
+/** What the stub FerroSMART last received from the console. */
+async function decided(page: import('@playwright/test').Page): Promise<{ path?: string; body?: unknown }> {
+    return (await page.request.get('http://127.0.0.1:18080/decided')).json();
+}
+
+test('the sign-in chooser posts the account the person picks', async ({ page }) => {
+    await page.goto(challenge('login'));
+    await page.getByText('EUDI Wallet', { exact: true }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page).toHaveURL(returned);
+    expect(await decided(page)).toEqual({ path: 'login/login', body: { upstream: 'wallet' } });
+});
+
+test('the step-up posts the account the person picks', async ({ page }) => {
+    await page.goto(challenge('stepup'));
+    await page.getByText('EUDI Wallet', { exact: true }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page).toHaveURL(returned);
+    expect(await decided(page)).toEqual({ path: 'stepup/login', body: { upstream: 'wallet' } });
+});
+
+test('allow posts the scopes left ticked and remember turned off', async ({ page }) => {
+    await page.goto(challenge('consent'));
+    await page.getByText('Patient · Care plans', { exact: true }).click();
+    await page.getByText('Remember this choice for Ward Board', { exact: true }).click();
+    await page.getByRole('button', { name: /^Allow/ }).click();
+    await expect(page).toHaveURL(returned);
+    expect(await decided(page)).toMatchObject({
+        path: 'consent/accept',
+        body: {
+            scope: 'patient/Observation.rs patient/Condition.rs patient/MedicationRequest.rs',
+            remember: false,
+        },
+    });
+});
+
+test('disconnect asks in the row, then disconnects with a notice', async ({ page }) => {
+    await page.goto(challenge('manage'));
+    await page.getByRole('button', { name: 'Disconnect' }).nth(1).click();
+    const confirmation = page.getByRole('region', { name: 'Disconnect Medication Review?' });
+    await expect(confirmation).toBeVisible();
+    await confirmation.getByRole('button', { name: 'Disconnect' }).click();
+    await expect(page.getByText('The app is disconnected.')).toBeVisible();
+});
+
+test('cancel on the disconnect confirmation keeps the app', async ({ page }) => {
+    await page.goto(challenge('manage'));
+    await page.getByRole('button', { name: 'Disconnect' }).nth(1).click();
+    await page
+        .getByRole('region', { name: 'Disconnect Medication Review?' })
+        .getByRole('button', { name: 'Cancel' })
+        .click();
+    await expect(page.getByRole('region', { name: 'Disconnect Medication Review?' })).toHaveCount(0);
+    await expect(page.getByText('The app is disconnected.')).toHaveCount(0);
+});

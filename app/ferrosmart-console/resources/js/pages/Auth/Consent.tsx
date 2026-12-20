@@ -21,7 +21,7 @@ import {
 } from '@ferrohealth/ui';
 import { Form, Head, usePage } from '@inertiajs/react';
 import { ChevronDownIcon, ClockIcon } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 
 import { AppMark } from '@/components/AppMark';
 import { CsrfField } from '@/components/CsrfField';
@@ -188,6 +188,9 @@ function Decision({
             ),
     );
     const [remember, setRemember] = useState(consent.rememberAllowed);
+    // The boxes and the switch sit outside the Allow form, owned by it through `form`, so a browser
+    // without script posts what the person left ticked.
+    const allowForm = useId();
     const app = consent.app;
     const kept = consent.asksConsent ? consent.scopes.filter((scope) => !off.has(scope.scope)) : [];
     const title = t.title(app.name);
@@ -227,6 +230,9 @@ function Decision({
                             <Field key={scope.scope} orientation="horizontal">
                                 <Checkbox
                                     id={`scope-${index}`}
+                                    name="scope[]"
+                                    value={scope.scope}
+                                    form={allowForm}
                                     aria-labelledby={`scope-${index}-label`}
                                     checked={!off.has(scope.scope)}
                                     onCheckedChange={(checked) => flip(scope.scope, checked)}
@@ -283,6 +289,9 @@ function Decision({
                 <Field orientation="horizontal">
                     <Switch
                         id="remember"
+                        name="remember"
+                        value="1"
+                        form={allowForm}
                         aria-labelledby="remember-label"
                         checked={remember}
                         onCheckedChange={setRemember}
@@ -298,7 +307,7 @@ function Decision({
             {consent.consentText ? <p className="text-sm text-muted-foreground">{consent.consentText}</p> : null}
             <div className="sticky bottom-0 -mx-6 flex flex-col-reverse gap-3 border-t bg-card px-6 pt-4 sm:static sm:mx-0 sm:flex-row sm:justify-end sm:border-0 sm:px-0 sm:pt-0">
                 {deny}
-                <Form action="/interaction/consent" method="post">
+                <Form id={allowForm} action="/interaction/consent" method="post">
                     {({ processing }) => (
                         <>
                             <CsrfField />
@@ -310,12 +319,6 @@ function Decision({
                                 <input type="hidden" name="encounter" value={chosen.encounter} />
                             ) : null}
                             {chosen.purpose ? <input type="hidden" name="purpose" value={chosen.purpose} /> : null}
-                            {kept.map((scope) => (
-                                <input key={scope.scope} type="hidden" name="scope[]" value={scope.scope} />
-                            ))}
-                            {consent.asksConsent && consent.rememberAllowed && remember ? (
-                                <input type="hidden" name="remember" value="1" />
-                            ) : null}
                             <Button type="submit" className="w-full" disabled={processing}>
                                 {allow}
                             </Button>
