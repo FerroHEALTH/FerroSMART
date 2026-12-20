@@ -64,6 +64,20 @@ The user menu.
 The command menu, opened with Ctrl K or ⌘ K.
 [Dark theme](../integrate/img/command-menu-dark.png).
 
+## The audit trail
+
+![The audit trail: the events newest first with their time, event, person, app and outcome, filtered by days, event, outcome and app, with the number of events that match](../integrate/img/audit.png)
+
+The audit trail lists what FerroSMART recorded: logins, consents, tokens
+and changes. Filter it by a range of days in your time zone, the event,
+the outcome or the app. Each read of the trail is itself recorded.
+[Dark theme](../integrate/img/audit-dark.png).
+
+![One audit event: what happened with its outcome, person, app and details, the address the request came from, and whether the audit record repository took the record](../integrate/img/audit-event.png)
+
+An event shows the details FerroSMART wrote, never the request itself.
+[Dark theme](../integrate/img/audit-event-dark.png).
+
 ## Your account, preferences and help
 
 ![The Profile page: the operator's name and role, when they signed in and when the session ends, the scopes the sign-in holds, and the link to their connected apps](../integrate/img/profile.png)

@@ -23,9 +23,9 @@ use crate::views::overview::{Key, Keys, Overview, Part, Provider, Upstreams};
 /// they cannot be read.
 pub async fn show(admin: Inject<Admin>, SignedIn(token): SignedIn) -> laravel::Result<Response> {
     let (overview, upstreams, keys) = tokio::join!(
-        admin.read::<Overview>(&token, &["overview"]),
-        admin.read::<Upstreams>(&token, &["upstreams"]),
-        admin.read::<Keys>(&token, &["keys"]),
+        admin.read::<Overview>(&token, &["overview"], &[]),
+        admin.read::<Upstreams>(&token, &["upstreams"], &[]),
+        admin.read::<Keys>(&token, &["keys"], &[]),
     );
     let overview = overview.map_err(|error| refused(&error))?;
     let providers: Part<Provider> = part(upstreams.map(|read| read.upstreams));

@@ -22,6 +22,7 @@ pub mod openapi;
 pub mod overview;
 pub mod register;
 pub mod subjects;
+pub mod trail;
 pub mod upstreams;
 
 use std::sync::Arc;
@@ -73,6 +74,8 @@ fn table() -> Vec<Operation> {
         Operation::post(SECRET_ROUTE, secret),
         Operation::get(KEYS_ROUTE, keys),
         Operation::get(overview::OVERVIEW_ROUTE, overview::overview),
+        Operation::get(trail::AUDIT_ROUTE, trail::list),
+        Operation::get(trail::RECORD_ROUTE, trail::record),
         Operation::get(upstreams::UPSTREAMS_ROUTE, upstreams::upstreams),
         Operation::get(subjects::SUBJECTS_ROUTE, subjects::lookup),
         Operation::get(subjects::GRANTS_ROUTE, subjects::grants),
@@ -155,6 +158,9 @@ pub enum AdminError {
     /// The person holds no live grant under the id.
     #[error("the person holds no live grant under the id")]
     NoGrant,
+    /// No audit record has the id.
+    #[error("no audit record has the id")]
+    NoRecord,
 }
 
 impl From<StoreError> for AdminError {
@@ -185,7 +191,7 @@ impl AdminError {
             | Self::UnknownUpstream { .. }
             | Self::UnknownResource { .. }
             | Self::UnheldAlgorithm { .. } => (StatusCode::BAD_REQUEST, "invalid_client_metadata"),
-            Self::NotFound(_) | Self::NoProvider(_) | Self::NoGrant => {
+            Self::NotFound(_) | Self::NoProvider(_) | Self::NoGrant | Self::NoRecord => {
                 (StatusCode::NOT_FOUND, "not_found")
             }
             Self::Exists(_) => (StatusCode::CONFLICT, "client_exists"),

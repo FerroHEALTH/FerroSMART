@@ -21,14 +21,14 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 use crate::support::{Console, carried};
 
 /// The operator's access token FerroSMART issues at the sign-in.
-const OPERATOR: &str = "synthetic-operator-access-token";
+pub(crate) const OPERATOR: &str = "synthetic-operator-access-token";
 
 /// The session cookie of the console.
-const SESSION_COOKIE: &str = "__Host-ferrosmart_console_session";
+pub(crate) const SESSION_COOKIE: &str = "__Host-ferrosmart_console_session";
 
 /// FerroSMART as the operator's OpenID Provider: its metadata, its key set
 /// and the key its ID Tokens are signed with.
-struct Provider {
+pub(crate) struct Provider {
     key: EncodingKey,
 }
 
@@ -121,7 +121,7 @@ fn query(url: &str) -> BTreeMap<String, String> {
 }
 
 /// A console that signs its operator in at its `wiremock` FerroSMART.
-async fn operator_console() -> (Console, Provider) {
+pub(crate) async fn operator_console() -> (Console, Provider) {
     let smart = MockServer::start().await;
     let provider = Provider::mount(&smart).await;
     let issuer = smart.uri();
@@ -134,7 +134,7 @@ async fn operator_console() -> (Console, Provider) {
 
 /// Signs the operator in, granted `scope`, and returns the answers of the
 /// flow with the session cookie.
-async fn signed_in(
+pub(crate) async fn signed_in(
     console: &Console,
     provider: &Provider,
     scope: &str,

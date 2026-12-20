@@ -77,7 +77,7 @@ async fn refreshed(server: &Server, token: &str) -> (StatusCode, Value) {
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-async fn checked(
+pub(crate) async fn checked(
     server: &Server,
     method: Method,
     template: &str,

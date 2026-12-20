@@ -1631,6 +1631,188 @@
           }
         }
       }
+    },
+    "/admin/audit": {
+      "get": {
+        "operationId": "listAuditRecords",
+        "summary": "FerroSMART's audit records that match, newest first, a page at a time by position.",
+        "description": "The filters of `GET /audit`, paged by `_offset` with the number of records that match. Every read is itself recorded, as DICOM Audit Log Used, and a read whose record cannot be kept is refused.",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The person's subject."
+          },
+          {
+            "name": "client",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The client the record names; for an administrator's change, the admin client."
+          },
+          {
+            "name": "event",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The event, such as `token`, `login` or `grant-revoked`."
+          },
+          {
+            "name": "outcome",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "0",
+                "4",
+                "8",
+                "12"
+              ]
+            },
+            "description": "The AuditEvent.outcome code."
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "_count",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 100
+            }
+          },
+          {
+            "name": "_offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000,
+              "default": 0
+            },
+            "description": "How many matching records the page skips."
+          }
+        ],
+        "security": [
+          {
+            "admin": [
+              "system/admin"
+            ]
+          },
+          {
+            "operator": [
+              "user/admin"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page and how many records match.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A parameter is named twice, unknown, or out of its range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/admin/audit/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The record's id."
+        }
+      ],
+      "get": {
+        "operationId": "readAuditRecord",
+        "summary": "One audit record with its AuditEvent and where the feed took it.",
+        "description": "The read is itself recorded, as DICOM Audit Log Used.",
+        "security": [
+          {
+            "admin": [
+              "system/admin"
+            ]
+          },
+          {
+            "operator": [
+              "user/admin"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The record.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditRecord"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "No audit record has the id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3805,6 +3987,134 @@
                 }
               }
             }
+          }
+        }
+      },
+      "AuditEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "recorded_at",
+          "event",
+          "outcome"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "The record's id."
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "event": {
+            "type": "string",
+            "description": "The event, such as `token`, `login` or `grant-revoked`."
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "0",
+              "4",
+              "8",
+              "12"
+            ],
+            "description": "The AuditEvent.outcome code."
+          },
+          "subject": {
+            "type": "string",
+            "description": "The person the record names, by their FerroSMART subject."
+          },
+          "client_id": {
+            "type": "string",
+            "description": "The client the record names."
+          },
+          "client_name": {
+            "type": "string",
+            "description": "The name the client is registered under, while it is registered."
+          }
+        }
+      },
+      "AuditPage": {
+        "type": "object",
+        "required": [
+          "total",
+          "events"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many records match."
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditEntry"
+            }
+          }
+        }
+      },
+      "AuditRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "recorded_at",
+          "event",
+          "outcome",
+          "document"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "The record's id."
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "event": {
+            "type": "string",
+            "description": "The event, such as `token`, `login` or `grant-revoked`."
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "0",
+              "4",
+              "8",
+              "12"
+            ],
+            "description": "The AuditEvent.outcome code."
+          },
+          "subject": {
+            "type": "string",
+            "description": "The person the record names, by their FerroSMART subject."
+          },
+          "client_id": {
+            "type": "string",
+            "description": "The client the record names."
+          },
+          "client_name": {
+            "type": "string",
+            "description": "The name the client is registered under, while it is registered."
+          },
+          "document": {
+            "type": "object",
+            "description": "The FHIR R4 AuditEvent."
+          },
+          "delivered_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the Audit Record Repository took it."
+          },
+          "refused_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the Audit Record Repository refused it."
           }
         }
       }

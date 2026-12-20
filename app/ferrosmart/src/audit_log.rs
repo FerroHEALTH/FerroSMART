@@ -156,24 +156,54 @@ fn page_url(audit: &str, asked: &AuditQuery, cursor: Option<AuditCursor>) -> Str
 /// The `AuditEvent.outcome` codes (FHIR R4, the `AuditEventOutcome` value set).
 const OUTCOMES: [&str; 4] = ["0", "4", "8", "12"];
 
+/// The parameters that choose which records a reader asks for and how many.
+const FILTERS: [&str; 7] = [
+    "subject", "client", "event", "outcome", "since", "until", "_count",
+];
+
 /// Why a query could not be read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Unreadable;
 
 /// Reads `query`, each parameter at most once.
 ///
-/// `subject`, `client` and `event` are taken as given, `outcome` as an
-/// `AuditEvent.outcome` code, `since` and `until` as RFC 3339 instants,
-/// `_count` from 1 to [`MAX_COUNT`], and `cursor` as a next link names it.
+/// The filters are read as [`read_filters`] reads them, and `cursor` as a
+/// next link names it.
 ///
 /// # Errors
 ///
-/// Returns [`Unreadable`] for a parameter named twice, an unknown one, an
-/// instant that is no RFC 3339 instant, an outcome that is no
-/// outcome code, a count outside its range or a cursor no link names.
+/// Returns [`Unreadable`] for a query [`read_filters`] refuses or a cursor
+/// no link names.
 pub fn read_query(query: &str) -> Result<AuditQuery, Unreadable> {
     let params =
         crate::form::Params::parse(query.as_bytes(), &[]).map_err(|_repeated| Unreadable)?;
+    let mut asked = read_filters(&params, "cursor")?;
+    asked.after = params
+        .get("cursor")
+        .map(|cursor| cursor.parse::<AuditCursor>().map_err(|_unread| Unreadable))
+        .transpose()?;
+    Ok(asked)
+}
+
+/// Reads the filters of `params`, which name no parameter but the filters
+/// and `paging`, the one the reader pages with.
+///
+/// `subject`, `client` and `event` are taken as given, `outcome` as an
+/// `AuditEvent.outcome` code, `since` and `until` as RFC 3339 instants and
+/// `_count` from 1 to [`MAX_COUNT`].
+///
+/// # Errors
+///
+/// Returns [`Unreadable`] for an unknown parameter, an instant that is no
+/// RFC 3339 instant, an outcome that is no outcome code or a count outside
+/// its range.
+pub fn read_filters(params: &crate::form::Params, paging: &str) -> Result<AuditQuery, Unreadable> {
+    if params
+        .names()
+        .any(|name| name != paging && !FILTERS.contains(&name))
+    {
+        return Err(Unreadable);
+    }
     let instant = |name: &str| {
         params
             .get(name)
@@ -192,14 +222,6 @@ pub fn read_query(query: &str) -> Result<AuditQuery, Unreadable> {
     if !(1..=MAX_COUNT).contains(&limit) {
         return Err(Unreadable);
     }
-    if params.names().any(|name| {
-        !matches!(
-            name,
-            "subject" | "client" | "event" | "outcome" | "since" | "until" | "_count" | "cursor"
-        )
-    }) {
-        return Err(Unreadable);
-    }
     let text = |name: &str| params.get(name).map(str::to_owned);
     let outcome = text("outcome");
     if outcome
@@ -208,10 +230,6 @@ pub fn read_query(query: &str) -> Result<AuditQuery, Unreadable> {
     {
         return Err(Unreadable);
     }
-    let after = params
-        .get("cursor")
-        .map(|cursor| cursor.parse::<AuditCursor>().map_err(|_unread| Unreadable))
-        .transpose()?;
     Ok(AuditQuery {
         subject: text("subject"),
         client: text("client"),
@@ -219,7 +237,7 @@ pub fn read_query(query: &str) -> Result<AuditQuery, Unreadable> {
         outcome,
         since: instant("since")?,
         until: instant("until")?,
-        after,
+        after: None,
         limit,
     })
 }

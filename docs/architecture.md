@@ -2649,6 +2649,7 @@ discovery and token shapes for the two SaaS providers.
   | a client changed through the admin API | `110113` | `110137`, `client-updated` | `U` |
   | a client disabled, with every grant and token it held | `110113` | `110137`, `client-disabled` | `D` |
   | a disabled client enabled | `110113` | `110137`, `client-enabled` | `U` |
+  | the audit records read through the admin API, naming the filters or the record read (DICOM PS3.15 A.5.3.2, 13.27) | `110101` Audit Log Used | `audit-log-used` | `R` |
 
   None of these events is an access to personal electronic health data,
   so none is an access record of Annex II 3.2; the patient
@@ -3519,6 +3520,7 @@ differently.
 | `GET /admin/overview` | what the operator console's overview counts, from the store in one call: clients registered and disabled, people holding a live grant, live and offline grants, sign-ins, tokens issued and token requests refused over the last 24 hours beside the same 24 hours a week before, EHR launches of the last 24 hours, and the tokens issued per hour, per four hours and per day over a day, a week and 30 days; counts and times alone, behind the same guard | our own design (#1294) |
 | `GET /admin/upstreams` | each upstream provider with the clients that name it, its OpenID Connect discovery document and key set read when the request is answered, or its SAML metadata as the replica last read it, each with its outcome and its signing certificates' expiry, behind the same guard | our own design (#830) |
 | `GET /admin/subjects`; `GET /admin/subjects/{sub}/grants`; `DELETE .../grants/{grant_id}`, `.../consents/{client_id}`, `.../sessions` | a person's pairwise subject by provider and upstream `sub`, their live grants and remembered consents, and the revocation of one grant, one app's consent and grants, or their upstream sessions with the `online_access` grants in them, each committed with its record naming the admin client, behind the same guard | GDPR Art 7(3); our own design (#831) |
+| `GET /admin/audit`; `GET /admin/audit/{id}` | the audit records the filters of `GET {issuer}/audit` match, newest first, paged by position with how many match, each with the name of its client while it is registered; and one record with its `AuditEvent` and when the Audit Record Repository took or refused it; every read is itself recorded as `audit-log-used` and a read whose record cannot be kept is refused, behind the same guard | DICOM PS3.15 A.5.3.2; our own design (#1301) |
 | `/healthz`, `/readyz` | `ferrohealth-health` | the family |
 
 Each FHIR or openEHR server keeps serving its own
