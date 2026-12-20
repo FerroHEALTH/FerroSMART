@@ -113,7 +113,17 @@ common FHIR resource types, such as "Measurements and test results
   [admin API](admin-api.md) or `ferrosmart client apply`, revokes at once
   every token issued on it with no page.
 
-![The management page, titled "Apps you allowed": one app that stays connected after sign-out, the scopes it holds in words, and the Disconnect button](../integrate/img/manage.png)
+![The Connected apps page: three apps with the data each reaches and how long it stays connected, two connected now and one remembered, each with Disconnect, the patients chosen lately with Forget them, the person's identifier at this server, and Done](../integrate/img/connected-apps.png)
 
-The management page, with one app that keeps access.
-[Dark theme](../integrate/img/manage-dark.png).
+The management page, as the console draws it.
+[Dark theme](../integrate/img/connected-apps-dark.png).
+
+![The dialog "Disconnect Medication Review?": the app's access ends now on every device and the remembered choice is withdrawn, with Cancel and a red Disconnect](../integrate/img/connected-apps-disconnect.png)
+
+Disconnect asks first.
+[Dark theme](../integrate/img/connected-apps-disconnect-dark.png).
+
+![The page titled "Your choices are saved", which says the window can be closed](../integrate/img/manage-done.png)
+
+The page after Done.
+[Dark theme](../integrate/img/manage-done-dark.png).

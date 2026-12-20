@@ -61,8 +61,8 @@ RFCs, OpenID Connect), so it works with any OpenID Connect sign-in system
 upstream and any FHIR server downstream.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="website/book/src/integrate/img/consent-clinician-dark.png">
-  <img src="website/book/src/integrate/img/consent-clinician.png" alt="FerroSMART's consent page: the app's name, each scope it asks for in words, and Allow and Deny">
+  <source media="(prefers-color-scheme: dark)" srcset="website/book/src/integrate/img/consent-dark.png">
+  <img src="website/book/src/integrate/img/consent.png" alt="The consent page of FerroSMART's console: an app asks to use the person's data, each scope in words with a tick box, the choice to remember it, and Allow and Deny">
 </picture>
 
 The server lives in this repository (its design is
