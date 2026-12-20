@@ -437,6 +437,59 @@ async fn a_client_s_live_grants_list_every_person_and_count_the_remembered_conse
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn the_registry_lists_each_client_s_live_grants_and_its_times() {
+    let server = Server::start().await;
+    let admin = server.token("admin", "system/admin", ISSUER).await;
+    granted(&server, ALICE, Access::Offline, None).await;
+    granted(&server, "bob", Access::Online, None).await;
+    let (ended, _) = granted(&server, ALICE, Access::Offline, None).await;
+    let (status, _, _) = checked(
+        &server,
+        Method::DELETE,
+        "/admin/subjects/{sub}/grants/{grant_id}",
+        &format!("/admin/subjects/alice/grants/{ended}"),
+        &admin,
+    )
+    .await;
+    assert_eq!(StatusCode::NO_CONTENT, status, "the grant is revoked");
+
+    let (status, _, body) = checked(
+        &server,
+        Method::GET,
+        "/admin/clients",
+        "/admin/clients",
+        &admin,
+    )
+    .await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+    let clients = body["clients"].as_array().expect("clients");
+    let client = |client_id: &str| -> &Value {
+        clients
+            .iter()
+            .find(|client| client["client_id"] == client_id)
+            .expect("a listed client")
+    };
+    assert_eq!(
+        json!(2),
+        client("app")["live_grants"],
+        "the live grants, without the revoked one"
+    );
+    assert_eq!(json!(0), client("portal")["live_grants"]);
+    for listed in clients {
+        let registered = listed["registered_at"].as_str().expect("registered_at");
+        let changed = listed["changed_at"].as_str().expect("changed_at");
+        let registered: jiff::Timestamp = registered.parse().expect("an RFC 3339 instant");
+        let changed: jiff::Timestamp = changed.parse().expect("an RFC 3339 instant");
+        assert!(registered <= changed, "{listed}");
+    }
+    server.stop().await;
+}
+
+#[tokio::test]
 async fn the_grants_of_an_unknown_client_are_not_found() {
     let server = Server::start().await;
     let admin = server.token("admin", "system/admin", ISSUER).await;

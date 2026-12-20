@@ -64,6 +64,23 @@ The user menu.
 The command menu, opened with Ctrl K or ⌘ K.
 [Dark theme](../integrate/img/command-menu-dark.png).
 
+## Apps
+
+![The Apps list: each registered app with its name and client ID, its kind, who registered it, its live grants and whether it is enabled](../integrate/img/apps.png)
+
+Apps lists every registered app by name: apps, EHR launchers and backend
+services, disabled ones included. The View menu hides or shows the
+Registered by and Live grants columns.
+[Dark theme](../integrate/img/apps-dark.png).
+
+![One app's page: its kind, live grants and remembered consents, and its registration with client ID, client authentication, grant types, key set, addresses, resource servers, identity providers and bound tokens, beside its scope ceiling](../integrate/img/app.png)
+
+An app's page shows its registration. Its More menu opens the app's
+audit trail, disables or enables the app, and issues an app that
+authenticates with a client secret a new one. Disabling revokes every
+grant and token the app holds. A new secret is shown once.
+[Dark theme](../integrate/img/app-dark.png).
+
 ## The audit trail
 
 ![The audit trail: the events newest first with their time, event, person, app and outcome, filtered by days, event, outcome and app, with the number of events that match](../integrate/img/audit.png)

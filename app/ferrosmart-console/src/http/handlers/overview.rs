@@ -9,6 +9,7 @@
 //! `Error` page with its status. The providers and the keys are each a
 //! card, and a failed read of one is drawn as that card's failure.
 
+use http::Method;
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
 
@@ -23,9 +24,9 @@ use crate::views::overview::{Key, Keys, Overview, Part, Provider, Upstreams};
 /// they cannot be read.
 pub async fn show(admin: Inject<Admin>, SignedIn(token): SignedIn) -> laravel::Result<Response> {
     let (overview, upstreams, keys) = tokio::join!(
-        admin.read::<Overview>(&token, &["overview"], &[]),
-        admin.read::<Upstreams>(&token, &["upstreams"], &[]),
-        admin.read::<Keys>(&token, &["keys"], &[]),
+        admin.call::<Overview>(&token, Method::GET, &["overview"], &[]),
+        admin.call::<Upstreams>(&token, Method::GET, &["upstreams"], &[]),
+        admin.call::<Keys>(&token, Method::GET, &["keys"], &[]),
     );
     let overview = overview.map_err(|error| refused(&error))?;
     let providers: Part<Provider> = part(upstreams.map(|read| read.upstreams));
@@ -58,6 +59,23 @@ fn part<R, T: From<R>>(read: Result<Vec<R>, AdminError>) -> Part<T> {
 pub fn refused(error: &AdminError) -> laravel::Error {
     logged(error);
     laravel::abort(error.status())
+}
+
+/// The value a read of one record of the admin API answered. A record
+/// FerroSMART does not hold answers `404`; every other failure answers as
+/// [`refused`] does.
+///
+/// # Errors
+/// Fails with `404` for a record FerroSMART does not hold, and as
+/// [`refused`] for every other failure.
+pub fn found<T>(answer: Result<T, AdminError>) -> laravel::Result<T> {
+    match answer {
+        Ok(value) => Ok(value),
+        Err(AdminError::Refused { status }) if status == StatusCode::NOT_FOUND => {
+            Err(laravel::abort(StatusCode::NOT_FOUND))
+        }
+        Err(error) => Err(refused(&error)),
+    }
 }
 
 fn logged(error: &AdminError) {

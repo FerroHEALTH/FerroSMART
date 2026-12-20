@@ -10,6 +10,7 @@
 use sqlx::Row as _;
 
 use crate::clients::Client;
+use crate::store::grant::HOLDS_LIVE_ACCESS;
 use crate::store::{
     CLIENT_COLUMNS, RegisteredBy, Store, StoreError, Transaction, read_client, write_client,
 };
@@ -24,6 +25,19 @@ pub struct Registered {
     /// When it was disabled, in seconds since the epoch; none while it is
     /// enabled.
     pub disabled_at: Option<i64>,
+    /// When it was registered, in seconds since the epoch.
+    pub added_at: i64,
+    /// When its registration last changed, in seconds since the epoch.
+    pub changed_at: i64,
+}
+
+/// A client as the registry lists it, with how many live grants it holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listed {
+    /// The client.
+    pub registered: Registered,
+    /// Its grants that still hold a live token.
+    pub live_grants: i64,
 }
 
 /// What disabling a client ended.
@@ -37,19 +51,23 @@ pub struct Ended {
     pub consents: u64,
 }
 
-/// The query of every registered client's row.
-fn select(filter: &str) -> String {
+/// The query of every registered client's row, with the `extra` columns.
+fn select(extra: &str, filter: &str) -> String {
     format!(
-        "SELECT {CLIENT_COLUMNS}, extract(epoch FROM disabled_at)::bigint AS disabled_at \
+        "SELECT {CLIENT_COLUMNS}, extract(epoch FROM disabled_at)::bigint AS disabled_at, \
+         extract(epoch FROM created_at)::bigint AS registered_at, \
+         extract(epoch FROM updated_at)::bigint AS changed_at{extra} \
          FROM client {filter}"
     )
 }
 
-/// Reads a `client` row with its disabled time.
+/// Reads a `client` row with its disabled, registered and changed times.
 fn read_registered(row: &sqlx::postgres::PgRow) -> Result<Registered, StoreError> {
     let client = read_client(row)?;
     Ok(Registered {
         disabled_at: row.try_get("disabled_at")?,
+        added_at: row.try_get("registered_at")?,
+        changed_at: row.try_get("changed_at")?,
         by: RegisteredBy::of(&client),
         client,
     })
@@ -62,10 +80,33 @@ impl Store {
     /// Returns [`StoreError::Database`] when the query fails and
     /// [`StoreError::Corrupt`] for a row the server never writes.
     pub async fn registered(&self) -> Result<Vec<Registered>, StoreError> {
-        let rows = sqlx::query(sqlx::AssertSqlSafe(select("ORDER BY client_id")))
+        let rows = sqlx::query(sqlx::AssertSqlSafe(select("", "ORDER BY client_id")))
             .fetch_all(&self.pool)
             .await?;
         rows.iter().map(read_registered).collect()
+    }
+
+    /// Returns every registered client as [`Store::registered`] does, each
+    /// with how many live grants it holds.
+    ///
+    /// # Errors
+    /// As [`Store::registered`].
+    pub async fn listed(&self) -> Result<Vec<Listed>, StoreError> {
+        let live = format!(
+            ", (SELECT count(*) FROM authorization_grant g \
+             WHERE g.client_id = client.client_id AND {HOLDS_LIVE_ACCESS}) AS live_grants"
+        );
+        let rows = sqlx::query(sqlx::AssertSqlSafe(select(&live, "ORDER BY client_id")))
+            .fetch_all(&self.pool)
+            .await?;
+        rows.iter()
+            .map(|row| {
+                Ok(Listed {
+                    registered: read_registered(row)?,
+                    live_grants: row.try_get("live_grants")?,
+                })
+            })
+            .collect()
     }
 
     /// Returns the client registered as `client_id`, disabled or not.
@@ -77,7 +118,7 @@ impl Store {
         &self,
         client_id: &str,
     ) -> Result<Option<Registered>, StoreError> {
-        let row = sqlx::query(sqlx::AssertSqlSafe(select("WHERE client_id = $1")))
+        let row = sqlx::query(sqlx::AssertSqlSafe(select("", "WHERE client_id = $1")))
             .bind(client_id)
             .fetch_optional(&self.pool)
             .await?;
@@ -117,6 +158,7 @@ impl Transaction {
     /// [`StoreError::Corrupt`] for a row the server never writes.
     pub async fn lock_client(&mut self, client_id: &str) -> Result<Option<Registered>, StoreError> {
         let row = sqlx::query(sqlx::AssertSqlSafe(select(
+            "",
             "WHERE client_id = $1 FOR UPDATE",
         )))
         .bind(client_id)

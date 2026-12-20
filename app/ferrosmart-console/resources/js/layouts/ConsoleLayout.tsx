@@ -3,7 +3,7 @@
 
 import { AppShell, LinkProvider, useSessionWatch, type Crumb, type LinkProps, type NavGroup } from '@ferrohealth/ui';
 import { Link, router, usePage } from '@inertiajs/react';
-import { LayoutGridIcon, ScrollTextIcon } from 'lucide-react';
+import { AppWindowIcon, LayoutGridIcon, ScrollTextIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { languages, useConsoleMessages } from '@/lang';
@@ -35,6 +35,12 @@ function useNav(url: string): NavGroup[] {
                     href: '/',
                     icon: <LayoutGridIcon aria-hidden="true" />,
                     isActive: within(url, '/'),
+                },
+                {
+                    title: t.apps,
+                    href: '/apps',
+                    icon: <AppWindowIcon aria-hidden="true" />,
+                    isActive: within(url, '/apps'),
                 },
             ],
         },

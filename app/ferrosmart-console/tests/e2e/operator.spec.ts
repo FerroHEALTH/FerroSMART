@@ -20,6 +20,36 @@ test('the overview', async ({ page }) => {
     await capture(page, 'overview');
 });
 
+test('the apps', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/apps');
+    await expect(page.getByRole('heading', { level: 1, name: 'Apps' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Ward Board' })).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'EHR launcher' })).toBeVisible();
+    await capture(page, 'apps');
+});
+
+test('an app', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/apps/ward-board');
+    await expect(page.getByRole('heading', { level: 1, name: 'Ward Board' })).toBeVisible();
+    await expect(page.getByText(/212 remembered consents/)).toBeVisible();
+    await expect(page.getByText('Signed JWT (private_key_jwt)')).toBeVisible();
+    await capture(page, 'app');
+});
+
+test('a new client secret is shown once', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/apps/quality-batch');
+    await page.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: 'New client secret…' }).click();
+    await page.getByRole('button', { name: 'Issue new secret' }).click();
+    await expect(page.getByRole('dialog', { name: 'The new client secret' })).toBeVisible();
+    await expect(page.getByText('synthetic-new-secret')).toBeVisible();
+    await page.getByRole('button', { name: 'Done' }).click();
+    await expect(page.getByText('synthetic-new-secret')).toHaveCount(0);
+});
+
 test('the audit trail', async ({ page }) => {
     await signIn(page);
     await page.goto('/audit');

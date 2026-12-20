@@ -72,7 +72,7 @@ it.
 | `GET /register/{client_id}` | Reads one client (RFC 7592 §2.1) |
 | `PUT /register/{client_id}` | Replaces a client with the document sent, which names its `client_id` (RFC 7592 §2.2) |
 | `DELETE /register/{client_id}` | Deletes a client and ends everything it held; answers `204` (RFC 7592 §2.3) |
-| `GET /admin/clients` | Lists every client, disabled ones included |
+| `GET /admin/clients` | Lists every client, disabled ones included, each with how many of its grants hold a live token and when it was registered and last changed |
 | `POST /admin/clients/{client_id}/disable` | Disables a client and ends everything it holds |
 | `POST /admin/clients/{client_id}/enable` | Enables a disabled client |
 | `GET /admin/keys` | Lists the token signing keys, each public key with its state |

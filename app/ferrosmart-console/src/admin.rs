@@ -125,16 +125,17 @@ impl Admin {
         &self.issuer
     }
 
-    /// Reads `GET {issuer}/admin/{segments}?{query}` as the operator holding
-    /// `token`.
+    /// Sends `method` to `{issuer}/admin/{segments}?{query}` as the operator
+    /// holding `token`, and reads the answer as `T`.
     ///
     /// # Errors
     /// Returns [`AdminError::Refused`] for a status that is no success,
     /// [`AdminError::Unreachable`] when FerroSMART does not answer, and
     /// [`AdminError::Decode`] for an answer that is not `T`.
-    pub async fn read<T: DeserializeOwned>(
+    pub async fn call<T: DeserializeOwned>(
         &self,
         token: &AccessToken,
+        method: http::Method,
         segments: &[&str],
         query: &[(&str, &str)],
     ) -> Result<T, AdminError> {
@@ -147,7 +148,7 @@ impl Admin {
         }
         let response = self
             .http
-            .get(url)
+            .request(method, url)
             .bearer_auth(token.0.expose())
             .header(http::header::ACCEPT, "application/json")
             .send()

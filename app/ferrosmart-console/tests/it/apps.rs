@@ -1,0 +1,326 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The Apps list and an app's page (`docs/architecture.md` 13.27): read
+//! from the admin API with the operator's own token, an app disabled,
+//! enabled and given a new secret through it, and each refusal drawn as
+//! its page or its answer.
+
+use http::StatusCode;
+use laravel::testing::MakesHttpRequests as _;
+use wiremock::matchers::{header, method, path};
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+use crate::operator::{OPERATOR, SESSION_COOKIE, operator_console, signed_in};
+use crate::support::carried;
+
+/// The secret FerroSMART answers once, invented.
+const SECRET: &str = "synthetic-client-secret-0123456789";
+
+/// Mounts the registry: an EHR, a backend service, a disabled public app
+/// that registered itself, and a confidential app with a key set by value.
+async fn mount_registry(smart: &MockServer) {
+    let times = serde_json::json!({
+        "registered_at": "2026-10-03T09:00:00Z", "changed_at": "2026-12-02T09:00:00Z",
+        "redirect_uris": [], "post_logout_redirect_uris": [], "upstreams": [], "resources": [],
+        "first_party": false, "require_pushed_authorization_requests": false,
+        "dpop_bound_access_tokens": false, "tls_client_certificate_bound_access_tokens": false,
+        "id_token_signed_response_alg": "RS256",
+    });
+    let client = |members: serde_json::Value| {
+        let mut client = times.clone();
+        if let (Some(into), Some(from)) = (client.as_object_mut(), members.as_object()) {
+            into.extend(from.clone());
+        }
+        client
+    };
+    Mock::given(method("GET"))
+        .and(path("/admin/clients"))
+        .and(header("authorization", format!("Bearer {OPERATOR}").as_str()))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "clients": [
+                client(serde_json::json!({
+                    "client_id": "ward-board", "client_name": "Ward Board",
+                    "token_endpoint_auth_method": "private_key_jwt",
+                    "jwks": { "keys": [{ "kty": "EC", "crv": "P-256", "x": "synthetic-x", "y": "synthetic-y" }] },
+                    "redirect_uris": ["https://ward.example.org/callback"],
+                    "launch_uri": "https://ward.example.org/launch",
+                    "resources": ["https://fhir.example.org"],
+                    "upstreams": ["hospital"],
+                    "scope": "openid launch user/Observation.rs",
+                    "grant_types": ["authorization_code", "refresh_token"],
+                    "require_pushed_authorization_requests": true,
+                    "dpop_bound_access_tokens": true,
+                    "registered_by": "admin", "live_grants": 96,
+                })),
+                client(serde_json::json!({
+                    "client_id": "acme-ehr", "client_name": "Acme EHR",
+                    "token_endpoint_auth_method": "private_key_jwt",
+                    "jwks_uri": "https://ehr.example.org/jwks",
+                    "scope": "system/launch.c", "grant_types": ["client_credentials"],
+                    "registered_by": "admin", "live_grants": 0,
+                })),
+                client(serde_json::json!({
+                    "client_id": "quality-batch", "client_name": "Nightly quality report",
+                    "token_endpoint_auth_method": "client_secret_basic",
+                    "scope": "system/Observation.rs", "grant_types": ["client_credentials"],
+                    "registered_by": "admin", "live_grants": 0,
+                })),
+                client(serde_json::json!({
+                    "client_id": "diet-planner", "client_name": "Diet Planner",
+                    "token_endpoint_auth_method": "none",
+                    "scope": "openid launch/patient patient/Observation.rs",
+                    "grant_types": ["authorization_code"],
+                    "registered_by": "self", "live_grants": 0,
+                    "disabled_at": "2026-11-09T10:00:00Z",
+                })),
+            ],
+        })))
+        .mount(smart)
+        .await;
+}
+
+#[tokio::test]
+async fn the_list_shows_every_app_by_name_with_its_kind_and_live_grants() {
+    let (console, provider) = operator_console().await;
+    let (_answers, session) = signed_in(&console, &provider, "openid user/admin").await;
+    mount_registry(&console.smart).await;
+    let page = console
+        .app
+        .get("/apps")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .component("Apps/Index")
+        .equals("apps.total", 4)
+        .equals("apps.rows.0.clientId", "acme-ehr")
+        .equals("apps.rows.0.kind", "ehrLauncher")
+        .equals("apps.rows.1.clientId", "diet-planner")
+        .equals("apps.rows.1.kind", "public")
+        .equals("apps.rows.1.registeredBy", "self")
+        .equals("apps.rows.1.disabled", true)
+        .equals("apps.rows.2.kind", "backendService")
+        .equals("apps.rows.3.clientId", "ward-board")
+        .equals("apps.rows.3.kind", "confidential")
+        .equals("apps.rows.3.liveGrants", 96)
+        .equals("paging.page", 1)
+        .equals("paging.size", 25);
+    let carried = carried(&page);
+    assert!(
+        !carried.contains(OPERATOR),
+        "the token never reaches the browser"
+    );
+    assert!(!carried.contains("synthetic-x"), "no key reaches the list");
+}
+
+#[tokio::test]
+async fn a_page_the_list_does_not_offer_is_refused() {
+    let (console, provider) = operator_console().await;
+    let (_answers, session) = signed_in(&console, &provider, "openid user/admin").await;
+    for query in ["page=0", "page=first", "size=10"] {
+        let page = console
+            .app
+            .get(format!("/apps?{query}"))
+            .cookie(SESSION_COOKIE, &session)
+            .await;
+        page.assert_status(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+}
+
+#[tokio::test]
+async fn a_refusal_of_the_registry_draws_the_forbidden_page() {
+    let (console, provider) = operator_console().await;
+    let (_answers, session) = signed_in(&console, &provider, "openid").await;
+    Mock::given(method("GET"))
+        .and(path("/admin/clients"))
+        .respond_with(ResponseTemplate::new(403))
+        .mount(&console.smart)
+        .await;
+    let page = console
+        .app
+        .get("/apps")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_status(StatusCode::FORBIDDEN);
+    page.assert_inertia().component("Error");
+}
+
+#[tokio::test]
+async fn an_app_s_page_shows_its_registration_and_how_many_consents_people_remembered() {
+    let (console, provider) = operator_console().await;
+    let (_answers, session) = signed_in(&console, &provider, "openid user/admin").await;
+    mount_registry(&console.smart).await;
+    Mock::given(method("GET"))
+        .and(path("/admin/clients/ward-board/grants"))
+        .and(header(
+            "authorization",
+            format!("Bearer {OPERATOR}").as_str(),
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "client_id": "ward-board", "grants": [], "remembered": 212,
+        })))
+        .expect(1)
+        .mount(&console.smart)
+        .await;
+    let page = console
+        .app
+        .get("/apps/ward-board")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .component("Apps/Show")
+        .equals("app.clientId", "ward-board")
+        .equals("app.name", "Ward Board")
+        .equals("app.kind", "confidential")
+        .equals("app.liveGrants", 96)
+        .equals("app.remembered", 212)
+        .equals("app.authMethod", "private_key_jwt")
+        .equals("app.keySet.at", "registered")
+        .equals("app.keySet.keys", 1)
+        .equals("app.launchUri", "https://ward.example.org/launch")
+        .equals("app.scopes.2", "user/Observation.rs")
+        .equals("app.pushed", true)
+        .equals("app.dpop", true)
+        .equals("app.usesSecret", false)
+        .equals("app.registeredAt", "2026-10-03T09:00:00Z");
+    assert!(
+        !carried(&page).contains("synthetic-x"),
+        "the page counts the keys and never carries one"
+    );
+    console.smart.verify().await;
+}
+
+#[tokio::test]
+async fn an_app_ferrosmart_does_not_hold_is_not_found() {
+    let (console, provider) = operator_console().await;
+    let (_answers, session) = signed_in(&console, &provider, "openid user/admin").await;
+    mount_registry(&console.smart).await;
+    Mock::given(method("GET"))
+        .and(path("/admin/clients/no-such-app/grants"))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&console.smart)
+        .await;
+    let page = console
+        .app
+        .get("/apps/no-such-app")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_status(StatusCode::NOT_FOUND);
+}
+
+/// Mounts FerroSMART's answer `status` to `change` of `ward-board`,
+/// expected once.
+async fn mount_change(smart: &MockServer, change: &str, status: u16) {
+    Mock::given(method("POST"))
+        .and(path(format!("/admin/clients/ward-board/{change}")))
+        .and(header(
+            "authorization",
+            format!("Bearer {OPERATOR}").as_str(),
+        ))
+        .respond_with(
+            ResponseTemplate::new(status).set_body_json(serde_json::json!({
+                "client_id": "ward-board",
+            })),
+        )
+        .expect(1)
+        .mount(smart)
+        .await;
+}
+
+#[tokio::test]
+async fn disable_and_enable_go_back_to_the_app_s_page_also_when_made_already() {
+    for (change, status) in [("disable", 200), ("enable", 200), ("disable", 409)] {
+        let (console, provider) = operator_console().await;
+        let (_answers, session) = signed_in(&console, &provider, "openid user/admin").await;
+        mount_change(&console.smart, change, status).await;
+        let answer = console
+            .app
+            .post(format!("/apps/ward-board/{change}"))
+            .header("sec-fetch-site", "same-origin")
+            .header("referer", "http://localhost/apps/ward-board")
+            .cookie(SESSION_COOKIE, &session)
+            .await;
+        answer.assert_status(StatusCode::SEE_OTHER);
+        console.smart.verify().await;
+    }
+}
+
+#[tokio::test]
+async fn a_change_ferrosmart_refuses_draws_its_status() {
+    for (status, answered) in [
+        (404, StatusCode::NOT_FOUND),
+        (403, StatusCode::FORBIDDEN),
+        (500, StatusCode::SERVICE_UNAVAILABLE),
+    ] {
+        let (console, provider) = operator_console().await;
+        let (_answers, session) = signed_in(&console, &provider, "openid user/admin").await;
+        mount_change(&console.smart, "disable", status).await;
+        let answer = console
+            .app
+            .post("/apps/ward-board/disable")
+            .header("sec-fetch-site", "same-origin")
+            .cookie(SESSION_COOKIE, &session)
+            .await;
+        answer.assert_status(answered);
+    }
+}
+
+#[tokio::test]
+async fn a_new_secret_is_answered_once_to_the_page_that_asked() {
+    let (console, provider) = operator_console().await;
+    let (_answers, session) = signed_in(&console, &provider, "openid user/admin").await;
+    Mock::given(method("POST"))
+        .and(path("/admin/clients/quality-batch/secret"))
+        .and(header(
+            "authorization",
+            format!("Bearer {OPERATOR}").as_str(),
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "client_id": "quality-batch", "client_secret": SECRET, "client_secret_expires_at": 0,
+        })))
+        .expect(1)
+        .mount(&console.smart)
+        .await;
+    let answer = console
+        .app
+        .post("/apps/quality-batch/secret")
+        .header("sec-fetch-site", "same-origin")
+        .cookie(SESSION_COOKIE, &session)
+        .json(serde_json::json!({}))
+        .await;
+    answer.assert_ok();
+    answer.assert_json_path("secret", SECRET);
+    console.smart.verify().await;
+}
+
+#[tokio::test]
+async fn a_new_secret_ferrosmart_refuses_is_answered_as_refused_or_unavailable() {
+    for (status, answered, error) in [
+        (400, StatusCode::BAD_REQUEST, "refused"),
+        (404, StatusCode::BAD_REQUEST, "refused"),
+        (500, StatusCode::BAD_GATEWAY, "unavailable"),
+    ] {
+        let (console, provider) = operator_console().await;
+        let (_answers, session) = signed_in(&console, &provider, "openid user/admin").await;
+        Mock::given(method("POST"))
+            .and(path("/admin/clients/ward-board/secret"))
+            .respond_with(
+                ResponseTemplate::new(status).set_body_json(serde_json::json!({
+                    "error": "invalid_request",
+                })),
+            )
+            .mount(&console.smart)
+            .await;
+        let answer = console
+            .app
+            .post("/apps/ward-board/secret")
+            .header("sec-fetch-site", "same-origin")
+            .cookie(SESSION_COOKIE, &session)
+            .json(serde_json::json!({}))
+            .await;
+        answer.assert_status(answered);
+        answer.assert_json_path("error", error);
+    }
+}

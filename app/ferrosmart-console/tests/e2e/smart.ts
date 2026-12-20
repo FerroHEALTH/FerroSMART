@@ -349,6 +349,128 @@ function auditRecord(id: string): object | null {
     };
 }
 
+/** One registered app of the stub: what sets it apart from the rest. */
+type Registered = {
+    id: string;
+    name: string;
+    method: string;
+    scope: string;
+    grants: string[];
+    by: 'admin' | 'self';
+    live: number;
+    disabled?: boolean;
+    firstParty?: boolean;
+};
+
+/** An app as `GET /admin/clients` writes it, with `ward-board` registered in full. */
+function registered(app: Registered): object {
+    const full = app.id === 'ward-board';
+    return {
+        client_id: app.id,
+        client_name: app.name,
+        token_endpoint_auth_method: app.method,
+        ...(app.method === 'private_key_jwt' ? { jwks_uri: `https://${app.id}.example.org/jwks.json` } : {}),
+        redirect_uris: app.grants.includes('authorization_code') ? [`https://${app.id}.example.org/callback`] : [],
+        post_logout_redirect_uris: [],
+        ...(full ? { launch_uri: 'https://ward-board.example.org/launch' } : {}),
+        upstreams: full ? ['hospital', 'wallet'] : [],
+        resources: full ? ['https://fhir.example.org', 'https://openehr.example.org'] : [],
+        scope: app.scope,
+        grant_types: app.grants,
+        first_party: app.firstParty === true,
+        require_pushed_authorization_requests: full,
+        dpop_bound_access_tokens: full,
+        tls_client_certificate_bound_access_tokens: false,
+        id_token_signed_response_alg: 'RS256',
+        registered_by: app.by,
+        ...(app.disabled ? { disabled_at: '2026-11-09T10:00:00Z' } : {}),
+        live_grants: app.live,
+        registered_at: '2026-10-03T09:00:00Z',
+        changed_at: '2026-12-02T09:00:00Z',
+    };
+}
+
+const code = ['authorization_code'];
+const backend = ['client_credentials'];
+
+/** The registry, invented. */
+const registry = [
+    {
+        id: 'ward-board',
+        name: 'Ward Board',
+        method: 'private_key_jwt',
+        scope: 'openid fhirUser launch online_access user/Observation.rs user/Condition.rs user/CarePlan.cruds',
+        grants: ['authorization_code', 'refresh_token'],
+        by: 'admin',
+        live: 96,
+    },
+    {
+        id: 'medication-review',
+        name: 'Medication Review',
+        method: 'private_key_jwt',
+        scope: 'openid launch user/MedicationRequest.rs',
+        grants: code,
+        by: 'admin',
+        live: 58,
+    },
+    {
+        id: 'ferrotask-console',
+        name: 'FerroTASK console',
+        method: 'private_key_jwt',
+        scope: 'openid fhirUser',
+        grants: code,
+        by: 'admin',
+        live: 41,
+        firstParty: true,
+    },
+    {
+        id: 'acme-ehr',
+        name: 'Acme EHR',
+        method: 'private_key_jwt',
+        scope: 'system/launch.c',
+        grants: backend,
+        by: 'admin',
+        live: 0,
+    },
+    {
+        id: 'growth-curves',
+        name: 'Growth Curves',
+        method: 'none',
+        scope: 'openid launch/patient patient/Observation.rs',
+        grants: code,
+        by: 'self',
+        live: 22,
+    },
+    {
+        id: 'quality-batch',
+        name: 'Nightly quality report',
+        method: 'client_secret_basic',
+        scope: 'system/Observation.rs',
+        grants: backend,
+        by: 'admin',
+        live: 0,
+    },
+    {
+        id: 'diet-planner',
+        name: 'Diet Planner',
+        method: 'none',
+        scope: 'openid launch/patient patient/NutritionOrder.rs',
+        grants: code,
+        by: 'self',
+        live: 0,
+        disabled: true,
+    },
+    {
+        id: 'admin',
+        name: 'Administrator',
+        method: 'private_key_jwt',
+        scope: 'system/admin',
+        grants: backend,
+        by: 'admin',
+        live: 0,
+    },
+].map((app) => registered(app as Registered));
+
 /** The admin API's answers the overview reads (`docs/architecture.md` 13.27), invented. */
 const admin: Record<string, () => object> = {
     overview: () => ({
@@ -407,14 +529,7 @@ const admin: Record<string, () => object> = {
             },
         ],
     }),
-    clients: () => ({
-        clients: [
-            { client_id: 'ward-board', client_name: 'Ward Board' },
-            { client_id: 'growth-curves', client_name: 'Growth Curves' },
-            { client_id: 'medication-review', client_name: 'Medication Review' },
-            { client_id: 'admin', client_name: 'Administrator' },
-        ],
-    }),
+    clients: () => ({ clients: registry }),
     audit: () => ({ total: 48920, events: auditEvents }),
     keys: () => ({
         keys: [
@@ -457,7 +572,24 @@ function operator(
         response.end();
         return true;
     }
-    const [, first, second, third] = url.pathname.split('/');
+    const [, first, second, third, fourth] = url.pathname.split('/');
+    if (first === 'admin' && second === 'clients' && third && fourth) {
+        const known = registry.some((app) => 'client_id' in app && app.client_id === third);
+        if (request.headers.authorization !== `Bearer ${OPERATOR}`) json(response, 401, { error: 'invalid_token' });
+        else if (!known) json(response, 404, { error: 'not_found' });
+        else if (request.method === 'GET' && fourth === 'grants')
+            json(response, 200, { client_id: third, grants: [], remembered: third === 'ward-board' ? 212 : 0 });
+        else if (request.method === 'POST' && fourth === 'secret')
+            json(response, 200, {
+                client_id: third,
+                client_secret: 'synthetic-new-secret',
+                client_secret_expires_at: 0,
+            });
+        else if (request.method === 'POST' && (fourth === 'disable' || fourth === 'enable'))
+            json(response, 200, { client_id: third });
+        else json(response, 404, { error: 'not_found' });
+        return true;
+    }
     if (request.method === 'GET' && first === 'admin' && second === 'audit' && third) {
         const record = request.headers.authorization === `Bearer ${OPERATOR}` ? auditRecord(third) : null;
         if (record) json(response, 200, record);
