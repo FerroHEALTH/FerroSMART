@@ -388,7 +388,7 @@ async fn only_the_ui_client_with_its_scope_reaches_the_api() {
     let (status, headers, _) = smart.api(&path, None, None).await;
     assert_eq!(StatusCode::UNAUTHORIZED, status);
     assert!(headers.contains_key(header::WWW_AUTHENTICATE));
-    let introspect = smart.token("other", "system/introspect").await;
+    let introspect = smart.token("another-ui", "system/introspect").await;
     let (status, _, refused) = smart.api(&path, Some(&introspect), None).await;
     assert_eq!(
         StatusCode::FORBIDDEN,
@@ -396,7 +396,7 @@ async fn only_the_ui_client_with_its_scope_reaches_the_api() {
         "a token without system/interaction"
     );
     assert_eq!(json!("insufficient_scope"), refused["error"]);
-    let other = smart.token("other", "system/interaction").await;
+    let other = smart.token("another-ui", "system/interaction").await;
     let (status, _, refused) = smart.api(&path, Some(&other), None).await;
     assert_eq!(StatusCode::FORBIDDEN, status, "a token of another client");
     assert_eq!(json!("insufficient_scope"), refused["error"]);

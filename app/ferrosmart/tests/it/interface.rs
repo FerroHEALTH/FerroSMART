@@ -51,7 +51,7 @@ impl Ui {
     }
 
     /// Returns the `[[client]]` tables of the UI's client `ui` and a second
-    /// client `other` whose ceiling also lists `system/interaction`, both
+    /// client `another-ui` whose ceiling also lists `system/interaction`, both
     /// reaching every base `resource` configures.
     #[expect(
         clippy::disallowed_types,
@@ -64,7 +64,7 @@ impl Ui {
             "[[client]]\nclient_id = \"ui\"\ntoken_endpoint_auth_method = \"private_key_jwt\"\n\
              jwks = {set}\n{listing}scope = [\"system/interaction\"]\n\
              grant_types = [\"client_credentials\"]\n\
-             [[client]]\nclient_id = \"other\"\ntoken_endpoint_auth_method = \"private_key_jwt\"\n\
+             [[client]]\nclient_id = \"another-ui\"\ntoken_endpoint_auth_method = \"private_key_jwt\"\n\
              jwks = {set}\n{listing}scope = [\"system/interaction\", \"system/introspect\"]\n\
              grant_types = [\"client_credentials\"]\n"
         )

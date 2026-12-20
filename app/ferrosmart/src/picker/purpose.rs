@@ -44,8 +44,7 @@ pub enum Undecided {
 }
 
 /// Returns the purpose the lookups of `pending` declare, `sent` being the
-/// code chosen, kept on the request from its first lookup on, as
-/// [`declared`] does.
+/// code chosen, kept on the request from its first lookup on.
 ///
 /// # Errors
 /// Returns [`Undecided`] for a choice refused or a store that failed.
