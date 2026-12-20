@@ -106,20 +106,28 @@ fi
 # 3. FerroSMART shows the consent page, unless the client's registration
 #    answers for the person (a professional at an administrator-registered
 #    app) and the code goes to the app at once; on the page the person
-#    approves every scope offered. With `[ferrosmart.interaction]` the page
-#    is the console's, at the UI's URL with `?challenge=`: the person allows
-#    every resource scope it offers through the page's form, and the console
-#    sends the browser back to FerroSMART's `/interaction/return`
+#    approves every scope offered. With `[ferrosmart.interaction]` `/consent`
+#    hands the browser to the console, at the UI's URL with `?challenge=`,
+#    where the person allows every resource scope it offers through the
+#    page's form, and the console sends the browser back to FerroSMART's `/interaction/return`
 #    (docs/architecture.md §13.34).
+if [[ "$location" == "$issuer"/consent* ]]; then
+  handed=$(curl -sS -c "$jar" -b "$jar" -o /dev/null -w '%{redirect_url}' "$location")
+  [[ -z "$handed" ]] || location=$handed
+fi
 case "$location" in
   */interaction\?challenge=*)
-    page=$(curl -sS -c "$jar" -b "$jar" "$location")
+    page=$(curl -sS -c "$jar" -b "$jar" -w '\n%{http_code} %{content_type}' "$location")
+    answered=${page##*$'\n'}
+    page=${page%$'\n'*}
+    [[ "$answered" = "200 text/html"* ]] || fail "the console answered '$answered' for the challenge's page"
     console=${location%%/interaction\?*}
-    token=$(attribute "$page" '<meta[^>]*name="csrf-token"[^>]*>' content)
+    token=$(attribute "$page" '<meta[^>]*name="csrf-token"[^>]*>' content || true)
     # NOTE: Inertia protocol, The initial page visit: the page object is the
     # JSON of the root view's `<script data-page="app">` element.
     props=$(sed -n 's#.*<script data-page="app" type="application/json">\(.*\)</script><div id="app">.*#\1#p' <<< "$page")
-    [[ -n "$token" ]] && [[ -n "$props" ]] || fail "the console drew no page for the challenge"
+    [[ -n "$token" ]] || fail "the console's page carries no CSRF token"
+    [[ -n "$props" ]] || fail "the console's page carries no page object"
     component=$(jq -r .component <<< "$props")
     [[ "$component" = Auth/Consent ]] || fail "the console drew $component, not the consent page"
     jq -e '.props.consent.picker == null' <<< "$props" > /dev/null ||
