@@ -12,6 +12,132 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-20
+
+This release moves every page a person decides on into the console,
+`ghcr.io/ferrohealth/ferrosmart-console`, which ships beside the server as
+its own image and works with scripts off. FerroSMART no longer draws pages
+of its own, so `[ferrosmart.interaction]` is required: point its `url` at
+the console before you upgrade. A person holding `user/admin` through a
+role reaches the admin API with their own token.
+
+### Added
+
+- `app/ferrosmart-console`, FerroSMART's pages as a Laravel for Rust
+  application with React, run as the interaction UI of 13.34. It draws the
+  sign-in chooser of a `login` challenge, the logout confirmation, the
+  signed-out page, the page of a lapsed request and the error pages,
+  including the no-access page with the roles that would grant a scope.
+  Every answer is `no-store`, refuses framing and carries a nonce CSP whose
+  `form-action` admits FerroSMART (#1285).
+- The console's consent page for a `consent` challenge: the app with its
+  logo, the person, each resource scope in plain words with a box to untick,
+  the scopes every login shares behind a disclosure, how long the access
+  lasts and the remember switch. Allow posts the kept scopes, Deny rejects,
+  and a refused choice redraws the page with the challenge live. The app's
+  `https` logo origin joins `img-src` on the page that draws it (#1286).
+- The console's step-up page: a login short of the level of assurance its
+  request needs shows the level reached beside the level needed and offers
+  the providers that reach it; Cancel tells the app the login was too weak.
+  The consent page shows each scope's operations beside it (#1286).
+- The console's launch picker for a `consent` challenge that needs context:
+  the purpose of use first where the server lists several, then the patient
+  by name or identifier, from the patients chosen lately or those assigned
+  to the person, then the patient's encounter, and the decision with the
+  patient named above it. Each patient shows name, birth date and sex; the
+  identifier stays masked until the person reveals it, and the console logs
+  each reveal. A patient the person may not choose redraws the picker with
+  the challenge live (#1287).
+- The `consent` challenge carries `search_by`, what a patients search may
+  name: `name` and `identifier` at a FHIR server, `identifier` alone at an
+  openEHR server without a pairing (#1287).
+- The console draws the connected apps page of a management visit: each app
+  with what it reaches in words and how long it stays connected, Disconnect
+  behind a confirmation, Forget for the recent patients, the person's
+  identifier with a copy button, and Done, which ends the visit. The
+  `manage` challenge words each app's scopes in the visit's language (#1288).
+- The console draws the EUDI Wallet sign-in once the person chose the
+  wallet: what the wallet is asked for, the button that opens it on this
+  device through FerroSMART's `/wallet` page or the wallet link, and the
+  presentation's state, read again until the wallet presented. The `login`
+  challenge's presentation names the `/wallet` page and the claims asked
+  for (#1289).
+- The console pins `@ferrohealth/ui` 0.16.0: the consent and the launch
+  picker draw in the wide card with the steps in one row above it, and the
+  sign-in pages in the medium card (#1289).
+- The console's `/stayed` page, where a logout the person declined ends (#1291).
+- A person whose `[[ferrosmart.role]]` grants `user/admin` reaches the admin API with their own access token. Every admin change is recorded naming that person by their `sub` and the client they act through, and a token issued to a client alone keeps no `user/` scope at the guard (#1292).
+- A login short of the level of assurance its request needs is offered a
+  stronger provider before the request is refused: with an external UI,
+  FerroSMART hands it a `login` challenge whose `step_up` names the level
+  reached and the level needed, listing only the providers that reach it.
+  A reject of that challenge sends the app the refusal of the check
+  (`access_denied` or `unmet_authentication_requirements`) (#1305).
+- The `logout` challenge carries `apps`: for a person an ID Token hint names, each app with live access to their data, by `client_id` and `client_name`, with `stops`, whether the logout ends all of its access. The console's logout confirmation lists them with "Stops now" or "Keeps working while you are away", and names the app that asked (#1306).
+- The release builds the console beside the server: an attested
+  `ferrosmart-console` tarball per target, with its pages and SBOMs, and the
+  distroless image `ghcr.io/ferrohealth/ferrosmart-console`, scanned before
+  it is tagged and every week after (#1318).
+- The quickstart (`compose.yaml`) runs the console image beside FerroSMART as
+  its interaction UI on port 8081, with the console's `private_key_jwt` client
+  applied from a client document that carries the public half of its key.
+  The Keycloak and ZITADEL overlays run it in their shared network namespace (#1318).
+- The consent challenge of the interaction API carries `fhir_user_unknown`,
+  true when the app asked for `fhirUser` and FerroSMART knows no single FHIR
+  record for the person, and the console's consent page tells the person, as
+  the built-in page does (#1323).
+- The consent challenge of the interaction API carries `remembered_scopes`,
+  the offered scopes a remembered consent holds, and the console's consent
+  page starts from them when the person is asked again, as for an app whose
+  redirect URI does not prove its identity (#1326).
+- The console renders its pages on the server: the console image runs on
+  distroless Node.js and, as a second container, the Inertia SSR server on
+  `127.0.0.1:13714`, and the quickstart runs it as `ferrosmart-console-ssr`.
+  Every decision form carries its `method`, `action` and CSRF token, and the
+  console answers a plain form post with a `303 See Other` (RFC 9110
+  §15.4.4, RFC 9700 §4.12), so a browser that runs no script can sign in,
+  allow or deny, and log out (#1341).
+- A browser that runs no script posts the account a person picks on the
+  sign-in and step-up pages, and the scopes a person leaves ticked and the
+  remember choice on the consent page: each box and the switch is a field
+  of the Allow form. Disconnect on the connected apps page asks in the
+  app's row and disconnects through a plain form post (#1342).
+
+### Changed
+
+- `ferrosmart --help` wraps its text at the terminal's width, at most 100
+  columns when the width is unknown, and the book's command-line reference
+  is wrapped at 100 columns (#1280).
+- With `[ferrosmart.interaction]` set, a fault with no live authorization request, a fault whose `error` challenge cannot be stored and every fault at `/interaction/return` send the browser with a `303` to the UI's error page, `error` beside the UI's `url`, with the fault's code alone as `code`, in place of FerroSMART's built-in page (#1290).
+- `[ferrosmart.interaction]` is required, and FerroSMART refuses to start without it: the console, or a UI of the deployment's own, draws every screen a person decides on. A logout ends on the UI's `signed-out` page, or on its `stayed` page when the person declines, and a logout request that does not check goes to the UI's error page as `bad_request` (#1291).
+- The console takes `@ferrohealth/ui` 0.21.0, whose choice controls draw their checked state on the consent page with scripts off (#1292).
+- `[ferrosmart.interaction] url` takes the issuer's rule: `https`, or plain
+  `http` on a loopback host, with no query and no fragment (#1318).
+- The console's connected apps page is an open page: a header with
+  FerroSMART, the organisation and the language, and the apps in a 720 px
+  column, on `@ferrohealth/ui` 0.18.0 (#1320).
+- The console builds on `@ferrohealth/ui` 0.20.0, and the patient picker sends the last characters of an identifier as `last`, which the masked identifier draws after its mask (#1345).
+
+### Removed
+
+- FerroSMART's own consent, patient picker, encounter picker, EHR picker, chooser, management, logout and error pages, with the form posts to `/consent`, `/picker`, `/manage`, `/login` and `/logout/confirm`, the FerroUI assets they loaded and their locales. The SAML HTTP-POST form and the EUDI Wallet page stay, as plain HTML (#1291).
+- The dispatched capture of the book's screenshots of those pages (`screenshots.yml`) and the Chrome for Testing it installed (#1291).
+
+### Fixed
+
+- A resource base is compared as a URL (RFC 3986 §6.2.2 and §6.2.3) wherever a
+  request names one: `aud` and `resource` at the authorization endpoint, the
+  token endpoint's grants and the launch registration, and a client's
+  `resources`. A base without a path is named with or without its closing
+  slash, as a client library that parses the URL sends it, and the token's
+  `aud` is the base as configured. Two tables naming one URL are refused (#1272).
+- The connected apps page shows each app's note and scope words in full, in a wider column, with Disconnect beside the app on every screen size (#1312).
+- The token endpoint takes FerroSMART's own issuer as a `resource` with or
+  without its closing slash (RFC 3986 §6.2.3), so a client whose library writes
+  the issuer as a parsed URL, as the console's does, gets its token (#1335).
+- The connected apps page keeps a gap between an app's name and its status
+  badge (#1349).
+
 ## [0.13.0] - 2026-12-16
 
 This release lets a professional's token for an openEHR API be exchanged
@@ -1466,7 +1592,8 @@ Shipped with functional changes because: the `url` fix is a lockfile move on `ma
   read its token response (SMART App Launch 2.2.0, Considerations for CORS
   support). Every other origin gets no CORS header (#560).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.13.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.14.0...HEAD
+[0.14.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.13.0...ferrosmart-v0.14.0
 [0.13.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.12.2...ferrosmart-v0.13.0
 [0.12.2]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.12.1...ferrosmart-v0.12.2
 [0.12.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.12.0...ferrosmart-v0.12.1

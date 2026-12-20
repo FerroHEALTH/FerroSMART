@@ -1,1 +1,0 @@
-- The console builds on `@ferrohealth/ui` 0.20.0, and the patient picker sends the last characters of an identifier as `last`, which the masked identifier draws after its mask.

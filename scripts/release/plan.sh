@@ -353,17 +353,19 @@ check_readme_pin() {
   [[ "$failed" -eq 0 ]] && echo "OK: the install lines of $CRATE pin $VERSION"
 }
 
-# compose_pin: reads a compose file on stdin and prints the default tag of
-# every FerroSMART image it names (the server's and the console's), one per
-# line.
+# compose_pin: reads a compose file on stdin and prints, one per line, the
+# image and the default tag of every FerroSMART image it names (the server's
+# and the console's), as `ferrosmart 0.1.0` or `ferrosmart-console 0.1.0`.
 compose_pin() {
   # shellcheck disable=SC2016 # the compose interpolation is matched as text
-  sed -n 's#^[[:space:]]*image:[[:space:]]*ghcr\.io/ferrohealth/ferrosmart\(-console\)\{0,1\}:\${FERROSMART_VERSION:-\([^}]*\)}[[:space:]]*$#\2#p'
+  sed -n 's#^[[:space:]]*image:[[:space:]]*ghcr\.io/ferrohealth/\(ferrosmart\(-console\)\{0,1\}\):\${FERROSMART_VERSION:-\([^}]*\)}[[:space:]]*$#\1 \3#p'
 }
 
 # The quickstart rides along as a release asset and pulls the two images this
-# tag publishes, so their default tag is the version being released. A
-# pre-release keeps the tag of the release before it; a crate ships no image.
+# tag publishes, so their default tag is the version being released. The
+# console image runs twice, as the console and as its SSR renderer, so an
+# image may be named more than once. A pre-release keeps the tag of the
+# release before it; a crate ships no image.
 check_compose_pin() {
   local pins stale
   if [[ "$CRATE" != ferrosmart ]]; then
@@ -375,11 +377,11 @@ check_compose_pin() {
     return 0
   fi
   pins="$(compose_pin <compose.yaml)"
-  if [[ "$(wc -l <<<"$pins" | tr -d ' ')" -ne 2 ]]; then
+  if [[ "$(cut -d' ' -f1 <<<"$pins" | sort -u | paste -sd, -)" != ferrosmart,ferrosmart-console ]]; then
     echo "::error::compose.yaml names no 'image: ghcr.io/ferrohealth/ferrosmart:\${FERROSMART_VERSION:-$VERSION}' and 'image: ghcr.io/ferrohealth/ferrosmart-console:\${FERROSMART_VERSION:-$VERSION}'." >&2
     return 1
   fi
-  stale="$(grep -vxF "$VERSION" <<<"$pins" || true)"
+  stale="$(cut -d' ' -f2 <<<"$pins" | grep -vxF "$VERSION" | sort -u || true)"
   if [[ -n "$stale" ]]; then
     echo "::error::compose.yaml pins a FerroSMART image at $(paste -sd, - <<<"$stale"); the release is $VERSION." >&2
     return 1
@@ -519,10 +521,10 @@ self_test() {
   expect "the changelog of a server tag" "$(changelog_of ferrosmart-v0.1.0)" "app/ferrosmart/CHANGELOG.md"
   # shellcheck disable=SC2016 # the compose interpolation is the input text
   got="$(printf '%s\n' '    image: ghcr.io/ferrohealth/ferrosmart:${FERROSMART_VERSION:-0.1.0}' '    image: postgres:19.0@sha256:00' | compose_pin)"
-  expect "the quickstart's image pin" "$got" "0.1.0"
+  expect "the quickstart's image pin" "$got" "ferrosmart 0.1.0"
   # shellcheck disable=SC2016 # the compose interpolation is the input text
   got="$(printf '%s\n' '    image: ghcr.io/ferrohealth/ferrosmart:${FERROSMART_VERSION:-0.1.0}' '    image: ghcr.io/ferrohealth/ferrosmart-console:${FERROSMART_VERSION:-0.0.9}' | compose_pin | paste -sd, -)"
-  expect "the quickstart's console image pin" "$got" "0.1.0,0.0.9"
+  expect "the quickstart's console image pin" "$got" "ferrosmart 0.1.0,ferrosmart-console 0.0.9"
   # shellcheck disable=SC2016 # the compose interpolation is the input text
   got="$(printf '%s\n' '    image: ghcr.io/ferrohealth/ferrosmart-viewer:${FERROSMART_VERSION:-0.1.0}' | compose_pin)"
   expect "another image of the name is no quickstart pin" "$got" ""
@@ -544,6 +546,18 @@ self_test() {
   echo '- Left behind.' > "$stub/changelog.d/ferrosmart/2-left.added.md"
   got="$(cd "$stub" && CRATE=ferrosmart VERSION=0.2.0 check_changelog_fragments 2> /dev/null || echo "$refused")"
   expect "a fragment the cut left behind" "$got" "$refused"
+  # shellcheck disable=SC2016 # the compose interpolation is the input text
+  printf '%s\n' '    image: ghcr.io/ferrohealth/ferrosmart:${FERROSMART_VERSION:-0.2.0}' '    image: ghcr.io/ferrohealth/ferrosmart-console:${FERROSMART_VERSION:-0.2.0}' '    image: ghcr.io/ferrohealth/ferrosmart-console:${FERROSMART_VERSION:-0.2.0}' > "$stub/compose.yaml"
+  got="$(cd "$stub" && CRATE=ferrosmart VERSION=0.2.0 check_compose_pin 2> /dev/null || echo "$refused")"
+  expect "the console image named twice, both at the version" "$got" "OK: compose.yaml pins the ferrosmart and ferrosmart-console images at 0.2.0"
+  # shellcheck disable=SC2016 # the compose interpolation is the input text
+  printf '%s\n' '    image: ghcr.io/ferrohealth/ferrosmart:${FERROSMART_VERSION:-0.2.0}' '    image: ghcr.io/ferrohealth/ferrosmart-console:${FERROSMART_VERSION:-0.2.0}' '    image: ghcr.io/ferrohealth/ferrosmart-console:${FERROSMART_VERSION:-0.1.0}' > "$stub/compose.yaml"
+  got="$(cd "$stub" && CRATE=ferrosmart VERSION=0.2.0 check_compose_pin 2> /dev/null || echo "$refused")"
+  expect "one console pin left at the previous version" "$got" "$refused"
+  # shellcheck disable=SC2016 # the compose interpolation is the input text
+  printf '%s\n' '    image: ghcr.io/ferrohealth/ferrosmart:${FERROSMART_VERSION:-0.2.0}' '    image: ghcr.io/ferrohealth/ferrosmart:${FERROSMART_VERSION:-0.2.0}' > "$stub/compose.yaml"
+  got="$(cd "$stub" && CRATE=ferrosmart VERSION=0.2.0 check_compose_pin 2> /dev/null || echo "$refused")"
+  expect "a quickstart without the console image" "$got" "$refused"
   rm -r -- "$stub"
   if [[ "$fails" -gt 0 ]]; then
     echo "plan.sh self-test FAILED ($fails case(s))" >&2
