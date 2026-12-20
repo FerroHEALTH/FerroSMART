@@ -5,7 +5,8 @@
 # without script would take it: from the authorization request an app sent
 # the browser to, through the upstream provider's login form, FerroSMART's
 # patient picker when the app asks for `launch/patient`, and its consent
-# page when it shows one, approving every scope offered, to the redirect
+# page, or the console's with `[ferrosmart.interaction]`, when it shows
+# one, approving every scope offered, to the redirect
 # back to the app (SMART App Launch 2.2.0, Obtain authorization code). It
 # prints that redirect and, with --follow, also requests it, which is how
 # the Inferno lane hands the code to the kit. No specification governs the
@@ -19,7 +20,7 @@
 # callback of the auth request it finishes, with the login client's token
 # in ZITADEL_LOGIN_PAT_FILE at ZITADEL_API. The person is
 # read from LAUNCH_USER and LAUNCH_PASSWORD. FerroSMART's issuer is the
-# authorization URL up to `/authorize`. It needs bash, curl, grep and sed;
+# authorization URL up to `/authorize`. It needs bash, curl, grep, sed and jq;
 # CURL_CA_BUNDLE names a private root.
 set -euo pipefail
 
@@ -105,8 +106,36 @@ fi
 # 3. FerroSMART shows the consent page, unless the client's registration
 #    answers for the person (a professional at an administrator-registered
 #    app) and the code goes to the app at once; on the page the person
-#    approves every scope offered.
+#    approves every scope offered. With `[ferrosmart.interaction]` the page
+#    is the console's, at the UI's URL with `?challenge=`: the person allows
+#    every resource scope it offers through the page's form, and the console
+#    sends the browser back to FerroSMART's `/interaction/return`
+#    (docs/architecture.md §13.34).
 case "$location" in
+  */interaction\?challenge=*)
+    page=$(curl -sS -c "$jar" -b "$jar" "$location")
+    console=${location%%/interaction\?*}
+    token=$(attribute "$page" '<meta[^>]*name="csrf-token"[^>]*>' content)
+    # NOTE: Inertia protocol, The initial page visit: the page object is the
+    # JSON of the root view's `<script data-page="app">` element.
+    props=$(sed -n 's#.*<script data-page="app" type="application/json">\(.*\)</script><div id="app">.*#\1#p' <<< "$page")
+    [[ -n "$token" ]] && [[ -n "$props" ]] || fail "the console drew no page for the challenge"
+    component=$(jq -r .component <<< "$props")
+    [[ "$component" = Auth/Consent ]] || fail "the console drew $component, not the consent page"
+    jq -e '.props.consent.picker == null' <<< "$props" > /dev/null ||
+      fail "the consent asks for a patient, which this driver does not choose through the console"
+    allow=(--data-urlencode "_token=$token" --data-urlencode "decision=accept"
+      --data-urlencode "challenge=$(jq -r .props.consent.challenge <<< "$props")")
+    if jq -e .props.consent.asksConsent <<< "$props" > /dev/null; then
+      allow+=(--data-urlencode "decides=1")
+      while IFS= read -r offered; do
+        allow+=(--data-urlencode "scope[]=$offered")
+      done < <(jq -r '.props.consent.scopes[].scope' <<< "$props")
+    fi
+    location=$(redirect "${allow[@]}" "$console/interaction/consent")
+    case "$location" in "$issuer"/interaction/return*) ;; *) fail "the console did not hand back to FerroSMART: $location" ;; esac
+    location=$(redirect "$location")
+    ;;
   "$issuer"/consent*)
     page=$(curl -sS -c "$jar" -b "$jar" "$location")
     form_token=$(attribute "$page" '<input[^>]*name="form_token"[^>]*>' value)

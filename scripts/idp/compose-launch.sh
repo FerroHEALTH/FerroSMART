@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: Cadasto B.V.
 # SPDX-License-Identifier: BUSL-1.1
-# The quickstart end to end (#519): the FerroSMART image built from a local
-# static binary with docker/ferrosmart/Dockerfile, `compose.yaml` with
+# The quickstart end to end (#519): the FerroSMART image and its console's
+# built from local static binaries with docker/ferrosmart/Dockerfile and
+# docker/ferrosmart-console/Dockerfile, `compose.yaml` with
 # `compose.keycloak.yaml` brought up on it exactly as their comments tell an
 # operator to, with the secrets made the way those comments make them, and a
-# SMART standalone launch through both (scripts/idp/standalone-launch.sh)
+# SMART standalone launch through them (scripts/idp/standalone-launch.sh),
+# consented on the console's page,
 # to a token response whose ID Token and access token carry the person's
 # mapped `fhirUser`, and a database URL with a CA that did not sign the
 # database's certificate refused (#1131). Every secret is made for the run
@@ -14,14 +16,17 @@
 #
 #   scripts/idp/compose-launch.sh
 #
-# It expects FERROSMART_BINARY, a static Linux build of `ferrosmart` for the
-# host's architecture, docker with compose, openssl, jq and curl, no
-# `secrets/`, `dist/` or `config/` directory in the checkout, and ports 8080 and 8180 free on the
-# loopback interface. It writes its logs to LANE_DIR.
+# It expects FERROSMART_BINARY and FERROSMART_CONSOLE_BINARY, static Linux
+# builds of `ferrosmart` and `ferrosmart-console` for the host's
+# architecture, the console's pages built into app/ferrosmart-console/public/,
+# docker with compose, openssl, jq and curl, no `secrets/`, `dist/` or
+# `config/` directory in the checkout, and ports 8080, 8081 and 8180 free on
+# the loopback interface. It writes its logs to LANE_DIR.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 : "${FERROSMART_BINARY:?the static ferrosmart binary}" "${LANE_DIR:?the run directory}"
+: "${FERROSMART_CONSOLE_BINARY:?the static ferrosmart-console binary}"
 mkdir -p "$LANE_DIR"
 
 fail() {
@@ -49,12 +54,22 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# The image as the release lane stages it: the binary under
-# dist/<os>_<arch>/, the one path docker/ferrosmart/Dockerfile copies.
-mkdir -p "$root/dist/linux_$arch"
-install -m 0755 "$FERROSMART_BINARY" "$root/dist/linux_$arch/ferrosmart"
+# The images as the release lane stages them: each binary under
+# dist/<os>_<arch>/, and beside the console's its pages and root view, the
+# paths docker/ferrosmart/Dockerfile and docker/ferrosmart-console/Dockerfile
+# copy.
+staged="$root/dist/linux_$arch"
+mkdir -p "$staged/resources"
+install -m 0755 "$FERROSMART_BINARY" "$staged/ferrosmart"
+install -m 0755 "$FERROSMART_CONSOLE_BINARY" "$staged/ferrosmart-console"
+[[ -f "$root/app/ferrosmart-console/public/build/manifest.json" ]] ||
+  fail "the console's pages are not built (npm run build in app/ferrosmart-console)"
+cp -R "$root/app/ferrosmart-console/public" "$staged/public"
+cp -R "$root/app/ferrosmart-console/resources/views" "$staged/resources/views"
 docker build --quiet -f "$root/docker/ferrosmart/Dockerfile" \
   -t "ghcr.io/ferrohealth/ferrosmart:$tag" "$root" > /dev/null
+docker build --quiet -f "$root/docker/ferrosmart-console/Dockerfile" \
+  -t "ghcr.io/ferrohealth/ferrosmart-console:$tag" "$root" > /dev/null
 
 # The secrets, made as the comments of compose.yaml and
 # compose.keycloak.yaml make them.
@@ -64,14 +79,36 @@ printf 'postgresql://ferrosmart:%s@postgres:5432/ferrosmart?sslmode=verify-full&
   "$(cat "$root/secrets/postgres_password")" > "$root/secrets/database_url"
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 \
   -out "$root/secrets/signing_key.pem" 2> /dev/null
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 \
+  -out "$root/secrets/console_key.pem" 2> /dev/null
+printf 'APP_KEY=base64:%s\n' "$(openssl rand -base64 32)" > "$root/secrets/console.env"
 openssl rand -hex 16 | tr -d '\n' > "$root/secrets/keycloak_user_password"
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 \
   -out "$root/secrets/upstream_assertion_key.pem" 2> /dev/null
 rm -f "$root/secrets/backend_assertion_key.pem"
 "$FERROSMART_BINARY" key generate --out "$root/secrets/backend_assertion_key.pem"
 chmod 0644 "$root/secrets/database_url" "$root/secrets/signing_key.pem" \
+  "$root/secrets/console_key.pem" "$root/secrets/console.env" \
   "$root/secrets/keycloak_user_password" "$root/secrets/upstream_assertion_key.pem" \
   "$root/secrets/backend_assertion_key.pem"
+
+# NOTE: compose.yaml, CLIENTS, the console's client with the public half of
+# its key by value, the document written as the comment writes it, before
+# compose makes config/ as another user.
+mkdir -p "$root/config"
+b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+point() { openssl pkey -in "$root/secrets/console_key.pem" -pubout -outform DER | tail -c 64; }
+cat > "$root/config/console.json" << JSON
+{
+  "client_id": "ferrosmart-console",
+  "client_name": "FerroSMART console",
+  "token_endpoint_auth_method": "private_key_jwt",
+  "jwks": { "keys": [{ "kty": "EC", "crv": "P-256", "kid": "console",
+    "x": "$(point | head -c 32 | b64url)", "y": "$(point | tail -c 32 | b64url)" }] },
+  "scope": "system/interaction",
+  "grant_types": ["client_credentials"]
+}
+JSON
 
 "${compose[@]}" up --detach --pull missing --quiet-pull > "$LANE_DIR/up.log" 2>&1 ||
   fail "the quickstart did not come up ($LANE_DIR/up.log)"
@@ -98,6 +135,18 @@ echo "compose-launch: FerroSMART's database sessions (ssl|version): $(tr '\n' ' 
 # NOTE: compose.keycloak.yaml, CLIENTS, the example app is applied once the database is up.
 "${compose[@]}" run --rm ferrosmart client apply /etc/ferrosmart-example/example-app.json \
   > "$LANE_DIR/apply.log" 2>&1 || fail "the example app was not applied ($LANE_DIR/apply.log)"
+"${compose[@]}" run --rm ferrosmart client apply /etc/ferrosmart/console.json \
+  > "$LANE_DIR/apply-console.log" 2>&1 || fail "the console's client was not applied ($LANE_DIR/apply-console.log)"
+# NOTE: compose.yaml, HEALTH, the console answers GET /up once it serves.
+ready=false
+for _ in $(seq 1 60); do
+  if curl -fsS -o /dev/null http://localhost:8081/up; then
+    ready=true
+    break
+  fi
+  sleep 2
+done
+[[ "$ready" = true ]] || fail "the console did not answer GET /up ($LANE_DIR/compose.log)"
 # The same job with a CA that did not sign the database's certificate in its
 # URL's sslrootcert (#1131): FerroSMART must refuse the store and name the
 # unknown issuer.

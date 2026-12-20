@@ -409,8 +409,9 @@ fn backend(
         keys: Arc::new(ring),
     }))
 }
-/// Returns the external UI `section` names: an `https` URL with no
-/// fragment, and the client it calls the interaction API as.
+/// Returns the external UI `section` names: an `https` URL (`http` on a
+/// loopback host) with no query and no fragment, and the client it calls
+/// the interaction API as.
 fn interaction(
     section: Option<&crate::config::InteractionSection>,
 ) -> Result<Option<Interaction>, Error> {
@@ -419,11 +420,9 @@ fn interaction(
     };
     let rule = |rule| Error::Interaction { rule };
     // NOTE: RFC 6749 §3.1, the UI is part of the authorization endpoint's
-    // exchange with the person, so it requires TLS and names no fragment.
-    let url = Url::parse(&section.url)
-        .ok()
-        .filter(|url| url.scheme() == "https" && url.fragment().is_none())
-        .ok_or(rule("`url` is an https URL with no fragment"))?;
+    // exchange with the person, so it takes the issuer's rule, loopback included.
+    let url = ferrohealth_smart::metadata::issuer_url(&section.url)
+        .map_err(|source| Error::InteractionUrl { source })?;
     if section.client_id.trim().is_empty() {
         return Err(rule("`client_id` names the UI's registered client"));
     }

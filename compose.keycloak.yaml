@@ -34,8 +34,8 @@
 #
 # NETWORK. FerroSMART shares Keycloak's network namespace, so both reach each
 # other on `localhost`, exactly as the browser does through the published
-# ports: http://localhost:8080 is FerroSMART and http://localhost:8180 is
-# Keycloak, and each issuer is one URL for every party. `ferrohealth-smart`
+# ports: http://localhost:8080 is FerroSMART, http://localhost:8081 its
+# console and http://localhost:8180 Keycloak, and each issuer is one URL for every party. `ferrohealth-smart`
 # accepts a plain `http` issuer on a loopback host only, so this is a local
 # example: a deployment serves both over TLS on their own names.
 #
@@ -70,9 +70,11 @@ services:
         source: ./app/ferrosmart/examples/keycloak/ferrosmart-realm.json
         target: /opt/keycloak/data/import/ferrosmart-realm.json
         read_only: true
-    # FerroSMART's port is published here, since it shares this namespace.
+    # FerroSMART's and its console's ports are published here, since they
+    # share this namespace.
     ports:
       - "${FERROSMART_BIND_HOST:-127.0.0.1}:${FERROSMART_PORT:-8080}:8080"
+      - "${FERROSMART_BIND_HOST:-127.0.0.1}:8081:8081"
       - "${FERROSMART_BIND_HOST:-127.0.0.1}:8180:8180"
     cap_drop:
       - ALL
@@ -111,6 +113,9 @@ services:
         source: ./app/ferrosmart/examples/keycloak/example-app.json
         target: /etc/ferrosmart-example/example-app.json
         read_only: true
+
+  ferrosmart-console:
+    network_mode: service:keycloak
 
 secrets:
   upstream_assertion_key:
