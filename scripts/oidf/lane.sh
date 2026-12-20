@@ -443,7 +443,7 @@ run_plan() {
   done < <(jq -r '.modules[] | [.testModule, (.instances[-1] // "")] | @tsv' "$LANE_DIR/plan-$plan.json")
 }
 
-# Every module the suite holds in REVIEW carries FerroSMART's page and no
+# Every module the suite holds in REVIEW carries the console's error page and no
 # placeholder left open: a PNG the lane uploaded through the suite's
 # ImageAPI, or the page source the suite's scripted browser writes into the
 # placeholder's own log entry (BrowserControl's update-image-placeholder,
@@ -460,14 +460,14 @@ screenshots() {
       <<< "$images" > /dev/null &&
       ! jq -e 'any(.[]; .result == "REVIEW" and ((.page_source // "") | length > 0)) and all(.[]; has("upload") | not)' \
         <<< "$log" > /dev/null; then
-      echo "oidf-lane: $plan $module is in REVIEW without FerroSMART's page" >&2
+      echo "oidf-lane: $plan $module is in REVIEW without the console's error page" >&2
       jq -c '[.[] | select(.result == "REVIEW") | {msg, upload, img: ((.img // "") | .[0:40]), page_source: ((.page_source // "") | .[0:40])}]' \
         <<< "$log" >&2 || true
       failures=$((failures + 1))
     fi
   done < <(jq -r '.modules[] | [.testModule, (.instances[-1] // "")] | @tsv' "$LANE_DIR/plan-$plan.json")
   [[ "$failures" -eq 0 ]] || return 1
-  echo "oidf-lane: every $plan module in REVIEW carries FerroSMART's page"
+  echo "oidf-lane: every $plan module in REVIEW carries the console's error page"
 }
 
 # Every module's result against expected.tsv, in the log and the job
@@ -536,7 +536,7 @@ run() {
   for plan in "${plans[@]}"; do
     case "${plan##* }" in fapi | fapi-mtls) run_plan "${plan%% *}" "${plan##* }" ;; esac
   done
-  # A module the suite holds in REVIEW waits on the screenshot of FerroSMART's error page.
+  # A module the suite holds in REVIEW waits on the screenshot of the console's error page.
   for plan in "${plans[@]}"; do
     case "${plan##* }" in op | fapi*) screenshots "$(plan_key "${plan%% *}")" ;; esac
   done

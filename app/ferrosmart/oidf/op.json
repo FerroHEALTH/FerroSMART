@@ -57,11 +57,11 @@
               ]
             },
             {
-              "task": "Show FerroSMART's error page",
+              "task": "Show the console's error page",
               "optional": true,
-              "match": "https://localhost.emobix.co.uk:9443/authorize*",
+              "match": "http://localhost:8081/error*",
               "commands": [
-                ["wait", "id", "main", 10, "(?s).+", "update-image-placeholder"]
+
               ]
             },
             {
@@ -92,11 +92,11 @@
               ]
             },
             {
-              "task": "Show FerroSMART's error page",
+              "task": "Show the console's error page",
               "optional": true,
-              "match": "https://localhost.emobix.co.uk:9443/authorize*",
+              "match": "http://localhost:8081/error*",
               "commands": [
-                ["wait", "id", "main", 10, "(?s).+", "update-image-placeholder"]
+
               ]
             },
             {
