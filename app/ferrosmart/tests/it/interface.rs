@@ -30,7 +30,7 @@ pub(crate) const INTERACTION: &str = "[ferrosmart.interaction]\n\
                                       url = \"https://ui.example.org/consent\"\n\
                                       client_id = \"ui\"\n";
 
-/// The UI's clients `ui` and `other` and the key both sign with.
+/// The UI's clients `ui` and `another-ui` and the key both sign with.
 pub(crate) struct Ui {
     /// The key of both clients.
     pub(crate) key: AssertionKey,
