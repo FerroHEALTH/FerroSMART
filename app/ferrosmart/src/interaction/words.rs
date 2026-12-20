@@ -187,6 +187,7 @@ fn read(language: &LanguageIdentifier, raw: &str) -> ScopeWords {
 fn request(raw: &str) -> Option<(&'static str, Vec<(&'static str, &str)>)> {
     let fixed = match raw {
         "openid" => Some("scope-openid"),
+        crate::admin::guard::PERSON_ADMIN_SCOPE => Some("scope-admin"),
         "profile" => Some("scope-profile"),
         "fhirUser" => Some("scope-fhir-user"),
         "launch" => Some("scope-launch"),
@@ -272,6 +273,14 @@ mod tests {
         assert_eq!("Who you are, by OpenID Connect", words("openid").words);
         assert_eq!("Who you are as a FHIR resource", words("fhirUser").words);
         assert_eq!(Vec::<String>::new(), words("openid").operations);
+    }
+
+    #[test]
+    fn the_person_admin_scope_says_what_it_grants() {
+        assert_eq!(
+            "Administer this authorization server: its apps, keys and the access people hold",
+            words("user/admin").words
+        );
     }
 
     #[test]

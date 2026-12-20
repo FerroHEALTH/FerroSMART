@@ -742,3 +742,104 @@ async fn the_key_ring_lists_each_public_key_with_its_state() {
     );
     server.stop().await;
 }
+
+/// The admin routes the operator console reads.
+const READS: [&str; 5] = [
+    "/admin/clients",
+    "/admin/keys",
+    "/admin/upstreams",
+    "/admin/subjects?upstream=keycloak&sub=someone",
+    "/admin/subjects/alice/grants",
+];
+
+#[tokio::test]
+async fn a_person_without_the_administrator_role_is_refused_every_admin_read() {
+    let server = Server::start().await;
+    let token = server
+        .own_token("portal", "operator-bob", "openid user/Observation.rs", true)
+        .await;
+    for path in READS {
+        let answer = server.call(Method::GET, path, None, Some(&token)).await;
+        assert_eq!(
+            "insufficient_scope",
+            refused(&answer, StatusCode::FORBIDDEN),
+            "{path}"
+        );
+    }
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn a_person_with_the_administrator_role_reaches_every_admin_read() {
+    let server = Server::start().await;
+    let token = server
+        .own_token("portal", "operator-alice", "openid user/admin", true)
+        .await;
+    for path in READS {
+        let (status, _, body) = server.call(Method::GET, path, None, Some(&token)).await;
+        assert!(
+            status != StatusCode::UNAUTHORIZED && status != StatusCode::FORBIDDEN,
+            "{path}: {status} {body}"
+        );
+    }
+    let (status, _, body) = server
+        .call(Method::GET, "/admin/clients", None, Some(&token))
+        .await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn a_person_scope_on_a_token_issued_to_a_client_alone_is_refused() {
+    let server = Server::start().await;
+    // NOTE: our own design (#1292), a `user/` scope is a person's, so a token with no
+    // grant behind it never reaches the admin API through one.
+    let token = server
+        .own_token("portal", "portal", "user/admin", false)
+        .await;
+    let answer = server
+        .call(Method::GET, "/admin/clients", None, Some(&token))
+        .await;
+    assert_eq!(
+        "insufficient_scope",
+        refused(&answer, StatusCode::FORBIDDEN)
+    );
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn a_change_by_a_person_is_recorded_naming_the_person_and_their_client() {
+    let server = Server::start().await;
+    let admin = admin_token(&server).await;
+    let (status, _, answer) = server
+        .call(
+            Method::POST,
+            "/register",
+            Some(&staff_app(false)),
+            Some(&admin),
+        )
+        .await;
+    assert!(status.is_success(), "{answer}");
+    let token = server
+        .own_token("portal", "operator-alice", "openid user/admin", true)
+        .await;
+    let (status, _, answer) = server
+        .call(
+            Method::POST,
+            "/admin/clients/staff-app/disable",
+            None,
+            Some(&token),
+        )
+        .await;
+    assert!(status.is_success(), "{answer}");
+    let kept = records(&server.store).await;
+    let disabled = kept
+        .iter()
+        .find(|record| events(std::slice::from_ref(record)) == ["client-disabled"])
+        .expect("the disable is recorded");
+    let text = disabled.to_string();
+    assert!(text.contains("operator-alice"), "the person: {disabled}");
+    assert!(text.contains("portal"), "the client: {disabled}");
+    assert!(text.contains("staff-app"), "the client changed: {disabled}");
+    server.stop().await;
+}

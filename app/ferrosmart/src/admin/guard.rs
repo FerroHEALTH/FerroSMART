@@ -4,8 +4,9 @@
 //! The `ferrohealth-smart` guard in front of the admin API and the
 //! interaction API.
 //!
-//! Every admin route requires [`ADMIN_SCOPE`] verbatim
-//! (`Requirement::Scope`), and the layer writes its audit line for each
+//! Every admin route requires [`ADMIN_SCOPE`] of an administrator client or
+//! [`PERSON_ADMIN_SCOPE`] of a person, each verbatim
+//! (`Requirement::Either`), and the layer writes its audit line for each
 //! request. The bearer token is an access token FerroSMART issued for its
 //! own issuer, and the verifier confirms it against the store on every
 //! request: the token's record active, its audience the issuer, and its
@@ -39,6 +40,13 @@ use crate::server::AppState;
 /// grants it, like its other `system/` scopes, only to a Backend Services
 /// client whose ceiling lists it, so no person ever holds it.
 pub const ADMIN_SCOPE: &str = "system/admin";
+
+/// The scope a person's access token carries to reach the admin API.
+///
+/// Only a role grants it (`[[ferrosmart.role]]`), so only a person holds it: a
+/// token issued to a client alone never carries a `user/` scope to the
+/// guard.
+pub const PERSON_ADMIN_SCOPE: &str = "user/admin";
 
 /// The interaction the guard's audit line records for every admin route.
 const ADMIN: &str = "admin";
@@ -83,14 +91,23 @@ impl OwnTokens {
             .await
             .map_err(|error| Rejection::upstream("client registry", error))?
             .ok_or(refused(Reason::Inactive))?;
-        Ok(Caller::new(
-            record.subject,
-            Some(record.client_id),
-            &record.scope,
-            None,
-            CallerKind::System,
+        // NOTE: our own design (#1292): a token issued under a grant is a person's;
+        // one issued to a client alone keeps no `user/` scope, which is a person's.
+        let (scope, kind) = if record.grant.is_some() {
+            (record.scope, CallerKind::User)
+        } else {
+            let scope = record
+                .scope
+                .split(' ')
+                .filter(|scope| !scope.starts_with("user/"))
+                .collect::<Vec<_>>()
+                .join(" ");
+            (scope, CallerKind::System)
+        };
+        Ok(
+            Caller::new(record.subject, Some(record.client_id), &scope, None, kind)
+                .with_issuer(issuer.clone()),
         )
-        .with_issuer(issuer.clone()))
     }
 }
 
@@ -132,23 +149,20 @@ pub(crate) async fn administrator(
     Ok(Some(record.client_id))
 }
 
-/// How the guard reads a request: every route its router matched requires
-/// one scope verbatim, [`ADMIN_SCOPE`] on the admin routes.
-#[derive(Debug, Clone, Copy)]
+/// How the guard reads a request: every route its router matched has one
+/// requirement, either admin scope on the admin routes.
+#[derive(Debug, Clone)]
 pub struct Classifier {
     /// The interaction the audit line records.
     interaction: &'static str,
-    /// The scope every route requires.
-    scope: &'static str,
+    /// What every route requires.
+    requirement: Requirement,
 }
 
 impl Classify for Classifier {
     fn classify(&self, _method: &Method, _uri: &Uri, extensions: &Extensions) -> Option<Target> {
         let template = extensions.get::<MatchedPath>()?.as_str();
-        Some(
-            Target::new(self.interaction, Requirement::Scope(self.scope.to_owned()))
-                .route(template),
-        )
+        Some(Target::new(self.interaction, self.requirement.clone()).route(template))
     }
 }
 
@@ -190,21 +204,43 @@ impl Render for Body {
 /// Returns the guard of the admin routes over `state`.
 #[must_use]
 pub fn layer(state: Arc<AppState>) -> AuthLayer<Classifier> {
-    scoped(state, ADMIN, ADMIN_SCOPE, REALM)
+    let either = Requirement::Either(
+        Box::new(Requirement::Scope(ADMIN_SCOPE.to_owned())),
+        Box::new(Requirement::Scope(PERSON_ADMIN_SCOPE.to_owned())),
+    );
+    scoped(state, ADMIN, either, REALM)
 }
 
 /// Returns the guard over `state` that admits FerroSMART's own access
-/// tokens holding `scope`, recording `interaction` and naming `realm` in its
-/// challenges.
+/// tokens that meet `requirement`, recording `interaction` and naming `realm`
+/// in its challenges.
 #[must_use]
 pub fn scoped(
     state: Arc<AppState>,
     interaction: &'static str,
-    scope: &'static str,
+    requirement: Requirement,
     realm: &'static str,
 ) -> AuthLayer<Classifier> {
     let gate = Gate::open()
         .with_bearer(Arc::new(OwnTokens { state }))
         .with_realm(realm);
-    AuthLayer::new(gate, Classifier { interaction, scope }).with_render(Body { realm })
+    AuthLayer::new(
+        gate,
+        Classifier {
+            interaction,
+            requirement,
+        },
+    )
+    .with_render(Body { realm })
+}
+
+/// Returns the person an admin request acts as: the `sub` of a person's
+/// token holding [`PERSON_ADMIN_SCOPE`], none for an administrator
+/// client's, which the record names by its `client_id` alone.
+#[must_use]
+pub(crate) fn person(access: &ferrohealth_smart::resource::Access) -> Option<&str> {
+    access
+        .caller()
+        .filter(|caller| !matches!(caller.kind(), CallerKind::System))
+        .map(Caller::subject)
 }
