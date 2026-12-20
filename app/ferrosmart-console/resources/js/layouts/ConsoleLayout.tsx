@@ -9,7 +9,7 @@ import type { ReactNode } from 'react';
 import { languages, useConsoleMessages } from '@/lang';
 import { useCommands } from '@/layouts/commands';
 import { product, siblings } from '@/lib/brand';
-import { changeLanguage, csrfToken, isSignedIn } from '@/lib/session';
+import { changeLanguage, isSignedIn } from '@/lib/session';
 import { goToKeys, shortcutGroups } from '@/lib/shortcuts';
 
 /** An Inertia visit for every link the shell draws. Prefetch stays off: a hover is no admin read. */
@@ -44,7 +44,7 @@ function useNav(url: string): NavGroup[] {
 /** The console frame around every signed-in page. */
 export function ConsoleLayout({ crumbs = [], children }: Readonly<{ crumbs?: Crumb[]; children: ReactNode }>) {
     const page = usePage();
-    const { operator, session, site, locale, preferences } = page.props;
+    const { operator, session, site, locale, preferences, csrfToken } = page.props;
     const t = useConsoleMessages();
     const nav = useNav(page.url);
     const k = t.shortcuts;
@@ -68,7 +68,7 @@ export function ConsoleLayout({ crumbs = [], children }: Readonly<{ crumbs?: Cru
                         kind: 'person',
                         user: { name: operator?.name ?? role, role },
                         profileHref: '/profile',
-                        signOut: { action: '/logout', fields: { _token: csrfToken() } },
+                        signOut: { action: '/logout', fields: { _token: csrfToken ?? '' } },
                     },
                     preferencesHref: '/preferences',
                     languages,

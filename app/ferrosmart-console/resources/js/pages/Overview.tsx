@@ -58,9 +58,9 @@ export default function Overview({
     const [period, setPeriod] = useState('24h');
     setLayoutProps({ crumbs: [{ title: t.nav.overview }] });
 
-    const trend = (window: Window): Pick<Stat, 'trend'> & { line: string } => {
-        if (window.week_before === 0) return { line: window.last_24h === 0 ? o.same : o.noneBefore };
-        const change = Math.round(((window.last_24h - window.week_before) / window.week_before) * 100);
+    const trend = (counted: Window): Pick<Stat, 'trend'> & { line: string } => {
+        if (counted.week_before === 0) return { line: counted.last_24h === 0 ? o.same : o.noneBefore };
+        const change = Math.round(((counted.last_24h - counted.week_before) / counted.week_before) * 100);
         if (change === 0) return { line: o.same };
         const percent = `${change > 0 ? '+' : ''}${n(change)}%`;
         return { line: o.change(percent), trend: { direction: change > 0 ? 'up' : 'down', label: percent } };

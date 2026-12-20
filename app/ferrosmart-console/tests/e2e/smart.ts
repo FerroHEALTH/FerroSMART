@@ -345,7 +345,7 @@ const admin: Record<string, () => object> = {
                         document: 'metadata',
                         read_at: new Date().toISOString(),
                         ok: true,
-                        certificates_expire_at: new Date(Date.now() + 12.5 * 86_400_000).toISOString(),
+                        certificates_expire_at: [new Date(Date.now() + 12.5 * 86_400_000).toISOString()],
                     },
                 ],
             },
