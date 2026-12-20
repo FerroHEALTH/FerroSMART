@@ -1,0 +1,91 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+import { AppShell, LinkProvider, useSessionWatch, type Crumb, type LinkProps, type NavGroup } from '@ferrohealth/ui';
+import { Link, router, usePage } from '@inertiajs/react';
+import { LayoutGridIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
+
+import { languages, useConsoleMessages } from '@/lang';
+import { useCommands } from '@/layouts/commands';
+import { product, siblings } from '@/lib/brand';
+import { changeLanguage, isSignedIn } from '@/lib/session';
+import { goToKeys, shortcutGroups } from '@/lib/shortcuts';
+
+/** An Inertia visit for every link the shell draws. Prefetch stays off: a hover is no admin read. */
+function InertiaLink(props: Readonly<LinkProps>) {
+    return <Link {...props} />;
+}
+
+/** Whether `href` is the page `url` shows, or a page under it. */
+function within(url: string, href: string): boolean {
+    const path = url.split('?')[0] ?? url;
+    return href === '/' ? path === '/' : path === href || path.startsWith(`${href}/`);
+}
+
+/** The sidebar of NAV.md, holding the pages built so far. */
+function useNav(url: string): NavGroup[] {
+    const t = useConsoleMessages().nav;
+    return [
+        {
+            label: t.access,
+            items: [
+                {
+                    title: t.overview,
+                    href: '/',
+                    icon: <LayoutGridIcon aria-hidden="true" />,
+                    isActive: within(url, '/'),
+                },
+            ],
+        },
+    ];
+}
+
+/** The console frame around every signed-in page. */
+export function ConsoleLayout({ crumbs = [], children }: Readonly<{ crumbs?: Crumb[]; children: ReactNode }>) {
+    const page = usePage();
+    const { operator, session, site, locale, preferences, csrfToken } = page.props;
+    const t = useConsoleMessages();
+    const nav = useNav(page.url);
+    const k = t.shortcuts;
+    const commands = useCommands(nav);
+    useSessionWatch({
+        session: session ?? null,
+        isSignedIn,
+        onEnded: () => window.location.assign('/session-expired'),
+    });
+    const role = t.roles[operator?.role ?? 'person'];
+    return (
+        <LinkProvider link={InertiaLink}>
+            <AppShell
+                product={product}
+                products={siblings(site?.products ?? [])}
+                organisation={site?.organisation ?? ''}
+                nav={nav}
+                links={{ helpHref: '/help', active: within(page.url, '/help') ? 'help' : undefined }}
+                account={{
+                    viewer: {
+                        kind: 'person',
+                        user: { name: operator?.name ?? role, role },
+                        profileHref: '/profile',
+                        signOut: { action: '/logout', fields: { _token: csrfToken ?? '' } },
+                    },
+                    preferencesHref: '/preferences',
+                    languages,
+                    language: locale ?? 'en',
+                    onLanguageChange: changeLanguage,
+                }}
+                crumbs={crumbs}
+                commands={commands.sections}
+                commandQuery={commands.query}
+                onCommandQueryChange={commands.setQuery}
+                shortcuts={shortcutGroups(k)}
+                singleKeyShortcuts={preferences?.singleKeyShortcuts ?? true}
+                goTo={goToKeys(k)}
+                onNavigate={(href) => router.visit(href)}
+            >
+                {children}
+            </AppShell>
+        </LinkProvider>
+    );
+}

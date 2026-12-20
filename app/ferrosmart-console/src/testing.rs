@@ -7,12 +7,12 @@
 use laravel::foundation::ApplicationBuilder;
 
 use crate::config::Site;
-use crate::interaction::Interaction;
+use crate::console::Services;
 
-/// The console over `site` and FerroSMART at `issuer`, configured for a
-/// test.
-pub fn configure(site: Site, issuer: &url::Url, interaction: Interaction) -> ApplicationBuilder {
-    crate::console::configure(site, issuer, interaction)
+/// The console over `site`, FerroSMART at `issuer` and `services`,
+/// configured for a test.
+pub fn configure(site: Site, issuer: &url::Url, services: Services) -> ApplicationBuilder {
+    crate::console::configure(site, issuer, services)
         .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_envs([
             ("APP_ENV", "testing"),

@@ -17,3 +17,20 @@ client_id = "ferrosmart-console"
 client_auth = "private_key_jwt"
 private_key_file = "test-results/console-key.pem"
 scope = "system/interaction"
+
+# The operator's sign-in at the stub, as `docs/architecture.md` 13.27 has it: FerroSMART's own issuer
+# as the audience, and `user/admin`. The console runs on plain HTTP on loopback, so its cookies drop
+# `Secure` and the `__Host-` prefix.
+[oidc]
+issuer = "http://127.0.0.1:18080"
+client_id = "ferrosmart-console"
+private_key_file = "test-results/console-key.pem"
+redirect_uri = "http://127.0.0.1:8000/auth/callback"
+post_logout_redirect_uri = "http://127.0.0.1:8000/signed-out"
+scopes = ["openid", "user/admin"]
+
+[oidc.launch]
+audience = "http://127.0.0.1:18080"
+
+[session]
+secure_cookie = false

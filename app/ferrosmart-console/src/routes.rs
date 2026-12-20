@@ -4,13 +4,22 @@
 //! The console's routes. A path holds no challenge and no identifier, so
 //! no request line, span or log line carries one.
 
+use ferrohealth_session::paths::{CALLBACK, LOGIN, LOGOUT, SESSION};
+use ferrohealth_session::routes::{callback, login, logout, watch};
+use http::Method;
 use laravel::routing::Router;
 
-use crate::http::handlers::{ended, errors, interaction, manage, picker, preferences};
+use crate::http::handlers::{
+    auth, console, ended, errors, interaction, manage, overview, picker, preferences,
+};
+use crate::http::middleware::signed_in::signed_in;
+use crate::sign_in::{ConsolePages, EXPIRED, SIGN_IN, SIGNED_OUT};
 
-/// The `web` routes: the pages of a challenge, the pages with none, the
-/// language switch, and the fallback that answers every other path with
-/// the not-found page.
+/// The `web` routes.
+///
+/// They hold the pages of a challenge, the pages with none, the operator's
+/// sign-in, the operator's pages behind a live session, and the fallback
+/// that answers every other path with the not-found page.
 pub fn web(route: &mut Router) {
     route.get("/interaction", interaction::show);
     route.post("/interaction/login", interaction::login);
@@ -23,9 +32,22 @@ pub fn web(route: &mut Router) {
     route.post("/interaction/patients", picker::patients);
     route.post("/interaction/encounters", picker::encounters);
     route.post("/interaction/reveal", picker::reveal);
-    route.get("/signed-out", ended::signed_out);
+    route.get(SIGNED_OUT, ended::signed_out);
     route.get("/stayed", ended::stayed);
     route.get("/error", ended::fault);
     route.put("/language", preferences::language);
+    route.get(LOGIN, login::<ConsolePages>);
+    route.get(CALLBACK, callback::<ConsolePages>);
+    route.post(LOGOUT, logout::<ConsolePages>);
+    route.on(&[Method::GET, Method::POST], SESSION, watch::<ConsolePages>);
+    route.get(SIGN_IN, auth::sign_in);
+    route.get(EXPIRED, auth::expired);
+    route.middleware(signed_in).group(|route| {
+        route.get("/", overview::show);
+        route.get("/help", console::help);
+        route.get("/profile", console::profile);
+        route.get("/preferences", preferences::show);
+        route.put("/preferences", preferences::update);
+    });
     route.fallback(errors::not_found);
 }

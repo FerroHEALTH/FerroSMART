@@ -1,0 +1,79 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+import { expect, test, type Page } from '@playwright/test';
+
+import { capture } from './capture';
+
+/** Signs the operator in at the stub FerroSMART, which answers `/authorize` at once. */
+async function signIn(page: Page) {
+    await page.goto('/sign-in');
+    await expect(page).toHaveURL('http://127.0.0.1:8000/');
+}
+
+test('the overview', async ({ page }) => {
+    await signIn(page);
+    await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    await expect(page.getByText('1,842', { exact: true }).filter({ visible: true })).toHaveCount(1);
+    await expect(page.getByText(/Partner region login certificate expires in/)).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'rs-2027-02' })).toBeVisible();
+    await capture(page, 'overview');
+});
+
+test('the operator menu', async ({ page }, info) => {
+    test.skip(info.project.name === 'phone', 'the phone draws the menu in the sidebar sheet');
+    await signIn(page);
+    await page.getByRole('button', { name: /Sam Example/ }).click();
+    await expect(page.getByRole('menuitem', { name: 'Preferences' })).toBeVisible();
+    await capture(page, 'operator-menu', { fullPage: false });
+});
+
+test('the command menu', async ({ page }, info) => {
+    test.skip(info.project.name === 'phone', 'a phone has no keyboard');
+    await signIn(page);
+    await page.keyboard.press('ControlOrMeta+k');
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await capture(page, 'command-menu', { fullPage: false });
+});
+
+test('the profile', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/profile');
+    await expect(page.getByRole('heading', { level: 1, name: 'Your account' })).toBeVisible();
+    await expect(page.getByText('user/admin', { exact: true })).toBeVisible();
+    await capture(page, 'profile');
+});
+
+test('the preferences', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/preferences');
+    await expect(page.getByRole('heading', { level: 1, name: 'Preferences' })).toBeVisible();
+    await capture(page, 'preferences');
+});
+
+test('help', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/help');
+    await expect(page.getByRole('heading', { level: 1, name: 'Help' })).toBeVisible();
+    await capture(page, 'help');
+});
+
+test('a page that does not exist, in the console frame', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/no-such-operator-page');
+    await expect(page.getByRole('heading', { level: 1, name: 'This page does not exist' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Back to the overview' })).toBeVisible();
+    await capture(page, 'operator-not-found');
+});
+
+test('an operator page without a session goes to the sign-in', async ({ page }) => {
+    const answer = await page.request.get('/', { maxRedirects: 0 });
+    expect(answer.status()).toBe(303);
+    expect(answer.headers().location).toBe('/sign-in');
+});
+
+test('the session-expired page', async ({ page }) => {
+    await page.goto('/session-expired');
+    await expect(page.getByRole('link', { name: 'Sign in again' })).toBeVisible();
+    await capture(page, 'session-expired');
+});

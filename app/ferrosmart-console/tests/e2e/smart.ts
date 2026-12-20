@@ -5,8 +5,11 @@
 // client, and its interaction API answers one invented challenge of each kind, named by the
 // challenge's first word. Every decision sends the browser to `/returned`, and `GET /decided` answers the
 // last decision's path and body, so a test reads what the console passed on. No specification governs
-// the stub itself: our own test design; the documents follow `docs/architecture.md` 13.34.
+// the stub itself: our own test design; the documents follow `docs/architecture.md` 13.34. It is the
+// operator's OpenID Provider too: `/authorize` answers at once with a code, and the code exchange
+// answers a `user/admin` token and an ID Token, which the admin API reads of 13.27 accept.
 
+import { generateKeyPairSync, sign } from 'node:crypto';
 import { createServer } from 'node:http';
 
 /** Where FerroSMART listens; the console's `[ferrosmart]` names the same address. */
@@ -273,6 +276,169 @@ function json(response: import('node:http').ServerResponse, status: number, body
     response.end(JSON.stringify(body));
 }
 
+/** FerroSMART's key for the operator's ID Tokens, made when the stub starts (ES256). */
+const signing = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+const jwk = { ...signing.publicKey.export({ format: 'jwk' }), kid: 'stub-1', use: 'sig', alg: 'ES256' };
+
+/** The operator's access token the stub issues at the sign-in, and the admin API's only key. */
+const OPERATOR = 'synthetic-operator-token';
+
+/** The nonce of the last authorization request, which the next ID Token carries. */
+let nonce = '';
+
+/** An ES256 compact JWS of `claims` (RFC 7515 §3.1, RFC 7518 §3.4). */
+function signed(claims: object): string {
+    const part = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+    const input = `${part({ alg: 'ES256', kid: 'stub-1', typ: 'JWT' })}.${part(claims)}`;
+    const signature = sign('sha256', Buffer.from(input), { key: signing.privateKey, dsaEncoding: 'ieee-p1363' });
+    return `${input}.${signature.toString('base64url')}`;
+}
+
+/** The counts of one period of the issued-tokens chart: a day's curve, invented and the same every run. */
+function counts(points: number, perDay: number, size: number): number[] {
+    return Array.from({ length: points }, (_, index) =>
+        Math.round(
+            size * (1.4 + Math.sin(((index % perDay) / perDay) * 2 * Math.PI - Math.PI / 2) + (index % 3) * 0.1),
+        ),
+    );
+}
+
+/** The start of a period of `points` steps of `hours` that ends now. */
+function from(points: number, hours: number): string {
+    return new Date(Date.now() - (points - 1) * hours * 3_600_000).toISOString();
+}
+
+/** The admin API's answers the overview reads (`docs/architecture.md` 13.27), invented. */
+const admin: Record<string, () => object> = {
+    overview: () => ({
+        clients: { registered: 24, disabled: 1 },
+        people: 1284,
+        grants: { live: 312, offline: 58 },
+        sign_ins: { last_24h: 1842, week_before: 1738 },
+        tokens: { last_24h: 48210, week_before: 47264 },
+        refused: { last_24h: 27, week_before: 39 },
+        launches: { last_24h: 96 },
+        issued: [
+            { period: '24h', from: from(24, 1), step_hours: 1, counts: counts(24, 24, 1400) },
+            { period: '7d', from: from(42, 4), step_hours: 4, counts: counts(42, 6, 5600) },
+            { period: '30d', from: from(30, 24), step_hours: 24, counts: counts(30, 7, 33000) },
+        ],
+    }),
+    upstreams: () => ({
+        upstreams: [
+            {
+                name: 'hospital',
+                label: 'Hospital account',
+                protocol: 'oidc',
+                issuer: 'https://login.example.org',
+                clients: [],
+                documents: [{ document: 'jwks', read_at: new Date().toISOString(), ok: true }],
+            },
+            {
+                name: 'region',
+                label: 'Partner region login',
+                protocol: 'saml',
+                issuer: 'https://region.example.org/saml',
+                clients: [],
+                documents: [
+                    {
+                        document: 'metadata',
+                        read_at: new Date().toISOString(),
+                        ok: true,
+                        certificates_expire_at: [new Date(Date.now() + 12.5 * 86_400_000).toISOString()],
+                    },
+                ],
+            },
+            {
+                name: 'wallet',
+                label: 'EUDI Wallet',
+                protocol: 'openid4vp',
+                issuer: null,
+                clients: [],
+                documents: [
+                    {
+                        document: 'trust_list',
+                        read_at: new Date().toISOString(),
+                        ok: true,
+                        valid_until: new Date(Date.now() + 60 * 86_400_000).toISOString(),
+                    },
+                ],
+            },
+        ],
+    }),
+    keys: () => ({
+        keys: [
+            { state: 'active', jwk: { kty: 'RSA', alg: 'RS256', kid: 'rs-2026-12', n: 'AQAB', e: 'AQAB' } },
+            { state: 'active', jwk: { kty: 'AKP', alg: 'ML-DSA-65', kid: 'mldsa-2026-12', pub: 'AQAB' } },
+            { state: 'next', jwk: { kty: 'RSA', alg: 'RS256', kid: 'rs-2027-02', n: 'AQAB', e: 'AQAB' } },
+        ],
+    }),
+};
+
+/** Answers the operator's sign-in and the admin API, or says the request is none of them. */
+function operator(
+    request: import('node:http').IncomingMessage,
+    response: import('node:http').ServerResponse,
+    url: URL,
+): boolean {
+    if (request.method === 'GET' && url.pathname === '/.well-known/oauth-authorization-server') {
+        json(response, 200, {
+            issuer: BASE,
+            authorization_endpoint: `${BASE}/authorize`,
+            token_endpoint: `${BASE}/token`,
+            jwks_uri: `${BASE}/jwks`,
+            response_types_supported: ['code'],
+            code_challenge_methods_supported: ['S256'],
+            token_endpoint_auth_methods_supported: ['private_key_jwt'],
+            token_endpoint_auth_signing_alg_values_supported: ['ES256'],
+        });
+        return true;
+    }
+    if (request.method === 'GET' && url.pathname === '/jwks') {
+        json(response, 200, { keys: [jwk] });
+        return true;
+    }
+    if (request.method === 'GET' && url.pathname === '/authorize') {
+        nonce = url.searchParams.get('nonce') ?? '';
+        const back = new URL(url.searchParams.get('redirect_uri') ?? `${BASE}/returned`);
+        back.searchParams.set('code', 'synthetic-operator-code');
+        back.searchParams.set('state', url.searchParams.get('state') ?? '');
+        response.writeHead(302, { location: back.toString(), 'cache-control': 'no-store' });
+        response.end();
+        return true;
+    }
+    const [, first, second] = url.pathname.split('/');
+    if (request.method === 'GET' && first === 'admin' && second && admin[second]) {
+        if (request.headers.authorization !== `Bearer ${OPERATOR}`) {
+            json(response, 401, { error: 'invalid_token' });
+        } else {
+            json(response, 200, admin[second]());
+        }
+        return true;
+    }
+    return false;
+}
+
+/** The operator's tokens at the code exchange: `user/admin` and an ID Token for the last nonce. */
+function operatorTokens(response: import('node:http').ServerResponse) {
+    const now = Math.floor(Date.now() / 1000);
+    json(response, 200, {
+        access_token: OPERATOR,
+        token_type: 'Bearer',
+        expires_in: 3600,
+        scope: 'openid user/admin',
+        id_token: signed({
+            iss: BASE,
+            aud: 'ferrosmart-console',
+            sub: 'synthetic-operator',
+            nonce,
+            iat: now,
+            exp: now + 300,
+            name: 'Sam Example',
+        }),
+    });
+}
+
 const server = createServer((request, response) => {
     const url = new URL(request.url ?? '/', BASE);
     const parts = url.pathname.split('/').filter(Boolean);
@@ -285,12 +451,21 @@ const server = createServer((request, response) => {
         json(response, 200, decided ?? {});
         return;
     }
+    if (operator(request, response, url)) return;
     if (request.method === 'POST' && url.pathname === '/token') {
-        json(response, 200, {
-            access_token: 'synthetic-console-token',
-            token_type: 'Bearer',
-            expires_in: 300,
-            scope: 'system/interaction',
+        let text = '';
+        request.on('data', (chunk: Buffer) => (text += chunk.toString()));
+        request.on('end', () => {
+            if (new URLSearchParams(text).get('grant_type') === 'authorization_code') {
+                operatorTokens(response);
+                return;
+            }
+            json(response, 200, {
+                access_token: 'synthetic-console-token',
+                token_type: 'Bearer',
+                expires_in: 300,
+                scope: 'system/interaction',
+            });
         });
         return;
     }

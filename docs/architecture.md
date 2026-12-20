@@ -6045,6 +6045,20 @@ sequenceDiagram
   allows or denies with the choices the page starts from, and logs out.
   A page the SSR server cannot render falls back to the browser. No
   specification governs server rendering: our own design.
+- **The operator console.** The same application signs an operator in
+  through `ferrohealth-session` at FerroSMART itself: `[oidc]` names
+  FerroSMART's issuer, `[oidc.launch] audience` that issuer and `scopes`
+  `user/admin`, and `config check` refuses any other issuer or a scope list
+  without `user/admin`. The session keeps the operator's access token on
+  the server and every operator page reads the admin API with it (13.27);
+  no page carries it. A page without a live session goes to `/sign-in`, and
+  one whose session ended to `/session-expired`. The overview reads
+  `GET /admin/overview`, `/admin/upstreams` and `/admin/keys` at once:
+  FerroSMART's `401` or `403` on the counts draws the forbidden page, and a
+  card whose read fails draws its own failure beside the rest. Profile,
+  Help and Preferences read no admin route, so a person without
+  `user/admin` reaches them. No specification governs the pages: our own
+  design.
 
 The tests are `app/ferrosmart/tests/it/authorize/interaction.rs` and
 `interaction_step_up.rs`, the OpenAPI cases of `openapi.rs` and the

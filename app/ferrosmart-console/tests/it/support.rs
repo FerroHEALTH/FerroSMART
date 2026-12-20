@@ -7,6 +7,7 @@
 use std::collections::BTreeMap;
 use std::error::Error;
 
+use ferrohealth_session::clock::Clock;
 use laravel::Application;
 use laravel::testing::TestResponse;
 use wiremock::matchers::{method, path};
@@ -33,17 +34,23 @@ impl Console {
     pub(crate) async fn start() -> Result<Self, Box<dyn Error>> {
         let smart = MockServer::start().await;
         let issuer = smart.uri();
-        Self::over(smart, issuer).await
+        Self::over(smart, issuer, "").await
     }
 
     /// A console whose FerroSMART answers nothing: a loopback port bound
     /// and released again.
     pub(crate) async fn unreachable() -> Result<Self, Box<dyn Error>> {
         let released = std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?;
-        Self::over(MockServer::start().await, format!("http://{released}")).await
+        Self::over(MockServer::start().await, format!("http://{released}"), "").await
     }
 
-    async fn over(smart: MockServer, issuer: String) -> Result<Self, Box<dyn Error>> {
+    /// A console over `smart`, reached at `issuer`, its file closing with
+    /// `tail`; `{key}` in `tail` names the client's key file.
+    pub(crate) async fn over(
+        smart: MockServer,
+        issuer: String,
+        tail: &str,
+    ) -> Result<Self, Box<dyn Error>> {
         Mock::given(method("POST"))
             .and(path("/token"))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
@@ -62,18 +69,26 @@ impl Console {
              [ferrosmart]\nissuer = \"{issuer}\"\n\
              [ferrosmart.oauth]\ntoken_endpoint = \"{token}/token\"\nclient_id = \"console\"\n\
              client_auth = \"private_key_jwt\"\nprivate_key_file = \"{key}\"\n\
-             scope = \"system/interaction\"\n",
+             scope = \"system/interaction\"\n{tail}",
             token = smart.uri(),
             key = key.display(),
+            tail = tail.replace("{key}", &key.display().to_string()),
         );
         let settings =
             app::config::Config::from_sources(Some(&file), &BTreeMap::new())?.resolve()?;
         let interaction = app::interaction::Interaction::new(
             settings.issuer.clone(),
-            settings.credentials,
+            settings.credentials.clone(),
             settings.timeout,
         )?;
-        let app = app::testing::configure(settings.site, &settings.issuer, interaction).create();
+        let admin = app::admin::Admin::new(settings.issuer.clone(), settings.timeout)?;
+        let sign_in = app::sign_in::sign_in(&settings, Clock::system()).await?;
+        let services = app::console::Services {
+            interaction,
+            admin,
+            sign_in,
+        };
+        let app = app::testing::configure(settings.site, &settings.issuer, services).create();
         Ok(Self {
             app,
             smart,

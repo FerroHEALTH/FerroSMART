@@ -1,9 +1,12 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The console's own file: `[site]`, what the pages name, and
-//! `[ferrosmart]`, the authorization server whose interaction UI the
-//! console is.
+//! The console's own file.
+//!
+//! It holds `[site]`, what the pages name, `[ferrosmart]`, the authorization
+//! server whose interaction UI the console is, and `ferrohealth-session`'s
+//! `[oidc]` and `[session]`, the operator's sign-in at that same server
+//! (`docs/architecture.md` 13.27).
 //!
 //! The file is the one `FERROSMART_CONSOLE_CONFIG` names, with
 //! `FERROSMART_CONSOLE__<SECTION>__<KEY>` overrides and the `_file` rule for
@@ -28,6 +31,18 @@
 //! private_key_file = "/run/secrets/console-key.pem"
 //! scope = "system/interaction"
 //! resource = "https://smart.example.org"
+//!
+//! [oidc]
+//! issuer = "https://smart.example.org"
+//! client_id = "ferrosmart-console"
+//! private_key_file = "/run/secrets/console-key.pem"
+//! kid = "console"
+//! redirect_uri = "https://console.example.org/auth/callback"
+//! post_logout_redirect_uri = "https://console.example.org/signed-out"
+//! scopes = ["openid", "user/admin"]
+//!
+//! [oidc.launch]
+//! audience = "https://smart.example.org"
 //! ```
 
 pub mod error;
@@ -37,6 +52,9 @@ use std::time::Duration;
 
 use ferrohealth_config::loader::Loader;
 use ferrohealth_config::units::Duration as Span;
+use ferrohealth_session::config::client::OidcSettings;
+use ferrohealth_session::config::oidc::OidcSection;
+use ferrohealth_session::config::session::{SessionSection, SessionSettings};
 use ferrohealth_smart::client::{ClientAuth, ClientCredentials};
 use ferrohealth_smart::config::credentials::OauthSection;
 use serde::{Deserialize, Serialize};
@@ -52,6 +70,10 @@ pub const PREFIX: &str = "FERROSMART_CONSOLE";
 /// (`docs/architecture.md` 13.34, The configuration).
 pub const INTERACTION_SCOPE: &str = "system/interaction";
 
+/// The scope an operator's sign-in asks for to read the admin API
+/// (`docs/architecture.md` 13.27, The guard).
+pub const ADMIN_SCOPE: &str = "user/admin";
+
 /// The console's file as written.
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
@@ -60,6 +82,12 @@ pub struct Config {
     pub site: Site,
     /// `[ferrosmart]`: the authorization server and the console's client.
     pub ferrosmart: Ferrosmart,
+    /// `[oidc]`: the operator's sign-in at FerroSMART; without it the
+    /// console draws the pages of an authorization alone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub oidc: Option<OidcSection>,
+    /// `[session]`: the store and the lifetimes of an operator's session.
+    pub session: SessionSection,
 }
 
 /// `[site]`, which every page shows. It holds no secret and no identity,
@@ -71,6 +99,20 @@ pub struct Site {
     pub organisation: String,
     /// The IANA time zone a page's times are shown in.
     pub time_zone: String,
+    /// The other FerroHEALTH products the site runs, for the switcher.
+    pub products: Vec<Sibling>,
+}
+
+/// A FerroHEALTH product beside FerroSMART.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Sibling {
+    /// Its id, such as `ferroterm`.
+    pub id: String,
+    /// Its name, such as `FerroTERM`.
+    pub name: String,
+    /// Its console's address.
+    pub url: String,
 }
 
 impl Default for Site {
@@ -78,6 +120,7 @@ impl Default for Site {
         Self {
             organisation: String::new(),
             time_zone: String::from("UTC"),
+            products: Vec::new(),
         }
     }
 }
@@ -116,6 +159,10 @@ pub struct Settings {
     pub timeout: Duration,
     /// The console's client credentials grant.
     pub credentials: ClientCredentials,
+    /// The operator's sign-in, when `[oidc]` is configured.
+    pub oidc: Option<OidcSettings>,
+    /// The store and the lifetimes of an operator's session.
+    pub session: SessionSettings,
 }
 
 impl Config {
@@ -152,8 +199,11 @@ impl Config {
     /// zero timeout, [`Error::TimeZone`] for a zone the IANA database does
     /// not hold, [`Error::ClientAuth`] for a client that does not
     /// authenticate with `private_key_jwt` or does not ask for
-    /// [`INTERACTION_SCOPE`], and [`Error::Credentials`] for a grant
-    /// `ferrohealth-smart` refuses.
+    /// [`INTERACTION_SCOPE`], [`Error::Credentials`] for a grant
+    /// `ferrohealth-smart` refuses, [`Error::UrlShape`] for a sibling
+    /// product whose address is no http or https URL, [`Error::Session`]
+    /// for a refused `[oidc]` or `[session]`, and [`Error::Operator`] for an
+    /// `[oidc]` that does not sign in at the issuer for its admin API.
     pub fn resolve(&self) -> Result<Settings, Error> {
         let issuer = issuer_url(&self.ferrosmart.issuer)?;
         if self.ferrosmart.timeout.is_zero() {
@@ -178,11 +228,55 @@ impl Config {
         let credentials = oauth
             .resolve()
             .map_err(|source| Error::Credentials(Box::new(source)))?;
+        for sibling in &self.site.products {
+            sibling_url(&sibling.url)?;
+        }
+        let oidc = self
+            .oidc
+            .as_ref()
+            .map(|oidc| operator_sign_in(oidc, &issuer))
+            .transpose()?;
         Ok(Settings {
             site: self.site.clone(),
             issuer,
             timeout: self.ferrosmart.timeout.get(),
             credentials,
+            oidc,
+            session: self.session.check()?,
+        })
+    }
+}
+
+/// The operator's sign-in `oidc`, checked: its provider is FerroSMART at
+/// `issuer`, its standalone launch names that issuer as `aud`, and it asks
+/// for [`ADMIN_SCOPE`], so the token it yields is one the admin API takes.
+fn operator_sign_in(oidc: &OidcSection, issuer: &Url) -> Result<OidcSettings, Error> {
+    let settings = oidc.check_with_tls(&ferrohealth_smart::config::ServerTls)?;
+    let same = |text: &str| text.trim_end_matches('/') == issuer.as_str().trim_end_matches('/');
+    // NOTE: docs/architecture.md 13.27, The guard: the operator signs in with `aud`
+    // FerroSMART's own issuer and calls the admin API holding `user/admin`.
+    let at_issuer = same(oidc.issuer.expose())
+        && settings
+            .launch()
+            .is_some_and(|launch| same(launch.audience().as_str()))
+        && oidc.scopes.iter().any(|scope| scope == ADMIN_SCOPE);
+    if at_issuer {
+        Ok(settings)
+    } else {
+        Err(Error::Operator)
+    }
+}
+
+/// Checks a sibling product's address: http or https, with a host.
+fn sibling_url(text: &str) -> Result<(), Error> {
+    const KEY: &str = "site.products.url";
+    let url = Url::parse(text).map_err(|source| Error::Url { key: KEY, source })?;
+    if matches!(url.scheme(), "http" | "https") && url.host().is_some() {
+        Ok(())
+    } else {
+        Err(Error::UrlShape {
+            key: KEY,
+            reason: "must be an http or https URL with a host",
         })
     }
 }

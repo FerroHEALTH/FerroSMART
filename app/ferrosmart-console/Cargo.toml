@@ -27,9 +27,15 @@ path = "src/main.rs"
 # The console app: routing, the web group's cookies and forgery check,
 # Inertia with history encryption, the CSP nonce and the request log.
 laravel-rust = { version = "=0.4.0", features = ["opentelemetry"] }
-# The console's own client credentials grant, signed with private_key_jwt.
-ferrohealth-smart = { workspace = true, features = ["fetch"] }
-# The `[site]` and `[ferrosmart]` file the console reads, with its
+# The console's own client credentials grant, signed with private_key_jwt,
+# and the family TLS reader the operator's sign-in reaches FerroSMART over.
+ferrohealth-smart = { workspace = true, features = ["fetch", "server-tls"] }
+# The operator's sign-in and session: the code flow with PKCE, the store that
+# keeps every token in this process, and its handlers and layer.
+ferrohealth-session = { path = "../../crates/ferrohealth-session", features = ["axum"] }
+ferrohealth-secret.workspace = true
+axum.workspace = true
+# The `[site]`, `[ferrosmart]`, `[oidc]` and `[session]` file the console reads, with its
 # `FERROSMART_CONSOLE__` overrides and the `_file` rule.
 ferrohealth-config.workspace = true
 # The family TLS provider, X25519MLKEM768 first, installed as the process
@@ -44,12 +50,15 @@ reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-# The runtime the image's probe asks `/up` on.
-tokio = { workspace = true, features = ["rt", "time"] }
+# The runtime the image's probe asks `/up` on, and the overview's reads at once.
+tokio = { workspace = true, features = ["rt", "time", "macros"] }
 tracing.workspace = true
 url.workspace = true
 
 [dev-dependencies]
+# The ID Tokens of the test OpenID Provider the sign-in cases sign in at.
+jsonwebtoken.workspace = true
+aws-lc-rs.workspace = true
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros"] }
 rcgen.workspace = true
 tempfile.workspace = true

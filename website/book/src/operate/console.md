@@ -1,0 +1,94 @@
+<!-- SPDX-FileCopyrightText: Cadasto B.V. -->
+<!-- SPDX-License-Identifier: BUSL-1.1 -->
+
+# Use the operator console
+
+**For:** security administrators who run FerroSMART day to day.
+
+The console that draws a person's sign-in and consent pages is also
+FerroSMART's operator console. You sign in at FerroSMART itself, through
+the identity provider you use for everything else, and the console reads
+FerroSMART's admin API with your own access token. The token stays in the
+console's process; your browser holds only a session cookie
+([Run a console's sessions](console-sessions.md)).
+
+## Turn on the sign-in
+
+Give the console an `[oidc]` section that names FerroSMART's issuer three
+times: as `issuer`, as `[oidc.launch] audience`, and through `scopes`,
+which must include `user/admin`. `ferrosmart-console config check` refuses
+any other issuer and a scope list without `user/admin`.
+
+```toml
+[oidc]
+issuer = "https://smart.example.org"
+client_id = "ferrosmart-console"
+private_key_file = "/run/secrets/console_key"
+kid = "console"
+redirect_uri = "https://console.example.org/auth/callback"
+post_logout_redirect_uri = "https://console.example.org/signed-out"
+scopes = ["openid", "user/admin"]
+
+[oidc.launch]
+audience = "https://smart.example.org"
+```
+
+The console's client in FerroSMART then needs the redirect URI, the
+`authorization_code` grant and `user/admin` in its ceiling, and a
+`[[ferrosmart.role]]` grants `user/admin` to the people who operate
+FerroSMART ([Register clients and roles](../configure/clients.md)). A
+person without that role still signs in and reaches Profile, Help and
+Preferences; the overview answers that their role does not allow it.
+
+## The overview
+
+![The operator console's overview: four figures for sign-ins, live grants, tokens and refusals over the last 24 hours, a partner region login whose certificate expires soon under Needs attention, the tokens issued per hour, the identity providers with their state, and the signing keys with theirs](../integrate/img/overview.png)
+
+The overview after sign-in.
+[Dark theme](../integrate/img/overview-dark.png).
+
+The four figures count the last 24 hours against the same 24 hours a week
+before. Needs attention names an identity provider whose documents fail to
+read, whose certificate ends within 30 days, or whose trust list is out of
+date. The chart counts the access tokens issued per hour, per four hours or
+per day. Each signing key shows where it stands in its rotation: active,
+next or retiring ([Rotate keys](keys.md)).
+
+![The operator console's user menu open over the overview: the operator's name and role, Profile, Preferences, the language and Log out](../integrate/img/operator-menu.png)
+
+The user menu.
+[Dark theme](../integrate/img/operator-menu-dark.png).
+
+![The operator console's command menu: the pages to go to and the actions, filtered as you type](../integrate/img/command-menu.png)
+
+The command menu, opened with Ctrl K or ⌘ K.
+[Dark theme](../integrate/img/command-menu-dark.png).
+
+## Your account, preferences and help
+
+![The Profile page: the operator's name and role, when they signed in and when the session ends, the scopes the sign-in holds, and the link to their connected apps](../integrate/img/profile.png)
+
+Profile shows who you are signed in as and what the sign-in holds.
+[Dark theme](../integrate/img/profile-dark.png).
+
+![The Preferences page: theme, density, language, date format, time zone and single-key shortcuts](../integrate/img/preferences.png)
+
+Preferences are kept in your browser.
+[Dark theme](../integrate/img/preferences-dark.png).
+
+![The Help page: the book's guides, the keyboard shortcuts, what is new and About with the version and the issuer](../integrate/img/help.png)
+
+Help links this book and shows the version to give the service desk.
+[Dark theme](../integrate/img/help-dark.png).
+
+## When a page cannot be shown
+
+![The console's not-found page inside the console frame, with a link back to the overview](../integrate/img/operator-not-found.png)
+
+An address no page answers, drawn in the console frame.
+[Dark theme](../integrate/img/operator-not-found-dark.png).
+
+![The session-expired page: the session ended after inactivity, and Sign in again](../integrate/img/session-expired.png)
+
+A session that ended sends you here.
+[Dark theme](../integrate/img/session-expired-dark.png).

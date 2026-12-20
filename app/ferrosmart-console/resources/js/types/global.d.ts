@@ -1,11 +1,32 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
+/** A role the console draws for (`views::operator::Role`): `user/admin` granted, or not. */
+export type Role = 'admin' | 'person';
+
+/** The signed-in operator (`views::operator::Operator`). */
+export type Operator = { name: string | null; role: Role };
+
+/** A product of the family the site runs beside FerroSMART (`config::Sibling`). */
+export type Sibling = { id: string; name: string; url: string };
+
+/** The person's choices (`preferences::Preferences`). */
+export type Preferences = {
+    language: 'en' | 'nl' | null;
+    density: 'comfortable' | 'compact';
+    dateFormat: 'medium' | 'iso' | 'short';
+    timeZone: string | null;
+    singleKeyShortcuts: boolean;
+};
+
 /** The props every page shares (`HandleInertiaRequests::share`). Optional: an error page may lack one. */
 export type SharedProps = {
     locale: 'en' | 'nl';
     product: { version: string };
-    site: { organisation: string; time_zone: string };
+    site: { organisation: string; time_zone: string; products: Sibling[] };
+    operator: Operator | null;
+    session: { secondsLeft: number } | null;
+    preferences: Preferences;
     notice: string | null;
     requestId: string | null;
     at: string;

@@ -61,8 +61,8 @@ RFCs, OpenID Connect), so it works with any OpenID Connect sign-in system
 upstream and any FHIR server downstream.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="website/book/src/integrate/img/consent-dark.png">
-  <img src="website/book/src/integrate/img/consent.png" alt="The consent page of FerroSMART's console: an app asks to use the person's data, each scope in words with a tick box, the choice to remember it, and Allow and Deny">
+  <source media="(prefers-color-scheme: dark)" srcset="website/book/src/integrate/img/overview-dark.png">
+  <img src="website/book/src/integrate/img/overview.png" alt="The overview of FerroSMART's operator console: sign-ins, live grants, tokens and refusals over the last 24 hours, a partner region login whose certificate expires soon, the tokens issued per hour, the identity providers and the signing keys">
 </picture>
 
 The server lives in this repository (its design is
@@ -77,7 +77,11 @@ application with React, over the interaction API (`docs/architecture.md`
 13.34): the sign-in chooser, the EUDI Wallet sign-in, consent, the launch
 picker, connected apps, the logout confirmation, the signed-out and stayed
 pages and the error pages. Every deployment runs it beside FerroSMART,
-which draws no screen of its own. The operator console is planned.
+which draws no screen of its own. The same application is the operator
+console: an operator signs in at FerroSMART with `user/admin` and reads the
+overview of sign-ins, grants, tokens, identity providers and signing keys
+from the admin API (13.27). Its pages for apps, people, policy and the audit
+trail are planned.
 
 #### Identity providers
 
