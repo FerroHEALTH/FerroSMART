@@ -37,6 +37,7 @@ async fn a_consent_challenge_draws_the_resource_scopes_apart_from_the_fixed_ones
         .equals("consent.fixed.1.scope", "online_access")
         .equals("consent.lasting", "online")
         .equals("consent.rememberAllowed", true)
+        .equals("consent.fhirUserUnknown", false)
         .equals("consent.consentText", "Synthetic consent text.")
         .equals("consent.app.policy", "https://wardboard.example/privacy")
         .equals("locale", "nl");
@@ -214,4 +215,19 @@ async fn a_failing_ferrosmart_at_the_decision_draws_the_unavailable_page() {
         ]))
         .await;
     answer.assert_inertia().component("Auth/Unavailable");
+}
+
+// NOTE: docs/architecture.md 13.6 item 9, the person is told when the app asked
+// who they are and no single record of theirs is known.
+#[tokio::test]
+async fn an_unknown_fhir_user_reaches_the_page() {
+    let console = Console::start().await.expect("the console starts");
+    let mut document = consent(None);
+    document["fhir_user_unknown"] = serde_json::json!(true);
+    console.challenge(200, document).await;
+    let page = console.app.get(at()).await;
+    page.assert_ok();
+    page.assert_inertia()
+        .component("Auth/Consent")
+        .equals("consent.fhirUserUnknown", true);
 }

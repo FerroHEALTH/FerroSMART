@@ -5830,9 +5830,10 @@ sequenceDiagram
   itself, `rfc7591 §5`) with `registered_by`, the person's name, the
   `aud`, the offered scopes with their plain words in the request's
   `ui_locales` (`oidc core §3.1.2.1`), `remembered`, `remember_allowed`
-  (false for an app that registered itself), the `prompt` values and the
-  deployment's `consent_text`. An unknown, expired or used challenge is one
-  `404 not_found`, whichever it is.
+  (false for an app that registered itself), `fhir_user_unknown` (the
+  app asked for `fhirUser` and no single record is known, 13.6 item 9),
+  the `prompt` values and the deployment's `consent_text`. An unknown,
+  expired or used challenge is one `404 not_found`, whichever it is.
 - **The decision.** `POST .../accept` takes `scope`, the resource scopes
   the person kept, each one the challenge offered, and `remember`; the
   fixed scopes FerroSMART offered are granted either way, as on the

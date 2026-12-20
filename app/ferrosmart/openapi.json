@@ -2565,6 +2565,7 @@
           "scopes",
           "remembered",
           "remember_allowed",
+          "fhir_user_unknown",
           "prompt",
           "consent_text",
           "expires_at",
@@ -2703,6 +2704,10 @@
           "remember_allowed": {
             "type": "boolean",
             "description": "Whether the decision may remember the consent; false for an app that registered itself."
+          },
+          "fhir_user_unknown": {
+            "type": "boolean",
+            "description": "The app asked for `fhirUser` and FerroSMART knows no single FHIR record for the person, so the token names none; the UI tells the person (13.6 item 9)."
           },
           "prompt": {
             "type": "array",

@@ -167,6 +167,7 @@ pub(crate) fn consent(logo: Option<&str>) -> serde_json::Value {
         ],
         "remembered": false,
         "remember_allowed": true,
+        "fhir_user_unknown": false,
         "prompt": [],
         "consent_text": "Synthetic consent text.",
         "expires_at": 1_900_000_000,

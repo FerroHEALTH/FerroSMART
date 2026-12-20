@@ -46,6 +46,8 @@ export const nl: ConsoleMessages = {
     consent: {
         title: (app) => `${app} toegang geven tot uw gegevens?`,
         signedInAs: (person) => `Ingelogd als ${person}`,
+        fhirUserUnknown: (app) =>
+            `${app} vraagt wie u bent als FHIR-resource, en uw account is hier aan geen enkel dossier gekoppeld, dus dat wordt niet doorgegeven. Vraag de beheerder van uw account het te koppelen.`,
         access: 'Toegang tot uw gegevens',
         untick: 'Vink uit wat u niet wilt geven.',
         operations: (operations) => operations.join(', '),

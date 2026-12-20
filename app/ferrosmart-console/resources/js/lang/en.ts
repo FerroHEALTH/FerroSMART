@@ -48,6 +48,8 @@ export const en = {
     consent: {
         title: (app: string) => `Allow ${app} to use your data?`,
         signedInAs: (person: string) => `Signed in as ${person}`,
+        fhirUserUnknown: (app: string) =>
+            `${app} asks who you are as a FHIR resource, and your account is linked to no single record here, so it is not told. Ask the administrator of your account to link it.`,
         access: 'Access to your data',
         untick: 'Untick what you do not want to give.',
         operations: (operations: string[]) => operations.join(', '),

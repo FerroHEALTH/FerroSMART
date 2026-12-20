@@ -38,6 +38,14 @@ pub enum FhirUser {
     ThePatient,
 }
 
+/// Returns whether the app asked who the person is as a FHIR resource and
+/// FerroSMART knows no single record for them, which the person is told
+/// (`docs/architecture.md` §13.6 item 9).
+#[must_use]
+pub fn fhir_user_unknown(pending: &Pending) -> bool {
+    pending.fhir_user.is_none() && pending.scope.split(' ').any(|scope| scope == "fhirUser")
+}
+
 /// Returns the scopes the consent page offers the person.
 ///
 /// Of the requested scopes it offers `openid` and `fhirUser` when the client may ask for them (and the

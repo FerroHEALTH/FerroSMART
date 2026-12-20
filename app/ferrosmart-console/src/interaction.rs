@@ -392,6 +392,10 @@ struct Encounters {
 }
 
 /// A consent (13.34, The decision).
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each flag is a member of the consent challenge document of its own"
+)]
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 pub struct ConsentChallenge {
     /// Whether the person decides the consent; false when a basis of 13.6
@@ -411,6 +415,9 @@ pub struct ConsentChallenge {
     pub remembered: bool,
     /// Whether the person may ask to remember it.
     pub remember_allowed: bool,
+    /// Whether the app asked for `fhirUser` and no single record of the
+    /// person is known, so the app is not told who they are (13.6 item 9).
+    pub fhir_user_unknown: bool,
     /// The deployment's own words on consent.
     pub consent_text: Option<String>,
     /// What the accept must still choose.

@@ -423,8 +423,7 @@ struct Sources<'a> {
 /// FHIR resource and FerroSMART does not know it, or nothing
 /// (`docs/architecture.md` §13.6 item 9).
 fn unknown_user(locale: &Locale, pending: &Pending, client_name: &Arg) -> Html {
-    let asked = pending.scope.split(' ').any(|scope| scope == "fhirUser");
-    if !asked || pending.fhir_user.is_some() {
+    if !crate::authorize::consent::fhir_user_unknown(pending) {
         return Html::empty();
     }
     let words = locale.lookup_with(

@@ -270,6 +270,10 @@ pub struct ScopeShown {
 }
 
 /// The consent page's props.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each flag is a fact of the consent the page shows on its own"
+)]
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ConsentPage {
@@ -293,6 +297,9 @@ pub struct ConsentPage {
     pub lasting: Lasting,
     /// Whether the person may ask to remember the consent.
     pub remember_allowed: bool,
+    /// Whether the app asked who the person is and no single record of them
+    /// is known (13.6 item 9).
+    pub fhir_user_unknown: bool,
     /// Whether the consent is remembered already.
     pub remembered: bool,
     /// The deployment's own words on consent.
@@ -338,6 +345,7 @@ impl ConsentPage {
             fixed: shown(fixed),
             lasting,
             remember_allowed: document.remember_allowed,
+            fhir_user_unknown: document.fhir_user_unknown,
             remembered: document.remembered,
             consent_text: document.consent_text,
             picker,
