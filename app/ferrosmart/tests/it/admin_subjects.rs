@@ -381,3 +381,73 @@ async fn ending_a_person_s_sessions_ends_their_online_access_alone() {
     );
     server.stop().await;
 }
+
+#[tokio::test]
+async fn a_client_s_live_grants_list_every_person_and_count_the_remembered_consents() {
+    let server = Server::start().await;
+    let admin = server.token("admin", "system/admin", ISSUER).await;
+    let (alice_s, _) = granted(&server, ALICE, Access::Offline, None).await;
+    let (bob_s, _) = granted(&server, "bob", Access::Online, None).await;
+    let (ended, _) = granted(&server, ALICE, Access::Offline, None).await;
+    let (status, _, _) = checked(
+        &server,
+        Method::DELETE,
+        "/admin/subjects/{sub}/grants/{grant_id}",
+        &format!("/admin/subjects/alice/grants/{ended}"),
+        &admin,
+    )
+    .await;
+    assert_eq!(StatusCode::NO_CONTENT, status, "the grant is revoked");
+    let pool = sqlx::PgPool::connect(&server.database_url())
+        .await
+        .expect("connects");
+    for subject in [ALICE, "bob"] {
+        sqlx::query(
+            "INSERT INTO consent (subject, client_id, audience, scope) VALUES ($1, 'app', $2, $3)",
+        )
+        .bind(subject)
+        .bind(RESOURCE)
+        .bind("patient/Observation.rs")
+        .execute(&pool)
+        .await
+        .expect("remembered");
+    }
+    pool.close().await;
+
+    let (status, _, body) = checked(
+        &server,
+        Method::GET,
+        "/admin/clients/{client_id}/grants",
+        "/admin/clients/app/grants",
+        &admin,
+    )
+    .await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+    assert_eq!(json!("app"), body["client_id"]);
+    assert_eq!(
+        vec![bob_s.as_str(), alice_s.as_str()],
+        grant_ids(&body),
+        "the live grants, newest first, without the revoked one"
+    );
+    assert_eq!(json!("bob"), body["grants"][0]["sub"]);
+    assert_eq!(json!("online"), body["grants"][0]["access"]);
+    assert_eq!(json!(ALICE), body["grants"][1]["sub"]);
+    assert_eq!(json!(2), body["remembered"], "two remembered consents");
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn the_grants_of_an_unknown_client_are_not_found() {
+    let server = Server::start().await;
+    let admin = server.token("admin", "system/admin", ISSUER).await;
+    let (status, _, body) = checked(
+        &server,
+        Method::GET,
+        "/admin/clients/{client_id}/grants",
+        "/admin/clients/no-such-client/grants",
+        &admin,
+    )
+    .await;
+    assert_eq!(StatusCode::NOT_FOUND, status, "{body}");
+    server.stop().await;
+}
