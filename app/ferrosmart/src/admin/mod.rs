@@ -156,6 +156,9 @@ pub enum AdminError {
     /// The query is not one the route reads.
     #[error("{0}")]
     Query(&'static str),
+    /// The query names a parameter twice.
+    #[error("a parameter is named twice")]
+    Repeated(#[from] crate::form::Repeated),
     /// No provider is configured under the name.
     #[error("no provider is configured as `{0}`")]
     NoProvider(String),
@@ -185,7 +188,7 @@ impl AdminError {
     fn code(&self) -> (StatusCode, &'static str) {
         match self {
             Self::Unreadable(rejection) => (rejection.status(), "invalid_request"),
-            Self::OtherClient | Self::NoSecret(_) | Self::Query(_) => {
+            Self::OtherClient | Self::NoSecret(_) | Self::Query(_) | Self::Repeated(_) => {
                 (StatusCode::BAD_REQUEST, "invalid_request")
             }
             Self::Metadata(ClientError::RedirectUri { .. }) => {

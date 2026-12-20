@@ -134,17 +134,8 @@ fn challenge(status: StatusCode, error: Option<&str>) -> Response {
 /// the audit endpoint `audit`.
 fn page_url(audit: &str, asked: &AuditQuery, cursor: Option<AuditCursor>) -> String {
     let mut query = url::form_urlencoded::Serializer::new(String::new());
-    for (name, value) in [
-        ("subject", &asked.subject),
-        ("client", &asked.client),
-        ("event", &asked.event),
-        ("outcome", &asked.outcome),
-        ("since", &asked.since),
-        ("until", &asked.until),
-    ] {
-        if let Some(value) = value {
-            query.append_pair(name, value);
-        }
+    for (name, value) in asked.filters() {
+        query.append_pair(name, value);
     }
     query.append_pair("_count", &asked.limit.to_string());
     if let Some(cursor) = cursor {

@@ -48,8 +48,7 @@ pub(super) async fn list(
     access: Access,
     RawQuery(query): RawQuery,
 ) -> Result<Response, AdminError> {
-    let params = crate::form::Params::parse(query.unwrap_or_default().as_bytes(), &[])
-        .map_err(|_repeated| AdminError::Query("a parameter is named twice"))?;
+    let params = crate::form::Params::parse(query.unwrap_or_default().as_bytes(), &[])?;
     let asked = read_filters(&params, "_offset")
         .map_err(|_unread| AdminError::Query("the query is not one this route reads"))?;
     let offset = params
@@ -61,17 +60,10 @@ pub(super) async fn list(
     if !(0..=MAX_OFFSET).contains(&offset) {
         return Err(AdminError::Query("`_offset` is out of range"));
     }
-    let mut details: Vec<(&'static str, String)> = [
-        ("subject", &asked.subject),
-        ("client", &asked.client),
-        ("event", &asked.event),
-        ("outcome", &asked.outcome),
-        ("since", &asked.since),
-        ("until", &asked.until),
-    ]
-    .into_iter()
-    .filter_map(|(name, value)| value.clone().map(|value| (name, value)))
-    .collect();
+    let mut details: Vec<(&'static str, String)> = asked
+        .filters()
+        .map(|(name, value)| (name, value.to_owned()))
+        .collect();
     details.push(("offset", offset.to_string()));
     used(&state, &access, from, AUDIT_ROUTE, details).await?;
     let window = state.store().audit_window(&asked, offset).await?;

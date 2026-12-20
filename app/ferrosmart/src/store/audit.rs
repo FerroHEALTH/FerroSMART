@@ -54,6 +54,23 @@ pub struct AuditQuery {
     pub limit: i64,
 }
 
+impl AuditQuery {
+    /// Returns each filter the query names, with its value, in the order
+    /// a link writes them.
+    pub fn filters(&self) -> impl Iterator<Item = (&'static str, &str)> {
+        [
+            ("subject", &self.subject),
+            ("client", &self.client),
+            ("event", &self.event),
+            ("outcome", &self.outcome),
+            ("since", &self.since),
+            ("until", &self.until),
+        ]
+        .into_iter()
+        .filter_map(|(name, value)| value.as_deref().map(|value| (name, value)))
+    }
+}
+
 /// Where a page of records ends: the last record's time, in microseconds
 /// since the epoch, and its sequence number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

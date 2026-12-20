@@ -48,8 +48,7 @@ pub(super) async fn lookup(
     State(state): State<Arc<AppState>>,
     RawQuery(query): RawQuery,
 ) -> Result<Response, AdminError> {
-    let params = crate::form::Params::parse(query.unwrap_or_default().as_bytes(), &[])
-        .map_err(|_repeated| AdminError::Query("a parameter is named twice"))?;
+    let params = crate::form::Params::parse(query.unwrap_or_default().as_bytes(), &[])?;
     if params
         .names()
         .any(|name| !matches!(name, "upstream" | "sub"))
