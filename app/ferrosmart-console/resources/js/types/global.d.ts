@@ -9,6 +9,7 @@ export type SharedProps = {
     notice: string | null;
     requestId: string | null;
     at: string;
+    csrfToken: string | null;
 };
 
 /** An app as a page names it (`views::App`). */

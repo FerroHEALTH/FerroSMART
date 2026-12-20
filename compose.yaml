@@ -211,6 +211,28 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  # The console's SSR server: the same image, running Node on the server
+  # rendering bundle, so every page arrives as complete HTML and a browser
+  # that runs no script can still decide (docs/architecture.md §13.34). It
+  # listens on 127.0.0.1:13714 only, in the namespace it shares with
+  # FerroSMART and the console, which is where the console calls it.
+  ferrosmart-console-ssr:
+    image: ghcr.io/ferrohealth/ferrosmart-console:${FERROSMART_VERSION:-0.13.0}
+    container_name: ferrosmart-console-ssr
+    restart: unless-stopped
+    network_mode: service:ferrosmart
+    depends_on:
+      ferrosmart:
+        condition: service_started
+    entrypoint: ["/nodejs/bin/node", "/app/bootstrap/ssr/app.js"]
+    healthcheck:
+      disable: true
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
   # Makes PostgreSQL's development CA, its server certificate for the name
   # `postgres` and its pg_hba.conf (the postgres-tls-sh config), then exits.
   # It runs the pinned PostgreSQL image below for its `openssl`, with no

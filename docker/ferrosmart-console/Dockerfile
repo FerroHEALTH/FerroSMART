@@ -1,24 +1,28 @@
 # syntax=docker/dockerfile:1
 # SPDX-FileCopyrightText: Cadasto B.V.
 # SPDX-License-Identifier: BUSL-1.1
-# The FerroSMART console image: one static binary on distroless static, per
-# platform, with the pages' bundle (public/) and the root view
-# (resources/views/) it serves beside it under /app. Nothing is compiled
-# here, and the image carries no Node runtime: the pages render in the
-# browser. The release lane builds and attests the musl tarballs and stages
-# each under dist/<os>_<arch>/ before this file is built for linux/amd64 and
-# linux/arm64 (docs/release.md). .dockerignore holds the build context to
-# dist/.
+# The FerroSMART console image: one static binary on distroless Node.js, per
+# platform, with the pages' bundle (public/), the root view
+# (resources/views/) and the server-rendering bundle (bootstrap/ssr/) it
+# serves beside it under /app. Nothing is compiled here. The image runs as
+# two containers that share one network namespace: the console, its
+# entrypoint, and the Inertia SSR server, `node /app/bootstrap/ssr/app.js`
+# on 127.0.0.1:13714, which renders every page to HTML before it is sent,
+# so a browser that runs no script still gets each form (laravel-rust 0.4
+# inertia.md, Server-side rendering). The release lane builds and attests
+# the musl tarballs and stages each under dist/<os>_<arch>/ before this file
+# is built for linux/amd64 and linux/arm64 (docs/release.md). .dockerignore
+# holds the build context to dist/.
 #
 # Build from a staged dist/ tree, at the repository root:
 #   docker buildx build -f docker/ferrosmart-console/Dockerfile --platform linux/arm64 .
 
-# distroless static: ca-certificates, tzdata, an /etc/passwd carrying the
-# nonroot user (uid 65532), a /tmp, no shell and no package manager. The same
-# base and index digest as docker/ferrosmart/Dockerfile: docs/VERSIONS.md pins
-# it and scripts/checks/versions.sh holds both files to that row.
-# https://github.com/GoogleContainerTools/distroless
-FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
+# distroless Node.js: the Node runtime of app/ferrosmart-console/.node-version's
+# major at /nodejs/bin/node, ca-certificates, tzdata, an /etc/passwd carrying
+# the nonroot user (uid 65532), a /tmp, no shell and no package manager.
+# docs/VERSIONS.md pins it and scripts/checks/versions.sh holds this file to
+# that row. https://github.com/GoogleContainerTools/distroless
+FROM gcr.io/distroless/nodejs26-debian13:nonroot@sha256:1999add58ac3e8267655ac284abb7a518edd4bc39c2d41fa77beb50844421661
 
 # The platform of the manifest being built, set by buildx per platform.
 # https://docs.docker.com/reference/dockerfile/#automatic-platform-args-in-the-global-scope
@@ -31,13 +35,16 @@ COPY --chmod=0555 dist/${TARGETOS}_${TARGETARCH}/ferrosmart-console /usr/local/b
 # The tree Laravel for Rust reads from its working directory, read-only.
 COPY --chmod=0555 dist/${TARGETOS}_${TARGETARCH}/public /app/public
 COPY --chmod=0555 dist/${TARGETOS}_${TARGETARCH}/resources /app/resources
+COPY --chmod=0555 dist/${TARGETOS}_${TARGETARCH}/bootstrap /app/bootstrap
 WORKDIR /app
 
 # The image listens on every interface on the documented port. Laravel for
 # Rust reads APP_*, SERVER_* and LOG_*; the console's own file is the one
 # FERROSMART_CONSOLE_CONFIG names, with FERROSMART_CONSOLE__<SECTION>__<KEY>
 # overrides, and every secret is read from the file its `_file` sibling names.
-ENV APP_ENV=production APP_DEBUG=false SERVER_HOST=0.0.0.0 SERVER_PORT=3000
+# INERTIA_SSR=true sends each page to the SSR server; a page it cannot
+# render falls back to the browser.
+ENV APP_ENV=production APP_DEBUG=false INERTIA_SSR=true SERVER_HOST=0.0.0.0 SERVER_PORT=3000
 EXPOSE 3000/tcp
 
 # Numeric on purpose: the kubelet cannot resolve a user name against an image
@@ -51,7 +58,8 @@ USER 65532:65532
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD ["/usr/local/bin/ferrosmart-console", "healthcheck"]
 
-# Exec form: the binary is PID 1 and receives SIGTERM itself.
+# Exec form: the binary is PID 1 and receives SIGTERM itself. The SSR
+# container replaces it with /nodejs/bin/node and /app/bootstrap/ssr/app.js.
 ENTRYPOINT ["/usr/local/bin/ferrosmart-console"]
 
 # Build-independent labels only. The release lane sets the version, revision
@@ -62,4 +70,4 @@ LABEL org.opencontainers.image.title="FerroSMART Console" \
       org.opencontainers.image.source="https://github.com/FerroHEALTH/FerroSMART" \
       org.opencontainers.image.vendor="Cadasto B.V." \
       org.opencontainers.image.licenses="BUSL-1.1" \
-      org.opencontainers.image.base.name="gcr.io/distroless/static-debian13:nonroot"
+      org.opencontainers.image.base.name="gcr.io/distroless/nodejs26-debian13:nonroot"

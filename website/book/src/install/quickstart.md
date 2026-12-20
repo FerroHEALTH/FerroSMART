@@ -11,7 +11,9 @@ checkout of the repository. It pulls `ghcr.io/ferrohealth/ferrosmart` and
 `ghcr.io/ferrohealth/ferrosmart-console` at the release the file shipped
 with, v{{version:ferrosmart}} ([the images](image.md)). The console draws
 every page a person sees during an authorization: the sign-in choice, the
-consent, the launch picker and the connected apps.
+consent, the launch picker and the connected apps. Its second container,
+`ferrosmart-console-ssr`, renders those pages on the server, so they work
+in a browser that runs no script too.
 
 ## Run it
 

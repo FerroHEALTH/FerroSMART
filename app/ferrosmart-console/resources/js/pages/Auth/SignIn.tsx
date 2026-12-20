@@ -5,6 +5,7 @@ import { AuthHeading, AuthLayout, Button, ChoiceField } from '@ferrohealth/ui';
 import { Form, Head, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { CsrfField } from '@/components/CsrfField';
 import { Notice } from '@/components/Notice';
 import { useConsoleMessages } from '@/lang';
 import { useAuthFrame } from '@/lib/auth';
@@ -40,6 +41,7 @@ export default function SignIn({ signIn }: Readonly<{ signIn: SignInProps }>) {
             <Form action="/interaction/login" method="post" className="flex flex-col gap-6">
                 {({ processing }) => (
                     <>
+                        <CsrfField />
                         <input type="hidden" name="challenge" value={signIn.challenge} />
                         <ChoiceField
                             legend={t.legend}
