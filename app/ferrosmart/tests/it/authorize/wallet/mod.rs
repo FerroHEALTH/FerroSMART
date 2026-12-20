@@ -149,11 +149,12 @@ impl Wallet {
         table: impl FnOnce(&Pki, &std::path::Path) -> String,
         resource_extra: &str,
     ) -> Self {
-        Self::start_keyed(Pki::new(), Holder::new(), table, resource_extra).await
+        Self::start_keyed(Pki::new(), Holder::new(), table, resource_extra, false).await
     }
 
+    // TODO(#1291): every case takes the UI once the pages go.
     /// Starts FerroSMART as [`Wallet::start_at`] does, over the certificates
-    /// `pki` and the holder's key `holder`.
+    /// `pki` and the holder's key `holder`, with the UI when `interacting`.
     #[expect(
         clippy::disallowed_types,
         reason = "the test's fixtures and wire assertions are JSON"
@@ -163,6 +164,7 @@ impl Wallet {
         holder: Holder,
         table: impl FnOnce(&Pki, &std::path::Path) -> String,
         resource_extra: &str,
+        interacting: bool,
     ) -> Self {
         let provider = Provider::start().await;
         let status = MockServer::start().await;
@@ -183,14 +185,20 @@ impl Wallet {
         let keys = Keys::new();
         let dir = keys.dir.path();
         let database = Database::create().await;
+        let ui = interface(&keys, crate::authorize::SCOPE, RESOURCE);
         let base = format!("{}/fhir", fhir.uri());
         let resource = format!(
             "[[ferrosmart.resource]]\nbase = {base:?}\n\
              [[ferrosmart.resource.fhir_user_lookup]]\nresource_type = \"Patient\"\n\
              claim = \"personal_administrative_number\"\nsystem = {BSN:?}\n{resource_extra}"
         );
+        let (interaction, interface) = if interacting {
+            (crate::interface::INTERACTION, ui.ui.clients(&resource))
+        } else {
+            ("", String::new())
+        };
         let text = format!(
-            "[ferrosmart]\nissuer = {ISSUER:?}\n[ferrosmart.database]\nurl = {database:?}\n\
+            "[ferrosmart]\nissuer = {ISSUER:?}\n{interaction}[ferrosmart.database]\nurl = {database:?}\n\
              {resource}\
              [[ferrosmart.upstream]]\nname = \"wallet\"\nlabel = \"EUDI Wallet\"\n\
              [ferrosmart.upstream.openid4vp]\naccess_certificate_file = {access}\n\
@@ -198,7 +206,7 @@ impl Wallet {
              {table}\
              [[client]]\nclient_id = \"app\"\nclient_name = \"Synthetic App\"\ntoken_endpoint_auth_method = \"none\"\n\
              redirect_uris = [{REDIRECT:?}]\ngrant_types = [\"authorization_code\"]\n\
-             {listing}scope = [\"openid\", \"fhirUser\"]\n",
+             {listing}scope = [\"openid\", \"fhirUser\"]\n{interface}",
             database = secrecy::ExposeSecret::expose_secret(&database.url),
             access = written(dir, "access.pem", &pki.access.pem),
             access_key = written(dir, "access-key.pem", &pki.access.key.serialize_pem()),
@@ -222,7 +230,7 @@ impl Wallet {
                 provider,
                 store,
                 database,
-                ui: interface(&keys, crate::authorize::SCOPE, RESOURCE),
+                ui,
                 _keys: keys,
                 settings,
                 clients,
@@ -238,6 +246,23 @@ impl Wallet {
     /// Starts FerroSMART with one wallet entry.
     async fn start() -> Self {
         Self::start_with("").await
+    }
+
+    /// Starts FerroSMART with one wallet entry and the UI.
+    async fn start_interacting() -> Self {
+        Self::start_keyed(
+            Pki::new(),
+            Holder::new(),
+            |pki, dir| {
+                format!(
+                    "issuer_anchor_files = [{}]\n",
+                    written(dir, "pid-root.pem", &pki.pid_root.pem)
+                )
+            },
+            "",
+            true,
+        )
+        .await
     }
 
     /// Returns the FHIR base the app asks for.
@@ -537,6 +562,7 @@ async fn a_pid_whose_every_key_is_ml_dsa_65_logs_the_person_in() {
             )
         },
         "",
+        false,
     )
     .await;
     let uri = format!("{}/status/1", wallet.status.uri());
@@ -759,7 +785,7 @@ async fn a_wallet_entry_never_asks_for_the_portrait() {
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn the_portrait_is_never_asked_for_kept_or_forwarded() {
-    let wallet = Wallet::start().await;
+    let wallet = Wallet::start_interacting().await;
     let begun = wallet.begin().await;
     let query = begun.object["dcql_query"].to_string();
     assert!(
@@ -775,7 +801,8 @@ async fn the_portrait_is_never_asked_for_kept_or_forwarded() {
     assert_eq!(StatusCode::OK, status, "{body}");
     let (status, headers, page) = wallet.come_back(&body, Some(&begun.cookie)).await;
     assert_eq!(StatusCode::SEE_OTHER, status, "{page}");
-    assert_eq!("/consent", location(&headers).path());
+    let back = location(&headers);
+    assert_eq!("/consent", back.path(), "on to the consent step");
     let pending = wallet
         .smart
         .store
@@ -792,40 +819,20 @@ async fn the_portrait_is_never_asked_for_kept_or_forwarded() {
     let recorded = serde_json::to_string(&records(&wallet.smart.store).await).expect("JSON");
     assert!(!recorded.contains(PORTRAIT), "never recorded: {recorded}");
 
-    let (status, _, page) = wallet.smart.get("/consent", Some(&begun.cookie)).await;
-    assert_eq!(StatusCode::OK, status, "{page}");
-    assert!(!page.contains(PORTRAIT), "never drawn: {page}");
-    let token = page
-        .split("name=\"form_token\" value=\"")
-        .nth(1)
-        .and_then(|rest| rest.split('"').next())
-        .expect("a form token")
-        .to_owned();
-    let (status, headers, _) = wallet
+    let challenge = wallet.smart.challenged(&begun.cookie, &back).await;
+    let shown = wallet.smart.shown(&challenge).await;
+    assert!(
+        !shown.to_string().contains(PORTRAIT),
+        "never shown: {shown}"
+    );
+    let back = wallet
         .smart
-        .post(
-            "/consent",
-            &[
-                ("form_token", &token),
-                ("decision", "approve"),
-                ("scope", "openid"),
-                ("scope", "fhirUser"),
-            ],
-            Some(&begun.cookie),
+        .accept(
+            (&begun.cookie, &challenge),
+            &json!({ "scope": "openid fhirUser" }),
         )
         .await;
-    assert_eq!(StatusCode::SEE_OTHER, status);
-    let code = param(&location(&headers), "code").expect("a code");
-    let exchange = [
-        ("grant_type", "authorization_code"),
-        ("code", code.as_str()),
-        ("redirect_uri", REDIRECT),
-        ("code_verifier", VERIFIER),
-        ("client_id", "app"),
-    ];
-    let (status, _, body) = wallet.smart.post("/token", &exchange, None).await;
-    assert_eq!(StatusCode::OK, status, "{body}");
-    let tokens: Value = serde_json::from_str(&body).expect("JSON");
+    let tokens = wallet.smart.redeem(&back).await;
     for name in ["id_token", "access_token"] {
         let token = tokens[name].as_str().expect("a token");
         let claims: Value = jsonwebtoken::dangerous::insecure_decode_claims(token).expect("claims");
