@@ -242,7 +242,7 @@ FerroSMART never takes it as who the person is.
 
 When a request fails in the browser, such as a form that does not hold or
 a person no role grants a scope to, FerroSMART sends the browser to your
-UI with a challenge of kind `error` in place of its own error page:
+UI with a challenge of kind `error`:
 
 ```json
 {
