@@ -72,7 +72,7 @@ done
 ZITADEL_FHIR_USER_SIGNING_KEY_FILE="$LANE_DIR/out/target-signing-key" \
   "$root/target/debug/zitadel-fhir-user" > "$LANE_DIR/zitadel-fhir-user.log" 2>&1 &
 target=$!
-trap 'kill "$target" "${smart:-}" "${console_pid:-}" 2> /dev/null || true; docker rm -f ferrosmart-zitadel > /dev/null 2>&1 || true' EXIT
+trap 'kill "$target" "${smart:-}" "${console_pid:-}" "${console_ssr_pid:-}" 2> /dev/null || true; docker rm -f ferrosmart-zitadel > /dev/null 2>&1 || true' EXIT
 
 ZITADEL_API=http://localhost:8280 ADMIN_PAT_FILE="$LANE_DIR/zitadel/admin.pat" \
   USER_PASSWORD_FILE="$LANE_DIR/password" FERROSMART_ISSUER=http://localhost:8080 \

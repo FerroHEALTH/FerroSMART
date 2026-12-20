@@ -273,7 +273,7 @@ wait_for() {
 
 stop() {
   local name
-  kill "${smart:-}" "${console_pid:-}" 2> /dev/null || true
+  kill "${smart:-}" "${console_pid:-}" "${console_ssr_pid:-}" 2> /dev/null || true
   for name in "${containers[@]}"; do
     docker logs "$name" > "$LANE_DIR/$name.log" 2>&1 || true
     docker rm -f -v "$name" > /dev/null 2>&1 || true

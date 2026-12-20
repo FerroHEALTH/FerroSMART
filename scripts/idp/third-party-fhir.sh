@@ -62,7 +62,7 @@ pinned_image() {
 }
 
 stop() {
-  kill "${smart:-}" "${console_pid:-}" 2> /dev/null || true
+  kill "${smart:-}" "${console_pid:-}" "${console_ssr_pid:-}" 2> /dev/null || true
   for name in ferrosmart-third-party-envoy ferrosmart-third-party-apisix ferrosmart-third-party-fhir \
     ferrosmart-third-party-keycloak; do
     docker logs "$name" > "$LANE_DIR/$name.log" 2>&1 || true

@@ -9,15 +9,20 @@
 #   console_client DIR          writes DIR/console_key.pem, a P-256 key made
 #                               for the run, and DIR/console.json, the
 #                               console's client for `ferrosmart client apply`
-#   console_start DIR ISSUER    starts the console for the FerroSMART at
-#                               ISSUER, logging to DIR/console.log, sets
-#                               console_pid and waits for its GET /up
+#   console_start DIR ISSUER    starts the console's SSR server, logging to
+#                               DIR/console-ssr.log, and the console for the
+#                               FerroSMART at ISSUER, logging to
+#                               DIR/console.log, sets console_pid and
+#                               console_ssr_pid and waits for each to answer
 #
 # and adds `${console_sets[@]}` to FerroSMART's arguments, the
 # `[ferrosmart.interaction]` that names the console. The console listens on
-# 127.0.0.1:CONSOLE_PORT (8081 unless set). It expects a built
-# `target/debug/ferrosmart-console`, the console's pages built into
-# app/ferrosmart-console/public/ (npm run build there), openssl and curl;
+# 127.0.0.1:CONSOLE_PORT (8081 unless set) and renders every page through
+# its SSR server on 127.0.0.1:13714, so a browser that runs no script gets
+# each form (docs/architecture.md §13.34). It expects a built
+# `target/debug/ferrosmart-console`, the console's pages and SSR bundle
+# built into app/ferrosmart-console/ (npm run build:ssr there), node,
+# openssl and curl;
 # SSL_CERT_FILE names a private root the console trusts the issuer under.
 # No specification governs the lane: our own design.
 
@@ -50,13 +55,25 @@ JSON
 
 console_start() {
   local dir="$1" issuer="$2" console="$console_root/app/ferrosmart-console"
-  [[ -f "$console/public/build/manifest.json" ]] || {
-    echo "console: the console's pages are not built (npm run build in app/ferrosmart-console)" >&2
+  [[ -f "$console/public/build/manifest.json" && -f "$console/bootstrap/ssr/app.js" ]] || {
+    echo "console: the console's pages are not built (npm run build:ssr in app/ferrosmart-console)" >&2
+    return 1
+  }
+  node "$console/bootstrap/ssr/app.js" > "$dir/console-ssr.log" 2>&1 &
+  console_ssr_pid=$!
+  local ssr_up=false
+  for _ in $(seq 1 30); do
+    curl -fsS -o /dev/null http://127.0.0.1:13714/health && { ssr_up=true; break; }
+    kill -0 "$console_ssr_pid" 2> /dev/null || break
+    sleep 1
+  done
+  [[ "$ssr_up" = true ]] || {
+    echo "console: the SSR server did not answer GET /health ($dir/console-ssr.log)" >&2
     return 1
   }
   (
     cd "$console" || exit
-    APP_ENV=production APP_DEBUG=false APP_URL="$console_url" \
+    APP_ENV=production APP_DEBUG=false INERTIA_SSR=true APP_URL="$console_url" \
       APP_KEY="base64:$(openssl rand -base64 32)" \
       SERVER_HOST=127.0.0.1 SERVER_PORT="$console_port" OTEL_SDK_DISABLED=true \
       FERROSMART_CONSOLE__FERROSMART__ISSUER="$issuer" \

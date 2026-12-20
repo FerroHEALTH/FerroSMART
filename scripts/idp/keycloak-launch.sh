@@ -53,7 +53,7 @@ console_client "$LANE_DIR"
 "${ferrosmart[@]}" client apply "$example/example-app.json" "$LANE_DIR/console.json"
 "${ferrosmart[@]}" serve > "$LANE_DIR/ferrosmart-keycloak.log" 2>&1 &
 smart=$!
-trap 'kill "$smart" "${console_pid:-}" 2> /dev/null || true; docker rm -f ferrosmart-keycloak > /dev/null 2>&1 || true' EXIT
+trap 'kill "$smart" "${console_pid:-}" "${console_ssr_pid:-}" 2> /dev/null || true; docker rm -f ferrosmart-keycloak > /dev/null 2>&1 || true' EXIT
 for _ in $(seq 1 30); do
   curl -fsS -o /dev/null http://localhost:8080/.well-known/smart-configuration && break
   sleep 1
