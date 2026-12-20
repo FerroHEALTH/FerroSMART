@@ -31,6 +31,7 @@ use serde_json::{Map, Value};
 use crate::audit::{Event, Happening};
 use crate::authorize::{random, sha256};
 use crate::clients::{AuthMethod, Client, GrantType};
+use crate::config::settings::same_url;
 use crate::form::Params;
 use crate::server::AppState;
 use crate::store::Code;
@@ -439,15 +440,16 @@ fn reachable(state: &AppState, audience: &str, named: &str) -> Result<String, Re
         .settings()
         .pairings
         .get(audience)
-        .is_some_and(|pairing| pairing.fhir_base == named);
-    if named == audience || paired {
-        Ok(named.to_owned())
-    } else {
-        Err(Refusal {
+        .map(|pairing| pairing.fhir_base.as_str());
+    [Some(audience), paired]
+        .into_iter()
+        .flatten()
+        .find(|base| same_url(base, named))
+        .map(str::to_owned)
+        .ok_or(Refusal {
             error: "invalid_target",
             description: "the grant does not reach the resource",
         })
-    }
 }
 
 /// Returns the scopes of `scope` a resource server of one kind takes: every

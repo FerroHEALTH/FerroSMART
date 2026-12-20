@@ -1007,3 +1007,45 @@ fn a_backend_client_outside_the_asymmetric_profile_is_refused() {
         }
     }
 }
+
+// NOTE: RFC 3986 §6.2.3, a base without a path is the same URL with and
+// without its closing slash, so writing both configures one base twice.
+#[test]
+fn a_base_without_a_path_resolves_in_either_spelling_and_is_refused_twice() {
+    let keys = Keys::new();
+    let with = |bases: &[&str]| {
+        let tables = bases
+            .iter()
+            .map(|base| format!("[[ferrosmart.resource]]\nbase = {base:?}\n"))
+            .collect::<Vec<_>>()
+            .concat();
+        config(
+            &format!("[ferrosmart]\nissuer = \"https://smart.example.org\"\n{tables}"),
+            &keys,
+        )
+        .resolve()
+        .map_err(Box::new)
+    };
+    for base in ["https://ehr.example.org", "https://ehr.example.org/"] {
+        let settings = with(&[base]).expect("resolves");
+        assert_eq!(vec![base.to_owned()], settings.resources, "kept as written");
+    }
+    for twice in [
+        ["https://ehr.example.org", "https://ehr.example.org/"],
+        ["https://EHR.example.org:443/", "https://ehr.example.org"],
+    ] {
+        let answer = with(&twice).map(|_| ()).map_err(|error| *error);
+        assert!(
+            matches!(
+                answer,
+                Err(Error::Resource {
+                    rule: "a base is configured twice"
+                })
+            ),
+            "{twice:?}"
+        );
+    }
+    let distinct = with(&["https://ehr.example.org", "https://ehr.example.org/fhir"])
+        .expect("a path makes another base");
+    assert_eq!(2, distinct.resources.len());
+}
