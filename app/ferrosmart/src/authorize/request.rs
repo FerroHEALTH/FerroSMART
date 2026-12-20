@@ -135,7 +135,8 @@ async fn pushed_request(state: &AppState, sent: &Params) -> Result<Params, Box<R
         .map_err(|_repeated| Box::new(pages::fault(state, Fault::BadRequest)))
 }
 
-/// Returns the resource server the request names for `client`.
+/// Returns the resource server the request names for `client`, spelled as
+/// it is configured.
 fn audience<'a>(state: &'a AppState, client: &Client, params: &Params) -> Result<&'a str, Denial> {
     // NOTE: SMART App Launch 2.2.0, `aud` is required of the app and `resource` MAY
     // be its synonym; with one base configured a missing one defaults to it (#670).
@@ -144,8 +145,8 @@ fn audience<'a>(state: &'a AppState, client: &Client, params: &Params) -> Result
         params.get("aud").or_else(|| params.get("resource")),
         resources.as_slice(),
     ) {
-        (Some(aud), _) => resources.iter().find(|base| base.as_str() == aud),
-        (None, [only]) => Some(only),
+        (Some(aud), _) => crate::config::settings::base_named(resources, aud),
+        (None, [only]) => Some(only.as_str()),
         (None, _) => None,
     }
     .ok_or(Denial::request(

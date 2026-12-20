@@ -71,6 +71,36 @@ async fn backend(server: &Server, resource: Option<&str>) -> Answer {
     server.post("/token", &form, None).await
 }
 
+/// Returns the path of an authorization request of `app` naming `aud`.
+fn authorize_path(aud: &str) -> String {
+    let query = url::form_urlencoded::Serializer::new(String::new())
+        .extend_pairs([
+            ("response_type", "code"),
+            ("client_id", "app"),
+            ("redirect_uri", "https://app.example.org/callback"),
+            ("state", "synthetic-state"),
+            (
+                "code_challenge",
+                "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+            ),
+            ("code_challenge_method", "S256"),
+            ("scope", "openid"),
+            ("aud", aud),
+        ])
+        .finish();
+    format!("/authorize?{query}")
+}
+
+/// Returns the `error` parameter of the redirect in `headers`, if any.
+fn redirected_error(headers: &http::HeaderMap) -> Option<String> {
+    let location = headers.get(header::LOCATION)?.to_str().ok()?;
+    url::Url::parse(location)
+        .ok()?
+        .query_pairs()
+        .find(|(name, _)| name == "error")
+        .map(|(_, value)| value.into_owned())
+}
+
 /// Returns the `error` of a token endpoint answer.
 #[expect(
     clippy::disallowed_types,
@@ -135,34 +165,20 @@ async fn a_backend_token_names_only_a_base_the_client_lists() {
 #[tokio::test]
 async fn an_authorization_request_names_only_a_base_the_client_lists() {
     let server = two_servers().await;
-    let path = |aud: &str| {
-        let query = url::form_urlencoded::Serializer::new(String::new())
-            .extend_pairs([
-                ("response_type", "code"),
-                ("client_id", "app"),
-                ("redirect_uri", "https://app.example.org/callback"),
-                ("state", "synthetic-state"),
-                (
-                    "code_challenge",
-                    "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
-                ),
-                ("code_challenge_method", "S256"),
-                ("scope", "openid"),
-                ("aud", aud),
-            ])
-            .finish();
-        format!("/authorize?{query}")
-    };
     let refused = |headers: &http::HeaderMap| {
         headers
             .get(header::LOCATION)
             .and_then(|value| value.to_str().ok())
             .is_some_and(|location| location.contains("error=invalid_target"))
     };
-    let (_, headers, _) = server.call(Method::GET, &path(OTHER), None, None).await;
+    let (_, headers, _) = server
+        .call(Method::GET, &authorize_path(OTHER), None, None)
+        .await;
     assert!(!refused(&headers), "a listed base: {headers:?}");
     narrow(&server, "app", &[RESOURCE]).await;
-    let (status, headers, _) = server.call(Method::GET, &path(OTHER), None, None).await;
+    let (status, headers, _) = server
+        .call(Method::GET, &authorize_path(OTHER), None, None)
+        .await;
     assert_eq!(StatusCode::SEE_OTHER, status);
     assert!(refused(&headers), "RFC 8707 §2: {headers:?}");
     server.stop().await;
@@ -251,4 +267,61 @@ async fn the_admin_api_refuses_a_base_no_resource_table_configures() {
     assert_eq!(StatusCode::BAD_REQUEST, status);
     assert_eq!(json!("invalid_client_metadata"), body["error"]);
     server.stop().await;
+}
+
+/// A FHIR server whose base has no path.
+const ROOT: &str = "https://fhir.example.org";
+
+// NOTE: RFC 3986 §6.2.3, a base without a path is the same URL with and without
+// its closing slash; the token names it as configured (FerroHEALTH/FerroSMART#1272).
+#[tokio::test]
+async fn a_base_without_a_path_is_named_with_or_without_its_closing_slash() {
+    let spellings = [ROOT.to_owned(), format!("{ROOT}/")];
+    for configured in &spellings {
+        let server =
+            Server::start_with(&format!("[[ferrosmart.resource]]\nbase = {configured:?}\n")).await;
+        for named in &spellings {
+            let answer = backend(&server, Some(named)).await;
+            assert_eq!(
+                StatusCode::OK,
+                answer.0,
+                "{configured} named as {named}: {:?}",
+                answer.2
+            );
+            let token = answer.2["access_token"].as_str().expect("a token");
+            assert_eq!(
+                json!(configured),
+                crate::support::claims(token)["aud"],
+                "the configured spelling is the audience: {named}"
+            );
+            let (_, headers, _) = server
+                .call(Method::GET, &authorize_path(named), None, None)
+                .await;
+            assert_eq!(
+                None,
+                redirected_error(&headers),
+                "{configured} named as {named}"
+            );
+        }
+        for other in [
+            format!("{ROOT}/fhir"),
+            String::from("http://fhir.example.org/"),
+            String::from("https://fhir.example.org:8443/"),
+        ] {
+            assert_eq!(
+                json!("invalid_target"),
+                error(&backend(&server, Some(&other)).await),
+                "{other} is another server"
+            );
+            let (_, headers, _) = server
+                .call(Method::GET, &authorize_path(&other), None, None)
+                .await;
+            assert_eq!(
+                Some(String::from("invalid_request")),
+                redirected_error(&headers),
+                "{other} is another server"
+            );
+        }
+        server.stop().await;
+    }
 }
