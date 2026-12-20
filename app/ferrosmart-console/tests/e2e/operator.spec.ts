@@ -20,6 +20,24 @@ test('the overview', async ({ page }) => {
     await capture(page, 'overview');
 });
 
+test('the audit trail', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/audit');
+    await expect(page.getByRole('heading', { level: 1, name: 'Audit trail' })).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'Consent remembered' })).toBeVisible();
+    await expect(page.getByText('Ward Board').filter({ visible: true }).first()).toBeVisible();
+    await capture(page, 'audit');
+});
+
+test('an audit event', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/audit/5518');
+    await expect(page.getByRole('heading', { level: 1, name: 'Grant revoked' })).toBeVisible();
+    await expect(page.getByText('192.0.2.17')).toBeVisible();
+    await expect(page.getByText('G-8172')).toBeVisible();
+    await capture(page, 'audit-event');
+});
+
 test('the operator menu', async ({ page }, info) => {
     test.skip(info.project.name === 'phone', 'the phone draws the menu in the sidebar sheet');
     await signIn(page);

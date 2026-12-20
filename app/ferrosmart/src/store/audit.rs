@@ -54,6 +54,23 @@ pub struct AuditQuery {
     pub limit: i64,
 }
 
+impl AuditQuery {
+    /// Returns each filter the query names, with its value, in the order
+    /// a link writes them.
+    pub fn filters(&self) -> impl Iterator<Item = (&'static str, &str)> {
+        [
+            ("subject", &self.subject),
+            ("client", &self.client),
+            ("event", &self.event),
+            ("outcome", &self.outcome),
+            ("since", &self.since),
+            ("until", &self.until),
+        ]
+        .into_iter()
+        .filter_map(|(name, value)| value.as_deref().map(|value| (name, value)))
+    }
+}
+
 /// Where a page of records ends: the last record's time, in microseconds
 /// since the epoch, and its sequence number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -118,30 +135,19 @@ impl Store {
     /// # Errors
     /// Returns [`StoreError::Database`] when the statement fails.
     pub async fn audit_page(&self, query: &AuditQuery) -> Result<AuditPage, StoreError> {
-        let rows = sqlx::query(
-            "SELECT document, seq, (extract(epoch FROM recorded_at) * 1000000)::bigint AS micros \
-             FROM audit_record \
-             WHERE ($1::text IS NULL OR subject = $1) \
-               AND ($2::timestamptz IS NULL OR recorded_at >= $2::timestamptz) \
-               AND ($3::timestamptz IS NULL OR recorded_at < $3::timestamptz) \
-               AND ($4::text IS NULL OR client_id = $4) \
-               AND ($5::text IS NULL OR kind = $5) \
-               AND ($6::text IS NULL OR outcome = $6) \
-               AND ($7::bigint IS NULL OR (recorded_at, seq) < \
+        let statement = format!(
+            "SELECT r.document, r.seq, (extract(epoch FROM r.recorded_at) * 1000000)::bigint AS micros \
+             FROM audit_record r {FILTER} \
+               AND ($7::bigint IS NULL OR (r.recorded_at, r.seq) < \
                  ('epoch'::timestamptz + $7::bigint * interval '1 microsecond', $8::bigint)) \
-             ORDER BY recorded_at DESC, seq DESC LIMIT $9",
-        )
-        .bind(query.subject.as_deref())
-        .bind(query.since.as_deref())
-        .bind(query.until.as_deref())
-        .bind(query.client.as_deref())
-        .bind(query.event.as_deref())
-        .bind(query.outcome.as_deref())
-        .bind(query.after.map(|cursor| cursor.micros))
-        .bind(query.after.map(|cursor| cursor.seq))
-        .bind(query.limit.saturating_add(1))
-        .fetch_all(&self.pool)
-        .await?;
+             ORDER BY r.recorded_at DESC, r.seq DESC LIMIT $9"
+        );
+        let rows = filtered(statement, query)
+            .bind(query.after.map(|cursor| cursor.micros))
+            .bind(query.after.map(|cursor| cursor.seq))
+            .bind(query.limit.saturating_add(1))
+            .fetch_all(&self.pool)
+            .await?;
         let mut records = Vec::with_capacity(rows.len());
         let mut last = None;
         let mut more = false;
@@ -240,4 +246,147 @@ pub(crate) async fn insert(
     .execute(&mut **tx)
     .await?;
     Ok(())
+}
+
+/// One record as the admin API lists it.
+#[derive(Debug, Clone)]
+pub struct AuditEntry {
+    /// The record's sequence number, its id.
+    pub seq: i64,
+    /// When the action ended, in seconds since the epoch.
+    pub recorded_at: i64,
+    /// What was recorded, such as `token` or `login`.
+    pub kind: String,
+    /// The `AuditEvent.outcome` code.
+    pub outcome: String,
+    /// The person the record names, by their pairwise subject.
+    pub subject: Option<String>,
+    /// The client the record names.
+    pub client_id: Option<String>,
+    /// The name the client is registered under, while it is registered.
+    pub client_name: Option<String>,
+}
+
+/// One page of records by position, newest first, with how many match.
+#[derive(Debug, Clone)]
+pub struct AuditWindow {
+    /// How many records match, on every page.
+    pub total: i64,
+    /// The records of the page.
+    pub entries: Vec<AuditEntry>,
+}
+
+/// One record with its `AuditEvent` and where the feed took it.
+#[derive(Debug, Clone)]
+pub struct AuditRecord {
+    /// The record.
+    pub entry: AuditEntry,
+    /// The `AuditEvent`.
+    pub document: Value,
+    /// When the Audit Record Repository took it, in seconds since the epoch.
+    pub delivered_at: Option<i64>,
+    /// When the Audit Record Repository refused it, in seconds since the
+    /// epoch.
+    pub refused_at: Option<i64>,
+}
+
+/// The columns of an [`AuditEntry`], over `audit_record r` joined to
+/// `client c`.
+const ENTRY_COLUMNS: &str = "r.seq, floor(extract(epoch FROM r.recorded_at))::bigint AS recorded_at, \
+     r.kind, r.outcome, r.subject, r.client_id, c.client_name";
+
+/// Reads the [`AuditEntry`] of `row`.
+fn entry(row: &sqlx::postgres::PgRow) -> Result<AuditEntry, sqlx::Error> {
+    Ok(AuditEntry {
+        seq: row.try_get("seq")?,
+        recorded_at: row.try_get("recorded_at")?,
+        kind: row.try_get("kind")?,
+        outcome: row.try_get("outcome")?,
+        subject: row.try_get("subject")?,
+        client_id: row.try_get("client_id")?,
+        client_name: row.try_get("client_name")?,
+    })
+}
+
+impl Store {
+    /// Returns the records `query` asks for from position `offset` on,
+    /// newest first, with how many match. The cursor of `query` is not
+    /// read.
+    ///
+    /// # Errors
+    /// Returns [`StoreError::Database`] when a statement fails.
+    pub async fn audit_window(
+        &self,
+        query: &AuditQuery,
+        offset: i64,
+    ) -> Result<AuditWindow, StoreError> {
+        let counted = format!("SELECT count(*) AS total FROM audit_record r {FILTER}");
+        let listed = format!(
+            "SELECT {ENTRY_COLUMNS} FROM audit_record r \
+             LEFT JOIN client c ON c.client_id = r.client_id {FILTER} \
+             ORDER BY r.recorded_at DESC, r.seq DESC LIMIT $7 OFFSET $8"
+        );
+        let (total, rows) = tokio::try_join!(
+            filtered(counted, query).fetch_one(&self.pool),
+            filtered(listed, query)
+                .bind(query.limit)
+                .bind(offset)
+                .fetch_all(&self.pool),
+        )?;
+        let entries = rows.iter().map(entry).collect::<Result<_, _>>()?;
+        Ok(AuditWindow {
+            total: total.try_get("total")?,
+            entries,
+        })
+    }
+
+    /// Returns the record `seq` with its `AuditEvent`, or none.
+    ///
+    /// # Errors
+    /// Returns [`StoreError::Database`] when the statement fails.
+    pub async fn audit_record(&self, seq: i64) -> Result<Option<AuditRecord>, StoreError> {
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+            "SELECT {ENTRY_COLUMNS}, r.document, \
+             floor(extract(epoch FROM r.delivered_at))::bigint AS delivered_at, \
+             floor(extract(epoch FROM r.refused_at))::bigint AS refused_at \
+             FROM audit_record r LEFT JOIN client c ON c.client_id = r.client_id \
+             WHERE r.seq = $1"
+        )))
+        .bind(seq)
+        .fetch_optional(&self.pool)
+        .await?;
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        Ok(Some(AuditRecord {
+            entry: entry(&row)?,
+            document: row.try_get("document")?,
+            delivered_at: row.try_get("delivered_at")?,
+            refused_at: row.try_get("refused_at")?,
+        }))
+    }
+}
+
+/// The filters of an [`AuditQuery`] over `audit_record r`, its parameters
+/// `$1` to `$6` as [`filtered`] binds them.
+const FILTER: &str = "WHERE ($1::text IS NULL OR r.subject = $1) \
+     AND ($2::timestamptz IS NULL OR r.recorded_at >= $2::timestamptz) \
+     AND ($3::timestamptz IS NULL OR r.recorded_at < $3::timestamptz) \
+     AND ($4::text IS NULL OR r.client_id = $4) \
+     AND ($5::text IS NULL OR r.kind = $5) \
+     AND ($6::text IS NULL OR r.outcome = $6)";
+
+/// Returns `statement` with the filters of `query` bound as [`FILTER`]
+/// reads them.
+fn filtered(
+    statement: String,
+    query: &AuditQuery,
+) -> sqlx::query::Query<'_, sqlx::Postgres, sqlx::postgres::PgArguments> {
+    sqlx::query(sqlx::AssertSqlSafe(statement))
+        .bind(query.subject.as_deref())
+        .bind(query.since.as_deref())
+        .bind(query.until.as_deref())
+        .bind(query.client.as_deref())
+        .bind(query.event.as_deref())
+        .bind(query.outcome.as_deref())
 }

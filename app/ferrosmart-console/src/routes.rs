@@ -10,7 +10,7 @@ use http::Method;
 use laravel::routing::Router;
 
 use crate::http::handlers::{
-    auth, console, ended, errors, interaction, manage, overview, picker, preferences,
+    audit, auth, console, ended, errors, interaction, manage, overview, picker, preferences,
 };
 use crate::http::middleware::signed_in::signed_in;
 use crate::sign_in::{ConsolePages, EXPIRED, SIGN_IN, SIGNED_OUT};
@@ -44,6 +44,8 @@ pub fn web(route: &mut Router) {
     route.get(EXPIRED, auth::expired);
     route.middleware(signed_in).group(|route| {
         route.get("/", overview::show);
+        route.get("/audit", audit::index);
+        route.get("/audit/{id}", audit::show);
         route.get("/help", console::help);
         route.get("/profile", console::profile);
         route.get("/preferences", preferences::show);

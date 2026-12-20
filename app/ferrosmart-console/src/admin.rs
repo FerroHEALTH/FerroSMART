@@ -125,7 +125,7 @@ impl Admin {
         &self.issuer
     }
 
-    /// Reads `GET {issuer}/admin/{segments}` as the operator holding
+    /// Reads `GET {issuer}/admin/{segments}?{query}` as the operator holding
     /// `token`.
     ///
     /// # Errors
@@ -136,10 +136,14 @@ impl Admin {
         &self,
         token: &AccessToken,
         segments: &[&str],
+        query: &[(&str, &str)],
     ) -> Result<T, AdminError> {
         let mut url = self.issuer.clone();
         if let Ok(mut path) = url.path_segments_mut() {
             path.pop_if_empty().push("admin").extend(segments);
+        }
+        if !query.is_empty() {
+            url.query_pairs_mut().extend_pairs(query);
         }
         let response = self
             .http

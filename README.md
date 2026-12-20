@@ -80,8 +80,8 @@ pages and the error pages. Every deployment runs it beside FerroSMART,
 which draws no screen of its own. The same application is the operator
 console: an operator signs in at FerroSMART with `user/admin` and reads the
 overview of sign-ins, grants, tokens, identity providers and signing keys
-from the admin API (13.27). Its pages for apps, people, policy and the audit
-trail are planned.
+and the audit trail from the admin API (13.27). Its pages for apps, people
+and policy are planned.
 
 #### Identity providers
 

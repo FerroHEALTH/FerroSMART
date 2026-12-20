@@ -112,7 +112,7 @@ pub fn configure(site: Site, issuer: &url::Url, services: Services) -> Applicati
             logging.continue_incoming_traces(false);
         })
         .with_middleware({
-            let shared = HandleInertiaRequests { site };
+            let shared = HandleInertiaRequests { site: site.clone() };
             move |middleware, config| {
                 middleware.append(policy.for_debug(config.app.debug));
                 middleware.append(privacy_headers);
@@ -129,5 +129,6 @@ pub fn configure(site: Site, issuer: &url::Url, services: Services) -> Applicati
         .with_services(move |app| {
             app.instance(interaction);
             app.instance(admin);
+            app.instance(site);
         })
 }

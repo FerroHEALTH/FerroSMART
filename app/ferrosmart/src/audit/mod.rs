@@ -227,6 +227,9 @@ impl Audit {
 /// (`docs/architecture.md` §13.2).
 pub const OWN_EVENTS: &str = "urn:ferrosmart:audit-event";
 
+/// DICOM `110101` Audit Log Used (DICOM PS3.15 A.5.3.2).
+pub const AUDIT_LOG_USED: Coded = Coded::fixed(DCM, "110101", "Audit Log Used");
+
 /// DICOM `110113` Security Alert (DICOM PS3.15 A.5.3.11).
 pub const SECURITY_ALERT: Coded = Coded::fixed(DCM, "110113", "Security Alert");
 
@@ -308,6 +311,9 @@ pub enum Event {
     /// An external UI's decision refused: a scope outside the offer, or a
     /// remembered consent the client may not have.
     InteractionRefused,
+    /// The audit records read through the admin API (DICOM PS3.15 A.5.3.2,
+    /// Audit Log Used).
+    AuditLogUsed,
 }
 
 impl Event {
@@ -343,6 +349,7 @@ impl Event {
             Self::InteractionAccepted => "interaction-accepted",
             Self::InteractionRejected => "interaction-rejected",
             Self::InteractionRefused => "interaction-refused",
+            Self::AuditLogUsed => "audit-log-used",
         }
     }
 
@@ -385,16 +392,19 @@ impl Event {
             Self::InteractionAccepted => "Interaction accepted",
             Self::InteractionRejected => "Interaction rejected",
             Self::InteractionRefused => "Interaction decision refused",
+            Self::AuditLogUsed => "Audit log used",
         }
     }
 
     /// The `type`, the subtypes and the `action` the record takes: DICOM
     /// User Authentication with `110123` Logout for a session end (DICOM
-    /// PS3.15 A.5.3.12), and DICOM User Authentication or Security Alert
-    /// with an [`OWN_EVENTS`] subtype for the rest.
+    /// PS3.15 A.5.3.12), DICOM Audit Log Used with action `R` for a read of
+    /// the records (DICOM PS3.15 A.5.3.2), and DICOM User Authentication or
+    /// Security Alert with an [`OWN_EVENTS`] subtype for the rest.
     fn kind(self) -> (Coded, Vec<Coded>, &'static str) {
         let own = Coded::fixed(OWN_EVENTS, self.code(), self.display());
         match self {
+            Self::AuditLogUsed => (AUDIT_LOG_USED, vec![own], "R"),
             Self::SessionEnded | Self::LoggedOut => (USER_AUTHENTICATION, vec![LOGOUT, own], "E"),
             Self::CodeIssued | Self::LaunchRegistered | Self::PickerToken => {
                 (USER_AUTHENTICATION, vec![own], "C")

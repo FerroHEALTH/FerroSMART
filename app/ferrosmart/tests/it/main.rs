@@ -10,6 +10,7 @@
 )]
 
 mod admin;
+mod admin_audit;
 mod admin_overview;
 mod admin_subjects;
 mod audit;

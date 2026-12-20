@@ -4,6 +4,7 @@
 //! The console's handlers, one module per page group: the pages of an
 //! authorization, and the operator's pages behind a sign-in.
 
+pub mod audit;
 pub mod auth;
 pub mod console;
 pub mod ended;

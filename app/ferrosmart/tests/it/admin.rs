@@ -744,7 +744,7 @@ async fn the_key_ring_lists_each_public_key_with_its_state() {
 }
 
 /// The admin routes the operator console reads.
-const READS: [&str; 7] = [
+const READS: [&str; 9] = [
     "/admin/clients",
     "/admin/keys",
     "/admin/overview",
@@ -752,6 +752,8 @@ const READS: [&str; 7] = [
     "/admin/subjects?upstream=keycloak&sub=someone",
     "/admin/subjects/alice/grants",
     "/admin/clients/app/grants",
+    "/admin/audit",
+    "/admin/audit/1",
 ];
 
 #[tokio::test]

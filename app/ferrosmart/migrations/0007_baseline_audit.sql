@@ -17,5 +17,6 @@ CREATE TABLE audit_record (
 );
 CREATE INDEX audit_record_recorded_at ON audit_record (recorded_at);
 CREATE INDEX audit_record_subject ON audit_record (subject, recorded_at);
+CREATE INDEX audit_record_client ON audit_record (client_id, recorded_at);
 CREATE INDEX audit_record_waiting ON audit_record (seq)
     WHERE delivered_at IS NULL AND refused_at IS NULL;

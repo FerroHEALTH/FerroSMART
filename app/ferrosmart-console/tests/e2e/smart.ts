@@ -308,6 +308,47 @@ function from(points: number, hours: number): string {
     return new Date(Date.now() - (points - 1) * hours * 3_600_000).toISOString();
 }
 
+/** The audit trail's newest records, invented, a few minutes apart before now. */
+const auditEvents = [
+    ['token', '0', 'synthetic-subject-sam', 'ward-board', 'Ward Board'],
+    ['consent-remembered', '0', 'synthetic-subject-sam', 'ward-board', 'Ward Board'],
+    ['login', '0', 'synthetic-subject-sam', 'ward-board', 'Ward Board'],
+    ['grant-revoked', '0', 'synthetic-subject-admin', 'admin', 'Administrator'],
+    ['token', '4', null, 'growth-curves', 'Growth Curves'],
+    ['client-updated', '0', 'synthetic-subject-admin', 'admin', 'Administrator'],
+    ['login', '4', 'synthetic-subject-drew', 'ward-board', 'Ward Board'],
+].map(([event, outcome, subject, clientId, clientName], index) => ({
+    id: 5521 - index,
+    recorded_at: new Date(Date.now() - (index + 1) * 47_000).toISOString(),
+    event,
+    outcome,
+    ...(subject ? { subject } : {}),
+    client_id: clientId,
+    client_name: clientName,
+}));
+
+/** One record of the trail with its AuditEvent, as `GET /admin/audit/{id}` writes it. */
+function auditRecord(id: string): object | null {
+    const entry = auditEvents.find((event) => String(event.id) === id);
+    if (!entry) return null;
+    return {
+        ...entry,
+        delivered_at: new Date(Date.parse(entry.recorded_at) + 1000).toISOString(),
+        document: {
+            resourceType: 'AuditEvent',
+            agent: [{ requestor: true, network: { address: '192.0.2.17', type: '2' } }],
+            entity: [
+                {
+                    detail: [
+                        { type: 'grant', valueString: 'G-8172' },
+                        { type: 'scope', valueString: 'openid fhirUser launch user/Observation.rs' },
+                    ],
+                },
+            ],
+        },
+    };
+}
+
 /** The admin API's answers the overview reads (`docs/architecture.md` 13.27), invented. */
 const admin: Record<string, () => object> = {
     overview: () => ({
@@ -366,6 +407,15 @@ const admin: Record<string, () => object> = {
             },
         ],
     }),
+    clients: () => ({
+        clients: [
+            { client_id: 'ward-board', client_name: 'Ward Board' },
+            { client_id: 'growth-curves', client_name: 'Growth Curves' },
+            { client_id: 'medication-review', client_name: 'Medication Review' },
+            { client_id: 'admin', client_name: 'Administrator' },
+        ],
+    }),
+    audit: () => ({ total: 48920, events: auditEvents }),
     keys: () => ({
         keys: [
             { state: 'active', jwk: { kty: 'RSA', alg: 'RS256', kid: 'rs-2026-12', n: 'AQAB', e: 'AQAB' } },
@@ -407,7 +457,13 @@ function operator(
         response.end();
         return true;
     }
-    const [, first, second] = url.pathname.split('/');
+    const [, first, second, third] = url.pathname.split('/');
+    if (request.method === 'GET' && first === 'admin' && second === 'audit' && third) {
+        const record = request.headers.authorization === `Bearer ${OPERATOR}` ? auditRecord(third) : null;
+        if (record) json(response, 200, record);
+        else json(response, 404, { error: 'not_found' });
+        return true;
+    }
     if (request.method === 'GET' && first === 'admin' && second && admin[second]) {
         if (request.headers.authorization !== `Bearer ${OPERATOR}`) {
             json(response, 401, { error: 'invalid_token' });
