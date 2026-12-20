@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # SPDX-FileCopyrightText: Cadasto B.V.
 # SPDX-License-Identifier: BUSL-1.1
-# The FerroSMART console image: one static binary on distroless Node.js, per
+# The FerroSMART console image: one static binary on Chainguard's Node.js, per
 # platform, with the pages' bundle (public/), the root view
 # (resources/views/) and the server-rendering bundle (bootstrap/ssr/) it
 # serves beside it under /app. Nothing is compiled here. The image runs as
@@ -17,12 +17,16 @@
 # Build from a staged dist/ tree, at the repository root:
 #   docker buildx build -f docker/ferrosmart-console/Dockerfile --platform linux/arm64 .
 
-# distroless Node.js: the Node runtime of app/ferrosmart-console/.node-version's
-# major at /nodejs/bin/node, ca-certificates, tzdata, an /etc/passwd carrying
-# the nonroot user (uid 65532), a /tmp, no shell and no package manager.
-# docs/VERSIONS.md pins it and scripts/checks/versions.sh holds this file to
-# that row. https://github.com/GoogleContainerTools/distroless
-FROM gcr.io/distroless/nodejs26-debian13:nonroot@sha256:1999add58ac3e8267655ac284abb7a518edd4bc39c2d41fa77beb50844421661
+# Chainguard's Node.js on Wolfi: the Node runtime of
+# app/ferrosmart-console/.node-version's major at /usr/bin/node, glibc,
+# ca-certificates, an /etc/passwd carrying the nonroot user (uid 65532) and
+# no package manager. Wolfi ships fixed packages within days, so the pinned
+# digest scans clean where a Debian base carries findings Debian does not fix
+# (FerroHEALTH/FerroSMART#1361); the cost is busybox and npm in the image,
+# which distroless leaves out. docs/VERSIONS.md pins it, scripts/checks/versions.sh
+# holds this file to that row, and Dependabot moves the digest.
+# https://images.chainguard.dev/directory/image/node/overview
+FROM cgr.dev/chainguard/node:latest@sha256:cea8f53ea13b69521f845cf988e06b21c7b29ec7873e4d130706b6541c18b094
 
 # The platform of the manifest being built, set by buildx per platform.
 # https://docs.docker.com/reference/dockerfile/#automatic-platform-args-in-the-global-scope
@@ -59,7 +63,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD ["/usr/local/bin/ferrosmart-console", "healthcheck"]
 
 # Exec form: the binary is PID 1 and receives SIGTERM itself. The SSR
-# container replaces it with /nodejs/bin/node and /app/bootstrap/ssr/app.js.
+# container replaces it with /usr/bin/node and /app/bootstrap/ssr/app.js.
 ENTRYPOINT ["/usr/local/bin/ferrosmart-console"]
 
 # Build-independent labels only. The release lane sets the version, revision
@@ -70,4 +74,4 @@ LABEL org.opencontainers.image.title="FerroSMART Console" \
       org.opencontainers.image.source="https://github.com/FerroHEALTH/FerroSMART" \
       org.opencontainers.image.vendor="Cadasto B.V." \
       org.opencontainers.image.licenses="BUSL-1.1" \
-      org.opencontainers.image.base.name="gcr.io/distroless/nodejs26-debian13:nonroot"
+      org.opencontainers.image.base.name="cgr.dev/chainguard/node:latest"

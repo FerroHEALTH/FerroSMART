@@ -73,9 +73,9 @@ updates:
       prefix: "deps"
 
   - package-ecosystem: "docker"
-    # The FerroSMART images' distroless bases, each pinned by index digest in
-    # its Dockerfile (docker/ferrosmart/Dockerfile on static,
-    # docker/ferrosmart-console/Dockerfile on Node.js) and in its
+    # The FerroSMART images' bases, each pinned by index digest in its
+    # Dockerfile (docker/ferrosmart/Dockerfile on distroless static,
+    # docker/ferrosmart-console/Dockerfile on Chainguard's Node.js) and in its
     # docs/VERSIONS.md row, which scripts/checks/versions.sh holds equal.
     # compose.yaml is not this ecosystem's subject: its FerroSMART tag is the
     # server's version, which the release plan guards, and its PostgreSQL pin
@@ -85,7 +85,7 @@ updates:
       - "/docker/ferrosmart-console"
     # One group, so a single pull request moves both files and their rows.
     groups:
-      distroless:
+      bases:
         patterns: ["*"]
     labels:
       - "dependencies"

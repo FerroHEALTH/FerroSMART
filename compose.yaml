@@ -227,7 +227,7 @@ services:
     depends_on:
       ferrosmart:
         condition: service_started
-    entrypoint: ["/nodejs/bin/node", "/app/bootstrap/ssr/app.js"]
+    entrypoint: ["/usr/bin/node", "/app/bootstrap/ssr/app.js"]
     healthcheck:
       disable: true
     read_only: true
