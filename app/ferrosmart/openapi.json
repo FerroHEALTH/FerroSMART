@@ -1594,6 +1594,43 @@
           }
         }
       }
+    },
+    "/admin/overview": {
+      "get": {
+        "operationId": "readOverview",
+        "summary": "What the operator console's overview counts, read from the store.",
+        "description": "The registered and disabled clients, the people holding a live grant, the live grants and those kept after sign-out, the successful sign-ins, the tokens issued and the token requests refused in the last 24 hours beside the same 24 hours a week before, the EHR launches registered in the last 24 hours, and the tokens issued over the last day, week and 30 days. The answer holds counts and times alone.",
+        "security": [
+          {
+            "admin": [
+              "system/admin"
+            ]
+          },
+          {
+            "operator": [
+              "user/admin"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The counts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overview"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3603,6 +3640,173 @@
           }
         },
         "description": "Where an EUDI Wallet login starts on the person's device. No cross-device (QR code) flow is offered for a remote login: HAIP 1.0 §5.1 recommends the same-device flow where the Verifier relies on session binding, and the Response Code protection of OpenID4VP 1.0 §14.2 does not hold across devices."
+      },
+      "Overview": {
+        "type": "object",
+        "required": [
+          "clients",
+          "people",
+          "grants",
+          "sign_ins",
+          "tokens",
+          "refused",
+          "launches",
+          "issued"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "clients": {
+            "type": "object",
+            "required": [
+              "registered",
+              "disabled"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "registered": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "disabled": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "people": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "grants": {
+            "type": "object",
+            "required": [
+              "live",
+              "offline"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "live": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "offline": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "sign_ins": {
+            "type": "object",
+            "required": [
+              "last_24h",
+              "week_before"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "last_24h": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "week_before": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "tokens": {
+            "type": "object",
+            "required": [
+              "last_24h",
+              "week_before"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "last_24h": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "week_before": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "refused": {
+            "type": "object",
+            "required": [
+              "last_24h",
+              "week_before"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "last_24h": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "week_before": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "launches": {
+            "type": "object",
+            "required": [
+              "last_24h"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "last_24h": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "issued": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "object",
+              "required": [
+                "period",
+                "from",
+                "step_hours",
+                "counts"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "period": {
+                  "type": "string",
+                  "enum": [
+                    "24h",
+                    "7d",
+                    "30d"
+                  ]
+                },
+                "from": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "step_hours": {
+                  "type": "integer",
+                  "enum": [
+                    1,
+                    4,
+                    24
+                  ]
+                },
+                "counts": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     }
   }
