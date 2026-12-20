@@ -5829,7 +5829,9 @@ sequenceDiagram
   (only the URLs on the redirect URI's host for an app that registered
   itself, `rfc7591 §5`) with `registered_by`, the person's name, the
   `aud`, the offered scopes with their plain words in the request's
-  `ui_locales` (`oidc core §3.1.2.1`), `remembered`, `remember_allowed`
+  `ui_locales` (`oidc core §3.1.2.1`), `remembered`, `remembered_scopes`
+  (the offered scopes a remembered consent holds, from which a request
+  that asks again starts, 13.6 item 6), `remember_allowed`
   (false for an app that registered itself), `fhir_user_unknown` (the
   app asked for `fhirUser` and no single record is known, 13.6 item 9),
   the `prompt` values and the deployment's `consent_text`. An unknown,

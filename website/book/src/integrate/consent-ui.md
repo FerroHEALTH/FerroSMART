@@ -97,6 +97,7 @@ and `insufficient_scope`.
        { "scope": "user/Observation.rs", "fixed": false, "words": "User · Measurements and test results (Observation)", "operations": ["Read", "Search"] }
      ],
      "remembered": false,
+     "remembered_scopes": [],
      "remember_allowed": true,
      "fhir_user_unknown": false,
      "prompt": [],
@@ -110,7 +111,11 @@ and `insufficient_scope`.
    first of the request's `ui_locales` FerroSMART has words in, named by
    `locale`. Offer a remember box only when `remember_allowed` is `true`:
    an app that registered itself (`registered_by` `self`) is asked every
-   time. Show `consent_text`, the deployment's own words, when it is set.
+   time. When `remembered` is `true`, the person remembered a consent the
+   request still asks about, such as for an app whose redirect URI does not
+   prove its identity: start from that decision, with the remember box
+   ticked and only the scopes in `remembered_scopes` ticked. Show
+   `consent_text`, the deployment's own words, when it is set.
    When `fhir_user_unknown` is `true`, the app asked who the person is as a
    FHIR resource and their account is linked to no single record here, so
    the app is not told: say so, and ask the person to have the account

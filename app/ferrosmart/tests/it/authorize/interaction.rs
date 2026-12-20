@@ -97,6 +97,7 @@ async fn the_challenge_shows_the_request_and_each_answer_holds_to_its_schema() {
     assert_eq!(json!("Synthetic Clinician"), shown["person"]["name"]);
     assert_eq!(json!(RESOURCE), shown["aud"]);
     assert_eq!(json!(false), shown["remembered"]);
+    assert_eq!(json!([]), shown["remembered_scopes"], "nothing remembered");
     assert_eq!(json!(true), shown["remember_allowed"]);
     assert_eq!(json!([]), shown["prompt"]);
     let scopes = shown["scopes"].as_array().expect("the offered scopes");

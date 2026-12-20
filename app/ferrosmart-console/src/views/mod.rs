@@ -302,6 +302,9 @@ pub struct ConsentPage {
     pub fhir_user_unknown: bool,
     /// Whether the consent is remembered already.
     pub remembered: bool,
+    /// The offered scopes the remembered consent holds, which the page
+    /// starts from (13.6 item 6).
+    pub remembered_scopes: Vec<String>,
     /// The deployment's own words on consent.
     pub consent_text: Option<String>,
     /// The patient, encounter and purpose to choose first, when any.
@@ -347,6 +350,7 @@ impl ConsentPage {
             remember_allowed: document.remember_allowed,
             fhir_user_unknown: document.fhir_user_unknown,
             remembered: document.remembered,
+            remembered_scopes: document.remembered_scopes,
             consent_text: document.consent_text,
             picker,
         })

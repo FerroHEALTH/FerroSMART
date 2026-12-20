@@ -464,9 +464,17 @@ async fn challenge(answering: Answering) -> Result<Response, InteractionError> {
     let remembered = state
         .store()
         .remembered(subject, &client.client_id, &pending.audience)
-        .await?
-        .is_some();
+        .await?;
     let offered: Vec<&str> = offered(&pending);
+    // NOTE: docs/architecture.md §13.6 item 6, a remembered consent the request
+    // still asks about (RFC 8252 §8.6) starts from the scopes it kept.
+    let remembered_scopes: Vec<&str> = remembered.as_deref().map_or_else(Vec::new, |kept| {
+        offered
+            .iter()
+            .copied()
+            .filter(|scope| kept.split(' ').any(|held| held == *scope))
+            .collect()
+    });
     let (locale, scopes) = words::worded(&pending, &offered);
     let consent_text = &state.settings().branding.consent_text;
     let mut document = json!({
@@ -477,7 +485,8 @@ async fn challenge(answering: Answering) -> Result<Response, InteractionError> {
         "aud": pending.audience,
         "locale": locale,
         "scopes": scopes,
-        "remembered": remembered,
+        "remembered": remembered.is_some(),
+        "remembered_scopes": remembered_scopes,
         "remember_allowed": !client.registered_itself(),
         "fhir_user_unknown": crate::authorize::consent::fhir_user_unknown(&pending),
         "prompt": pending.asking.prompt.values().split(' ').filter(|value| !value.is_empty()).collect::<Vec<_>>(),

@@ -863,7 +863,7 @@
       ],
       "get": {
         "operationId": "readChallenge",
-        "summary": "What the UI shows for a challenge: for a `login`, the providers the client may use; for a `consent`, the app, the person, the offered scopes in the request's languages, what context is still needed and whether the consent may be remembered; for an `error`, the fault that ends the request; for a `logout`, the logout to confirm; for a `manage`, the apps the person allowed.",
+        "summary": "What the UI shows for a challenge: for a `login`, the providers the client may use; for a `consent`, the app, the person, the offered scopes in the request's languages, what context is still needed, whether the consent may be remembered and which offered scopes a remembered consent holds; for an `error`, the fault that ends the request; for a `logout`, the logout to confirm; for a `manage`, the apps the person allowed.",
         "security": [
           {
             "interaction": [
@@ -2564,6 +2564,7 @@
           "locale",
           "scopes",
           "remembered",
+          "remembered_scopes",
           "remember_allowed",
           "fhir_user_unknown",
           "prompt",
@@ -2700,6 +2701,13 @@
           "remembered": {
             "type": "boolean",
             "description": "A consent the person remembered for this app at this server exists."
+          },
+          "remembered_scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The offered scopes the remembered consent holds, in the request's order; empty when nothing is remembered. A UI that asks again starts from them (13.6 item 6)."
           },
           "remember_allowed": {
             "type": "boolean",

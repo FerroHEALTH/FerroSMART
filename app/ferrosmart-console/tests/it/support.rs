@@ -166,6 +166,7 @@ pub(crate) fn consent(logo: Option<&str>) -> serde_json::Value {
             { "scope": "patient/Condition.rs", "fixed": false, "words": "Patiënt · Problemen", "operations": ["lezen", "zoeken"] },
         ],
         "remembered": false,
+        "remembered_scopes": [],
         "remember_allowed": true,
         "fhir_user_unknown": false,
         "prompt": [],
