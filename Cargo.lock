@@ -1805,11 +1805,16 @@ dependencies = [
 name = "ferrosmart-console"
 version = "0.14.1"
 dependencies = [
+ "aws-lc-rs",
+ "axum",
  "ferrohealth-config",
+ "ferrohealth-secret",
  "ferrohealth-server",
+ "ferrohealth-session",
  "ferrohealth-smart",
  "http",
  "jiff 1.1.1",
+ "jsonwebtoken",
  "laravel-rust",
  "rcgen",
  "reqwest",

@@ -3,14 +3,18 @@
 
 //! The console app: its configuration, middleware, routes and services.
 
+use ferrohealth_session::clock::Clock;
+use ferrohealth_session::routes::{SessionLayer, SignIn};
 use laravel::Application;
 use laravel::crypt::Cipher;
 use laravel::foundation::ApplicationBuilder;
 use laravel::head::Head;
+use laravel::http::layer;
 use laravel::http::middleware::TokenMismatch;
 use laravel::inertia;
 use laravel::prelude::*;
 
+use crate::admin::Admin;
 use crate::config::error::Error;
 use crate::config::{Config, Site};
 use crate::http::middleware::content_security_policy::ContentSecurityPolicy;
@@ -19,21 +23,46 @@ use crate::http::middleware::privacy_headers::privacy_headers;
 use crate::http::middleware::see_other::see_other;
 use crate::interaction::Interaction;
 use crate::routes;
+use crate::sign_in::{self, ConsolePages};
 
-/// Reads the console's file and builds the app, ready to run.
+/// The clients and the sign-in the console calls FerroSMART through.
+#[derive(Debug)]
+pub struct Services {
+    /// The interaction API, as the console's own client.
+    pub interaction: Interaction,
+    /// The admin API, as the signed-in operator.
+    pub admin: Admin,
+    /// The operator's sign-in and session.
+    pub sign_in: SignIn<ConsolePages>,
+}
+
+/// Reads the console's file, reads FerroSMART's metadata when `[oidc]` is
+/// configured, and builds the app, ready to run.
 ///
 /// # Errors
-/// Returns the [`Error`] of the file or of FerroSMART's client.
+/// Returns the [`Error`] of the file, of FerroSMART's metadata or of a
+/// client.
 pub fn boot() -> Result<ApplicationBuilder, Error> {
     let settings = Config::load()?.resolve()?;
     install_tls_provider();
     let interaction = Interaction::new(
         settings.issuer.clone(),
-        settings.credentials,
+        settings.credentials.clone(),
         settings.timeout,
     )
     .map_err(Error::Client)?;
-    Ok(configure(settings.site, &settings.issuer, interaction))
+    let admin = Admin::new(settings.issuer.clone(), settings.timeout).map_err(Error::Admin)?;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(Error::Runtime)?;
+    let sign_in = runtime.block_on(sign_in::sign_in(&settings, Clock::system()))?;
+    let services = Services {
+        interaction,
+        admin,
+        sign_in,
+    };
+    Ok(configure(settings.site, &settings.issuer, services))
 }
 
 /// Installs the family TLS provider as the rustls process default, unless
@@ -50,10 +79,14 @@ pub fn install_tls_provider() {
     }
 }
 
-/// The console app over `site`, FerroSMART at `issuer` and its
-/// `interaction` client.
-pub fn configure(site: Site, issuer: &url::Url, interaction: Interaction) -> ApplicationBuilder {
+/// The console app over `site`, FerroSMART at `issuer` and `services`.
+pub fn configure(site: Site, issuer: &url::Url, services: Services) -> ApplicationBuilder {
     let policy = ContentSecurityPolicy::new(issuer);
+    let Services {
+        interaction,
+        admin,
+        sign_in,
+    } = services;
     Application::configure()
         .with_config(|config, _| {
             // NOTE: NIST SP 800-38D; laravel-rust 0.4 encryption.md, "Configuration": cookies
@@ -84,8 +117,9 @@ pub fn configure(site: Site, issuer: &url::Url, interaction: Interaction) -> App
                 middleware.append(policy.for_debug(config.app.debug));
                 middleware.append(privacy_headers);
                 middleware.web(move |web| {
-                    web.append(inertia::middleware(shared));
-                    web.append(see_other);
+                    web.append(layer(SessionLayer::new(sign_in)))
+                        .append(inertia::middleware(shared))
+                        .append(see_other);
                 });
             }
         })
@@ -94,5 +128,6 @@ pub fn configure(site: Site, issuer: &url::Url, interaction: Interaction) -> App
         })
         .with_services(move |app| {
             app.instance(interaction);
+            app.instance(admin);
         })
 }

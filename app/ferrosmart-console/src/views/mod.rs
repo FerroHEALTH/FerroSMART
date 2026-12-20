@@ -10,6 +10,8 @@
 //! path or a log line. No specification governs the shape: our own design.
 
 pub mod manage;
+pub mod operator;
+pub mod overview;
 pub mod picker;
 
 use serde::Serialize;

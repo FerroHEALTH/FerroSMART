@@ -77,7 +77,11 @@ application with React, over the interaction API (`docs/architecture.md`
 13.34): the sign-in chooser, the EUDI Wallet sign-in, consent, the launch
 picker, connected apps, the logout confirmation, the signed-out and stayed
 pages and the error pages. Every deployment runs it beside FerroSMART,
-which draws no screen of its own. The operator console is planned.
+which draws no screen of its own. The same application is the operator
+console: an operator signs in at FerroSMART with `user/admin` and reads the
+overview of sign-ins, grants, tokens, identity providers and signing keys
+from the admin API (13.27). Its pages for apps, people, policy and the audit
+trail are planned.
 
 #### Identity providers
 

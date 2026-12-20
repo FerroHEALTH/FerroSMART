@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import '../css/app.css';
-import { createInertiaApp, type ResolvedComponent } from '@inertiajs/react';
+import { createInertiaApp, router, type ResolvedComponent } from '@inertiajs/react';
 
+import { ConsoleLayout } from '@/layouts/ConsoleLayout';
 import { LocaleLayout } from '@/layouts/LocaleLayout';
 
 type PageModule = { default: ResolvedComponent };
@@ -20,5 +21,13 @@ void createInertiaApp({
         }
         return (await page()).default;
     },
-    layout: () => LocaleLayout,
+    // The sign-in pages and the error page stand outside the console frame.
+    layout: (name) => (name === 'Error' || name.startsWith('Auth/') ? LocaleLayout : [LocaleLayout, ConsoleLayout]),
 });
+
+// The root view sets `lang` on the first page; later visits keep it in step.
+for (const event of ['success', 'navigate'] as const) {
+    router.on(event, ({ detail }) => {
+        document.documentElement.lang = String(detail.page.props.locale ?? 'en');
+    });
+}
