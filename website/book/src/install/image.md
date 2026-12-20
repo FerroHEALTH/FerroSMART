@@ -31,6 +31,28 @@ each release attaches a tarball per target (`x86_64` and `aarch64`, each
 for GNU and musl libc), with its checksum, a CycloneDX source SBOM and an
 SPDX build SBOM, and `compose.yaml`.
 
+## The console image
+
+The console, FerroSMART's pages, ships beside it as
+`ghcr.io/ferrohealth/ferrosmart-console` on the same version and tags. It
+is one static binary on the same distroless base, with the pages' bundle
+(`public/`) and the root view (`resources/views/`) under `/app`, and no Node
+runtime: the pages render in the browser.
+
+| Property | Value |
+|---|---|
+| Entrypoint | `/usr/local/bin/ferrosmart-console` |
+| Working directory | `/app` |
+| Listener | `0.0.0.0:3000` (`SERVER_HOST`, `SERVER_PORT`), plain HTTP |
+| User | `65532:65532` |
+| Health check | `ferrosmart-console healthcheck` (`GET /up` on loopback) every 30 seconds, 15 seconds to start |
+
+The console reads `APP_ENV=production` and `APP_DEBUG=false` from the image;
+the deployment sets `APP_KEY`, `APP_URL` and the file
+`FERROSMART_CONSOLE_CONFIG` names, with `FERROSMART_CONSOLE__<SECTION>__<KEY>`
+overrides. Each release attaches its tarballs as `ferrosmart-console-<version>-<target>.tar.gz`,
+with the same checksum, SBOMs and attestations as the server's.
+
 ## Verify before you run
 
 Every artefact carries SLSA provenance signed through Sigstore by the lane
@@ -38,6 +60,9 @@ that built it. Check the image and a tarball with the GitHub CLI:
 
 ```sh
 gh attestation verify oci://ghcr.io/ferrohealth/ferrosmart:X.Y.Z \
+  --repo FerroHEALTH/FerroSMART \
+  --signer-workflow FerroHEALTH/FerroSMART/.github/workflows/release-ferrosmart-image.yml
+gh attestation verify oci://ghcr.io/ferrohealth/ferrosmart-console:X.Y.Z \
   --repo FerroHEALTH/FerroSMART \
   --signer-workflow FerroHEALTH/FerroSMART/.github/workflows/release-ferrosmart-image.yml
 gh attestation verify ferrosmart-X.Y.Z-x86_64-unknown-linux-musl.tar.gz \

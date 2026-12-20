@@ -211,34 +211,37 @@ check_milestone() { bash scripts/release/milestone.sh check "$TAG"; }
 # The tag names the version of the crate it releases: ferrohealth-smart's is
 # the [workspace.package] version of the root Cargo.toml, ferrohealth-authz's
 # and ferrohealth-session's the [package] version of their own manifests, and
-# FerroSMART's the [package] version of app/ferrosmart/Cargo.toml.
+# FerroSMART's the [package] version of app/ferrosmart/Cargo.toml and of its
+# console's app/ferrosmart-console/Cargo.toml, which release together.
 check_version() {
-  local manifest table file
+  local manifest table file files
   case "$CRATE" in
   ferrohealth-authz | ferrohealth-session)
-    file="crates/$CRATE/Cargo.toml"
+    files=("crates/$CRATE/Cargo.toml")
     table="[package]"
     ;;
   ferrosmart)
-    file="app/ferrosmart/Cargo.toml"
+    files=(app/ferrosmart/Cargo.toml app/ferrosmart-console/Cargo.toml)
     table="[package]"
     ;;
   *)
-    file="Cargo.toml"
+    files=(Cargo.toml)
     table="[workspace.package]"
     ;;
   esac
-  manifest="$(awk -v table="$table" '
+  for file in "${files[@]}"; do
+    manifest="$(awk -v table="$table" '
     /^[[:space:]]*\[/ { h = $0; gsub(/[[:space:]]/, "", h); f = (h == table); next }
     f && $0 ~ /^[[:space:]]*version[[:space:]]*=/ {
       if (match($0, /"[^"]*"/)) { print substr($0, RSTART + 1, RLENGTH - 2); exit }
     }
   ' "$file")"
-  if [[ "$manifest" != "$VERSION" ]]; then
-    echo "::error::tag $TAG declares version $VERSION, but $file says ${manifest:-nothing}." >&2
-    return 1
-  fi
-  echo "OK: $file declares $VERSION"
+    if [[ "$manifest" != "$VERSION" ]]; then
+      echo "::error::tag $TAG declares version $VERSION, but $file says ${manifest:-nothing}." >&2
+      return 1
+    fi
+    echo "OK: $file declares $VERSION"
+  done
 }
 
 check_changelog_structure() { bash scripts/checks/changelog-structure.sh "$CHANGELOG"; }

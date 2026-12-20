@@ -113,7 +113,7 @@ jobs:
       - name: The product image freshness readers hold over fixtures
         if: ${{ !cancelled() }}
         run: bash scripts/checks/pin-freshness.sh --self-test
-      - name: The FerroSMART Dockerfile is clean at hadolint
+      - name: The FerroSMART Dockerfiles are clean at hadolint
         if: ${{ !cancelled() }}
         # The official image, digest-pinned like actionlint's: hadolint has no
         # checksum-verified installer in the pinned tool set.
@@ -121,7 +121,7 @@ jobs:
           docker run --rm \
             -v "$PWD:/repo" --workdir /repo \
             hadolint/hadolint:v2.16.1@sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d \
-            hadolint --failure-threshold warning docker/ferrosmart/Dockerfile
+            hadolint --failure-threshold warning docker/ferrosmart/Dockerfile docker/ferrosmart-console/Dockerfile
       - name: The FerroSMART quickstart is a valid compose file
         if: ${{ !cancelled() }}
         run: docker compose -f compose.yaml config --quiet
