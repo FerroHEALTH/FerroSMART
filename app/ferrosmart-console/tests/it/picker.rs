@@ -79,7 +79,7 @@ async fn a_consent_that_needs_context_draws_the_picker_with_the_identifier_maske
         .equals("consent.picker.recent.0.name", "Jordan Sample")
         .equals("consent.picker.recent.0.birthDate", "1958-03-12")
         .equals("consent.picker.recent.0.sex", "female")
-        .equals("consent.picker.recent.0.identifier.masked", "•••• 118");
+        .equals("consent.picker.recent.0.identifier.last", "118");
     assert!(
         !page.text().contains(IDENTIFIER),
         "the identifier reached the page in full"
@@ -116,7 +116,7 @@ async fn a_search_passes_its_name_and_purpose_and_answers_the_patients_masked() 
     answer.assert_header("cache-control", "no-store");
     answer
         .assert_json_path("patients.0.id", "pat-synthetic-1")
-        .assert_json_path("patients.0.identifier.masked", "•••• 118");
+        .assert_json_path("patients.0.identifier.last", "118");
     assert!(
         !answer.text().contains(IDENTIFIER),
         "the identifier reached the browser in full"

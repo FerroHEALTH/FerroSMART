@@ -40,7 +40,7 @@ export type Fault =
     | 'no_scope';
 
 /** A masked identifier and its sealed value, which only a reveal opens (`views::picker::SealedIdentifier`). */
-export type SealedIdentifier = { masked: string; sealed: string };
+export type SealedIdentifier = { last: string; sealed: string };
 
 /** A patient as the launch picker names them (`views::picker::PatientShown`). */
 export type PatientShown = {
