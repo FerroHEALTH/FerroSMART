@@ -12,6 +12,19 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.14.2] - 2026-12-20
+
+This release publishes 0.14.1, whose release stopped at its vulnerability
+record before anything was published, with the console image on a base
+that scans clean.
+
+### Fixed
+
+- The console image is built on Chainguard's Node.js image (Wolfi), which
+  scans clean when pinned. Its distroless Debian 13 base carried glibc and GCC
+  runtime findings that Debian does not fix. The SSR server's entrypoint is
+  `/usr/bin/node /app/bootstrap/ssr/app.js` (#1361).
+
 ## [0.14.1] - 2026-12-20
 
 This release publishes what 0.14.0 holds, whose release stopped before
@@ -1615,7 +1628,8 @@ Shipped with functional changes because: the `url` fix is a lockfile move on `ma
   read its token response (SMART App Launch 2.2.0, Considerations for CORS
   support). Every other origin gets no CORS header (#560).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.14.1...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.14.2...HEAD
+[0.14.2]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.14.1...ferrosmart-v0.14.2
 [0.14.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.14.0...ferrosmart-v0.14.1
 [0.14.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.13.0...ferrosmart-v0.14.0
 [0.13.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.12.2...ferrosmart-v0.13.0
