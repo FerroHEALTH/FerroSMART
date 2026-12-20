@@ -102,18 +102,31 @@ impl Saml {
     /// Starts FerroSMART over the SAML provider of `shape`, with the
     /// further `[[ferrosmart.upstream]]` entries `beside`.
     async fn start_beside(shape: Shape, beside: &str) -> Self {
-        Self::start_full(shape, beside, "substantial", "").await
+        Self::start_full(shape, beside, "substantial", "", false).await
     }
 
     /// Starts the server of [`Saml::start_beside`] whose provider's class
     /// stands for the eIDAS level `level` and whose app's table carries
-    /// `client` too.
-    async fn start_full(shape: Shape, beside: &str, level: &str, client: &str) -> Self {
+    /// `client` too, with the UI when `interacting`.
+    // TODO(#1291): every case takes the UI once the pages go.
+    async fn start_full(
+        shape: Shape,
+        beside: &str,
+        level: &str,
+        client: &str,
+        interacting: bool,
+    ) -> Self {
         let provider = Provider::start().await;
         let keys = Keys::new();
         let dir = keys.dir.path();
         let database = Database::create().await;
         let idp = kit::rsa_pem();
+        let ui = interface(&keys, SCOPE, RESOURCE);
+        let (interaction, interface) = if interacting {
+            (crate::interface::INTERACTION, ui.ui.clients(""))
+        } else {
+            ("", String::new())
+        };
         let sp = kit::p256_pem();
         let decryption = kit::rsa_pem();
         let ars = match shape {
@@ -138,7 +151,7 @@ impl Saml {
             Shape::Artifact => ("redirect", "artifact"),
         };
         let text = format!(
-            "[ferrosmart]\nissuer = {ISSUER:?}\n[ferrosmart.database]\nurl = {database:?}\n\
+            "[ferrosmart]\nissuer = {ISSUER:?}\n{interaction}[ferrosmart.database]\nurl = {database:?}\n\
              [ferrosmart.saml]\nentity_id = {sp_entity:?}\nsigning_key_file = {sp_key}\n\
              signing_certificate_file = {sp_certificate}\n\
              [[ferrosmart.saml.decryption]]\nkey_file = {decryption_key}\ncertificate_file = {decryption_certificate}\n\
@@ -154,7 +167,7 @@ impl Saml {
              [[ferrosmart.role]]\nname = \"clinician\"\nscopes = [\"user/Observation.rs\"]\n\
              [[client]]\nclient_id = \"app\"\nclient_name = \"Synthetic App\"\ntoken_endpoint_auth_method = \"none\"\n\
              redirect_uris = [{REDIRECT:?}]\ngrant_types = [\"authorization_code\"]\n\
-             scope = [\"openid\", \"fhirUser\", \"user/Observation.rs\"]\n{client}",
+             scope = [\"openid\", \"fhirUser\", \"user/Observation.rs\"]\n{client}{interface}",
             database = secrecy::ExposeSecret::expose_secret(&database.url),
             sp_entity = kit::SP,
             sp_key = written(dir, "sp-key.pem", &sp.key),
@@ -183,7 +196,7 @@ impl Saml {
                 provider,
                 store,
                 database,
-                ui: interface(&keys, SCOPE, RESOURCE),
+                ui,
                 _keys: keys,
                 settings,
                 clients,
@@ -547,7 +560,7 @@ async fn a_class_is_held_to_its_eidas_level_and_the_client_s_default_acr_values(
             Some("unmet_authentication_requirements"),
         ),
     ] {
-        let saml = Saml::start_full(Shape::Post, "", level, minimum).await;
+        let saml = Saml::start_full(Shape::Post, "", level, minimum, false).await;
         let begun = begin(&saml.smart).await;
         let response = saml.answer(&assertion(&begun.request_id));
         let (status, headers, page) = saml
@@ -696,8 +709,10 @@ async fn the_service_provider_metadata_names_the_assertion_consumer_service() {
     saml.stop().await;
 }
 
-#[tokio::test]
-async fn the_chooser_lists_a_saml_provider_beside_an_openid_connect_one() {
+/// Starts the server of [`Saml::start_beside`] with an OpenID Connect
+/// provider `staff` beside the SAML one, with the UI when `interacting`,
+/// and returns it with the second provider.
+async fn beside_oidc(interacting: bool) -> (Saml, Provider, tempfile::TempDir) {
     let held = tempfile::tempdir().expect("a directory");
     let assertion = crate::support::upstream_assertion(held.path());
     let oidc = Provider::start().await;
@@ -706,14 +721,70 @@ async fn the_chooser_lists_a_saml_provider_beside_an_openid_connect_one() {
          [ferrosmart.upstream.oidc]\nissuer = {:?}\nclient_id = {UPSTREAM_CLIENT:?}\n{assertion}{ASSURANCE}",
         oidc.server.uri()
     );
-    let saml = Saml::start_beside(Shape::Post, &beside).await;
+    let saml = Saml::start_full(Shape::Post, &beside, "substantial", "", interacting).await;
+    (saml, oidc, held)
+}
+
+/// Runs the request to the chooser and returns the request cookie.
+async fn to_chooser(saml: &Saml) -> String {
     let (status, headers, _) = saml
         .smart
         .get(&authorize_path(&[("scope", SCOPE)]), None)
         .await;
+    assert_eq!(StatusCode::SEE_OTHER, status, "on to the chooser");
+    assert_eq!(
+        format!("{ISSUER}/login"),
+        location(&headers).as_str(),
+        "two providers, so the chooser"
+    );
+    set_cookie(&headers)
+}
+
+#[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn the_chooser_lists_a_saml_provider_beside_an_openid_connect_one() {
+    let (saml, _oidc, _held) = beside_oidc(true).await;
+    let smart = &saml.smart;
+    let cookie = to_chooser(&saml).await;
+    let (status, headers, page) = smart.get("/login", Some(&cookie)).await;
+    assert_eq!(StatusCode::SEE_OTHER, status, "never the page: {page}");
+    let challenge = param(&location(&headers), "challenge").expect("a challenge");
+    let shown = smart.shown(&challenge).await;
+    let labels: Vec<&Value> = shown["upstreams"]
+        .as_array()
+        .expect("the providers")
+        .iter()
+        .map(|upstream| &upstream["label"])
+        .collect();
+    assert!(
+        labels.contains(&&json!("National login")) && labels.contains(&&json!("Hospital staff")),
+        "{shown}"
+    );
+    let ui = smart.token("ui", "system/interaction").await;
+    let (status, _, decided) = smart
+        .api(
+            &route(&challenge, "/login"),
+            Some(&ui),
+            Some(&json!({ "upstream": "national" })),
+        )
+        .await;
+    assert_eq!(StatusCode::OK, status, "{decided}");
+    let redirect_to = decided.get("redirect_to").expect("a redirect_to");
+    let (status, headers) = smart.back(redirect_to, Some(&cookie)).await;
     assert_eq!(StatusCode::SEE_OTHER, status);
-    assert_eq!(format!("{ISSUER}/login"), location(&headers).as_str());
-    let cookie = set_cookie(&headers);
+    assert!(location(&headers).as_str().starts_with(SSO));
+    assert!(set_cookie_named(&headers, SAML_COOKIE).is_some());
+    saml.stop().await;
+}
+
+// TODO(#1291): the chooser page goes with the pages, and this case with it.
+#[tokio::test]
+async fn the_chooser_page_may_send_the_browser_on_to_either_protocol_s_provider() {
+    let (saml, oidc, _held) = beside_oidc(false).await;
+    let cookie = to_chooser(&saml).await;
     let (status, headers, page) = saml.smart.get("/login", Some(&cookie)).await;
     assert_eq!(StatusCode::OK, status, "{page}");
     assert!(
@@ -728,17 +799,6 @@ async fn the_chooser_lists_a_saml_provider_beside_an_openid_connect_one() {
         policy.contains("https://idp.example.org") && policy.contains(&oidc.server.uri()),
         "{policy}"
     );
-    let (status, headers, _) = saml
-        .smart
-        .post(
-            "/login",
-            &[("form_token", &form_token(&page)), ("provider", "national")],
-            Some(&cookie),
-        )
-        .await;
-    assert_eq!(StatusCode::SEE_OTHER, status);
-    assert!(location(&headers).as_str().starts_with(SSO));
-    assert!(set_cookie_named(&headers, SAML_COOKIE).is_some());
     saml.stop().await;
 }
 

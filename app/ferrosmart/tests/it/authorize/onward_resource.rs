@@ -51,11 +51,11 @@ async fn platform() -> Smart {
         ),
         client("narrow", &format!("[{TASK:?}]")).trim_end(),
     );
-    let smart = Smart::start_over(
-        &grants,
-        CEILING,
-        CEILING,
-        &format!(
+    let smart = Smart::serving(Over {
+        grants: &grants,
+        ceiling: CEILING,
+        role: CEILING,
+        resource: &format!(
             "[[ferrosmart.resource]]\nbase = {TASK:?}\nkind = \"openehr\"\n\
              onward_resources = [{CDR:?}]\n\
              [[ferrosmart.resource]]\nbase = {CDR:?}\nkind = \"openehr\"\n\
@@ -63,7 +63,8 @@ async fn platform() -> Smart {
              [[ferrosmart.resource]]\nbase = {MULTI:?}\nkind = \"openehr\"\n\
              onward_resources = [{CDR:?}, {OTHER:?}]\n"
         ),
-    )
+        ..Over::default()
+    })
     .await;
     crate::support::set_secret(&smart.store, "task", SECRET).await;
     crate::support::set_secret(&smart.store, "narrow", NARROW_SECRET).await;
@@ -78,32 +79,18 @@ async fn platform() -> Smart {
 )]
 async fn token_at(smart: &Smart, aud: &str, scope: &str) -> Value {
     let path = authorize_path(&[("aud", aud), ("scope", scope)]);
-    let (_, headers, _) = smart.get(&path, None).await;
-    let upstream = location(&headers);
-    let cookie = set_cookie(&headers);
-    smart
-        .provider
-        .answer_as(
-            &param(&upstream, "nonce").expect("a nonce"),
+    let (cookie, mut back) = smart
+        .login_through(
+            &path,
             &["clinician"],
-            "synthetic-professional",
-            "Practitioner/synthetic-1",
+            ("synthetic-professional", "Practitioner/synthetic-1"),
         )
         .await;
-    let callback = format!(
-        "/callback?code=synthetic-upstream-code&state={}",
-        param(&upstream, "state").expect("a state")
-    );
-    let (status, headers, body) = smart.get(&callback, Some(&cookie)).await;
-    assert_eq!(StatusCode::SEE_OTHER, status, "{body}");
-    let mut back = location(&headers);
     if back.path() == "/consent" {
-        let (_, _, page) = smart.get("/consent", Some(&cookie)).await;
-        let token = form_token(&page);
-        let mut form = vec![("form_token", token.as_str()), ("decision", "approve")];
-        form.extend(scope.split(' ').map(|scope| ("scope", scope)));
-        let (_, headers, _) = smart.post("/consent", &form, Some(&cookie)).await;
-        back = location(&headers);
+        let challenge = smart.challenged(&cookie, &back).await;
+        back = smart
+            .accept((&cookie, &challenge), &json!({ "scope": scope }))
+            .await;
     }
     let code = param(&back, "code").expect("a code");
     let redeem = [

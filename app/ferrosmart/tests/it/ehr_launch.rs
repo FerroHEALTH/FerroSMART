@@ -27,6 +27,7 @@ use tower::ServiceExt as _;
 use url::Url;
 use wiremock::{Mock, MockServer, ResponseTemplate, matchers};
 
+use crate::interface::{INTERACTION, Ui};
 use crate::support::{
     ASSURANCE, Database, Keys, RESOURCE, audit, bases, config, ec_key, from_client, records,
 };
@@ -65,6 +66,8 @@ struct Smart {
     database: Database,
     /// The keys, kept for the case's length.
     _keys: Keys,
+    /// The UI the consent step goes to.
+    ui: Ui,
 }
 
 impl Smart {
@@ -116,12 +119,15 @@ impl Smart {
         )
         .expect("a key");
         let set = crate::support::inline(&json!({"keys": [ehr.public_jwk()]}));
+        let ui = Ui::new(&keys);
+        let interface = ui.clients("");
         let database = Database::create().await;
         let assertion = crate::support::upstream_assertion(keys.dir.path());
         let text = format!(
-            "[ferrosmart]\nissuer = {ISSUER:?}\n[ferrosmart.database]\nurl = {:?}\n\
+            "[ferrosmart]\nissuer = {ISSUER:?}\n{INTERACTION}[ferrosmart.database]\nurl = {:?}\n\
              [[ferrosmart.upstream]]\nname = \"idp\"\n[ferrosmart.upstream.oidc]\nissuer = {uri:?}\nclient_id = {UPSTREAM_CLIENT:?}\nfhir_user_claim = \"fhir_user\"\n{assertion}{ASSURANCE}\
              [ferrosmart.branding]\nsmart_style_url = {STYLE:?}\n\
+             {interface}\
              [[ferrosmart.role]]\nname = \"clinician\"\nscopes = [\"user/Observation.rs\", \"patient/Observation.rs\"]\n\
              [[client]]\nclient_id = \"ehr\"\ntoken_endpoint_auth_method = \"private_key_jwt\"\n\
              jwks = {}\nscope = [\"system/launch.c\"]\ngrant_types = [\"client_credentials\"]\n\
@@ -155,6 +161,7 @@ impl Smart {
             store,
             database,
             _keys: keys,
+            ui,
         }
     }
 
@@ -351,9 +358,9 @@ fn param(url: &Url, name: &str) -> Option<String> {
         .map(|(_, value)| value.into_owned())
 }
 
-/// Runs the EHR launch `launch` to the consent page and returns the
-/// cookie, the form token and the page.
-async fn to_consent(smart: &Smart, launch: &str) -> (String, String, String) {
+/// Runs the EHR launch `launch` past the login to the consent step, which
+/// hands it to the UI, and returns the cookie and the challenge.
+async fn to_challenge(smart: &Smart, launch: &str) -> (String, String) {
     let (status, headers, _) = smart.get(&authorize_path(launch, SCOPE), None).await;
     assert_eq!(StatusCode::SEE_OTHER, status, "on to the provider");
     let upstream = location(&headers);
@@ -371,31 +378,28 @@ async fn to_consent(smart: &Smart, launch: &str) -> (String, String, String) {
         "/callback?code=synthetic-upstream-code&state={}",
         param(&upstream, "state").expect("a state")
     );
-    let (status, _, _) = smart.get(&callback, Some(&cookie)).await;
-    assert_eq!(StatusCode::SEE_OTHER, status, "on to the consent page");
-    let (status, _, page) = smart.get("/consent", Some(&cookie)).await;
-    assert_eq!(StatusCode::OK, status, "{page}");
-    let token = page
-        .split("name=\"form_token\" value=\"")
-        .nth(1)
-        .and_then(|rest| rest.split('"').next())
-        .expect("a form token")
-        .to_owned();
-    (cookie, token, page)
+    let (status, headers, _) = smart.get(&callback, Some(&cookie)).await;
+    assert_eq!(StatusCode::SEE_OTHER, status, "on to the consent step");
+    let challenge = crate::interface::challenged(&smart.app, &cookie, &location(&headers)).await;
+    (cookie, challenge)
 }
 
-/// Approves `scopes` on the consent page and exchanges the code, returning
-/// the token response.
+/// Accepts `scopes` on the consent challenge as the UI and exchanges the
+/// code, returning the token response.
 #[expect(
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-async fn approve_and_exchange(smart: &Smart, cookie: &str, token: &str, scopes: &[&str]) -> Value {
-    let mut form = vec![("form_token", token), ("decision", "approve")];
-    form.extend(scopes.iter().map(|scope| ("scope", *scope)));
-    let (status, headers, _) = smart.post("/consent", &form, Some(cookie)).await;
-    assert_eq!(StatusCode::SEE_OTHER, status, "back to the app");
-    let code = param(&location(&headers), "code").expect("a code");
+async fn approve_and_exchange(smart: &Smart, held: (&str, &str), scopes: &[&str]) -> Value {
+    let back = smart
+        .ui
+        .decide(
+            &smart.app,
+            held,
+            Some(&json!({ "scope": scopes.join(" ") })),
+        )
+        .await;
+    let code = param(&back, "code").expect("a code");
     let exchange = [
         ("grant_type", "authorization_code"),
         ("code", code.as_str()),
@@ -433,24 +437,35 @@ async fn an_ehr_launch_carries_its_context_to_the_token_response() {
         );
     }
     let launch = smart.launch().await;
-    let (cookie, token, page) = to_consent(&smart, &launch).await;
+    let (cookie, challenge) = to_challenge(&smart, &launch).await;
+    let shown = smart.ui.shown(&smart.app, &challenge).await;
+    let fixed = |scope: &str| {
+        shown["scopes"]
+            .as_array()
+            .and_then(|offered| {
+                offered
+                    .iter()
+                    .find(|offered| offered["scope"] == json!(scope))
+            })
+            .map(|offered| offered["fixed"].clone())
+    };
     // NOTE: docs/architecture.md §13.6 item 3, the launch scopes are fixed lines
     // and the patient/ scope keeps its box.
-    for scope in ["launch</code>", "launch/<wbr>patient</code>"] {
-        assert!(
-            page.contains(scope),
-            "the launch puts a patient in context, so {scope} is offered"
+    for scope in ["launch", "launch/patient"] {
+        assert_eq!(
+            Some(json!(true)),
+            fixed(scope),
+            "the launch puts a patient in context, so {scope} is offered as a fixed line: {shown}"
         );
     }
-    assert!(
-        !page.contains("value=\"launch\""),
-        "a fixed line has no box"
+    assert_eq!(
+        Some(json!(false)),
+        fixed("patient/Observation.rs"),
+        "{shown}"
     );
-    assert!(page.contains("value=\"patient/Observation.rs\""), "{page}");
     let body = approve_and_exchange(
         &smart,
-        &cookie,
-        &token,
+        (&cookie, &challenge),
         &[
             "openid",
             "launch",
@@ -503,11 +518,10 @@ async fn a_launch_needs_the_launch_scope_and_a_form_cannot_drop_the_context() {
     assert_eq!(Some(String::from("invalid_scope")), param(&back, "error"));
 
     let launch = smart.launch().await;
-    let (cookie, token, _) = to_consent(&smart, &launch).await;
+    let (cookie, challenge) = to_challenge(&smart, &launch).await;
     let body = approve_and_exchange(
         &smart,
-        &cookie,
-        &token,
+        (&cookie, &challenge),
         &[
             "openid",
             "launch/patient",
@@ -538,11 +552,10 @@ async fn a_launch_s_app_context_reaches_the_token_response() {
     let smart = Smart::start().await;
     let app_context = r#"{"field1":"value"}"#;
     let launch = smart.launch_with(&[("appContext", app_context)]).await;
-    let (cookie, token, _) = to_consent(&smart, &launch).await;
+    let (cookie, challenge) = to_challenge(&smart, &launch).await;
     let body = approve_and_exchange(
         &smart,
-        &cookie,
-        &token,
+        (&cookie, &challenge),
         &[
             "openid",
             "launch",

@@ -10,11 +10,6 @@
 use super::self_registered::{execute, registers_itself};
 use super::*;
 
-/// Returns the challenge route of `challenge` with `suffix`.
-pub(super) fn route(challenge: &str, suffix: &str) -> String {
-    format!("/interaction/challenges/{challenge}{suffix}")
-}
-
 /// Returns the fault code of the UI's error page the answer `status` and
 /// `headers` send the browser to: a `303` to `error` beside the UI's URL
 /// with the code alone in the query, uncached and with no Referer.

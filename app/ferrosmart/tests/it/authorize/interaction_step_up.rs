@@ -7,10 +7,11 @@
 //! login there, and the reject that sends the app the refusal of the check.
 //! No specification governs the second chance: our own design.
 
-use super::interaction::{recorded, route};
+use super::interaction::recorded;
 use super::interaction_context::holds_answer;
 use super::interaction_login::{over_two, to_login};
 use super::*;
+use crate::interface::route;
 
 /// Logs the request of `challenge` in at the provider `upstream` through the
 /// UI, its ID Token naming `acr`, and returns where the callback sends the

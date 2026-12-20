@@ -48,21 +48,24 @@ async fn post_proved(
     (status, serde_json::from_str(&body).unwrap_or(Value::Null))
 }
 
-/// Approves the consent page of the flow from `path` and returns the code.
+/// Accepts the consent of the flow from `path` as the UI and returns the
+/// code.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn code_from(smart: &Smart, path: &str) -> String {
-    let (cookie, token) = to_consent_at(smart, &["clinician"], path).await;
-    let (_, headers, _) = smart
-        .post(
-            "/consent",
-            &[
-                ("form_token", &token),
-                ("decision", "approve"),
-                ("scope", "user/Observation.rs"),
-            ],
-            Some(&cookie),
+    let (cookie, back) = smart
+        .login_through(path, &["clinician"], ("synthetic-person", PERSON))
+        .await;
+    let challenge = smart.challenged(&cookie, &back).await;
+    let back = smart
+        .accept(
+            (&cookie, &challenge),
+            &json!({ "scope": "user/Observation.rs" }),
         )
         .await;
-    param(&location(&headers), "code").expect("a code")
+    param(&back, "code").expect("a code")
 }
 
 /// Redeems `code` with `dpop` as the `DPoP` header.
@@ -102,7 +105,7 @@ fn request_pairs() -> Vec<(String, String)> {
 // a proof of that key; a request without a proof or with another key's is refused.
 #[tokio::test]
 async fn a_code_bound_by_dpop_jkt_is_redeemed_with_that_key_alone() {
-    let smart = Smart::start().await;
+    let smart = Smart::serving(Over::default()).await;
     let key = dpop_key();
     let code = code_from(&smart, &authorize_path(&[("dpop_jkt", key.thumbprint())])).await;
     for other in [None, Some(proof(&dpop_key(), "/token"))] {
@@ -120,7 +123,7 @@ async fn a_code_bound_by_dpop_jkt_is_redeemed_with_that_key_alone() {
 // dpop_jkt would, and a dpop_jkt that disagrees with the header is refused.
 #[tokio::test]
 async fn a_dpop_header_on_the_pushed_request_binds_the_code() {
-    let smart = Smart::start().await;
+    let smart = Smart::serving(Over::default()).await;
     let key = dpop_key();
     let owned = request_pairs();
     let mut pairs: Vec<(&str, &str)> = owned

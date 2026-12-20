@@ -10,9 +10,10 @@
 
 use super::ehr_picker::{EHR_ID, NAMESPACE, OpenEhr};
 use super::encounter_picker::{ALLOWED, Fhir};
-use super::interaction::{recorded, route};
+use super::interaction::recorded;
 use super::picker_purpose::{Declaring, tables};
 use super::*;
+use crate::interface::route;
 
 /// The scope the app asks for at the FHIR server.
 const FHIR_SCOPE: &str = "openid fhirUser launch/patient launch/encounter patient/Observation.rs";

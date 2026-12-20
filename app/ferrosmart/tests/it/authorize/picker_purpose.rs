@@ -10,6 +10,7 @@
 
 use super::ehr_picker::{EHR_ID, NAMESPACE, OpenEhr, lookups};
 use super::*;
+use crate::interface::route;
 
 /// The scope the app asks for at the openEHR server.
 const SCOPE: &str = "openid fhirUser launch/patient patient/composition-*.r";
@@ -97,12 +98,14 @@ async fn listing(
         .mount(&openehr)
         .await;
     let base = format!("{}/openehr/v1", openehr.uri());
-    let smart = Smart::start_over(
-        "[\"authorization_code\"]",
-        "[\"openid\", \"fhirUser\", \"launch/patient\", \"patient/composition-*.r\"]",
-        "[\"patient/composition-*.r\"]",
-        &resource(&base),
-    )
+    let resource = resource(&base);
+    let smart = Smart::serving(Over {
+        ceiling: "[\"openid\", \"fhirUser\", \"launch/patient\", \"patient/composition-*.r\"]",
+        role: "[\"patient/composition-*.r\"]",
+        resource: &resource,
+        aud: &base,
+        ..Over::default()
+    })
     .await;
     Listing {
         smart,
@@ -129,8 +132,9 @@ async fn listing_codes(codes: &[(&str, &str)]) -> Listing {
 /// The two purposes of most cases.
 const TWO: [(&str, &str); 2] = [("TREAT", "Treatment"), ("ETREAT", "Emergency treatment")];
 
-/// Runs the launch to the picker as the clinician and returns the cookie.
-async fn at_picker(listing: &Listing) -> String {
+/// Runs the launch to the picker as the clinician and returns the cookie
+/// and the challenge.
+async fn at_picker(listing: &Listing) -> (String, String) {
     to_picker_asking(
         &listing.smart,
         &listing.base,
@@ -139,6 +143,20 @@ async fn at_picker(listing: &Listing) -> String {
         "Practitioner/synthetic-1",
     )
     .await
+}
+
+/// Accepts the choice `choice` on the picker `challenge` as the UI and
+/// returns the status and the answer.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn choose(smart: &Smart, challenge: &str, choice: &Value) -> (StatusCode, Value) {
+    let ui = smart.token("ui", "system/interaction").await;
+    let (status, _, answer) = smart
+        .api(&route(challenge, "/accept"), Some(&ui), Some(choice))
+        .await;
+    (status, answer)
 }
 
 /// Returns the purpose codes the access records of the EHR lookups in
@@ -174,33 +192,34 @@ fn purposes_of_event(stored: &[Value]) -> Vec<Vec<(String, String)>> {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_professionals_lookup_carries_their_roles_and_the_purpose_they_chose() {
     let listing = listing_codes(&TWO).await;
     let smart = &listing.smart;
-    let cookie = at_picker(&listing).await;
-    let (status, _, page) = smart.get("/picker", Some(&cookie)).await;
-    assert_eq!(StatusCode::OK, status, "{page}");
-    for code in ["TREAT", "ETREAT"] {
-        assert!(
-            page.contains(&format!(
-                "name=\"purpose_of_use\" value=\"{code}\" required>"
-            )),
-            "{code} offered, none chosen for the person: {page}"
-        );
-    }
-    assert!(page.contains("Emergency treatment"), "{page}");
-    let (status, _, page) = smart
-        .get(
-            &format!("/picker?purpose_of_use=TREAT&subject_id={SUBJECT}"),
-            Some(&cookie),
-        )
-        .await;
-    assert_eq!(StatusCode::OK, status, "{page}");
-    assert!(page.contains(&format!("value=\"{EHR_ID}\"")), "{page}");
-    assert!(
-        page.contains("value=\"TREAT\" required checked>") && !page.contains("value=\"ETREAT\""),
-        "the purpose is kept and shown: {page}"
+    let (cookie, challenge) = at_picker(&listing).await;
+    let shown = smart.shown(&challenge).await;
+    assert_eq!(
+        json!([
+            { "code": "TREAT", "display": "Treatment" },
+            { "code": "ETREAT", "display": "Emergency treatment" }
+        ]),
+        shown["purposes"],
+        "{shown}"
     );
+    assert_eq!(Value::Null, shown["purpose"], "none chosen for the person");
+    let (status, found) = search(
+        smart,
+        &challenge,
+        &format!("purpose=TREAT&identifier={SUBJECT}"),
+    )
+    .await;
+    assert_eq!(StatusCode::OK, status, "{found}");
+    assert_eq!(vec![SUBJECT], ids(&found["patients"]), "{found}");
+    let shown = smart.shown(&challenge).await;
+    assert_eq!(json!("TREAT"), shown["purpose"], "the purpose is kept");
     let pending = smart
         .store
         .pending(&cookie)
@@ -208,20 +227,13 @@ async fn a_professionals_lookup_carries_their_roles_and_the_purpose_they_chose()
         .expect("read")
         .expect("pending");
     assert_eq!(Some("TREAT"), pending.purpose_of_use.as_deref());
-    let token = form_token(&page);
-    let (status, headers, page) = smart
-        .post(
-            "/picker",
-            &[
-                ("form_token", token.as_str()),
-                ("subject_id", SUBJECT),
-                ("ehr_id", EHR_ID),
-            ],
-            Some(&cookie),
-        )
-        .await;
-    assert_eq!(StatusCode::SEE_OTHER, status, "{page}");
-    assert_eq!("/consent", location(&headers).path());
+    let (status, answer) = choose(
+        smart,
+        &challenge,
+        &json!({ "patient": SUBJECT, "scope": "patient/composition-*.r" }),
+    )
+    .await;
+    assert_eq!(StatusCode::OK, status, "{answer}");
 
     assert_eq!(
         vec![Some(String::from("TREAT")); 2],
@@ -242,49 +254,52 @@ async fn a_professionals_lookup_carries_their_roles_and_the_purpose_they_chose()
         purposes_of_event(&stored),
         "{stored:?}"
     );
+    assert!(
+        serde_json::to_string(&stored)
+            .expect("JSON")
+            .contains(EHR_ID),
+        "the EHR reached"
+    );
     listing.smart.stop().await;
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_purpose_cannot_change_between_the_lookup_and_the_look_up_again() {
     let listing = listing_codes(&TWO).await;
     let smart = &listing.smart;
-    let cookie = at_picker(&listing).await;
-    let (status, _, page) = smart
-        .get(
-            &format!("/picker?purpose_of_use=TREAT&subject_id={SUBJECT}"),
-            Some(&cookie),
-        )
-        .await;
-    assert_eq!(StatusCode::OK, status, "{page}");
-    let token = form_token(&page);
-    let (status, _, _) = smart
-        .post(
-            "/picker",
-            &[
-                ("form_token", token.as_str()),
-                ("purpose_of_use", "ETREAT"),
-                ("subject_id", SUBJECT),
-                ("ehr_id", EHR_ID),
-            ],
-            Some(&cookie),
-        )
-        .await;
+    let (cookie, challenge) = at_picker(&listing).await;
+    let (status, found) = search(
+        smart,
+        &challenge,
+        &format!("purpose=TREAT&identifier={SUBJECT}"),
+    )
+    .await;
+    assert_eq!(StatusCode::OK, status, "{found}");
+    let (status, answer) = choose(
+        smart,
+        &challenge,
+        &json!({ "patient": SUBJECT, "purpose": "ETREAT", "scope": "patient/composition-*.r" }),
+    )
+    .await;
     assert_eq!(
         StatusCode::BAD_REQUEST,
         status,
-        "another purpose is refused"
+        "another purpose is refused: {answer}"
     );
-    let (status, _, _) = smart
-        .get(
-            &format!("/picker?purpose_of_use=ETREAT&subject_id={SUBJECT}"),
-            Some(&cookie),
-        )
-        .await;
+    let (status, found) = search(
+        smart,
+        &challenge,
+        &format!("purpose=ETREAT&identifier={SUBJECT}"),
+    )
+    .await;
     assert_eq!(
         StatusCode::BAD_REQUEST,
         status,
-        "and so is a search under it"
+        "and so is a search under it: {found}"
     );
     assert_eq!(
         vec![Some(String::from("TREAT"))],
@@ -303,37 +318,32 @@ async fn the_purpose_cannot_change_between_the_lookup_and_the_look_up_again() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_lookup_without_a_listed_purpose_is_refused_when_several_are_listed() {
     let listing = listing_codes(&TWO).await;
     let smart = &listing.smart;
-    let cookie = at_picker(&listing).await;
+    let (cookie, challenge) = at_picker(&listing).await;
     for query in [
-        format!("subject_id={SUBJECT}"),
-        format!("purpose_of_use=&subject_id={SUBJECT}"),
-        format!("purpose_of_use=HMARKT&subject_id={SUBJECT}"),
+        format!("identifier={SUBJECT}"),
+        format!("purpose=HMARKT&identifier={SUBJECT}"),
     ] {
-        let (status, _, page) = smart.get(&format!("/picker?{query}"), Some(&cookie)).await;
-        assert_eq!(StatusCode::BAD_REQUEST, status, "{query}: {page}");
+        let (status, found) = search(smart, &challenge, &query).await;
+        assert_eq!(StatusCode::BAD_REQUEST, status, "{query}: {found}");
     }
-    let token = smart
-        .store
-        .pending(&cookie)
-        .await
-        .expect("read")
-        .expect("pending")
-        .form_token;
-    let (status, _, _) = smart
-        .post(
-            "/picker",
-            &[
-                ("form_token", token.as_str()),
-                ("subject_id", SUBJECT),
-                ("ehr_id", EHR_ID),
-            ],
-            Some(&cookie),
-        )
-        .await;
-    assert_eq!(StatusCode::BAD_REQUEST, status, "a choice with no purpose");
+    let (status, answer) = choose(
+        smart,
+        &challenge,
+        &json!({ "patient": SUBJECT, "scope": "patient/composition-*.r" }),
+    )
+    .await;
+    assert_eq!(
+        StatusCode::BAD_REQUEST,
+        status,
+        "a choice with no purpose: {answer}"
+    );
     assert!(
         listing.purposes.lock().expect("held").is_empty(),
         "nothing was asked"
@@ -349,6 +359,10 @@ async fn a_lookup_without_a_listed_purpose_is_refused_when_several_are_listed() 
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn one_listed_purpose_is_chosen_for_the_person_in_the_header_the_base_names() {
     let purposes = tables(&[("TREAT", "Treatment")]);
     let listing = listing((SUBJECT, "x-pou"), move |base| {
@@ -359,16 +373,15 @@ async fn one_listed_purpose_is_chosen_for_the_person_in_the_header_the_base_name
     })
     .await;
     let smart = &listing.smart;
-    let cookie = at_picker(&listing).await;
-    let (_, _, page) = smart.get("/picker", Some(&cookie)).await;
-    assert!(
-        page.contains("name=\"purpose_of_use\" value=\"TREAT\" required checked>"),
-        "preselected: {page}"
+    let (_, challenge) = at_picker(&listing).await;
+    let shown = smart.shown(&challenge).await;
+    assert_eq!(
+        json!([{ "code": "TREAT", "display": "Treatment" }]),
+        shown["purposes"],
+        "{shown}"
     );
-    let (status, _, page) = smart
-        .get(&format!("/picker?subject_id={SUBJECT}"), Some(&cookie))
-        .await;
-    assert_eq!(StatusCode::OK, status, "{page}");
+    let (status, found) = search(smart, &challenge, &format!("identifier={SUBJECT}")).await;
+    assert_eq!(StatusCode::OK, status, "{found}");
     assert_eq!(
         vec![Some(String::from("TREAT"))],
         *listing.purposes.lock().expect("held")
@@ -380,16 +393,22 @@ async fn one_listed_purpose_is_chosen_for_the_person_in_the_header_the_base_name
 async fn a_base_without_purposes_declares_none() {
     let listing = listing_codes(&[]).await;
     let smart = &listing.smart;
-    let cookie = at_picker(&listing).await;
-    let (_, _, page) = smart.get("/picker", Some(&cookie)).await;
-    assert!(!page.contains("purpose_of_use"), "{page}");
-    let (status, _, page) = smart
-        .get(
-            &format!("/picker?purpose_of_use=TREAT&subject_id={SUBJECT}"),
-            Some(&cookie),
-        )
-        .await;
-    assert_eq!(StatusCode::OK, status, "{page}");
+    let (_, challenge) = at_picker(&listing).await;
+    let shown = smart.shown(&challenge).await;
+    assert_eq!(json!([]), shown["purposes"], "{shown}");
+    let (status, found) = search(
+        smart,
+        &challenge,
+        &format!("purpose=TREAT&identifier={SUBJECT}"),
+    )
+    .await;
+    assert_eq!(
+        StatusCode::BAD_REQUEST,
+        status,
+        "a purpose the server does not list: {found}"
+    );
+    let (status, found) = search(smart, &challenge, &format!("identifier={SUBJECT}")).await;
+    assert_eq!(StatusCode::OK, status, "{found}");
     assert_eq!(vec![None], *listing.purposes.lock().expect("held"));
     let stored = records(&smart.store).await;
     assert_eq!(
@@ -424,35 +443,48 @@ async fn paired_listing() -> (Listing, MockServer) {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn at_a_paired_base_the_professional_chooses_the_purpose_with_the_patient() {
     let (listing, _fhir) = paired_listing().await;
     let smart = &listing.smart;
-    let cookie = at_picker(&listing).await;
-    let (status, _, page) = smart.get("/picker?name=Synthetic", Some(&cookie)).await;
-    assert_eq!(StatusCode::OK, status, "{page}");
-    assert!(page.contains("value=\"ETREAT\""), "{page}");
-    let token = form_token(&page);
-    let (status, _, _) = smart
-        .post(
-            "/picker",
-            &[("form_token", token.as_str()), ("patient", "p-1")],
-            Some(&cookie),
-        )
-        .await;
-    assert_eq!(StatusCode::BAD_REQUEST, status, "no purpose chosen");
-    let (status, headers, page) = smart
-        .post(
-            "/picker",
-            &[
-                ("form_token", token.as_str()),
-                ("purpose_of_use", "ETREAT"),
-                ("patient", "p-1"),
-            ],
-            Some(&cookie),
-        )
-        .await;
-    assert_eq!(StatusCode::SEE_OTHER, status, "{page}");
-    assert_eq!("/consent", location(&headers).path());
+    let (_, challenge) = at_picker(&listing).await;
+    let shown = smart.shown(&challenge).await;
+    assert_eq!(
+        json!("ETREAT"),
+        shown["purposes"][1]["code"],
+        "the purposes are listed: {shown}"
+    );
+    let (status, answer) = choose(
+        smart,
+        &challenge,
+        &json!({ "patient": "p-1", "scope": "patient/composition-*.r" }),
+    )
+    .await;
+    assert_eq!(
+        StatusCode::BAD_REQUEST,
+        status,
+        "no purpose chosen: {answer}"
+    );
+    // NOTE: docs/architecture.md §13.34, at a base that lists several purposes the
+    // search declares the one chosen, and a search without one is refused.
+    let (status, found) = search(smart, &challenge, "name=Synthetic").await;
+    assert_eq!(
+        StatusCode::BAD_REQUEST,
+        status,
+        "no purpose chosen: {found}"
+    );
+    let (status, found) = search(smart, &challenge, "purpose=ETREAT&name=Synthetic").await;
+    assert_eq!(StatusCode::OK, status, "{found}");
+    let (status, answer) = choose(
+        smart,
+        &challenge,
+        &json!({ "patient": "p-1", "purpose": "ETREAT", "scope": "patient/composition-*.r" }),
+    )
+    .await;
+    assert_eq!(StatusCode::OK, status, "{answer}");
     assert_eq!(
         vec![Some(String::from("ETREAT"))],
         *listing.purposes.lock().expect("held"),

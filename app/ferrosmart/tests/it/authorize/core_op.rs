@@ -47,49 +47,21 @@ async fn log_in(smart: &Smart, cookie: &str, upstream: &Url, extra: &Value) -> U
     location(&headers)
 }
 
-/// Approves the consent page of `cookie` and returns the token response.
+/// Accepts the consent step the browser with `cookie` was sent on to at
+/// `onward` as the UI, and returns the token response.
 #[expect(
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-async fn approve_and_redeem(smart: &Smart, cookie: &str) -> Value {
-    let (status, _, page) = smart.get("/consent", Some(cookie)).await;
-    assert_eq!(StatusCode::OK, status, "{page}");
-    let token = page
-        .split("name=\"form_token\" value=\"")
-        .nth(1)
-        .and_then(|rest| rest.split('"').next())
-        .expect("a form token")
-        .to_owned();
-    let (status, headers, _) = smart
-        .post(
-            "/consent",
-            &[
-                ("form_token", &token),
-                ("decision", "approve"),
-                ("scope", "openid"),
-                ("scope", "fhirUser"),
-                ("scope", "user/Observation.rs"),
-            ],
-            Some(cookie),
+async fn approve_and_redeem(smart: &Smart, cookie: &str, onward: &Url) -> Value {
+    let challenge = smart.challenged(cookie, onward).await;
+    let back = smart
+        .accept(
+            (cookie, &challenge),
+            &json!({ "scope": "openid fhirUser user/Observation.rs" }),
         )
         .await;
-    assert_eq!(
-        StatusCode::SEE_OTHER,
-        status,
-        "the consent sends the browser back"
-    );
-    let code = param(&location(&headers), "code").expect("a code");
-    let exchange = [
-        ("grant_type", "authorization_code"),
-        ("code", code.as_str()),
-        ("redirect_uri", REDIRECT),
-        ("code_verifier", VERIFIER),
-        ("client_id", "app"),
-    ];
-    let (status, _, body) = smart.post("/token", &exchange, None).await;
-    assert_eq!(StatusCode::OK, status, "{body}");
-    serde_json::from_str(&body).expect("JSON")
+    smart.redeem(&back).await
 }
 
 /// The claims of the ID Token of the token response `body`.
@@ -115,7 +87,7 @@ fn now() -> i64 {
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn the_id_token_is_rs256_and_carries_the_upstream_login_s_auth_time() {
-    let smart = Smart::start().await;
+    let smart = Smart::serving(Over::default()).await;
     let (cookie, upstream) = begin(&smart, &[]).await;
     let authenticated = now() - 120;
     let onward = log_in(
@@ -126,7 +98,7 @@ async fn the_id_token_is_rs256_and_carries_the_upstream_login_s_auth_time() {
     )
     .await;
     assert_eq!("/consent", onward.path());
-    let body = approve_and_redeem(&smart, &cookie).await;
+    let body = approve_and_redeem(&smart, &cookie, &onward).await;
     let header = jsonwebtoken::decode_header(body["id_token"].as_str().expect("an ID Token"))
         .expect("a header");
     assert_eq!(Algorithm::RS256, header.alg);
@@ -142,7 +114,7 @@ async fn the_id_token_is_rs256_and_carries_the_upstream_login_s_auth_time() {
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn the_document_names_rs256_the_display_values_and_the_page_languages() {
-    let smart = Smart::start().await;
+    let smart = Smart::serving(Over::default()).await;
     let (status, _, body) = smart.get("/.well-known/openid-configuration", None).await;
     assert_eq!(StatusCode::OK, status);
     let openid: Value = serde_json::from_str(&body).expect("JSON");
@@ -175,7 +147,7 @@ async fn the_document_names_rs256_the_display_values_and_the_page_languages() {
 // and answers login_required; none beside another value is invalid_request.
 #[tokio::test]
 async fn prompt_none_answers_login_required_without_a_page() {
-    let smart = Smart::start().await;
+    let smart = Smart::serving(Over::default()).await;
     for (prompt, error) in [
         ("none", "login_required"),
         ("none login", "invalid_request"),
@@ -198,7 +170,7 @@ async fn prompt_none_answers_login_required_without_a_page() {
 // which the upstream login does; select_account goes with it.
 #[tokio::test]
 async fn prompt_login_and_select_account_reach_the_upstream_login() {
-    let smart = Smart::start().await;
+    let smart = Smart::serving(Over::default()).await;
     let (_, upstream) = begin(&smart, &[("prompt", "login select_account")]).await;
     assert_eq!(
         Some(String::from("login select_account")),
@@ -217,7 +189,7 @@ async fn prompt_login_and_select_account_reach_the_upstream_login() {
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn prompt_consent_shows_the_page_the_registration_would_skip() {
-    let smart = Smart::start().await;
+    let smart = Smart::serving(Over::default()).await;
     let professional = json!({ "fhir_user": "Practitioner/synthetic-1" });
     let scope = ("scope", "openid fhirUser user/Observation.rs");
     let (cookie, upstream) = begin(&smart, &[scope]).await;
@@ -240,7 +212,7 @@ async fn prompt_consent_shows_the_page_the_registration_would_skip() {
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn display_locales_and_acr_values_are_taken() {
-    let smart = Smart::start().await;
+    let smart = Smart::serving(Over::default()).await;
     for display in ["page", "popup", "touch", "wap"] {
         begin(&smart, &[("display", display)]).await;
     }
@@ -260,13 +232,20 @@ async fn display_locales_and_acr_values_are_taken() {
     );
     let onward = log_in(&smart, &cookie, &upstream, &json!({})).await;
     assert_eq!("/consent", onward.path());
-    let (status, _, page) = smart.get("/consent", Some(&cookie)).await;
-    assert_eq!(StatusCode::OK, status);
-    assert!(
-        page.contains("lang=\"en\""),
-        "the catalog's language: {page}"
+    let challenge = smart.challenged(&cookie, &onward).await;
+    let shown = smart.shown(&challenge).await;
+    assert_eq!(
+        json!("en"),
+        shown["locale"],
+        "the catalog's language: {shown}"
     );
-    let body = approve_and_redeem(&smart, &cookie).await;
+    let back = smart
+        .accept(
+            (&cookie, &challenge),
+            &json!({ "scope": "openid fhirUser user/Observation.rs" }),
+        )
+        .await;
+    let body = smart.redeem(&back).await;
     assert!(body["id_token"].is_string());
     smart.stop().await;
 }
@@ -279,7 +258,7 @@ async fn display_locales_and_acr_values_are_taken() {
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn an_upstream_login_older_than_max_age_is_begun_again_with_prompt_login() {
-    let smart = Smart::start().await;
+    let smart = Smart::serving(Over::default()).await;
     let (cookie, upstream) = begin(&smart, &[("max_age", "60")]).await;
     assert_eq!(Some(String::from("60")), param(&upstream, "max_age"));
     let again = log_in(
@@ -299,7 +278,7 @@ async fn an_upstream_login_older_than_max_age_is_begun_again_with_prompt_login()
     let fresh = now() - 5;
     let onward = log_in(&smart, &cookie, &again, &json!({ "auth_time": fresh })).await;
     assert_eq!("/consent", onward.path());
-    let body = approve_and_redeem(&smart, &cookie).await;
+    let body = approve_and_redeem(&smart, &cookie, &onward).await;
     assert_eq!(json!(fresh), id_claims(&body)["auth_time"]);
 
     // NOTE: OpenID Connect Core 1.0 §3.1.2.6: a login still older than max_age
@@ -330,7 +309,7 @@ async fn an_upstream_login_older_than_max_age_is_begun_again_with_prompt_login()
     let before = now();
     let onward = log_in(&smart, &cookie, &again, &json!({})).await;
     assert_eq!("/consent", onward.path());
-    let body = approve_and_redeem(&smart, &cookie).await;
+    let body = approve_and_redeem(&smart, &cookie, &onward).await;
     let auth_time = id_claims(&body)["auth_time"]
         .as_i64()
         .expect("an auth_time");

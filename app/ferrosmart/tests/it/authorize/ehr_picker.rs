@@ -6,6 +6,7 @@
 //! launch context (SMART on openEHR draft, Context Selection).
 
 use super::*;
+use crate::interface::route;
 
 /// The patient's identifier in the deployment's subject namespace.
 pub(super) const SUBJECT: &str = "ins01";
@@ -88,17 +89,20 @@ pub(super) async fn ehr_launch() -> (Smart, String, Arc<std::sync::Mutex<Vec<Val
     (smart, base, seen, openehr)
 }
 
-/// Starts FerroSMART whose one resource server is the openEHR base `base`.
+/// Starts FerroSMART with the UI whose one resource server is the openEHR
+/// base `base`.
 async fn over(base: &str) -> Smart {
-    Smart::start_over(
-        "[\"authorization_code\"]",
-        "[\"openid\", \"fhirUser\", \"launch/patient\", \"patient/composition-*.r\"]",
-        "[\"patient/composition-*.r\"]",
-        &format!(
-            "[[ferrosmart.resource]]\nbase = {base:?}\nkind = \"openehr\"\n\
-             subject_namespace = {NAMESPACE:?}\n"
-        ),
-    )
+    let resource = format!(
+        "[[ferrosmart.resource]]\nbase = {base:?}\nkind = \"openehr\"\n\
+         subject_namespace = {NAMESPACE:?}\n"
+    );
+    Smart::serving(Over {
+        ceiling: "[\"openid\", \"fhirUser\", \"launch/patient\", \"patient/composition-*.r\"]",
+        role: "[\"patient/composition-*.r\"]",
+        resource: &resource,
+        aud: base,
+        ..Over::default()
+    })
     .await
 }
 
@@ -132,7 +136,7 @@ pub(super) fn lookups(stored: &[Value]) -> Vec<&Value> {
 )]
 async fn a_standalone_launch_at_an_openehr_server_picks_the_ehr_the_person_may_see() {
     let (smart, base, seen, _openehr) = ehr_launch().await;
-    let cookie = to_picker_asking(
+    let (cookie, challenge) = to_picker_asking(
         &smart,
         &base,
         SCOPE,
@@ -140,55 +144,19 @@ async fn a_standalone_launch_at_an_openehr_server_picks_the_ehr_the_person_may_s
         "Practitioner/synthetic-1",
     )
     .await;
-    let (status, _, page) = smart.get("/picker", Some(&cookie)).await;
-    assert_eq!(StatusCode::OK, status, "{page}");
-    assert!(page.contains("name=\"subject_id\""), "{page}");
+    let shown = smart.shown(&challenge).await;
+    assert_eq!(json!(["identifier"]), shown["search_by"], "{shown}");
     assert!(seen.lock().expect("held").is_empty(), "nothing asked yet");
-    let (status, _, page) = smart
-        .get(&format!("/picker?subject_id={SUBJECT}"), Some(&cookie))
-        .await;
-    assert_eq!(StatusCode::OK, status, "{page}");
-    assert!(page.contains(&format!("value=\"{EHR_ID}\"")), "{page}");
-    let token = form_token(&page);
-    let (status, headers, page) = smart
-        .post(
-            "/picker",
-            &[
-                ("form_token", token.as_str()),
-                ("subject_id", SUBJECT),
-                ("ehr_id", EHR_ID),
-            ],
-            Some(&cookie),
+    let (status, found) = search(&smart, &challenge, &format!("identifier={SUBJECT}")).await;
+    assert_eq!(StatusCode::OK, status, "{found}");
+    assert_eq!(vec![SUBJECT], ids(&found["patients"]), "{found}");
+    let back = smart
+        .accept(
+            (&cookie, &challenge),
+            &json!({ "patient": SUBJECT, "scope": "patient/composition-*.r" }),
         )
         .await;
-    assert_eq!(StatusCode::SEE_OTHER, status, "{page}");
-    assert_eq!("/consent", location(&headers).path());
-    let (_, _, page) = smart.get("/consent", Some(&cookie)).await;
-    let token = form_token(&page);
-    let (_, headers, _) = smart
-        .post(
-            "/consent",
-            &[
-                ("form_token", token.as_str()),
-                ("decision", "approve"),
-                ("scope", "openid"),
-                ("scope", "launch/patient"),
-                ("scope", "patient/composition-*.r"),
-            ],
-            Some(&cookie),
-        )
-        .await;
-    let code = param(&location(&headers), "code").expect("a code");
-    let exchange = [
-        ("grant_type", "authorization_code"),
-        ("code", code.as_str()),
-        ("redirect_uri", REDIRECT),
-        ("code_verifier", VERIFIER),
-        ("client_id", "app"),
-    ];
-    let (status, _, body) = smart.post("/token", &exchange, None).await;
-    assert_eq!(StatusCode::OK, status, "{body}");
-    let body: Value = serde_json::from_str(&body).expect("JSON");
+    let body = smart.redeem(&back).await;
     // NOTE: SMART on openEHR draft, Context Selection, the token response carries
     // `ehrId`; no FHIR Patient is known at an openEHR base, so no `patient`.
     assert_eq!(json!(EHR_ID), body["ehrId"]);
@@ -234,9 +202,13 @@ async fn a_standalone_launch_at_an_openehr_server_picks_the_ehr_the_person_may_s
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_person_never_sees_or_picks_an_ehr_they_may_not_see() {
     let (smart, base, _seen, _openehr) = ehr_launch().await;
-    let cookie = to_picker_asking(
+    let (_cookie, challenge) = to_picker_asking(
         &smart,
         &base,
         SCOPE,
@@ -244,46 +216,33 @@ async fn a_person_never_sees_or_picks_an_ehr_they_may_not_see() {
         "Practitioner/synthetic-2",
     )
     .await;
-    let (status, _, page) = smart
-        .get(&format!("/picker?subject_id={SUBJECT}"), Some(&cookie))
-        .await;
-    assert_eq!(StatusCode::OK, status, "{page}");
-    assert!(!page.contains(EHR_ID), "no such EHR is shown: {page}");
-    assert!(page.contains("No health record you may see belongs to this identifier."));
-    let token = smart
-        .store
-        .pending(&cookie)
-        .await
-        .expect("read")
-        .expect("pending")
-        .form_token;
-    let (status, _, _) = smart
-        .post(
-            "/picker",
-            &[
-                ("form_token", token.as_str()),
-                ("subject_id", SUBJECT),
-                ("ehr_id", EHR_ID),
-            ],
-            Some(&cookie),
+    let (status, found) = search(&smart, &challenge, &format!("identifier={SUBJECT}")).await;
+    assert_eq!(StatusCode::OK, status, "{found}");
+    assert!(
+        ids(&found["patients"]).is_empty(),
+        "no such EHR is shown: {found}"
+    );
+    let ui = smart.token("ui", "system/interaction").await;
+    let (status, _, refused) = smart
+        .api(
+            &route(&challenge, "/accept"),
+            Some(&ui),
+            Some(&json!({ "patient": SUBJECT, "scope": "patient/composition-*.r" })),
         )
         .await;
     assert_eq!(
-        StatusCode::BAD_REQUEST,
+        StatusCode::FORBIDDEN,
         status,
-        "a forged choice is refused"
+        "a forged choice is refused: {refused}"
     );
-    let (_, headers, _) = smart.get("/consent", Some(&cookie)).await;
-    assert_eq!(
-        "/picker",
-        location(&headers).path(),
-        "no EHR entered the context"
-    );
+    assert_eq!(json!("access_denied"), refused["error"]);
+    let shown = smart.shown(&challenge).await;
+    assert_eq!(Value::Null, shown["patient"], "no EHR entered the context");
     smart.stop().await;
 }
 
 #[tokio::test]
-async fn a_failed_lookup_is_an_error_page_and_an_access_record() {
+async fn a_failed_lookup_is_an_error_and_an_access_record() {
     let openehr = MockServer::start().await;
     Mock::given(matchers::method("GET"))
         .respond_with(ResponseTemplate::new(500))
@@ -291,7 +250,7 @@ async fn a_failed_lookup_is_an_error_page_and_an_access_record() {
         .await;
     let base = format!("{}/openehr/v1", openehr.uri());
     let smart = over(&base).await;
-    let cookie = to_picker_asking(
+    let (cookie, challenge) = to_picker_asking(
         &smart,
         &base,
         SCOPE,
@@ -299,12 +258,11 @@ async fn a_failed_lookup_is_an_error_page_and_an_access_record() {
         "Practitioner/synthetic-1",
     )
     .await;
-    let (status, _, page) = smart
-        .get(&format!("/picker?subject_id={SUBJECT}"), Some(&cookie))
-        .await;
-    assert_eq!(StatusCode::INTERNAL_SERVER_ERROR, status, "{page}");
-    assert!(
-        !page.contains("No health record"),
+    let (status, found) = search(&smart, &challenge, &format!("identifier={SUBJECT}")).await;
+    assert_eq!(StatusCode::BAD_GATEWAY, status, "{found}");
+    assert_eq!(
+        Value::Null,
+        found["patients"],
         "a failure is no empty result"
     );
     let pending = smart
@@ -321,12 +279,13 @@ async fn a_failed_lookup_is_an_error_page_and_an_access_record() {
 
 #[tokio::test]
 async fn an_openehr_base_without_a_subject_namespace_offers_no_picker() {
-    let smart = Smart::start_over(
-        "[\"authorization_code\"]",
-        "[\"openid\", \"fhirUser\", \"launch/patient\", \"patient/composition-*.r\"]",
-        "[\"patient/composition-*.r\"]",
-        "[[ferrosmart.resource]]\nbase = \"https://ehr.example.org/openehr/v1\"\nkind = \"openehr\"\n",
-    )
+    let smart = Smart::serving(Over {
+        ceiling: "[\"openid\", \"fhirUser\", \"launch/patient\", \"patient/composition-*.r\"]",
+        role: "[\"patient/composition-*.r\"]",
+        resource: "[[ferrosmart.resource]]\nbase = \"https://ehr.example.org/openehr/v1\"\nkind = \"openehr\"\n",
+        aud: "https://ehr.example.org/openehr/v1",
+        ..Over::default()
+    })
     .await;
     let path = authorize_path(&[
         ("aud", "https://ehr.example.org/openehr/v1"),

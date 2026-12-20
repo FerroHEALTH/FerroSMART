@@ -10,9 +10,10 @@
 
 use tempfile::TempDir;
 
-use super::interaction::{error_code, recorded, route};
+use super::interaction::{error_code, recorded};
 use super::interaction_context::holds_answer;
 use super::*;
+use crate::interface::route;
 
 /// The `login_hint` every request of these cases sends.
 const HINT: &str = "synthetic.person@example.org";
