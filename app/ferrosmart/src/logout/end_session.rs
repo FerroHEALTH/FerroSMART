@@ -5,7 +5,7 @@
 //!
 //! An app sends the person here to log out. FerroSMART checks the ID Token
 //! hint it issued and the `post_logout_redirect_uri` the client registered,
-//! asks the person to confirm (§2: SHOULD always, MUST without a hint),
+//! has the UI ask the person to confirm (§2: SHOULD always, MUST without a hint),
 //! ends the person's `online_access` grants, and sends the browser on to
 //! the upstream provider's own end-session endpoint when it has one, whose
 //! redirect back brings the browser to [`END_SESSION_RETURN_ROUTE`] and
@@ -27,24 +27,20 @@ use std::sync::Arc;
 
 use axum::body::Bytes;
 use axum::extract::{RawQuery, State};
-use axum::response::Response;
+use axum::response::{IntoResponse as _, Response};
 use http::HeaderMap;
 use serde_json::Value;
 use url::Url;
 
-use crate::audit::{Connected, Event, Happening, RecordFailure};
+use crate::audit::{Event, Happening, RecordFailure};
 use crate::authorize::fault::Fault;
-use crate::authorize::{REQUEST_SECONDS, constant_eq, cookie, now, random, see_other, set_cookie};
+use crate::authorize::{REQUEST_SECONDS, cookie, now, random, see_other, set_cookie};
 use crate::form::Params;
-use crate::pages;
 use crate::server::AppState;
 use crate::store::logout::PendingLogout;
 
 /// The end-session endpoint's route under the issuer.
 pub const END_SESSION_ROUTE: &str = "/logout";
-
-/// The route the confirmation form posts to.
-pub const END_SESSION_CONFIRM_ROUTE: &str = "/logout/confirm";
 
 /// The route the upstream provider's end-session endpoint sends the browser
 /// back to, which the provider's registration of FerroSMART lists as a
@@ -95,10 +91,10 @@ pub async fn end_session_post(State(state): State<Arc<AppState>>, body: Bytes) -
 /// Checks the request, records it and draws the confirmation page.
 async fn end_session(state: &AppState, encoded: &[u8]) -> Response {
     let Ok(params) = Params::parse(encoded, &[]) else {
-        return pages::fault(state, Fault::BadRequest);
+        return Fault::BadRequest.into_response();
     };
     if state.providers().is_empty() {
-        return pages::fault(state, Fault::BadRequest);
+        return Fault::BadRequest.into_response();
     }
     let checked = match checked(state, &params).await {
         Ok(checked) => checked,
@@ -110,17 +106,17 @@ async fn end_session(state: &AppState, encoded: &[u8]) -> Response {
                 error = refused.reason(),
                 "a logout request was refused"
             );
-            return pages::logout::refused(state, refused);
+            return Fault::BadRequest.into_response();
         }
-        Err(Err(error)) => return pages::server_error(state, &error),
+        Err(Err(error)) => return crate::authorize::fault::server_error(&error),
     };
-    let drawn = (|| Ok::<_, aws_lc_rs::error::Unspecified>((random()?, random()?, random()?)))();
-    let Ok((id, form_token, upstream_state)) = drawn else {
-        return pages::fault(state, Fault::Server);
+    let drawn = (|| Ok::<_, aws_lc_rs::error::Unspecified>((random()?, random()?)))();
+    let Ok((id, upstream_state)) = drawn else {
+        return Fault::Server.into_response();
     };
     let upstream_provider = match followed_by(state, checked.subject.as_deref()).await {
         Ok(provider) => provider,
-        Err(error) => return pages::server_error(state, &error),
+        Err(error) => return crate::authorize::fault::server_error(&error),
     };
     let pending = PendingLogout {
         upstream_provider,
@@ -129,19 +125,16 @@ async fn end_session(state: &AppState, encoded: &[u8]) -> Response {
         subject: checked.subject,
         redirect_uri: checked.redirect,
         state: checked.state,
-        form_token,
         upstream_state,
         expires_at: now().saturating_add(REQUEST_SECONDS),
     };
     if let Err(error) = state.store().begin_logout(&pending).await {
-        return pages::server_error(state, &error);
+        return crate::authorize::fault::server_error(&error);
     }
-    // NOTE: RP-Initiated Logout 1.0 §2, the OP asks the person to confirm, and a
-    // deployment's own UI may ask in its place (docs/architecture.md §13.34).
-    let mut response = match &state.settings().interaction {
-        Some(ui) => crate::authorize::interaction::hand_over_logout(state, &pending, ui).await,
-        None => pages::logout::confirm(state, &pending, &forms_reach(state, &pending)),
-    };
+    // NOTE: RP-Initiated Logout 1.0 §2, the OP asks the person to confirm, and the
+    // deployment's own UI asks (docs/architecture.md §13.34).
+    let ui = &state.settings().interaction;
+    let mut response = crate::authorize::interaction::hand_over_logout(state, &pending, ui).await;
     set_cookie(
         state,
         &mut response,
@@ -273,34 +266,6 @@ async fn checked(
     Ok(checked)
 }
 
-/// Returns the origins the confirmation form's answer may go on to: the
-/// upstream provider's end-session endpoint and the app's redirect, which
-/// a page's `form-action` must admit.
-fn forms_reach(state: &AppState, pending: &PendingLogout) -> Vec<String> {
-    let upstream = provider_of(state, pending)
-        .and_then(crate::upstream::LoginProvider::oidc)
-        .and_then(|party| party.provider().end_session_endpoint().cloned());
-    let app = pending
-        .redirect_uri
-        .as_deref()
-        .and_then(|uri| Url::parse(uri).ok());
-    crate::upstream::origins_of(upstream.iter().chain(app.iter()))
-}
-
-/// `POST {issuer}/logout/confirm`: the person's answer.
-pub async fn end_session_confirm(
-    State(state): State<Arc<AppState>>,
-    Connected(from): Connected,
-    headers: HeaderMap,
-    body: Bytes,
-) -> Response {
-    let (decision, pending) = match answer(&state, &headers, &body).await {
-        Ok(answered) => answered,
-        Err(page) => return *page,
-    };
-    conclude(&state, &pending, decision, from).await
-}
-
 /// Ends the logout `id` the external UI answered, `confirmed` or not, once
 /// its verifier and the logout cookie checked.
 pub(crate) async fn concluded(
@@ -311,8 +276,8 @@ pub(crate) async fn concluded(
 ) -> Response {
     match state.store().pending_logout(id).await {
         Ok(Some(pending)) => conclude(state, &pending, confirmed, from).await,
-        Ok(None) => pages::fault(state, Fault::Lapsed),
-        Err(error) => pages::server_error(state, &error),
+        Ok(None) => Fault::Lapsed.into_response(),
+        Err(error) => crate::authorize::fault::server_error(&error),
     }
 }
 
@@ -330,8 +295,8 @@ async fn conclude(
             .take_logout(&pending.id, &pending.upstream_state)
             .await
         {
-            Ok(_) => pages::logout::stayed(state),
-            Err(error) => pages::server_error(state, &error),
+            Ok(_) => see_other(state.settings().interaction.stayed_url.as_str()),
+            Err(error) => crate::authorize::fault::server_error(&error),
         };
     }
     let upstream = provider_of(state, pending)
@@ -344,32 +309,8 @@ async fn conclude(
             Some(upstream) => see_other(upstream.as_str()),
             None => finished(state, pending),
         },
-        Err(error) => pages::server_error(state, &error),
+        Err(error) => crate::authorize::fault::server_error(&error),
     }
-}
-
-/// Reads the confirmation form against the pending logout the cookie names:
-/// whether the person chose to log out, and the logout, or the page that
-/// refuses the form.
-async fn answer(
-    state: &AppState,
-    headers: &HeaderMap,
-    body: &[u8],
-) -> Result<(bool, PendingLogout), Box<Response>> {
-    let refuse = |fault| Box::new(pages::fault(state, fault));
-    let form = Params::parse(body, &[]).map_err(|_repeated| refuse(Fault::BadRequest))?;
-    let id = cookie(headers, LOGOUT_COOKIE).ok_or_else(|| refuse(Fault::Lapsed))?;
-    let pending = state
-        .store()
-        .pending_logout(&id)
-        .await
-        .map_err(|error| Box::new(pages::server_error(state, &error)))?
-        .ok_or_else(|| refuse(Fault::Lapsed))?;
-    let sent = form.get("form_token").unwrap_or_default();
-    if !constant_eq(sent.as_bytes(), pending.form_token.as_bytes()) {
-        return Err(refuse(Fault::BadRequest));
-    }
-    Ok((form.get("decision") == Some("logout"), pending))
 }
 
 /// Ends the person's online grants and records the logout, in one
@@ -415,21 +356,21 @@ pub async fn end_session_return(
     RawQuery(query): RawQuery,
 ) -> Response {
     let Ok(params) = Params::parse(query.unwrap_or_default().as_bytes(), &[]) else {
-        return pages::fault(&state, Fault::BadRequest);
+        return Fault::BadRequest.into_response();
     };
     let (Some(id), Some(upstream_state)) = (cookie(&headers, LOGOUT_COOKIE), params.get("state"))
     else {
-        return pages::fault(&state, Fault::Lapsed);
+        return Fault::Lapsed.into_response();
     };
     match state.store().take_logout(&id, upstream_state).await {
         Ok(Some(pending)) => finished(&state, &pending),
-        Ok(None) => pages::fault(&state, Fault::Lapsed),
-        Err(error) => pages::server_error(&state, &error),
+        Ok(None) => Fault::Lapsed.into_response(),
+        Err(error) => crate::authorize::fault::server_error(&error),
     }
 }
 
 /// Sends the browser to the app's registered redirect with its `state`
-/// (§3), or draws FerroSMART's own logged-out page, and clears the cookie.
+/// (§3), or to the UI's signed-out page, and clears the cookie.
 fn finished(state: &AppState, pending: &PendingLogout) -> Response {
     let redirect = pending
         .redirect_uri
@@ -442,7 +383,7 @@ fn finished(state: &AppState, pending: &PendingLogout) -> Response {
             }
             see_other(redirect.as_str())
         }
-        None => pages::logout::logged_out(state),
+        None => see_other(state.settings().interaction.signed_out_url.as_str()),
     };
     set_cookie(state, &mut response, LOGOUT_COOKIE, "", 0);
     response

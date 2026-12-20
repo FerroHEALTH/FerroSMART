@@ -102,31 +102,21 @@ impl Saml {
     /// Starts FerroSMART over the SAML provider of `shape`, with the
     /// further `[[ferrosmart.upstream]]` entries `beside`.
     async fn start_beside(shape: Shape, beside: &str) -> Self {
-        Self::start_full(shape, beside, "substantial", "", false).await
+        Self::start_full(shape, beside, "substantial", "").await
     }
 
     /// Starts the server of [`Saml::start_beside`] whose provider's class
     /// stands for the eIDAS level `level` and whose app's table carries
-    /// `client` too, with the UI when `interacting`.
-    // TODO(#1291): every case takes the UI once the pages go.
-    async fn start_full(
-        shape: Shape,
-        beside: &str,
-        level: &str,
-        client: &str,
-        interacting: bool,
-    ) -> Self {
+    /// `client` too, with the UI.
+    async fn start_full(shape: Shape, beside: &str, level: &str, client: &str) -> Self {
         let provider = Provider::start().await;
         let keys = Keys::new();
         let dir = keys.dir.path();
         let database = Database::create().await;
         let idp = kit::rsa_pem();
         let ui = interface(&keys, SCOPE, RESOURCE);
-        let (interaction, interface) = if interacting {
-            (crate::interface::INTERACTION, ui.ui.clients(""))
-        } else {
-            ("", String::new())
-        };
+        let interaction = crate::interface::INTERACTION;
+        let interface = ui.ui.clients("");
         let sp = kit::p256_pem();
         let decryption = kit::rsa_pem();
         let ars = match shape {
@@ -560,7 +550,7 @@ async fn a_class_is_held_to_its_eidas_level_and_the_client_s_default_acr_values(
             Some("unmet_authentication_requirements"),
         ),
     ] {
-        let saml = Saml::start_full(Shape::Post, "", level, minimum, false).await;
+        let saml = Saml::start_full(Shape::Post, "", level, minimum).await;
         let begun = begin(&saml.smart).await;
         let response = saml.answer(&assertion(&begun.request_id));
         let (status, headers, page) = saml
@@ -632,7 +622,7 @@ async fn a_response_in_another_browser_or_without_relay_state_is_refused_and_lea
     let saml = Saml::start(Shape::Post).await;
     let begun = begin(&saml.smart).await;
     let response = saml.answer(&assertion(&begun.request_id));
-    let (status, _, _) = saml
+    let (status, headers, _) = saml
         .acs_post(
             &[
                 ("SAMLResponse", &response),
@@ -641,12 +631,16 @@ async fn a_response_in_another_browser_or_without_relay_state_is_refused_and_lea
             None,
         )
         .await;
-    assert_eq!(StatusCode::FORBIDDEN, status, "RFC 9700 §4.7");
+    assert_eq!(
+        "other_browser",
+        interaction::error_code(status, &headers),
+        "RFC 9700 §4.7"
+    );
     // NOTE: saml-profiles-2.0-os §4.1.5, an unsolicited response answers no request.
     let (status, headers, _) = saml
         .acs_post(&[("SAMLResponse", &response)], Some(&begun.binding))
         .await;
-    assert_ne!(StatusCode::SEE_OTHER, status, "{headers:?}");
+    assert_eq!("lapsed", interaction::error_code(status, &headers));
     let (status, headers, page) = saml
         .acs_post(
             &[
@@ -710,9 +704,9 @@ async fn the_service_provider_metadata_names_the_assertion_consumer_service() {
 }
 
 /// Starts the server of [`Saml::start_beside`] with an OpenID Connect
-/// provider `staff` beside the SAML one, with the UI when `interacting`,
-/// and returns it with the second provider.
-async fn beside_oidc(interacting: bool) -> (Saml, Provider, tempfile::TempDir) {
+/// provider `staff` beside the SAML one, and returns it with the second
+/// provider.
+async fn beside_oidc() -> (Saml, Provider, tempfile::TempDir) {
     let held = tempfile::tempdir().expect("a directory");
     let assertion = crate::support::upstream_assertion(held.path());
     let oidc = Provider::start().await;
@@ -721,7 +715,7 @@ async fn beside_oidc(interacting: bool) -> (Saml, Provider, tempfile::TempDir) {
          [ferrosmart.upstream.oidc]\nissuer = {:?}\nclient_id = {UPSTREAM_CLIENT:?}\n{assertion}{ASSURANCE}",
         oidc.server.uri()
     );
-    let saml = Saml::start_full(Shape::Post, &beside, "substantial", "", interacting).await;
+    let saml = Saml::start_full(Shape::Post, &beside, "substantial", "").await;
     (saml, oidc, held)
 }
 
@@ -746,7 +740,7 @@ async fn to_chooser(saml: &Saml) -> String {
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn the_chooser_lists_a_saml_provider_beside_an_openid_connect_one() {
-    let (saml, _oidc, _held) = beside_oidc(true).await;
+    let (saml, _oidc, _held) = beside_oidc().await;
     let smart = &saml.smart;
     let cookie = to_chooser(&saml).await;
     let (status, headers, page) = smart.get("/login", Some(&cookie)).await;
@@ -777,28 +771,6 @@ async fn the_chooser_lists_a_saml_provider_beside_an_openid_connect_one() {
     assert_eq!(StatusCode::SEE_OTHER, status);
     assert!(location(&headers).as_str().starts_with(SSO));
     assert!(set_cookie_named(&headers, SAML_COOKIE).is_some());
-    saml.stop().await;
-}
-
-// TODO(#1291): the chooser page goes with the pages, and this case with it.
-#[tokio::test]
-async fn the_chooser_page_may_send_the_browser_on_to_either_protocol_s_provider() {
-    let (saml, oidc, _held) = beside_oidc(false).await;
-    let cookie = to_chooser(&saml).await;
-    let (status, headers, page) = saml.smart.get("/login", Some(&cookie)).await;
-    assert_eq!(StatusCode::OK, status, "{page}");
-    assert!(
-        page.contains("National login") && page.contains("Hospital staff"),
-        "{page}"
-    );
-    let policy = headers
-        .get(header::CONTENT_SECURITY_POLICY)
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or_default();
-    assert!(
-        policy.contains("https://idp.example.org") && policy.contains(&oidc.server.uri()),
-        "{policy}"
-    );
     saml.stop().await;
 }
 

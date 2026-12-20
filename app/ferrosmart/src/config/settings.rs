@@ -115,14 +115,15 @@ pub struct Settings {
     /// FerroSMART's own SMART Backend Services client, when
     /// `[ferrosmart.backend]` is set.
     pub backend: Option<Backend>,
-    /// The external UI of `[ferrosmart.interaction]`, when it is set.
-    pub interaction: Option<Interaction>,
+    /// The UI of `[ferrosmart.interaction]`, which answers every screen of
+    /// an authorization.
+    pub interaction: Interaction,
     /// The trusted assertion issuers of `[[ferrosmart.assertion_issuer]]`,
     /// by client; empty when the token exchange takes no assertion.
     pub assertion_issuers: BTreeMap<String, crate::config::assertion_issuer::AssertionIssuer>,
 }
 
-/// The external UI that answers the screens of an authorization, resolved
+/// The UI that answers the screens of an authorization, resolved
 /// from `[ferrosmart.interaction]` (`docs/architecture.md` §13.34).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Interaction {
@@ -131,6 +132,12 @@ pub struct Interaction {
     /// The UI's error page, `error` resolved against [`Self::url`]: a
     /// fault with no live request is sent there with its code alone.
     pub error_url: Url,
+    /// The UI's signed-out page, `signed-out` resolved against [`Self::url`]:
+    /// a logout with no app to return to ends there.
+    pub signed_out_url: Url,
+    /// The UI's stayed page, `stayed` resolved against [`Self::url`]: a
+    /// logout the person declined ends there.
+    pub stayed_url: Url,
     /// The client the UI's back end calls the interaction API as.
     pub client_id: String,
 }
@@ -410,15 +417,13 @@ fn backend(
         keys: Arc::new(ring),
     }))
 }
-/// Returns the external UI `section` names: an `https` URL (`http` on a
-/// loopback host) with no query and no fragment, and the client it calls
-/// the interaction API as.
-fn interaction(
-    section: Option<&crate::config::InteractionSection>,
-) -> Result<Option<Interaction>, Error> {
-    let Some(section) = section else {
-        return Ok(None);
-    };
+/// Returns the UI `section` names, which every deployment sets: an `https`
+/// URL (`http` on a loopback host) with no query and no fragment, and the
+/// client it calls the interaction API as.
+fn interaction(section: Option<&crate::config::InteractionSection>) -> Result<Interaction, Error> {
+    let section = section.ok_or(Error::Missing {
+        key: "ferrosmart.interaction",
+    })?;
     let rule = |rule| Error::Interaction { rule };
     // NOTE: RFC 6749 §3.1, the UI is part of the authorization endpoint's
     // exchange with the person, so it takes the issuer's rule, loopback included.
@@ -427,17 +432,20 @@ fn interaction(
     if section.client_id.trim().is_empty() {
         return Err(rule("`client_id` names the UI's registered client"));
     }
-    // NOTE: RFC 3986 §5.2, the error page is the reference `error` resolved
-    // against the UI's URL, so it sits beside the challenge page.
-    let error_url = url
-        .join("error")
-        .ok()
-        .ok_or(rule("`url` takes the relative reference `error`"))?;
-    Ok(Some(Interaction {
+    // NOTE: RFC 3986 §5.2, each page with no challenge is a relative reference
+    // resolved against the UI's URL, so it sits beside the challenge page.
+    let beside = |page| {
+        url.join(page).ok().ok_or(rule(
+            "`url` takes the relative references of the UI's pages",
+        ))
+    };
+    Ok(Interaction {
+        error_url: beside("error")?,
+        signed_out_url: beside("signed-out")?,
+        stayed_url: beside("stayed")?,
         url,
-        error_url,
         client_id: section.client_id.clone(),
-    }))
+    })
 }
 
 /// Returns the audit lane `section` describes for the server at `issuer`.

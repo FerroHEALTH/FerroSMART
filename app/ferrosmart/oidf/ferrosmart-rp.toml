@@ -43,3 +43,10 @@ scopes = ["openid", "profile", "email", "address", "phone"]
 
 # The app whose authorization request begins each login is the document
 # under rp-clients/, which the lane applies with `ferrosmart client apply`.
+
+# The interaction UI every screen a person decides on is drawn by: the
+# FerroSMART console, whose back end calls the interaction API as its client
+# (docs/architecture.md §13.34).
+[ferrosmart.interaction]
+url = "http://localhost:8081/interaction"
+client_id = "ferrosmart-console"

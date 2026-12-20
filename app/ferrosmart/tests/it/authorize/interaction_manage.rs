@@ -170,7 +170,7 @@ async fn the_ui_lists_and_disconnects_the_person_s_own_apps_alone() {
 async fn a_management_challenge_takes_only_the_ui_client_s_token() {
     let smart = Smart::serving(Over::default()).await;
     let challenge = to_manage(&smart).await;
-    let other = smart.token("other", "system/interaction").await;
+    let other = smart.token("another-ui", "system/interaction").await;
     let (status, _, refused) = smart.api(&route(&challenge, ""), Some(&other), None).await;
     assert_eq!(StatusCode::FORBIDDEN, status, "{refused}");
     let (status, _, _) = smart

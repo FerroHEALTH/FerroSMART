@@ -3465,7 +3465,7 @@ always builds against the libraries of the same commit. Its modules:
 | `introspect`, `revoke` | RFC 7662 and RFC 7009 |
 | `store` | the PostgreSQL store (`sqlx` 0.9, the family's driver) and its migrations |
 | `audit` | the BALP and EHDS records through `ihe-atna` and `ehds-logging` |
-| `pages` | the consent, picker and error pages, server-drawn with FerroUI (13.15) |
+| `pages` | the two protocol pages in plain HTML: the SAML HTTP-POST form and the EUDI Wallet page (13.15) |
 
 The server stack is `ferrohealth-server` (request id, timeout, body
 ceiling, TLS listener, drain), `ferrohealth-telemetry` and
@@ -3493,11 +3493,11 @@ differently.
 | `GET`, `POST /wallet/request/{state}` | the signed request object of an EUDI Wallet login, served as often as the wallet asks, echoing a posted `wallet_nonce` (13.32) | `openid4vp §5.10`; `rfc9101 §5.2` |
 | `POST /wallet/response` | the wallet's encrypted answer: a refusal is a `400` naming its reason, an accepted answer a `redirect_uri` with a fresh response code (13.32) | `openid4vp §8.2`, `§8.3.1` |
 | `GET /wallet/complete` | the response code brought back by the browser that began the request, where the login completes (13.32) | `openid4vp §14.2`; `haip §5.1` |
-| `GET`, `POST /login` | the chooser of a request whose client may use more than one `[[ferrosmart.upstream]]` provider: one button per provider, whose post sends the browser to that provider's login | our own design (#678) |
+| `GET /login` | the chooser of a request whose client may use more than one `[[ferrosmart.upstream]]` provider, a `login` challenge for the UI, whose choice sends the browser to that provider's login | our own design (#678, #826) |
 | `POST /backchannel-logout` | the back-channel logout URI registered at the upstream provider, which ends the `online_access` grants of a login | `backchannel §2.5` to `§2.8` |
 | `GET /frontchannel-logout` | the front-channel logout URI registered at the upstream provider: with its `iss` and `sid`, it ends the sessions of that `sid` and their `online_access` grants; never cached, framed only by the provider's origins | `frontchannel §2` |
-| `GET`, `POST /logout` | the end-session endpoint: checks the `id_token_hint` FerroSMART issued (accepted past its `exp`), the `client_id` against its `aud` and the `post_logout_redirect_uri` against the client's registration, then asks the person to confirm (`POST /logout/confirm`), ends their `online_access` grants and forwards to the upstream's end-session endpoint, whose redirect back (`GET /logout/return`) sends the browser to the app with its `state`; a refusal is a page | `rpinitiated §2`, `§3` |
-| `GET`, `POST /consent`, `/picker` | the consent and picker pages; with `[ferrosmart.interaction]` the consent step goes to the external UI and the built-in page takes no decision (13.34) | our own design |
+| `GET`, `POST /logout` | the end-session endpoint: checks the `id_token_hint` FerroSMART issued (accepted past its `exp`), the `client_id` against its `aud` and the `post_logout_redirect_uri` against the client's registration, then has the UI ask the person to confirm (13.34), ends their `online_access` grants and forwards to the upstream's end-session endpoint, whose redirect back (`GET /logout/return`) sends the browser to the app with its `state`; a refusal goes to the UI's error page | `rpinitiated §2`, `§3` |
+| `GET /consent`, `/picker` | the consent step and the patient picker, a `consent` challenge for the UI (13.34) | our own design |
 | `GET /interaction/challenges/{challenge}`; `POST .../accept`, `.../reject` | the interaction API of an external consent UI, behind the guard with the `system/interaction` scope and the configured UI client, each decision committed with its record (13.34) | `rfc6749 §4.1.1`; our own design (#825) |
 | `GET /interaction/challenges/{challenge}/patients`, `.../patients/{patient}/encounters` | the patient and encounter searches of a challenge that needs them, run as the person with an access record each (13.34) | `smart app-launch`, Obtain authorization code; our own design (#827) |
 | `POST /interaction/challenges/{challenge}/login` | the UI's choice of an upstream provider for a `login` challenge (13.34) | `rfc9700 §2.4`; our own design (#826) |
@@ -3507,7 +3507,7 @@ differently.
 | `GET`, `POST /userinfo` | the UserInfo Endpoint (`userinfo_endpoint`): an active access token FerroSMART issued under a person's grant with `openid`, by `Bearer` or, bound, by `DPoP` with its proof and over the certificate it is bound to, answers `sub`, `fhirUser` and the standard claims its scope passes on, the ID Token's claims; a refusal is the RFC 6750 §3 challenge | `oidc core §5.3`; `rfc6750 §2.1`, `§3`; `rfc9449 §7`; `rfc8705 §3` |
 | `POST /revoke` | RFC 7009 | `rfc7009 §2` |
 | `POST /launch` | the EHR launch API | our own design (13.6) |
-| `GET /manage` | the apps holding the user's consent or live access, each with Disconnect (`management_endpoint`) | `smart conformance`, Metadata |
+| `GET /manage` | the apps holding the user's consent or live access, a `manage` challenge for the UI (`management_endpoint`) | `smart conformance`, Metadata |
 | `GET /brands` | the deployment's User Access Brands Bundle, when `[ferrosmart.brand]` is set | `smart brands`, Conformance Overview |
 | `POST /register` | client registration (`registration_endpoint`): an administrator's token as the initial access token, or an app's own registration when `[ferrosmart.registration] open` (13.27) | `rfc7591 §3` |
 | `GET`, `PUT`, `DELETE /register/{client_id}` | the client's configuration endpoint, with its registration access token or an administrator's token (13.27) | `rfc7592 §2` |
@@ -3693,9 +3693,9 @@ scopes = ["user/Observation.rs", "user/Patient.rs"]    # user/ and patient/ scop
 smart_style_url = "https://ehr.example.org/smart-style.json"  # an app's token response carries it
 consent_text = "We log every access in your record's audit trail."  # the deployment's own words
 
-# [ferrosmart.interaction]                    # optional: an external consent UI over the interaction API (13.34)
-# url = "https://consent.example.org/"        # https (http on loopback), no query or fragment; the browser arrives with ?challenge=
-# client_id = "consent-ui"                    # an administrator's private_key_jwt client with system/interaction
+[ferrosmart.interaction]                      # required: the UI every screen is drawn by, over the interaction API (13.34)
+url = "https://console.example.org/interaction"  # https (http on loopback), no query or fragment; the browser arrives with ?challenge=
+client_id = "ferrosmart-console"               # an administrator's private_key_jwt client with system/interaction
 
 [ferrosmart.brand]                             # optional: the User Access Brands Bundle at {issuer}/brands (13.23, §8)
 # name = "Example Hospital"                   # Organization.name; [ferrosmart] name when absent
@@ -3969,39 +3969,39 @@ with the family adoption (#521) follow the core.
 
 ### 13.15 The screens
 
-FerroSMART has no frontend project: no single-page app and no JavaScript
-application. Login belongs to the upstream identity provider. The screens
-SMART needs from the authorization server itself are the consent page
-(13.6 item 6), the patient picker (13.6 item 4), the management page of
-remembered consents and the error page. The Rust server draws each as a
-whole HTML document of plain forms.
+Login belongs to the upstream identity provider. The screens SMART needs
+from the authorization server itself are the consent page (13.6 item 6),
+the patient picker (13.6 item 4), the management page of remembered
+consents, the logout confirmation and the error pages. The deployment's
+interaction UI draws every one of them over the interaction API (13.34),
+and `[ferrosmart.interaction]` is required: a server without it refuses to
+start. The FerroSMART console (`app/ferrosmart-console`, on FerroUI's
+`@ferrohealth/ui` and the family's console stack) is that UI in every
+deployment FerroSMART ships, the quickstart included. The FerroSMART
+binary serves no stylesheet, script bundle or locale catalog of a screen.
 
-They are drawn with FerroUI (`ferrohealth-ui`, pinned exactly in
-`[workspace.dependencies]`; owner, 2026-11-16), so they look and behave
-like the family's consoles: askama templates compiled into the binary,
-fluent locales for the deployment's languages, the light and dark themes,
-and FerroUI's axum asset router serving its CSS, script modules and fonts
-from FerroSMART's own origin. FerroSMART follows FerroUI's consumer guide
-(`docs/consoles.md`) and component rules (`.claude/rules/console-ui.md`) at
-the git tag of the pin, the way FerroBRIDGE's console does. The pages work
-without script wherever FerroUI allows it: every action is a form post the
-server answers with the next page. The CSP is `default-src 'none';
-script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self';
-form-action 'self'; frame-ancestors 'none'; base-uri 'none'` (`rfc9700
-§4.16`), and the consent page adds to `form-action` the origin of that
-request's registered redirect URI alone, since CSP Level 3 §6.4.2 applies
-`form-action` to the redirect that follows the post, and to `img-src` the
-origin of the client's registered `logo_uri` alone (#668).
+Each consent, picker, management or logout route of FerroSMART hands the
+browser to the UI under a challenge, and a fault goes to the UI as an
+`error` challenge, or to its error page with the fault's code alone when
+no live request names one. A logout ends on the UI's `signed-out` page, or
+on its `stayed` page when the person declines, each resolved against the
+UI's URL as its error page is (`rfc3986 §5.2`).
 
-A component, pattern or locale the screens need and FerroUI lacks is
-added in FerroUI as a general component, through FerroUI's own tracker and
-release, and FerroSMART takes the release; it is never copied into this
-repository (owner, 2026-11-16). FerroUI 0.6.8 ships a sign-in card, a
-picker, search, a refusal and an error page; it has no design under
-`design/consoles/` for FerroSMART's pages and no scope-approval form, which
-#515 adds to FerroUI. Branding is content: the deployment's name, logo,
-locales and consent wording come from `[ferrosmart.branding]`, never a code
-edit.
+Two protocol documents stay FerroSMART's own, each a plain HTML page with
+no stylesheet: the form of the SAML HTTP-POST binding, which the person
+presses on to the identity provider (`saml-bindings §3.5.4`), and the
+EUDI Wallet page whose module asks the browser through the Digital
+Credentials API (13.32). Their CSP is `default-src 'none'; script-src
+'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`
+(`rfc9700 §4.16`), and `form-action` adds the SAML provider's origin to the
+form's page, and the origin of the request's registered redirect URI to
+the wallet page's, since CSP Level 3 §6.4.2 applies `form-action` to the
+redirect that follows the post. No specification governs their markup:
+our own design.
+
+Branding is content: the deployment's name, logo, locales and consent
+wording come from `[ferrosmart.branding]` and the console's settings,
+never a code edit.
 
 ### 13.16 Upstream providers: Keycloak
 
@@ -5784,7 +5784,8 @@ The tests are `app/ferrosmart/tests/it/authorize/onward_exchange.rs`,
 
 ### 13.34 The interaction API
 
-An integrator may run the consent step in its own UI (#823, #825). RFC
+The deployment's UI runs every screen a person decides on (#823, #825,
+#1291), the FerroSMART console by default (13.15). RFC
 6749 §4.1.1 leaves to the server how it obtains the decision ("by asking
 the resource owner or by establishing approval via other means"), so the
 screen may move while every decision stays in FerroSMART: the request
@@ -5818,8 +5819,9 @@ sequenceDiagram
 - **The configuration.** `[ferrosmart.interaction]` names the UI's `url`,
   an `https` URL with no query and no fragment (`rfc6749 §3.1`), or
   plain `http` on a loopback host as the issuer may be, and its `client_id`;
-  the UI's error page is `error` beside `url` (The error pages).
-  Without the table the built-in pages answer. The UI's back end calls as
+  the UI's error page is `error` beside `url` (The error pages), and its
+  `signed-out` and `stayed` pages are beside it too. The table is
+  required: a server without it refuses to start. The UI's back end calls as
   that client: an administrator's registration with `private_key_jwt`,
   the client credentials grant and `system/interaction` in its ceiling,
   holding an access token FerroSMART issued for its own issuer. The guard
@@ -5846,8 +5848,7 @@ sequenceDiagram
   expired or used challenge is one `404 not_found`, whichever it is.
 - **The decision.** `POST .../accept` takes `scope`, the resource scopes
   the person kept, each one the challenge offered, and `remember`; the
-  fixed scopes FerroSMART offered are granted either way, as on the
-  built-in page (13.6 item 3). A scope outside the offer is a `400
+  fixed scopes FerroSMART offered are granted either way (13.6 item 3). A scope outside the offer is a `400
   invalid_scope` (`rfc6749 §4.1.2.1`), a `remember` for an app that
   registered itself a `400 invalid_request`, and each is recorded as
   `interaction-refused` with the challenge left live. A body with any
@@ -5886,8 +5887,7 @@ sequenceDiagram
   many recent patients they keep. It lives until its visit lapses (600 s)
   or `POST .../done` ends it.
   `POST .../disconnect` with `client_id` and `POST .../forget` each commit
-  with the record of the built-in page (`consent-withdrawn`,
-  `recent-patients-forgotten`) and answer the challenge as it then stands;
+  with its record (`consent-withdrawn`, `recent-patients-forgotten`) and answer the challenge as it then stands;
   an app that holds nothing of the person's is a `403 access_denied`,
   recorded as `interaction-refused`. A `manage` challenge takes no accept,
   reject, search or login.
@@ -5903,11 +5903,14 @@ sequenceDiagram
   (`smart scopes-and-launch-context`, Scopes for requesting a refresh
   token: an `offline_access` grant outlives the login). The list is empty
   when no hint names the person; no scope, grant or token reaches the UI.
-  The signed-out page offers no way to sign in again: with a
-  `post_logout_redirect_uri` the browser goes to the app (`rpinitiated
-  §3`), and without one no app is named to go to. An accept, which takes no body, ends the
-  person's `online_access` grants and goes on to the upstream logout or
-  the app; a reject keeps them and ends on the stayed page. Each is
+  With a `post_logout_redirect_uri` and a hint the browser goes to the app
+  (`rpinitiated §3`); without them it ends on the UI's `signed-out` page,
+  which offers no way to sign in again. An accept, which takes no body,
+  ends the person's `online_access` grants and goes on to the upstream
+  logout or the app; a reject keeps them and ends on the UI's `stayed`
+  page. A logout request that does not check (a hint FerroSMART did not
+  issue, another client, an unregistered redirect) goes to the UI's error
+  page as `bad_request` and never to the app. Each is
   recorded as `interaction-accepted` or `interaction-rejected`, and the
   return checks the logout cookie before the verifier is used. A `logout`
   challenge takes no search, login or choice of context.
@@ -5929,11 +5932,12 @@ sequenceDiagram
   "is not applicable to cross-device scenarios", so a relayed QR code
   would let a victim's PID log in an attacker's browser, which holds the
   request cookie.
-- **The error pages** (#828). Every fault page carries a typed marker, and
-  one response layer on the browser routes turns a marked page into an
+- **The error pages** (#828). Every fault is a bare response with a typed
+  marker and no body, and one response layer on the browser routes turns it
+  into an
   `error` challenge when the browser's request cookie names a live
   authorization request: the fault's code and the client's display
-  metadata, and on the no-scope page (13.6 item 5) the roles that would
+  metadata, and on the no-scope fault (13.6 item 5) the roles that would
   grant a scope and a `redirect_to` that sends `access_denied` to the app
   (`rfc6749 §4.1.2.1`). A fault with no live request, or whose challenge
   cannot be stored, and every fault at the return, which answers a
@@ -5941,15 +5945,14 @@ sequenceDiagram
   `no-store` and `Referrer-Policy: no-referrer` to `error` resolved
   against the UI's `url` (`rfc3986 §5.2`), with the fault's code alone as
   `code` and never a client name, a subject or a detail. The console
-  serves `/interaction` and `/error` side by side, so
+  serves `/interaction`, `/error`, `/signed-out` and `/stayed` side by side, so
   `https://console.example.org/interaction` sends a fault to
   `https://console.example.org/error?code=lapsed`. The no-scope request is kept, its upstream
   `state` replaced so no login answer finds it again, for the challenge
   that ends it; it lapses with its 600 s. An `error` challenge takes no
   accept, reject, search or login.
-- **The chooser** (#826). Where FerroSMART would draw `/login` for an
-  authorization request (the client may use more than one upstream
-  provider), it hands the UI a `login` challenge before the person logs
+- **The chooser** (#826). At `/login`, for an authorization request whose
+  client may use more than one upstream provider, FerroSMART hands the UI a `login` challenge before the person logs
   in: the client's display metadata, the providers it may use (name,
   label, protocol), the request's `login_hint` and `ui_locales`. `POST
   .../login` takes `upstream`, refuses one the client may not use (`400

@@ -30,7 +30,7 @@ pub(crate) const INTERACTION: &str = "[ferrosmart.interaction]\n\
                                       url = \"https://ui.example.org/consent\"\n\
                                       client_id = \"ui\"\n";
 
-/// The UI's clients `ui` and `other` and the key both sign with.
+/// The UI's clients `ui` and `another-ui` and the key both sign with.
 pub(crate) struct Ui {
     /// The key of both clients.
     pub(crate) key: AssertionKey,
@@ -51,7 +51,7 @@ impl Ui {
     }
 
     /// Returns the `[[client]]` tables of the UI's client `ui` and a second
-    /// client `other` whose ceiling also lists `system/interaction`, both
+    /// client `another-ui` whose ceiling also lists `system/interaction`, both
     /// reaching every base `resource` configures.
     #[expect(
         clippy::disallowed_types,
@@ -61,10 +61,10 @@ impl Ui {
         let set = crate::support::inline(&json!({ "keys": [self.key.public_jwk()] }));
         let listing = crate::support::resources_of(resource);
         format!(
-            "[[client]]\nclient_id = \"ui\"\ntoken_endpoint_auth_method = \"private_key_jwt\"\n\
+            "\n[[client]]\nclient_id = \"ui\"\ntoken_endpoint_auth_method = \"private_key_jwt\"\n\
              jwks = {set}\n{listing}scope = [\"system/interaction\"]\n\
              grant_types = [\"client_credentials\"]\n\
-             [[client]]\nclient_id = \"other\"\ntoken_endpoint_auth_method = \"private_key_jwt\"\n\
+             [[client]]\nclient_id = \"another-ui\"\ntoken_endpoint_auth_method = \"private_key_jwt\"\n\
              jwks = {set}\n{listing}scope = [\"system/interaction\", \"system/introspect\"]\n\
              grant_types = [\"client_credentials\"]\n"
         )

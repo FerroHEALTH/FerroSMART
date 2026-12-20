@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The pages with no challenge: the person signed out, and a fault
+//! The pages with no challenge: the person signed out or stayed, and a fault
 //! FerroSMART names by its code alone (`docs/architecture.md` 13.34, The
 //! error pages).
 
@@ -21,6 +21,11 @@ pub struct FaultQuery {
 /// `GET /signed-out`: the person logged out.
 pub async fn signed_out() -> Page {
     inertia::render("Auth/SignedOut", props! {})
+}
+
+/// `GET /stayed`: the person declined to log out and stays signed in.
+pub async fn stayed() -> Page {
+    inertia::render("Auth/Stayed", props! {})
 }
 
 /// `GET /error?code=<fault>`: a fault with no live request.

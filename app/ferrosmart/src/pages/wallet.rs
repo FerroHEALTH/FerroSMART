@@ -10,74 +10,52 @@
 //! form (OpenID4VP 1.0 Appendix A; HAIP 1.0 §5.2).
 
 use axum::response::{IntoResponse, Response};
-use ferrohealth_ui::html::Html;
-use ferrohealth_ui::view::button::{Variant, label};
-use ferrohealth_ui::view::surface::page_card;
-use http::{HeaderMap, HeaderValue, StatusCode, header};
+use http::{HeaderValue, StatusCode, header};
 use url::Url;
 
-use super::{CATALOG, Sources, brand_lockup, negotiated, respond};
+use crate::saml::Escaped;
 use crate::server::AppState;
 use crate::store::Pending;
 use crate::upstream::wallet::{DIGITAL_CREDENTIALS_ROUTE, MODULE_ROUTE};
 
-/// The page's module.
+/// The module that asks the browser for the wallet's answer.
 const MODULE: &str = include_str!("../../scripts/wallet.js");
 
-/// Returns the page of `pending` whose link is `invocation` and whose
-/// module asks the browser with the signed `request`.
+/// Returns the page that offers the wallet for `pending`: the
+/// `invocation` link, and the signed `request` the module hands the
+/// Digital Credentials API.
 #[must_use]
-pub fn page(
-    state: &AppState,
-    headers: &HeaderMap,
-    pending: &Pending,
-    invocation: &Url,
-    request: &str,
-) -> Response {
-    let locale = negotiated(headers, pending);
-    let words = |id: &str| locale.lookup(&*CATALOG, id);
-    let offer = Html::raw(format!(
-        "<div class=\"fui-stack\" data-ferrosmart-wallet data-request=\"{request}\">\
-         <div class=\"fui-cluster\"><a class=\"{primary}\" href=\"{invocation}\">{open}</a></div>\
+pub fn page(state: &AppState, pending: &Pending, invocation: &Url, request: &str) -> Response {
+    let body = format!(
+        "<h1>Sign in with your EUDI Wallet</h1>\
+         <p>Share your person identification data from your European Digital Identity Wallet. \
+         Your browser may offer a wallet on this device or on your phone.</p>\
+         <div data-ferrosmart-wallet data-request=\"{request}\">\
+         <a href=\"{invocation}\">Open your wallet</a>\
          <form method=\"post\" action=\"{action}\" hidden>\
          <input type=\"hidden\" name=\"form_token\" value=\"{token}\">\
          <input type=\"hidden\" name=\"data\" value=\"\"></form></div>\
          <script type=\"module\" src=\"{module}\"></script>",
-        request = Html::text(request),
-        primary = Variant::Primary.class(),
-        invocation = Html::text(invocation.as_str()),
-        open = label(None, words("wallet-open")),
-        action = Html::text(state.settings().endpoint(DIGITAL_CREDENTIALS_ROUTE)),
-        token = Html::text(&pending.form_token),
-        module = Html::text(state.settings().endpoint(MODULE_ROUTE)),
-    ));
-    let body = Html::join([
-        Html::raw(format!("<p>{}</p>", Html::text(words("wallet-intro")))),
-        offer,
-    ]);
-    let title = words("wallet-title");
-    let page = page_card(Some(brand_lockup(state, &locale)), title.clone(), body);
+        request = Escaped(request),
+        invocation = Escaped(invocation.as_str()),
+        action = Escaped(&state.settings().endpoint(DIGITAL_CREDENTIALS_ROUTE)),
+        token = Escaped(&pending.form_token),
+        module = Escaped(&state.settings().endpoint(MODULE_ROUTE)),
+    );
     // NOTE: CSP Level 3 §6.4.2, form-action also holds the redirect that follows the
     // post, which a refused or declined answer sends to the app.
     let app = Url::parse(&pending.redirect_uri)
         .ok()
         .map(|url| url.origin().ascii_serialization())
         .filter(|origin| origin != "null");
-    respond(
-        state,
-        StatusCode::OK,
-        &locale,
-        title,
-        page,
-        Sources {
-            form: &app.into_iter().collect::<Vec<_>>(),
-            img: &[],
-        },
+    super::respond(
+        "Sign in with your EUDI Wallet",
+        &body,
+        &app.into_iter().collect::<Vec<_>>(),
     )
 }
 
-/// Returns the page's module, a plain ES module with no inline script, so
-/// `script-src 'self'` holds.
+/// Returns the module of the wallet page, as JavaScript.
 #[must_use]
 pub fn module() -> Response {
     let mut response = (StatusCode::OK, MODULE).into_response();

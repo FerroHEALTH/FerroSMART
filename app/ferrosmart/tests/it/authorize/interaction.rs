@@ -388,7 +388,7 @@ async fn only_the_ui_client_with_its_scope_reaches_the_api() {
     let (status, headers, _) = smart.api(&path, None, None).await;
     assert_eq!(StatusCode::UNAUTHORIZED, status);
     assert!(headers.contains_key(header::WWW_AUTHENTICATE));
-    let introspect = smart.token("other", "system/introspect").await;
+    let introspect = smart.token("another-ui", "system/introspect").await;
     let (status, _, refused) = smart.api(&path, Some(&introspect), None).await;
     assert_eq!(
         StatusCode::FORBIDDEN,
@@ -396,7 +396,7 @@ async fn only_the_ui_client_with_its_scope_reaches_the_api() {
         "a token without system/interaction"
     );
     assert_eq!(json!("insufficient_scope"), refused["error"]);
-    let other = smart.token("other", "system/interaction").await;
+    let other = smart.token("another-ui", "system/interaction").await;
     let (status, _, refused) = smart.api(&path, Some(&other), None).await;
     assert_eq!(StatusCode::FORBIDDEN, status, "a token of another client");
     assert_eq!(json!("insufficient_scope"), refused["error"]);
@@ -437,23 +437,9 @@ async fn prompt_none_never_reaches_the_ui_and_prompt_consent_always_does() {
     assert_eq!(StatusCode::SEE_OTHER, status);
     let (_, back) = smart.login(&[]).await;
     assert!(back.as_str().starts_with(REDIRECT), "remembered: {back}");
-    let (cookie, challenge) = smart.to_challenge(&[("prompt", "consent")]).await;
+    let (_, challenge) = smart.to_challenge(&[("prompt", "consent")]).await;
     let (_, _, shown) = smart.api(&route(&challenge, ""), Some(&ui), None).await;
     assert_eq!(json!(["consent"]), shown["prompt"]);
     assert_eq!(json!(true), shown["remembered"]);
-    let (status, headers, _) = smart
-        .post("/consent", &[("decision", "approve")], Some(&cookie))
-        .await;
-    // NOTE: #828, the built-in page's refusal of the decision is an error
-    // challenge for the UI, never a code.
-    assert_eq!(StatusCode::SEE_OTHER, status);
-    let refused = location(&headers);
-    assert!(
-        refused.as_str().starts_with(UI) && param(&refused, "code").is_none(),
-        "the built-in page takes no decision while the UI answers: {refused}"
-    );
-    let error = param(&refused, "challenge").expect("an error challenge");
-    let (_, _, shown) = smart.api(&route(&error, ""), Some(&ui), None).await;
-    assert_eq!(json!("bad_request"), shown["error"]);
     smart.stop().await;
 }

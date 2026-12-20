@@ -69,6 +69,12 @@ test('the signed-out page', async ({ page }) => {
     await capture(page, 'signed-out');
 });
 
+test('the stayed page', async ({ page }) => {
+    await page.goto('/stayed');
+    await expect(page.getByRole('heading', { level: 1, name: 'You are still logged in' })).toBeVisible();
+    await capture(page, 'stayed');
+});
+
 test('the not-found page', async ({ page }) => {
     await page.goto('/no-such-page');
     await capture(page, 'not-found');

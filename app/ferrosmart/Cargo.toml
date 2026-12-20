@@ -22,7 +22,7 @@ name = "ferrosmart"
 path = "src/main.rs"
 
 [dependencies]
-axum = { workspace = true, features = ["tokio", "http1", "json"] }
+axum = { workspace = true, features = ["tokio", "http1", "json", "query"] }
 # The audit outbox the ihe-atna forwarder delivers from.
 async-trait.workspace = true
 clap.workspace = true
@@ -54,10 +54,7 @@ ciborium.workspace = true
 flate2.workspace = true
 ferrohealth-telemetry.workspace = true
 http.workspace = true
-# The consent page, the picker and the error pages, drawn on the server with
-# FerroUI, pinned exactly as a product pins it (docs/architecture.md 13.15),
-# with its asset router.
-ferrohealth-ui = { version = "=0.7.0", default-features = false, features = ["axum"] }
+# The plain words of each scope the interaction API hands a UI.
 fluent-templates.workspace = true
 # The signing key ring every request reads while the rotation swaps it.
 arc-swap.workspace = true
@@ -106,16 +103,16 @@ ferrohealth-server = { workspace = true, features = ["test-peer"] }
 # requires the client certificate FerroSMART presents (#688).
 rustls.workspace = true
 tokio-rustls.workspace = true
-# The screenshot capture behind FERROSMART_SCREENSHOTS (#623).
-thirtyfour.workspace = true
-rustix.workspace = true
-# The chromedriver process and its output.
-tokio = { workspace = true, features = ["process", "io-util"] }
+# The SAML artifact resolution service's stream.
+tokio = { workspace = true, features = ["io-util"] }
 # The Brands Bundle held to the SMART App Launch 2.2.0 profiles (#602).
 ferrobridge-validator.workspace = true
 fhir-types.workspace = true
 # Each admin answer held to its schema in the OpenAPI document (#824).
 jsonschema.workspace = true
+# The book's admin operations page lists the OpenAPI document's paths in
+# the document's own order.
+serde_json = { workspace = true, features = ["preserve_order"] }
 
 [lints]
 workspace = true

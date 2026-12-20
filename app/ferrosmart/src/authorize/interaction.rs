@@ -20,7 +20,7 @@
 use std::sync::Arc;
 
 use axum::extract::{RawQuery, State};
-use axum::response::Response;
+use axum::response::{IntoResponse as _, Response};
 use http::HeaderMap;
 use serde_json::{Value, json};
 
@@ -28,7 +28,6 @@ use crate::audit::Connected;
 use crate::authorize::fault::{Fault, Faulted};
 use crate::config::settings::Interaction;
 use crate::form::Params;
-use crate::pages;
 use crate::server::AppState;
 use crate::store::interaction::{Choice, Kind, Target};
 use crate::store::{Pending, Purpose};
@@ -52,7 +51,7 @@ pub(crate) async fn hand_over(
 ) -> Response {
     match challenge_url(state, pending, ui, (kind, None)).await {
         Ok(url) => see_other(url.as_str()),
-        Err(error) => pages::server_error(state, error.as_ref()),
+        Err(error) => crate::authorize::fault::server_error(error.as_ref()),
     }
 }
 
@@ -66,14 +65,14 @@ pub(crate) async fn hand_over_logout(
 ) -> Response {
     let challenge = match random() {
         Ok(challenge) => challenge,
-        Err(error) => return pages::server_error(state, &error),
+        Err(error) => return crate::authorize::fault::server_error(&error),
     };
     if let Err(error) = state
         .store()
         .open_logout_challenge(&pending.id, &sha256(&challenge))
         .await
     {
-        return pages::server_error(state, &error);
+        return crate::authorize::fault::server_error(&error);
     }
     let mut url = ui.url.clone();
     url.query_pairs_mut().append_pair("challenge", &challenge);
@@ -111,10 +110,8 @@ pub async fn faults(
 ) -> Response {
     let id = cookie(request.headers(), COOKIE);
     let response = next.run(request).await;
-    let (Some(ui), Some(faulted)) = (
-        &state.settings().interaction,
-        response.extensions().get::<Faulted>(),
-    ) else {
+    let ui = &state.settings().interaction;
+    let Some(faulted) = response.extensions().get::<Faulted>() else {
         return response;
     };
     let pending = match id {
@@ -144,18 +141,15 @@ pub async fn faults(
     }
 }
 
-/// Returns `response`, or the `303` to the UI's error page when an external
-/// UI answers and `response` is a fault page.
+/// Returns `response`, or the `303` to the UI's error page when `response`
+/// is a fault.
 ///
 /// The return answers a verifier, never a live request, so its faults take
 /// no `error` challenge.
 fn sent_to_ui(state: &AppState, response: Response) -> Response {
-    match (
-        &state.settings().interaction,
-        response.extensions().get::<Faulted>(),
-    ) {
-        (Some(ui), Some(faulted)) => error_page(ui, faulted.error),
-        _ => response,
+    match response.extensions().get::<Faulted>() {
+        Some(faulted) => error_page(&state.settings().interaction, faulted.error),
+        None => response,
     }
 }
 
@@ -169,8 +163,8 @@ fn error_page(ui: &Interaction, code: &str) -> Response {
 }
 
 /// `GET {issuer}/interaction/return?verifier=<v>`: the browser back from
-/// the UI with the verifier of its decision; with an external UI, a fault
-/// goes to the UI's error page.
+/// the UI with the verifier of its decision; a fault goes to the UI's error
+/// page.
 pub async fn interaction_return(
     State(state): State<Arc<AppState>>,
     Connected(from): Connected,
@@ -195,9 +189,9 @@ async fn come_back(
     query: Option<&str>,
 ) -> Response {
     let Some(hash) = presented(query).map(|verifier| sha256(&verifier)) else {
-        return pages::fault(state, Fault::BadRequest);
+        return Fault::BadRequest.into_response();
     };
-    let returned = match found(state, state.store().verified(&hash).await) {
+    let returned = match found(state.store().verified(&hash).await) {
         Ok(returned) => returned,
         Err(response) => return *response,
     };
@@ -210,12 +204,12 @@ async fn come_back(
     let ours =
         cookie(headers, named).is_some_and(|id| constant_eq(id.as_bytes(), target.as_bytes()));
     if !ours {
-        return pages::fault(state, Fault::OtherBrowser);
+        return Fault::OtherBrowser.into_response();
     }
     match state.store().use_verifier(&hash).await {
         Ok(true) => {}
-        Ok(false) => return pages::fault(state, Fault::Lapsed),
-        Err(error) => return pages::server_error(state, &error),
+        Ok(false) => return Fault::Lapsed.into_response(),
+        Err(error) => return crate::authorize::fault::server_error(&error),
     }
     if let Target::Logout(id) = &returned.target {
         let confirmed = returned.decision.choice == Choice::Accept;
@@ -224,7 +218,7 @@ async fn come_back(
     if returned.decision.choice == Choice::Login {
         return log_in(state, target, returned.decision.upstream.as_deref()).await;
     }
-    let pending = match found(state, state.store().finish(target).await) {
+    let pending = match found(state.store().finish(target).await) {
         Ok(pending) => pending,
         Err(response) => return *response,
     };
@@ -235,7 +229,7 @@ async fn come_back(
         Choice::Accept => {
             let code = decision.basis.as_deref().unwrap_or("page");
             let Some(basis) = Basis::of(code, decision.remember) else {
-                return pages::fault(state, Fault::Server);
+                return Fault::Server.into_response();
             };
             // NOTE: docs/architecture.md §13.6 item 6, a code on another basis than the
             // person's decision grants every scope offered.
@@ -248,12 +242,10 @@ async fn come_back(
             let through = Some(decision.interaction_client.as_str());
             approve(state, &pending, &kept, basis, &back, from, through).await
         }
-        Choice::Login => pages::fault(state, Fault::Server),
+        Choice::Login => Fault::Server.into_response(),
         // NOTE: docs/architecture.md §13.28, a step-up the person turns down ends the
         // request with the refusal of the check that found the login too weak.
-        Choice::Reject if pending.purpose == Purpose::Manage => {
-            pages::fault(state, Fault::Assurance)
-        }
+        Choice::Reject if pending.purpose == Purpose::Manage => Fault::Assurance.into_response(),
         Choice::Reject if let Some(refusal) = stepped_up => back.deny(refusal),
         Choice::Reject => {
             tracing::info!(
@@ -276,12 +268,12 @@ async fn come_back(
 /// the UI chose, while the request still waits for one and its client still
 /// allows it.
 async fn log_in(state: &AppState, pending_id: &str, upstream: Option<&str>) -> Response {
-    let pending = match found(state, state.store().pending(pending_id).await) {
+    let pending = match found(state.store().pending(pending_id).await) {
         Ok(pending) => pending,
         Err(response) => return *response,
     };
     if pending.upstream_provider.is_some() {
-        return pages::fault(state, Fault::Lapsed);
+        return Fault::Lapsed.into_response();
     }
     let allowed = match super::choose::allowed(state, &pending).await {
         Ok(allowed) => allowed,
@@ -292,7 +284,7 @@ async fn log_in(state: &AppState, pending_id: &str, upstream: Option<&str>) -> R
         .find(|provider| Some(provider.name()) == upstream)
     {
         Some(provider) => super::choose::depart(state, &pending, provider).await,
-        None => pages::fault(state, Fault::BadRequest),
+        None => Fault::BadRequest.into_response(),
     }
 }
 
@@ -334,6 +326,8 @@ mod tests {
         let url = url::Url::parse("https://console.example.org/smart/interaction").expect("a URL");
         let ui = Interaction {
             error_url: url.join("error").expect("the error page"),
+            signed_out_url: url.join("signed-out").expect("the signed-out page"),
+            stayed_url: url.join("stayed").expect("the stayed page"),
             url,
             client_id: String::from("ui"),
         };

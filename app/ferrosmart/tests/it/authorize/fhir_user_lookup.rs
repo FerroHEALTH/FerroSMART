@@ -57,10 +57,8 @@ impl wiremock::Respond for Directory {
     }
 }
 
-// TODO(#1291): every case takes the UI once the pages go.
 /// Starts FerroSMART over a FHIR server answering as `directory`, with one
-/// `Practitioner` lookup by the claim `staff_id`, and the external UI when
-/// `interacting`.
+/// `Practitioner` lookup by the claim `staff_id`, and the external UI.
 #[expect(
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
@@ -68,7 +66,6 @@ impl wiremock::Respond for Directory {
 async fn directory(
     found: Vec<&'static str>,
     status: u16,
-    interacting: bool,
 ) -> (
     Smart,
     MockServer,
@@ -91,22 +88,12 @@ async fn directory(
              claim = \"staff_id\"\nsystem = {STAFF:?}\n"
     );
     let ceiling = "[\"openid\", \"fhirUser\", \"user/Observation.rs\"]";
-    let smart = if interacting {
-        Smart::serving(Over {
-            ceiling,
-            resource: &resource,
-            ..Over::default()
-        })
-        .await
-    } else {
-        Smart::start_over(
-            "[\"authorization_code\"]",
-            ceiling,
-            "[\"user/Observation.rs\"]",
-            &resource,
-        )
-        .await
-    };
+    let smart = Smart::serving(Over {
+        ceiling,
+        resource: &resource,
+        ..Over::default()
+    })
+    .await;
     (smart, fhir, seen)
 }
 
@@ -189,7 +176,7 @@ async fn id_token(smart: &Smart, cookie: &str, challenge: &str) -> Value {
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn one_match_is_the_person_s_fhir_user() {
-    let (smart, fhir, seen) = directory(vec!["pr-7"], 200, true).await;
+    let (smart, fhir, seen) = directory(vec!["pr-7"], 200).await;
     let base = format!("{}/fhir", fhir.uri());
     let (cookie, challenge, shown) =
         consent_with(&smart, &base, json!({ "staff_id": "S-42" })).await;
@@ -220,7 +207,7 @@ async fn one_match_is_the_person_s_fhir_user() {
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn a_claim_wins_over_the_lookup() {
-    let (smart, fhir, seen) = directory(vec!["pr-7"], 200, true).await;
+    let (smart, fhir, seen) = directory(vec!["pr-7"], 200).await;
     let base = format!("{}/fhir", fhir.uri());
     let (cookie, challenge, _) = consent_with(
         &smart,
@@ -245,7 +232,7 @@ async fn no_match_several_matches_or_a_refusal_leave_fhir_user_out_and_say_so() 
         (vec!["pr-7", "pr-8"], 200),
         (vec!["pr-7"], 403),
     ] {
-        let (smart, fhir, _) = directory(found.clone(), status, true).await;
+        let (smart, fhir, _) = directory(found.clone(), status).await;
         let base = format!("{}/fhir", fhir.uri());
         let (_, _, shown) = consent_with(&smart, &base, json!({ "staff_id": "S-42" })).await;
         assert_eq!(
@@ -271,37 +258,10 @@ async fn no_match_several_matches_or_a_refusal_leave_fhir_user_out_and_say_so() 
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn a_person_without_the_claim_is_not_searched() {
-    let (smart, fhir, seen) = directory(vec!["pr-7"], 200, true).await;
+    let (smart, fhir, seen) = directory(vec!["pr-7"], 200).await;
     let base = format!("{}/fhir", fhir.uri());
     let (_, _, shown) = consent_with(&smart, &base, json!({})).await;
     assert_eq!(json!(true), shown["fhir_user_unknown"], "{shown}");
     assert!(seen.lock().expect("held").is_empty(), "no value, no search");
     smart.stop().await;
-}
-
-// TODO(#1291): the case goes with the built-in consent page.
-// NOTE: docs/architecture.md §13.6 item 9, the built-in consent page tells the
-// person that the app is not told who they are.
-#[tokio::test]
-#[expect(
-    clippy::disallowed_types,
-    reason = "the test's fixtures and wire assertions are JSON"
-)]
-async fn the_built_in_page_tells_the_person_their_record_is_unknown() {
-    for (found, told) in [(vec!["pr-7"], false), (vec!["pr-7", "pr-8"], true)] {
-        let (smart, fhir, _) = directory(found.clone(), 200, false).await;
-        let base = format!("{}/fhir", fhir.uri());
-        let (cookie, _) = log_in(&smart, &base, json!({ "staff_id": "S-42" })).await;
-        let (status, _, page) = smart.get("/consent", Some(&cookie)).await;
-        assert_eq!(StatusCode::OK, status, "{page}");
-        assert_eq!(
-            told,
-            page.contains("is linked to no single record here, so it is not told"),
-            "{found:?}: {page}"
-        );
-        let offered = page.contains("<code class=\"fui-scope-raw\">fhirUser</code>")
-            || page.contains("value=\"fhirUser\"");
-        assert!(!(told && offered), "fhirUser not offered: {page}");
-        smart.stop().await;
-    }
 }

@@ -22,17 +22,13 @@
 use std::net::IpAddr;
 
 use ehds_logging::record::{Action, DataSubject, EhrAt, PatientIdentifier, PatientLookup, Request};
-use http::{HeaderMap, StatusCode};
+use http::StatusCode;
 use secrecy::SecretString;
 use serde_json::Value;
 use url::Url;
 
-use super::purpose::{self, Declared};
+use super::purpose::Declared;
 use super::{Access, Ask, PickerError};
-use crate::authorize::fault::Fault;
-use crate::form::Params;
-use crate::launch::context::Context;
-use crate::pages;
 use crate::server::AppState;
 use crate::store::Pending;
 
@@ -60,82 +56,6 @@ pub struct FoundEhr {
     pub ehr_id: String,
     /// When the EHR was created, as the server wrote it.
     pub time_created: Option<String>,
-}
-
-/// Answers `GET {issuer}/picker` at an openEHR resource server whose
-/// subjects are named in `namespace`: the form, and the EHR the subject id
-/// of `params` names when it names one.
-pub(super) async fn look_up(
-    state: &AppState,
-    headers: &HeaderMap,
-    pending: &Pending,
-    from: IpAddr,
-    namespace: &str,
-    params: &Params,
-) -> axum::response::Response {
-    let Some(subject_id) = params
-        .get("subject_id")
-        .map(str::trim)
-        .filter(|text| !text.is_empty())
-    else {
-        return match super::shortcuts::openehr(state, pending, from, namespace).await {
-            Ok(recent) => pages::ehr_picker(state, headers, pending, None, &recent),
-            Err(error) => pages::server_error(state, &error),
-        };
-    };
-    if subject_id.len() > MAX_ID {
-        return pages::fault(state, Fault::BadRequest);
-    }
-    let (kept, declared) = match purpose::declared(state, pending, params).await {
-        Ok(declared) => declared,
-        Err(response) => return *response,
-    };
-    match by_subject(state, &kept, from, namespace, (subject_id, declared)).await {
-        Ok(found) => pages::ehr_picker(
-            state,
-            headers,
-            &kept,
-            Some((subject_id, found.as_ref())),
-            &[],
-        ),
-        Err(error) => pages::server_error(state, &error),
-    }
-}
-
-/// Reads the choice of the form `form` at an openEHR resource server whose
-/// subjects are named in `namespace`, looks it up again as the person and
-/// returns the launch context it makes.
-///
-/// # Errors
-/// Returns the page that answers a choice the person may not make, or a
-/// lookup that failed.
-pub(super) async fn choose(
-    state: &AppState,
-    pending: &Pending,
-    from: IpAddr,
-    namespace: &str,
-    form: &Params,
-) -> Result<Context, Box<axum::response::Response>> {
-    let refuse = || Box::new(pages::fault(state, Fault::BadRequest));
-    let subject_id = form
-        .get("subject_id")
-        .filter(|id| !id.is_empty() && id.len() <= MAX_ID)
-        .ok_or_else(refuse)?;
-    let ehr_id = form
-        .get("ehr_id")
-        .filter(|id| is_ehr_id(id))
-        .ok_or_else(refuse)?;
-    let (_, declared) = purpose::declared(state, pending, form).await?;
-    // NOTE: SMART on openEHR draft, Context Selection, `ehrId` is the EHR of the
-    // patient chosen, so the choice is looked up again as the person.
-    match by_subject(state, pending, from, namespace, (subject_id, declared)).await {
-        Ok(Some(found)) if found.ehr_id == ehr_id => Ok(Context {
-            ehr_id: Some(found.ehr_id),
-            ..Context::default()
-        }),
-        Ok(_) => Err(refuse()),
-        Err(error) => Err(Box::new(pages::server_error(state, &error))),
-    }
 }
 
 /// Looks up the EHR of `subject_id` in `namespace` as the person of

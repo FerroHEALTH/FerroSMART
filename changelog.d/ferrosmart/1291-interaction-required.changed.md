@@ -1,0 +1,1 @@
+- `[ferrosmart.interaction]` is required, and FerroSMART refuses to start without it: the console, or a UI of the deployment's own, draws every screen a person decides on. A logout ends on the UI's `signed-out` page, or on its `stayed` page when the person declines, and a logout request that does not check goes to the UI's error page as `bad_request`.

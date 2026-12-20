@@ -6,7 +6,9 @@
 use ferrohealth_config::libpq::{SslMode, Transport, TransportError};
 use ferrosmart::config::error::Error;
 
-use crate::support::{ASSURANCE, Keys, config, ec_key};
+use crate::support::{
+    ASSURANCE, INTERACTION_URL, Keys, RESOURCE, UNREACHED_DATABASE, config, ec_key,
+};
 
 #[test]
 fn a_configuration_with_an_issuer_and_a_key_resolves() {
@@ -129,13 +131,20 @@ fn the_interaction_ui_takes_the_issuer_url_rule_and_names_its_client() {
             )
         })
     };
-    let resolved = with("https://ui.example.org/consent", "ui").expect("resolves");
-    let ui = resolved.expect("an interaction UI");
+    let ui = with("https://ui.example.org/consent", "ui").expect("resolves");
     assert_eq!("https://ui.example.org/consent", ui.url.as_str());
     assert_eq!(
         "https://ui.example.org/error",
         ui.error_url.as_str(),
         "the error page beside the UI"
+    );
+    assert_eq!(
+        (
+            "https://ui.example.org/signed-out",
+            "https://ui.example.org/stayed"
+        ),
+        (ui.signed_out_url.as_str(), ui.stayed_url.as_str()),
+        "the ends of a logout beside the UI"
     );
     assert_eq!("ui", ui.client_id);
     // NOTE: RFC 6749 §3.1, TLS, no query and no fragment, plain http on a
@@ -155,24 +164,45 @@ fn the_interaction_ui_takes_the_issuer_url_rule_and_names_its_client() {
         "http://[::1]:8081/interaction",
     ] {
         let loopback = with(url, "ui").expect("a loopback UI resolves");
-        assert_eq!(
-            url,
-            loopback.expect("an interaction UI").url.as_str(),
-            "plain http on a loopback host"
-        );
+        assert_eq!(url, loopback.url.as_str(), "plain http on a loopback host");
     }
     assert_eq!(
         Err(true),
         with("https://ui.example.org/consent", " "),
         "a client is named"
     );
-    let without = config(
-        "[ferrosmart]\nissuer = \"https://smart.example.org\"",
-        &keys,
-    )
-    .resolve()
-    .expect("resolves");
-    assert_eq!(None, without.interaction, "the built-in pages by default");
+}
+
+// NOTE: docs/architecture.md §13.34, every screen a person decides on is the UI's,
+// so a server without one cannot serve a launch.
+#[test]
+fn a_server_without_its_interaction_ui_is_refused() {
+    let keys = Keys::new();
+    let environment = std::collections::BTreeMap::from([
+        (
+            String::from("FERROSMART__FERROSMART__DATABASE__URL"),
+            String::from(UNREACHED_DATABASE),
+        ),
+        (
+            String::from("FERROSMART__FERROSMART__KEYS__PRIVATE_KEY_FILES"),
+            keys.current.display().to_string(),
+        ),
+    ]);
+    let text = format!(
+        "[ferrosmart]\nissuer = \"https://smart.example.org\"\n[[ferrosmart.resource]]\nbase = {RESOURCE:?}\n"
+    );
+    let refused = ferrosmart::config::Config::from_sources(Some(&text), &environment)
+        .expect("the configuration reads")
+        .resolve();
+    assert!(
+        matches!(
+            refused,
+            Err(Error::Missing {
+                key: "ferrosmart.interaction"
+            })
+        ),
+        "{refused:?}"
+    );
 }
 
 #[test]
@@ -274,8 +304,7 @@ fn a_missing_or_unreadable_key_is_refused() {
     ));
     let none = ferrosmart::config::Config::from_sources(
         Some(&format!(
-            "[ferrosmart]\nissuer = \"https://smart.example.org\"\n[ferrosmart.database]\nurl = {:?}",
-            crate::support::UNREACHED_DATABASE
+            "[ferrosmart]\nissuer = \"https://smart.example.org\"\n[ferrosmart.database]\nurl = {UNREACHED_DATABASE:?}"
         )),
         &std::collections::BTreeMap::new(),
     )
@@ -418,7 +447,7 @@ fn a_database_url_to_a_network_host_verifies_the_server_unless_the_escape_accept
         accepted.database_transport
     );
     for local in [
-        crate::support::UNREACHED_DATABASE,
+        UNREACHED_DATABASE,
         "postgresql://smart@localhost/smart?sslmode=disable",
         "postgresql://smart@[::1]:5432/smart?sslmode=require",
     ] {
@@ -900,12 +929,20 @@ fn the_deployment_s_name_is_one_key_the_brand_takes_by_default() {
 }
 
 /// The environment of a case that names its own `[ferrosmart.backend]`, or
-/// none: the unreached database and the resource server `kind`.
+/// none: the unreached database, the UI and the resource server `kind`.
 fn backend_environment(kind: &str) -> std::collections::BTreeMap<String, String> {
     std::collections::BTreeMap::from([
         (
+            String::from("FERROSMART__FERROSMART__INTERACTION__URL"),
+            String::from(INTERACTION_URL),
+        ),
+        (
+            String::from("FERROSMART__FERROSMART__INTERACTION__CLIENT_ID"),
+            String::from("ui"),
+        ),
+        (
             String::from("FERROSMART__FERROSMART__DATABASE__URL"),
-            String::from(crate::support::UNREACHED_DATABASE),
+            String::from(UNREACHED_DATABASE),
         ),
         (
             String::from("FERROSMART__FERROSMART__RESOURCE"),

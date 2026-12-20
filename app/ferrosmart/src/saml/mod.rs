@@ -168,7 +168,7 @@ pub enum Refusal {
 
 /// Writes `value` with the five characters XML 1.0 §2.4 and §3.1 reserve in
 /// text and in a double-quoted attribute escaped.
-struct Escaped<'a>(&'a str);
+pub(crate) struct Escaped<'a>(pub(crate) &'a str);
 
 impl fmt::Display for Escaped<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

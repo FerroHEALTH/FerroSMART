@@ -13,13 +13,9 @@
 //! patient's own lookup declares none. No specification governs a picker's
 //! purpose: our own design.
 
-use axum::response::Response;
 use http::HeaderName;
 
-use crate::authorize::fault::Fault;
 use crate::config::settings::PurposeOfUse;
-use crate::form::Params;
-use crate::pages;
 use crate::server::AppState;
 use crate::store::Pending;
 
@@ -35,30 +31,6 @@ pub struct Declared<'a> {
     pub purpose: &'a PurposeOfUse,
 }
 
-/// Returns the purpose the lookups of `pending` declare, as `form` chose
-/// it, kept on the request from its first lookup on, with the request as
-/// it then stands; `None` when the resource server lists no purposes.
-///
-/// One listed purpose needs no choice. A form that names no purpose while
-/// several are listed, a code the server does not list, or a code other
-/// than the one the request kept is refused.
-///
-/// # Errors
-/// Returns the page that refuses the choice, or says the store failed.
-pub(super) async fn declared<'s>(
-    state: &'s AppState,
-    pending: &Pending,
-    form: &Params,
-) -> Result<(Pending, Option<Declared<'s>>), Box<Response>> {
-    let sent = form.get(FIELD).filter(|code| !code.is_empty());
-    decide(state, pending, sent).await.map_err(|refused| {
-        Box::new(match refused {
-            Undecided::Refused => pages::fault(state, Fault::BadRequest),
-            Undecided::Store(error) => pages::server_error(state, &error),
-        })
-    })
-}
-
 /// Why no purpose could be declared.
 #[derive(Debug, thiserror::Error)]
 pub enum Undecided {
@@ -72,8 +44,7 @@ pub enum Undecided {
 }
 
 /// Returns the purpose the lookups of `pending` declare, `sent` being the
-/// code chosen, kept on the request from its first lookup on, as
-/// [`declared`] does.
+/// code chosen, kept on the request from its first lookup on.
 ///
 /// # Errors
 /// Returns [`Undecided`] for a choice refused or a store that failed.

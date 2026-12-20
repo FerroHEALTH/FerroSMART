@@ -215,8 +215,12 @@ async fn a_rejected_logout_keeps_the_grants() {
         Some(&cookie),
     )
     .await;
-    assert_eq!(StatusCode::OK, status, "the stayed page");
-    assert!(headers.get(header::LOCATION).is_none());
+    assert_eq!(StatusCode::SEE_OTHER, status);
+    assert_eq!(
+        "https://ui.example.org/stayed",
+        location(&headers).as_str(),
+        "the UI's stayed page"
+    );
     assert!(
         !events(&records(&smart.store).await).contains(&String::from("logged-out")),
         "nothing ended"

@@ -176,8 +176,8 @@ pub struct FerroSmartSection {
     /// needs.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub backend: Option<BackendSection>,
-    /// `[ferrosmart.interaction]`: the external UI that answers the
-    /// screens of an authorization; without it the built-in pages answer.
+    /// `[ferrosmart.interaction]`: the UI that answers the screens of an
+    /// authorization, which every deployment sets.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub interaction: Option<InteractionSection>,
     /// `[[ferrosmart.assertion_issuer]]`: the clients trusted to assert the

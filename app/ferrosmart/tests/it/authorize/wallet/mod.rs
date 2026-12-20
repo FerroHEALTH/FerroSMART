@@ -101,9 +101,11 @@ fn attribute(page: &str, name: &str, starts: &str) -> String {
     let (_, rest) = page.split_once(&marker).expect("the attribute");
     let (rest, _) = rest.split_once('"').expect("a closing quote");
     format!("{starts}{rest}")
-        .replace("&#38;", "&")
-        .replace("&#34;", "\"")
-        .replace("&#39;", "'")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
 }
 
 /// Returns the header and claims of the compact JWS `token`.
@@ -149,12 +151,11 @@ impl Wallet {
         table: impl FnOnce(&Pki, &std::path::Path) -> String,
         resource_extra: &str,
     ) -> Self {
-        Self::start_keyed(Pki::new(), Holder::new(), table, resource_extra, false).await
+        Self::start_keyed(Pki::new(), Holder::new(), table, resource_extra).await
     }
 
-    // TODO(#1291): every case takes the UI once the pages go.
     /// Starts FerroSMART as [`Wallet::start_at`] does, over the certificates
-    /// `pki` and the holder's key `holder`, with the UI when `interacting`.
+    /// `pki` and the holder's key `holder`, with the UI.
     #[expect(
         clippy::disallowed_types,
         reason = "the test's fixtures and wire assertions are JSON"
@@ -164,7 +165,6 @@ impl Wallet {
         holder: Holder,
         table: impl FnOnce(&Pki, &std::path::Path) -> String,
         resource_extra: &str,
-        interacting: bool,
     ) -> Self {
         let provider = Provider::start().await;
         let status = MockServer::start().await;
@@ -192,11 +192,8 @@ impl Wallet {
              [[ferrosmart.resource.fhir_user_lookup]]\nresource_type = \"Patient\"\n\
              claim = \"personal_administrative_number\"\nsystem = {BSN:?}\n{resource_extra}"
         );
-        let (interaction, interface) = if interacting {
-            (crate::interface::INTERACTION, ui.ui.clients(&resource))
-        } else {
-            ("", String::new())
-        };
+        let interaction = crate::interface::INTERACTION;
+        let interface = ui.ui.clients(&resource);
         let text = format!(
             "[ferrosmart]\nissuer = {ISSUER:?}\n{interaction}[ferrosmart.database]\nurl = {database:?}\n\
              {resource}\
@@ -260,7 +257,6 @@ impl Wallet {
                 )
             },
             "",
-            true,
         )
         .await
     }
@@ -356,8 +352,9 @@ impl Wallet {
         self.smart.get(&path, cookie).await
     }
 
-    async fn stop(self) {
-        self.smart.stop().await;
+    /// Drops the database, the case's mock servers going with `self`.
+    fn stop(self) -> impl Future<Output = ()> {
+        self.smart.stop()
     }
 }
 
@@ -562,7 +559,6 @@ async fn a_pid_whose_every_key_is_ml_dsa_65_logs_the_person_in() {
             )
         },
         "",
-        false,
     )
     .await;
     let uri = format!("{}/status/1", wallet.status.uri());
@@ -604,8 +600,10 @@ async fn an_answer_brought_back_in_another_browser_is_refused() {
     assert_eq!(StatusCode::OK, status, "{body}");
     // NOTE: HAIP 1.0 §5.1, the redirect back must arrive in the session that began it.
     let (status, headers, _) = wallet.come_back(&body, Some("another-browser")).await;
-    assert_ne!(StatusCode::SEE_OTHER, status);
-    assert!(headers.get(header::LOCATION).is_none());
+    assert_eq!(
+        "other_browser",
+        crate::authorize::interaction::error_code(status, &headers)
+    );
     let pending = wallet
         .smart
         .store
@@ -614,8 +612,12 @@ async fn an_answer_brought_back_in_another_browser_is_refused() {
         .expect("reads")
         .expect("the request");
     assert_eq!(None, pending.subject, "no one logged in");
-    let (status, _, _) = wallet.come_back(&body, Some(&begun.cookie)).await;
-    assert_ne!(StatusCode::SEE_OTHER, status, "the code was taken once");
+    let (status, headers, _) = wallet.come_back(&body, Some(&begun.cookie)).await;
+    assert_eq!(
+        json!("lapsed"),
+        error_challenge(&wallet.smart, status, &headers).await["error"],
+        "the code was taken once: an error challenge of the live request"
+    );
     wallet.stop().await;
 }
 
@@ -659,10 +661,10 @@ async fn an_error_posted_against_the_public_state_blocks_no_presentation() {
         .await;
     assert_eq!(StatusCode::OK, status, "{forged}");
     let (status, headers, _) = wallet.come_back(&forged, None).await;
-    assert_ne!(StatusCode::SEE_OTHER, status, "no browser, no request ends");
-    assert!(
-        headers.get(header::LOCATION).is_none(),
-        "nothing redirected"
+    assert_eq!(
+        "other_browser",
+        crate::authorize::interaction::error_code(status, &headers),
+        "no browser, no request ends"
     );
     let presentation = wallet.presentation(&Credential::pid(), &begun);
     let (status, body) = wallet.answer(&begun, &presentation).await;
@@ -683,10 +685,10 @@ async fn a_declined_answer_naming_another_state_ends_nothing() {
     let begun = wallet.begin().await;
     let path = "/wallet/complete?error=access_denied&state=another-state";
     let (status, headers, _) = wallet.smart.get(path, Some(&begun.cookie)).await;
-    assert_ne!(StatusCode::SEE_OTHER, status);
-    assert!(
-        headers.get(header::LOCATION).is_none(),
-        "nothing redirected"
+    assert_eq!(
+        json!("other_browser"),
+        error_challenge(&wallet.smart, status, &headers).await["error"],
+        "nothing goes to the app: an error challenge of the live request"
     );
     let pending = wallet
         .smart

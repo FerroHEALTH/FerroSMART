@@ -23,7 +23,6 @@ CREATE TABLE pending_logout (
     subject text,
     redirect_uri text,
     state text,
-    form_token text NOT NULL,
     upstream_state text NOT NULL,
     expires_at timestamptz NOT NULL,
     upstream_provider text
