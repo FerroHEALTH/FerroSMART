@@ -273,7 +273,7 @@ impl Smart {
 
     /// Starts the server of [`Smart::serving`] with `provider` upstream.
     async fn serving_at(provider: Provider, over: Over<'_>) -> Self {
-        Self::build(provider, &over, true).await
+        Self::build(provider, &over).await
     }
 
     /// Starts FerroSMART with the public app `app` and the clinician role.
@@ -356,14 +356,12 @@ impl Smart {
             settings,
             ..Over::default()
         };
-        Self::build(provider, &over, false).await
+        Self::build(provider, &over).await
     }
 
-    // TODO(#1317): every server takes the UI once no suite reaches a
-    // server-drawn page, and `interacting` goes.
     /// Starts FerroSMART over `over` with `provider` upstream, with the UI
-    /// and its clients when `interacting`.
-    async fn build(provider: Provider, over: &Over<'_>, interacting: bool) -> Self {
+    /// and its clients.
+    async fn build(provider: Provider, over: &Over<'_>) -> Self {
         let keys = Keys::new();
         let database = Database::create().await;
         let assertion = crate::support::upstream_assertion(keys.dir.path());
@@ -377,11 +375,8 @@ impl Smart {
             settings,
             ..
         } = over;
-        let (interaction, interface) = if interacting {
-            (crate::interface::INTERACTION, ui.ui.clients(resource))
-        } else {
-            ("", String::new())
-        };
+        let interaction = crate::interface::INTERACTION;
+        let interface = ui.ui.clients(resource);
         let text = format!(
             "[ferrosmart]\nissuer = {ISSUER:?}\n{settings}{interaction}[ferrosmart.database]\nurl = {:?}\n\
              [[ferrosmart.upstream]]\nname = \"idp\"\n[ferrosmart.upstream.oidc]\nissuer = {:?}\nclient_id = {UPSTREAM_CLIENT:?}\nfhir_user_claim = \"fhir_user\"\n{assertion}{ASSURANCE}\
@@ -786,72 +781,6 @@ async fn login_and_token_recorded(smart: &Smart, claims: &Value, access: &Value)
     );
     let issued = token_record.to_string();
     assert!(issued.contains(subject), "the person: {issued}");
-}
-
-/// Runs the flow to the consent page and returns the cookie and the form
-/// token it drew.
-async fn to_consent(smart: &Smart, roles: &[&str]) -> (String, String) {
-    to_consent_with(smart, roles, &[]).await
-}
-
-/// Runs the flow with the authorization request `overrides` to the consent
-/// page and returns the cookie and the form token it drew.
-async fn to_consent_with(
-    smart: &Smart,
-    roles: &[&str],
-    overrides: &[(&str, &str)],
-) -> (String, String) {
-    to_consent_at(smart, roles, &authorize_path(overrides)).await
-}
-
-/// Runs the flow from the authorization request `path` to the consent page
-/// and returns the cookie and the form token it drew.
-async fn to_consent_at(smart: &Smart, roles: &[&str], path: &str) -> (String, String) {
-    let (status, headers, _) = smart.get(path, None).await;
-    assert_eq!(
-        StatusCode::SEE_OTHER,
-        status,
-        "the authorization endpoint sends the browser on"
-    );
-    let upstream = location(&headers);
-    assert!(
-        upstream.as_str().starts_with(&smart.provider.server.uri()),
-        "the browser goes to the provider"
-    );
-    let cookie = set_cookie(&headers);
-    smart
-        .provider
-        .answer(&param(&upstream, "nonce").expect("a nonce"), roles)
-        .await;
-    let callback = format!(
-        "/callback?code=synthetic-upstream-code&state={}",
-        param(&upstream, "state").expect("a state")
-    );
-    let (status, headers, _) = smart.get(&callback, Some(&cookie)).await;
-    assert_eq!(
-        StatusCode::SEE_OTHER,
-        status,
-        "the callback sends the browser on"
-    );
-    assert_eq!("/consent", location(&headers).path(), "to the consent page");
-    let (status, headers, page) = smart.get("/consent", Some(&cookie)).await;
-    assert_eq!(StatusCode::OK, status, "{page}");
-    let policy = headers
-        .get(header::CONTENT_SECURITY_POLICY)
-        .and_then(|v| v.to_str().ok())
-        .expect("a policy");
-    assert!(
-        policy.contains("script-src 'self'")
-            && policy.contains("form-action 'self' https://app.example.org"),
-        "{policy}"
-    );
-    let token = page
-        .split("name=\"form_token\" value=\"")
-        .nth(1)
-        .and_then(|rest| rest.split('"').next())
-        .expect("a form token")
-        .to_owned();
-    (cookie, token)
 }
 
 #[tokio::test]
@@ -1800,33 +1729,6 @@ async fn a_remembered_consent_answers_again_until_it_is_withdrawn() {
     smart.stop().await;
 }
 
-/// Logs the person in at the management page and returns the cookie and
-/// the page (SMART App Launch 2.2.0, Conformance, `management_endpoint`).
-async fn manage_visit(smart: &Smart) -> (String, String) {
-    let (status, headers, _) = smart.get("/manage", None).await;
-    assert_eq!(
-        StatusCode::SEE_OTHER,
-        status,
-        "the visit begins with a login"
-    );
-    let upstream = location(&headers);
-    let cookie = set_cookie(&headers);
-    smart
-        .provider
-        .answer(&param(&upstream, "nonce").expect("a nonce"), &["clinician"])
-        .await;
-    let callback = format!(
-        "/callback?code=m&state={}",
-        param(&upstream, "state").expect("a state")
-    );
-    let (status, headers, _) = smart.get(&callback, Some(&cookie)).await;
-    assert_eq!(StatusCode::SEE_OTHER, status, "the login returns");
-    assert_eq!("/manage", location(&headers).path(), "to the page");
-    let (status, _, page) = smart.get("/manage", Some(&cookie)).await;
-    assert_eq!(StatusCode::OK, status, "{page}");
-    (cookie, page)
-}
-
 // NOTE: SMART App Launch 2.2.0, Best Practices, remind users which apps have offline
 // access; the management step lists a live refresh grant that no consent remembered.
 #[tokio::test]
@@ -2332,15 +2234,6 @@ async fn to_picker_asking(
     (cookie, challenge)
 }
 
-/// Returns the form token of the page `page`.
-pub(crate) fn form_token(page: &str) -> String {
-    page.split("name=\"form_token\" value=\"")
-        .nth(1)
-        .and_then(|rest| rest.split('"').next())
-        .expect("a form token")
-        .to_owned()
-}
-
 /// Searches the patients of `challenge` with `query` as the UI and returns
 /// the status and the answer.
 #[expect(
@@ -2684,156 +2577,6 @@ async fn a_standalone_launch_picks_a_patient_the_person_may_see() {
     smart.stop().await;
 }
 
-// TODO(#1291): the mark of the server-drawn pages goes with the pages.
-// NOTE: FerroHEALTH/FerroUI#686: FerroSMART's own mark, the shield with the
-// keyhole, drawn by FerroUI on the consent, picker and error pages.
-#[tokio::test]
-async fn every_page_draws_the_ferrosmart_mark() {
-    let mark = "fui-mark fui-mark-ferrosmart";
-    let smart = Smart::start().await;
-    let (cookie, _) = to_consent(&smart, &["clinician"]).await;
-    let (_, _, consent) = smart.get("/consent", Some(&cookie)).await;
-    assert!(consent.contains(mark), "the consent page: {consent}");
-    let (status, _, fault) = smart.get("/consent", None).await;
-    assert!(status.is_client_error(), "{status}");
-    assert!(fault.contains(mark), "an error page: {fault}");
-    smart.stop().await;
-    let fhir = MockServer::start().await;
-    Mock::given(matchers::method("GET"))
-        .respond_with(Fhir {
-            seen: Arc::new(std::sync::Mutex::new(Vec::new())),
-        })
-        .mount(&fhir)
-        .await;
-    let base = format!("{}/fhir", fhir.uri());
-    let smart = Smart::start_on(
-        "[\"authorization_code\"]",
-        "[\"openid\", \"fhirUser\", \"launch/patient\", \"patient/Observation.rs\"]",
-        "[\"patient/Observation.rs\"]",
-        Some(&base),
-    )
-    .await;
-    let path = authorize_path(&[
-        ("aud", &base),
-        (
-            "scope",
-            "openid fhirUser launch/patient patient/Observation.rs",
-        ),
-    ]);
-    let (_, headers, _) = smart.get(&path, None).await;
-    let upstream = location(&headers);
-    let cookie = set_cookie(&headers);
-    smart
-        .provider
-        .answer_as(
-            &param(&upstream, "nonce").expect("a nonce"),
-            &["clinician"],
-            "synthetic-person",
-            "Practitioner/synthetic-1",
-        )
-        .await;
-    let callback = format!(
-        "/callback?code=c&state={}",
-        param(&upstream, "state").expect("a state")
-    );
-    smart.get(&callback, Some(&cookie)).await;
-    let (_, _, picker) = smart.get("/picker", Some(&cookie)).await;
-    assert!(picker.contains(mark), "the picker: {picker}");
-    assert!(
-        picker.contains("<h1 class=\"fui-page-card-title\">Choose a patient</h1>"),
-        "{picker}"
-    );
-    smart.stop().await;
-}
-
-// TODO(#1291): the markup of the server-drawn pages goes with the pages; each
-// behaviour it shows is pinned through the interaction API beside it.
-#[tokio::test]
-async fn the_built_in_pages_draw_their_own_markup() {
-    let smart = Smart::start().await;
-    let (cookie, _token) = to_consent(&smart, &["clinician"]).await;
-    let (_, headers, page) = smart.get("/consent", Some(&cookie)).await;
-    assert_eq!(
-        1,
-        page.matches("<h1").count(),
-        "the page card titles the page: {page}"
-    );
-    assert!(
-        page.contains("<h1 class=\"fui-page-card-title\">Allow"),
-        "{page}"
-    );
-    assert!(page.contains("name=\"remember\""), "{page}");
-    for fixed in ["openid", "fhirUser"] {
-        assert!(
-            !page.contains(&format!("value=\"{fixed}\"")),
-            "no box: {page}"
-        );
-        assert!(
-            page.contains(&format!("<code class=\"fui-scope-raw\">{fixed}</code>")),
-            "a fixed line: {page}"
-        );
-    }
-    assert!(
-        page.contains("value=\"user/Observation.rs\" checked"),
-        "{page}"
-    );
-    for link in [
-        "href=\"https://app.example.org/\"",
-        "href=\"https://app.example.org/privacy\"",
-        "href=\"https://app.example.org/terms\"",
-        "<img src=\"https://cdn.example.org/app.png\" alt=\"Logo of Synthetic App\"",
-    ] {
-        assert!(page.contains(link), "{link}: {page}");
-    }
-    let policy = headers
-        .get(header::CONTENT_SECURITY_POLICY)
-        .and_then(|value| value.to_str().ok())
-        .expect("a policy");
-    assert!(
-        policy.contains("img-src 'self' https://cdn.example.org;"),
-        "the logo's origin alone: {policy}"
-    );
-    let (status, _, _) = smart
-        .post(
-            "/consent",
-            &[("form_token", "forged"), ("decision", "approve")],
-            Some(&cookie),
-        )
-        .await;
-    assert_eq!(StatusCode::BAD_REQUEST, status, "RFC 6749 §10.12");
-    for overrides in [
-        &[("client_id", "unknown")][..],
-        &[("redirect_uri", "https://evil.example.org/cb")][..],
-    ] {
-        let (status, headers, page) = smart.get(&authorize_path(overrides), None).await;
-        assert_eq!(StatusCode::BAD_REQUEST, status, "{overrides:?}");
-        assert!(headers.get(header::LOCATION).is_none(), "RFC 6749 §4.1.2.1");
-        assert!(
-            page.contains("Bad request · 400") && page.contains("<h1>"),
-            "the error page of a 400: {page}"
-        );
-    }
-    let (status, _, page) = through_callback(&smart, &[], "user/Observation.rs").await;
-    assert_eq!(StatusCode::FORBIDDEN, status, "{page}");
-    assert!(
-        page.contains("Synthetic App cannot be given any access for your account")
-            && page.contains("A role that would: clinician."),
-        "{page}"
-    );
-    let (status, _, page) = through_callback(&smart, &["clinician"], "user/Encounter.rs").await;
-    assert_eq!(StatusCode::FORBIDDEN, status, "{page}");
-    assert!(
-        page.contains("Synthetic App asks for access this server does not give it."),
-        "{page}"
-    );
-    let (_cookie, page) = manage_visit(&smart).await;
-    assert!(
-        page.contains("<h1 class=\"fui-page-card-title\">Apps you allowed</h1>")
-            && page.contains("No app keeps access to your data."),
-        "{page}"
-    );
-    smart.stop().await;
-}
 #[tokio::test]
 #[expect(
     clippy::disallowed_types,

@@ -64,3 +64,10 @@ scopes = ["user/Patient.rs", "user/Observation.rs"]
 
 # The example's SMART app is the client document example-app.json beside
 # this file, which `ferrosmart client apply example-app.json` registers.
+
+# The interaction UI every screen a person decides on is drawn by: the
+# FerroSMART console, whose back end calls the interaction API as its client
+# (docs/architecture.md §13.34).
+[ferrosmart.interaction]
+url = "https://console.smart.example.org/interaction"
+client_id = "ferrosmart-console"

@@ -51,9 +51,6 @@
 #                        digest at the release its party mappings pin, and
 #                        the FerroPIX image by tag and digest, read by the
 #                        lane from its row.
-#   4f. the screenshots  scripts/release/journey-tools.sh carries the Chrome
-#                        for Testing release and the four zip digests of
-#                        the matrix, and Cargo.toml the thirtyfour version.
 #   4g. third-party lane the HAPI FHIR, Envoy and APISIX images the lane
 #                        runs are pinned by digest, and the lane reads each
 #                        row.
@@ -389,8 +386,6 @@ want="$(pin_digest "PostgreSQL test image")"
 [[ -n "$want" ]] || fail "docs/VERSIONS.md pins no PostgreSQL test image digest"
 grep -qF "@$want" "$ci" ||
   fail "$ci does not run the PostgreSQL image $want"
-grep -qF "@$want" .github/workflows/screenshots.yml ||
-  fail ".github/workflows/screenshots.yml does not run the PostgreSQL image $want"
 [[ "$failures" -ne "$before" ]] || ok "the store cases run the PostgreSQL image $want"
 before="$failures"
 want="$(pin_digest "PostgreSQL 18 test image")"
@@ -439,25 +434,6 @@ grep -qE '^ghcr\.io/ferrohealth/ferropix:[0-9.]+@sha256:[0-9a-f]{64},' <<< "$(co
 grep -qF "pinned_image 'FerroPIX identity source image'" scripts/inferno/lane.sh ||
   fail "scripts/inferno/lane.sh does not run the FerroPIX identity source image of docs/VERSIONS.md"
 [[ "$failures" -ne "$before" ]] || ok "the Inferno lane runs FerroBRIDGE ${tag#v}, the release of its party mappings, and FerroPIX at its pin"
-
-# ---- 4f. the screenshot capture's browser ----------------------------------
-before="$failures"
-tools="scripts/release/journey-tools.sh"
-while IFS='=' read -r variable item; do
-  pin="$(corpus_pin_cell "$item")"
-  grep -qxF "$variable=\"$pin\"" "$tools" ||
-    fail "$tools does not set $variable to $pin, the pin of '$item'"
-done << 'ROWS'
-chrome_version=Chrome for Testing (Chrome and chromedriver)
-chrome_linux64_sha256=Chrome for Testing, chrome-linux64.zip SHA-256
-chrome_mac_arm64_sha256=Chrome for Testing, chrome-mac-arm64.zip SHA-256
-chromedriver_linux64_sha256=Chrome for Testing, chromedriver-linux64.zip SHA-256
-chromedriver_mac_arm64_sha256=Chrome for Testing, chromedriver-mac-arm64.zip SHA-256
-ROWS
-pin="$(corpus_pin_cell "thirtyfour")"
-grep -qE "^thirtyfour = \{ version = \"${pin//./\\.}\"," Cargo.toml ||
-  fail "Cargo.toml does not pin thirtyfour at $pin"
-[[ "$failures" -ne "$before" ]] || ok "the screenshot capture's browser and client are at their pins"
 
 # ---- 4g. the third-party lane's images --------------------------------------
 before="$failures"

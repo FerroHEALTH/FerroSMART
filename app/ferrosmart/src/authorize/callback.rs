@@ -13,7 +13,7 @@ use std::net::IpAddr;
 use std::sync::Arc;
 
 use axum::extract::{RawQuery, State};
-use axum::response::Response;
+use axum::response::{IntoResponse as _, Response};
 use ferrohealth_secret::secret::Secret;
 use ferrohealth_smart::oidc::{Callback, PendingSignIn};
 use http::HeaderMap;
@@ -27,7 +27,6 @@ use crate::audit::exchanges::{Person, login};
 use crate::authorize::fault::Fault;
 use crate::clients::Client;
 use crate::form::Params;
-use crate::pages;
 use crate::picker::patient_index::IndexRefusal;
 use crate::server::AppState;
 use crate::store::{Asking, Login, Pending, Purpose};
@@ -50,21 +49,18 @@ pub async fn callback(
 ) -> Response {
     let query = query.unwrap_or_default();
     let Ok(answer) = read_callback(&query) else {
-        return pages::fault(&state, Fault::BadRequest);
+        return Fault::BadRequest.into_response();
     };
     let Some(upstream_state) = answer.state.as_deref() else {
-        return pages::fault(&state, Fault::Lapsed);
+        return Fault::Lapsed.into_response();
     };
-    let pending = match found(
-        &state,
-        state.store().pending_by_upstream(upstream_state).await,
-    ) {
+    let pending = match found(state.store().pending_by_upstream(upstream_state).await) {
         Ok(pending) => pending,
         Err(response) => return *response,
     };
     // NOTE: RFC 9700 §4.7, the login completes in the browser that began it.
     if cookie(&headers, COOKIE).as_deref() != Some(pending.id.as_str()) {
-        return pages::fault(&state, Fault::OtherBrowser);
+        return Fault::OtherBrowser.into_response();
     }
     // NOTE: the login completes at the provider the request went to, with its
     // settings alone; a callback another provider's login answers fails its check.
@@ -73,10 +69,10 @@ pub async fn callback(
         .as_deref()
         .and_then(|name| state.providers().named(name))
     else {
-        return pages::fault(&state, Fault::Lapsed);
+        return Fault::Lapsed.into_response();
     };
     let Some(party) = provider.oidc() else {
-        return pages::fault(&state, Fault::BadRequest);
+        return Fault::BadRequest.into_response();
     };
     let upstream = provider.upstream();
     let sign_in = PendingSignIn::from_parts(
@@ -98,7 +94,7 @@ pub async fn callback(
                 return *response;
             }
             if pending.purpose == Purpose::Manage {
-                return pages::fault(&state, Fault::Lapsed);
+                return Fault::Lapsed.into_response();
             }
             // NOTE: RFC 6749 §4.1.2.1, a person who declined at the provider is
             // access_denied; any other failure is the server's.
@@ -172,19 +168,19 @@ pub(super) async fn complete(
             forget(state, pending).await;
             return *response;
         }
-        if let Some(ui) = &state.settings().interaction {
-            let weak = step_up::Short {
-                provider,
-                reached: acr,
-                denial: short,
-            };
-            if let Some(handed) = step_up::offer(state, pending, ui, weak).await {
-                return handed;
-            }
+        let weak = step_up::Short {
+            provider,
+            reached: acr,
+            denial: short,
+        };
+        if let Some(handed) =
+            step_up::offer(state, pending, &state.settings().interaction, weak).await
+        {
+            return handed;
         }
         forget(state, pending).await;
         if pending.purpose == Purpose::Manage {
-            return pages::fault(state, Fault::Assurance);
+            return Fault::Assurance.into_response();
         }
         return deny_unsigned(state, pending, short).await;
     }
@@ -278,14 +274,14 @@ async fn again(state: &AppState, pending: &Pending, provider: &LoginProvider) ->
     let Ok((departure, [upstream_state, nonce, verifier])) =
         super::choose::sign_in_at(provider, &asking)
     else {
-        return pages::fault(state, Fault::Server);
+        return Fault::Server.into_response();
     };
     if let Err(error) = state
         .store()
         .reauthenticate(&pending.id, &upstream_state, &nonce, &verifier)
         .await
     {
-        return pages::server_error(state, &error);
+        return crate::authorize::fault::server_error(&error);
     }
     departure.respond(state, &pending.id)
 }
@@ -413,7 +409,7 @@ async fn proceed(
     }
     if pending.purpose == Purpose::Manage {
         if let Err(error) = state.store().logged_in(&pending.id, &login).await {
-            return pages::server_error(state, &error);
+            return crate::authorize::fault::server_error(&error);
         }
         return see_other(&state.settings().endpoint(MANAGE_ROUTE));
     }
@@ -439,13 +435,13 @@ async fn proceed(
     );
     if offered.is_empty() {
         if let Err(error) = end_refused(state, pending).await {
-            return pages::server_error(state, error.as_ref());
+            return crate::authorize::fault::server_error(error.as_ref());
         }
         return no_scope(state, &client, &pending.scope, back);
     }
     login.offered_scope = offered.join(" ");
     if let Err(error) = state.store().logged_in(&pending.id, &login).await {
-        return pages::server_error(state, &error);
+        return crate::authorize::fault::server_error(&error);
     }
     let offered: Vec<&str> = offered.iter().map(String::as_str).collect();
     // NOTE: SMART App Launch 2.2.0, Obtain authorization code, the patient is
@@ -456,8 +452,8 @@ async fn proceed(
         if let Some(id) = &own {
             return match state.store().pending(&pending.id).await {
                 Ok(Some(signed_in)) => crate::picker::own_record(state, &signed_in, from, id).await,
-                Ok(None) => pages::fault(state, Fault::Lapsed),
-                Err(error) => pages::server_error(state, &error),
+                Ok(None) => Fault::Lapsed.into_response(),
+                Err(error) => crate::authorize::fault::server_error(&error),
             };
         }
         return see_other(&state.settings().endpoint(crate::picker::PICKER_ROUTE));
@@ -548,9 +544,9 @@ fn no_scope(state: &AppState, client: &Client, requested: &str, back: &Back) -> 
         error: "access_denied",
         description: "no requested scope can be granted to this person",
     }) else {
-        return pages::fault(state, Fault::UnknownRedirect);
+        return Fault::UnknownRedirect.into_response();
     };
-    pages::no_scope(state, client, &roles, url.as_str())
+    crate::authorize::fault::no_scope(&roles, url.as_str())
 }
 
 /// Returns the configured roles, in name order, that grant at least one
@@ -604,9 +600,9 @@ pub(crate) async fn onward(
     let basis = match standing(state, asked).await {
         Ok(Some(basis)) => basis,
         Ok(None) => return see_other(&state.settings().endpoint(CONSENT_ROUTE)),
-        Err(error) => return pages::server_error(state, &error),
+        Err(error) => return crate::authorize::fault::server_error(&error),
     };
-    let pending = match found(state, state.store().finish(&asked.pending.id).await) {
+    let pending = match found(state.store().finish(&asked.pending.id).await) {
         Ok(pending) => pending,
         Err(response) => return *response,
     };
@@ -664,20 +660,16 @@ pub(crate) async fn standing(
     Ok(covered.then_some(super::consent::Basis::Remembered))
 }
 
-/// Ends `pending`, refused for want of a scope: forgotten, or with an
-/// external UI kept for the error challenge that ends it, sealed against
-/// any later login answer by a fresh random upstream `state`.
+/// Ends `pending`, refused for want of a scope: kept for the error challenge
+/// that ends it, sealed against any later login answer by a fresh random
+/// upstream `state`.
 async fn end_refused(
     state: &AppState,
     pending: &Pending,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     // NOTE: our own design (docs/architecture.md §13.34), the request outlives the
     // refusal only for its error challenge, and lapses with its 600 s.
-    if state.settings().interaction.is_some() {
-        state.store().seal(&pending.id, &random()?).await?;
-    } else {
-        forget(state, pending).await;
-    }
+    state.store().seal(&pending.id, &random()?).await?;
     Ok(())
 }
 
@@ -699,7 +691,8 @@ fn mapped(held: &[String], roles: &std::collections::BTreeMap<String, Vec<String
 /// `online_access` grant lives in (`docs/architecture.md` §13.6 item 7),
 /// which the provider's back-channel logout ends.
 async fn begin_session(state: &AppState, identity: &Identity) -> Result<String, Box<Response>> {
-    let session = random().map_err(|error| Box::new(pages::server_error(state, &error)))?;
+    let session =
+        random().map_err(|error| Box::new(crate::authorize::fault::server_error(&error)))?;
     state
         .store()
         .begin_session(
@@ -709,7 +702,7 @@ async fn begin_session(state: &AppState, identity: &Identity) -> Result<String, 
             identity.session.as_deref(),
         )
         .await
-        .map_err(|error| Box::new(pages::server_error(state, &error)))?;
+        .map_err(|error| Box::new(crate::authorize::fault::server_error(&error)))?;
     Ok(session)
 }
 
@@ -735,17 +728,17 @@ pub(super) async fn record_login(
     answer: Result<Person<'_>, &str>,
 ) -> Result<(), Box<Response>> {
     let provider = Url::parse(upstream.issuer())
-        .map_err(|error| Box::new(pages::server_error(state, &error)))?;
+        .map_err(|error| Box::new(crate::authorize::fault::server_error(&error)))?;
     let (subject, client_id) = answer.ok().map_or((None, None), |person| {
         (Some(person.subject), person.client_id)
     });
     let recorded = state
         .audit()
         .row(&login(&provider, answer), "login", subject, client_id)
-        .map_err(|error| Box::new(pages::server_error(state, &error)))?;
+        .map_err(|error| Box::new(crate::authorize::fault::server_error(&error)))?;
     state
         .audit()
         .record(state.store(), &recorded)
         .await
-        .map_err(|error| Box::new(pages::server_error(state, &error)))
+        .map_err(|error| Box::new(crate::authorize::fault::server_error(&error)))
 }

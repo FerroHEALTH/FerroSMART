@@ -211,23 +211,8 @@ A `ferrosmart-vX.Y.Z` tag starts `.github/workflows/release-ferrosmart.yml`
 in place of `release.yml`. The tag names the server, like each crate's tag
 names its crate, so the four version lines never share a tag and
 `plan.sh prev-tag` orders each line apart. The release pull request and the
-tag follow the steps above with the server's manifest and changelog, and three
+tag follow the steps above with the server's manifest and changelog, and two
 differences:
-
-- **Take the screenshots again.** The book's screenshots name the release
-  they show (`website/book/src/integrate/img/captured-version.txt`), so the
-  guard `screenshots::every_page_route_has_a_screenshot_in_light_and_dark`
-  fails after the version moves until they are taken at the new one.
-  Merge `main` into the release branch, then dispatch the workflow on it:
-  `gh workflow run screenshots.yml --ref release/ferrosmart-vX.Y.Z`.
-  It installs the browser with `scripts/release/journey-tools.sh`, starts
-  the pinned PostgreSQL, runs `FERROSMART_SCREENSHOTS=1 cargo nextest run -p
-  ferrosmart -E 'test(the_book_shows_every_page)'` and uploads
-  `website/book/src/integrate/img/` as the artifact `screenshots`. Download
-  it (`gh run download <run-id> -n screenshots`), look at every image, then
-  copy the images and `captured-version.txt` into that folder on the release
-  branch and commit them there. The same command runs on a machine with the
-  browser installed and `FERROSMART_TEST_PG_URL` naming a PostgreSQL server.
 
 - **No semver check and no install line.** The server has no Rust API and is
   never on crates.io (`publish = false`). In their place the plan checks that

@@ -183,6 +183,11 @@ export const nl: ConsoleMessages = {
         line: 'Uw apps werken niet meer op dit apparaat. U kunt dit venster sluiten.',
         hint: 'Sluit op een gedeelde computer ook de browser.',
     },
+    stayed: {
+        title: 'U bent nog ingelogd',
+        line: 'Er is niets veranderd. U kunt dit venster sluiten of teruggaan naar de app.',
+        hint: 'Uw apps blijven werken op dit apparaat.',
+    },
     ended: {
         title: 'Deze inlog is afgelopen',
         line: 'Het duurde langer dan 10 minuten of was al afgerond. Er is niets gedeeld.',

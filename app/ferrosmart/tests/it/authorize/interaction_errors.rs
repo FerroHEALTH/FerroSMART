@@ -94,9 +94,8 @@ async fn a_fault_of_a_live_request_is_a_challenge_and_one_without_is_the_error_p
 
     let (cookie, back) = case_login(&smart).await;
     assert_eq!("/consent", back.path());
-    let (status, headers, _) = smart
-        .post("/consent", &[("decision", "approve")], Some(&cookie))
-        .await;
+    // NOTE: RFC 6749 §3.1, a parameter sent twice is a malformed request.
+    let (status, headers, _) = smart.get("/callback?state=a&state=b", Some(&cookie)).await;
     let challenge = error_challenge(status, &headers);
     let (_, _, shown) = smart.api(&route(&challenge, ""), Some(&ui), None).await;
     assert_eq!(json!("bad_request"), shown["error"]);

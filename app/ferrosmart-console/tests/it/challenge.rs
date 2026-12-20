@@ -194,7 +194,7 @@ async fn an_unreachable_ferrosmart_draws_the_unavailable_page() {
 }
 
 #[tokio::test]
-async fn the_signed_out_and_fault_pages_need_no_challenge() {
+async fn the_signed_out_stayed_and_fault_pages_need_no_challenge() {
     let console = Console::start().await.expect("the console starts");
     console
         .app
@@ -202,6 +202,12 @@ async fn the_signed_out_and_fault_pages_need_no_challenge() {
         .await
         .assert_inertia()
         .component("Auth/SignedOut");
+    console
+        .app
+        .get("/stayed")
+        .await
+        .assert_inertia()
+        .component("Auth/Stayed");
     console
         .app
         .get("/error?code=unknown_client")

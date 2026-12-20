@@ -46,3 +46,10 @@ scopes = ["user/Patient.rs"]
 # at the redirect URI of the alias `ferrosmart-op`,
 # are the documents under op-clients/, which the lane applies with
 # `ferrosmart client apply` once it has added each one's secret hash.
+
+# The interaction UI every screen a person decides on is drawn by: the
+# FerroSMART console, whose back end calls the interaction API as its client
+# (docs/architecture.md §13.34).
+[ferrosmart.interaction]
+url = "http://localhost:8081/interaction"
+client_id = "ferrosmart-console"

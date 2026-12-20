@@ -49,22 +49,6 @@ pub const JWKS_CACHE_CONTROL: &str = "public, max-age=3600";
 /// The `max-age` of [`JWKS_CACHE_CONTROL`].
 pub const JWKS_MAX_AGE: std::time::Duration = std::time::Duration::from_secs(3600);
 
-/// The routes that answer a person's browser with a page.
-///
-/// They are the consent page, the patient picker, the management page, the
-/// chooser, the EUDI Wallet page, and the error pages the authorization
-/// endpoint and the upstream callback draw. The book shows each (`website/book/src/integrate/img/`).
-pub const PAGES: [&str; 8] = [
-    AUTHORIZE_ROUTE,
-    CALLBACK_ROUTE,
-    CONSENT_ROUTE,
-    crate::picker::PICKER_ROUTE,
-    MANAGE_ROUTE,
-    crate::logout::end_session::END_SESSION_ROUTE,
-    authorize::choose::LOGIN_ROUTE,
-    crate::upstream::wallet::PAGE_ROUTE,
-];
-
 /// What every request reads.
 #[derive(Debug)]
 pub struct AppState {
@@ -230,22 +214,16 @@ pub fn router(state: Arc<AppState>) -> Router {
             get(crate::brands::brands).with_state(Arc::clone(&state)),
         );
     }
-    // NOTE: FerroUI docs/consoles.md, "How a console builds": the asset router at
-    // its prefix, from the root, the path the shell's tags name.
     let beside = Router::new()
         .route(&state.settings.metadata_path(), get(metadata))
-        .with_state(state)
-        .nest_service(
-            ferrohealth_ui::serve::PREFIX,
-            ferrohealth_ui::serve::axum_router::router::<()>(),
-        );
+        .with_state(state);
     Stack::new(issuer, health, &section, StackPolicy::default())
         .beside(beside)
         .into_router()
 }
 
-/// Returns the routes behind the fault layer, which turns a fault page into
-/// an `error` challenge when an external UI answers (`docs/architecture.md`
+/// Returns the routes behind the fault layer, which turns a fault into an
+/// `error` challenge or the UI's error page (`docs/architecture.md`
 /// §13.34): every route but the interaction return, the audit records and
 /// the OpenAPI document.
 fn browser_and_api(state: &Arc<AppState>) -> Router<Arc<AppState>> {
@@ -278,7 +256,7 @@ fn browser_and_api(state: &Arc<AppState>) -> Router<Arc<AppState>> {
         )
         .route(
             authorize::choose::LOGIN_ROUTE,
-            get(authorize::choose::choose_get).post(authorize::choose::choose_post),
+            get(authorize::choose::choose_get),
         )
         .route(
             crate::logout::BACKCHANNEL_LOGOUT_ROUTE,
@@ -298,25 +276,12 @@ fn browser_and_api(state: &Arc<AppState>) -> Router<Arc<AppState>> {
                 .post(crate::logout::end_session::end_session_post),
         )
         .route(
-            crate::logout::end_session::END_SESSION_CONFIRM_ROUTE,
-            post(crate::logout::end_session::end_session_confirm),
-        )
-        .route(
             crate::logout::end_session::END_SESSION_RETURN_ROUTE,
             get(crate::logout::end_session::end_session_return),
         )
-        .route(
-            CONSENT_ROUTE,
-            get(authorize::consent::consent_get).post(authorize::consent::consent_post),
-        )
-        .route(
-            crate::picker::PICKER_ROUTE,
-            get(crate::picker::picker_get).post(crate::picker::picker_post),
-        )
-        .route(
-            MANAGE_ROUTE,
-            get(authorize::manage::manage_get).post(authorize::manage::manage_post),
-        )
+        .route(CONSENT_ROUTE, get(authorize::consent::consent_get))
+        .route(crate::picker::PICKER_ROUTE, get(crate::picker::picker_get))
+        .route(MANAGE_ROUTE, get(authorize::manage::manage_get))
         .merge(crate::admin::router(state))
         .merge(crate::interaction::router(state))
         .merge(crate::admin::register::router())

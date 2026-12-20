@@ -25,7 +25,6 @@ use http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use crate::audit::Connected;
 use crate::authorize::fault::Fault;
 use crate::form::Params;
-use crate::pages;
 use crate::saml::Refusal;
 use crate::saml::request::MAX_RELAY_STATE;
 use crate::server::AppState;
@@ -80,14 +79,14 @@ pub async fn acs(
         query.as_deref().unwrap_or_default().as_bytes()
     };
     let Ok(params) = Params::parse(encoded, &[]) else {
-        return pages::fault(&state, Fault::BadRequest);
+        return Fault::BadRequest.into_response();
     };
     // NOTE: saml-profiles-2.0-os §4.1.2, the HTTP-Redirect binding never carries the
     // response, so a GET brings an artifact alone.
     let message = match (params.get("SAMLResponse"), params.get("SAMLart")) {
         (Some(response), None) if posted => Message::Response(response),
         (None, Some(artifact)) => Message::Artifact(artifact),
-        _ => return pages::fault(&state, Fault::BadRequest),
+        _ => return Fault::BadRequest.into_response(),
     };
     complete(&state, from, &headers, message, params.get("RelayState")).await
 }
@@ -102,25 +101,25 @@ async fn complete(
     relay_state: Option<&str>,
 ) -> Response {
     let Some(relay_state) = relay_state.filter(|relay| relay.len() <= MAX_RELAY_STATE) else {
-        return pages::fault(state, Fault::Lapsed);
+        return Fault::Lapsed.into_response();
     };
-    let pending = match found(state, state.store().pending_by_upstream(relay_state).await) {
+    let pending = match found(state.store().pending_by_upstream(relay_state).await) {
         Ok(pending) => pending,
         Err(response) => return *response,
     };
     // NOTE: RFC 9700 §4.7, the login completes in the browser that began it.
     if cookie(headers, SAML_COOKIE).as_deref() != Some(pending.id.as_str()) {
-        return pages::fault(state, Fault::OtherBrowser);
+        return Fault::OtherBrowser.into_response();
     }
     let Some(provider) = pending
         .upstream_provider
         .as_deref()
         .and_then(|name| state.providers().named(name))
     else {
-        return pages::fault(state, Fault::Lapsed);
+        return Fault::Lapsed.into_response();
     };
     let Some(login) = provider.saml() else {
-        return pages::fault(state, Fault::BadRequest);
+        return Fault::BadRequest.into_response();
     };
     let mut response = match checked(state, &pending, login, message).await {
         Ok(identity) => super::callback::complete(state, &pending, provider, &identity, from).await,
@@ -220,7 +219,7 @@ async fn refused(
     failure: &Failure,
 ) -> Response {
     if let Failure::Store(error) = failure {
-        return pages::server_error(state, error);
+        return crate::authorize::fault::server_error(error);
     }
     forget(state, pending).await;
     tracing::warn!(error = %ferrohealth_server::run::chain(failure), "the SAML login failed");
@@ -231,7 +230,7 @@ async fn refused(
         return *response;
     }
     if pending.purpose == Purpose::Manage {
-        return pages::fault(state, Fault::Lapsed);
+        return Fault::Lapsed.into_response();
     }
     // NOTE: saml-core-2.0-os §3.2.2.2, a status other than success is the provider's
     // answer, as an OpenID Provider's error is: the login was declined.

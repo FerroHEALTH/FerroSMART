@@ -39,22 +39,19 @@
 use std::net::IpAddr;
 use std::sync::Arc;
 
-use axum::body::Bytes;
-use axum::extract::{RawQuery, State};
-use axum::response::Response;
+use axum::extract::State;
+use axum::response::{IntoResponse as _, Response};
 use ehds_logging::record::{Action, DataSubject, PatientIdentifier, Request};
 use http::HeaderMap;
 use secrecy::SecretString;
 use serde_json::Value;
 use url::Url;
 
-use crate::audit::{self, Connected};
+use crate::audit::{self};
 use crate::authorize::callback::{Asked, onward};
 use crate::authorize::fault::Fault;
 use crate::authorize::{Back, logged_in, see_other};
-use crate::form::Params;
 use crate::launch::context::Context;
-use crate::pages;
 use crate::server::AppState;
 use crate::store::Pending;
 
@@ -175,7 +172,7 @@ pub(crate) async fn own_record(
         // person's lookup of their own record declares none.
         match paired::context_of(state, pending, from, pairing, (id, None)).await {
             Ok(Some(context)) => context,
-            Ok(None) => return pages::fault(state, Fault::NoOwnRecord),
+            Ok(None) => return Fault::NoOwnRecord.into_response(),
             Err(unread) => return unread.page(state, pending, id),
         }
     } else {
@@ -189,26 +186,20 @@ pub(crate) async fn own_record(
         if encounter::wanted(state, pending) {
             // NOTE: SMART App Launch 2.2.0, Obtain authorization code, the external UI
             // chooses the encounter; the person's own record is the patient in context.
-            if let Some(ui) = &state.settings().interaction {
-                if let Err(error) = state
-                    .store()
-                    .set_launch_context(&pending.id, &context)
-                    .await
-                {
-                    return pages::server_error(state, &error);
-                }
-                return crate::authorize::interaction::hand_over(
-                    state,
-                    pending,
-                    ui,
-                    crate::store::interaction::Kind::Consent,
-                )
-                .await;
+            if let Err(error) = state
+                .store()
+                .set_launch_context(&pending.id, &context)
+                .await
+            {
+                return crate::authorize::fault::server_error(&error);
             }
-            return see_other(&format!(
-                "{}?patient={id}",
-                state.settings().endpoint(PICKER_ROUTE)
-            ));
+            return crate::authorize::interaction::hand_over(
+                state,
+                pending,
+                &state.settings().interaction,
+                crate::store::interaction::Kind::Consent,
+            )
+            .await;
         }
         context
     };
@@ -329,72 +320,22 @@ pub enum PickerError {
     NoNamespace,
 }
 
-/// `GET {issuer}/picker?name=&identifier=`: the picker page, with the
-/// patients a search found when it names one.
-pub async fn picker_get(
-    State(state): State<Arc<AppState>>,
-    Connected(from): Connected,
-    headers: HeaderMap,
-    RawQuery(query): RawQuery,
-) -> Response {
+/// `GET {issuer}/picker`: hands the browser that waits for its patient to
+/// the UI's consent, which draws the patient selection widget.
+pub async fn picker_get(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
     let pending = match picking(&state, &headers).await {
         Ok(pending) => pending,
         Err(response) => return *response,
     };
     // NOTE: SMART App Launch 2.2.0, Obtain authorization code, the patient selection
-    // widget is the deployment's own UI when it names one (docs/architecture.md §13.34).
-    if let Some(ui) = &state.settings().interaction {
-        return crate::authorize::interaction::hand_over(
-            &state,
-            &pending,
-            ui,
-            crate::store::interaction::Kind::Consent,
-        )
-        .await;
-    }
-    let Ok(params) = Params::parse(query.unwrap_or_default().as_bytes(), &[]) else {
-        return pages::fault(&state, Fault::BadRequest);
-    };
-    let pairing = state.settings().pairings.get(&pending.audience);
-    if let (None, Some(namespace)) = (pairing, openehr_namespace(&state, &pending.audience)) {
-        return openehr::look_up(&state, &headers, &pending, from, namespace, &params).await;
-    }
-    // NOTE: SMART on openEHR draft, Context Selection, `launch/patient` asks for the
-    // FHIR Patient and its EHR, so a paired base searches the platform's FHIR server.
-    let base = pairing.map_or(pending.audience.as_str(), |pairing| &pairing.fhir_base);
-    let name = params
-        .get("name")
-        .map(str::trim)
-        .filter(|text| !text.is_empty());
-    let identifier = params
-        .get("identifier")
-        .map(str::trim)
-        .filter(|text| !text.is_empty());
-    if let (None, Some(patient)) = (pairing, params.get("patient")) {
-        return encounter::list(&state, &headers, &pending, from, patient).await;
-    }
-    if name.is_none() && identifier.is_none() {
-        return match shortcuts::fhir(&state, &pending, from, base).await {
-            Ok(offered) => pages::picker(
-                &state,
-                &headers,
-                &pending,
-                None,
-                pages::Listed::Offered(&offered, None),
-            ),
-            Err(error) => pages::server_error(&state, &error),
-        };
-    }
-    match search(&state, &pending, from, base, (name, identifier)).await {
-        Ok(found) => pages::picker(
-            &state,
-            &headers,
-            &pending,
-            Some((name, identifier)),
-            pages::Listed::Found(&found),
-        ),
-        Err(error) => pages::server_error(&state, &error),
-    }
+    // widget is the deployment's own UI (docs/architecture.md §13.34).
+    crate::authorize::interaction::hand_over(
+        &state,
+        &pending,
+        &state.settings().interaction,
+        crate::store::interaction::Kind::Consent,
+    )
+    .await
 }
 
 /// Searches `Patient` at the FHIR base `base` by `name` and `identifier` as
@@ -431,69 +372,6 @@ pub(crate) async fn search(
     }
 }
 
-/// `POST {issuer}/picker`: the person's choice, read again as them before it
-/// enters the launch context.
-pub async fn picker_post(
-    State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
-    Connected(from): Connected,
-    body: Bytes,
-) -> Response {
-    let pending = match picking(&state, &headers).await {
-        Ok(pending) => pending,
-        Err(response) => return *response,
-    };
-    let Ok(form) = Params::parse(&body, &[]) else {
-        return pages::fault(&state, Fault::BadRequest);
-    };
-    // NOTE: our own design, with an external UI the picker page is never drawn, so
-    // no choice is posted to it.
-    if state.settings().interaction.is_some() {
-        return pages::fault(&state, Fault::BadRequest);
-    }
-    let sent = form.get("form_token").unwrap_or_default();
-    if !crate::authorize::constant_eq(sent.as_bytes(), pending.form_token.as_bytes()) {
-        return pages::fault(&state, Fault::BadRequest);
-    }
-    if let Some(pairing) = state.settings().pairings.get(&pending.audience) {
-        return paired::choose(&state, &headers, &pending, from, pairing, &form).await;
-    }
-    if let Some(namespace) = openehr_namespace(&state, &pending.audience) {
-        let context = match openehr::choose(&state, &pending, from, namespace, &form).await {
-            Ok(context) => context,
-            Err(response) => return *response,
-        };
-        let subject_id = form.get("subject_id").unwrap_or_default();
-        if let Err(error) = shortcuts::remember(&state, &pending, subject_id).await {
-            return pages::server_error(&state, &error);
-        }
-        return enter(&state, &pending, &context, from).await;
-    }
-    if form.get("step") == Some(encounter::STEP) {
-        return encounter::choose(&state, &pending, from, &form).await;
-    }
-    let Some(id) = form.get("patient").filter(|id| is_fhir_id(id)) else {
-        return pages::fault(&state, Fault::BadRequest);
-    };
-    if let Err(response) = read_patient(&state, &pending, from, &pending.audience, id).await {
-        return *response;
-    }
-    if let Err(error) = shortcuts::remember(&state, &pending, id).await {
-        return pages::server_error(&state, &error);
-    }
-    if encounter::wanted(&state, &pending) {
-        return see_other(&format!(
-            "{}?patient={id}",
-            state.settings().endpoint(PICKER_ROUTE)
-        ));
-    }
-    let context = Context {
-        patient: Some(id.to_owned()),
-        ..Context::default()
-    };
-    enter(&state, &pending, &context, from).await
-}
-
 /// Reads the patient `id` at the FHIR base `base` for the signed-in person
 /// of `pending`, or returns the page that says why it could not.
 async fn read_patient(
@@ -514,9 +392,9 @@ async fn read_patient(
 fn patient_fault(state: &AppState, pending: &Pending, id: &str, error: &PickerError) -> Response {
     let own = own_patient(state, &pending.audience, pending.fhir_user.as_deref()) == Some(id);
     match error {
-        PickerError::Refused(_) if own => pages::fault(state, Fault::NoOwnRecord),
-        PickerError::Refused(_) => pages::fault(state, Fault::BadRequest),
-        error => pages::server_error(state, error),
+        PickerError::Refused(_) if own => Fault::NoOwnRecord.into_response(),
+        PickerError::Refused(_) => Fault::BadRequest.into_response(),
+        error => crate::authorize::fault::server_error(error),
     }
 }
 
@@ -560,7 +438,7 @@ pub(crate) async fn fetch_patient(
 /// browser on to the consent.
 async fn enter(state: &AppState, pending: &Pending, context: &Context, from: IpAddr) -> Response {
     if let Err(error) = state.store().set_launch_context(&pending.id, context).await {
-        return pages::server_error(state, &error);
+        return crate::authorize::fault::server_error(&error);
     }
     let offered = pending.offered_scope.clone().unwrap_or_default();
     go_on(state, pending, &offered, from).await
@@ -569,7 +447,7 @@ async fn enter(state: &AppState, pending: &Pending, context: &Context, from: IpA
 /// Sends the browser of `pending` on to the consent, offering `offered`.
 async fn go_on(state: &AppState, pending: &Pending, offered: &str, from: IpAddr) -> Response {
     let (Some(subject), Some(client_id)) = (&pending.subject, &pending.client_id) else {
-        return pages::fault(state, Fault::Lapsed);
+        return Fault::Lapsed.into_response();
     };
     let offered: Vec<&str> = offered
         .split(' ')
@@ -577,8 +455,8 @@ async fn go_on(state: &AppState, pending: &Pending, offered: &str, from: IpAddr)
         .collect();
     let client = match state.store().client(client_id).await {
         Ok(Some(client)) => client,
-        Ok(None) => return pages::fault(state, Fault::Lapsed),
-        Err(error) => return pages::server_error(state, &error),
+        Ok(None) => return Fault::Lapsed.into_response(),
+        Err(error) => return crate::authorize::fault::server_error(&error),
     };
     let back = Back::of(state, pending);
     let asked = Asked {

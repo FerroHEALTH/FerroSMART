@@ -14,21 +14,18 @@
 
 use std::sync::Arc;
 
-use axum::body::Bytes;
 use axum::extract::State;
-use axum::response::Response;
+use axum::response::{IntoResponse as _, Response};
 use http::HeaderMap;
 use url::Url;
 
 use crate::authorize::fault::Fault;
-use crate::form::Params;
-use crate::pages;
 use crate::server::AppState;
 use crate::store::interaction::Kind;
 use crate::store::{Asking, Pending, Purpose};
 use crate::upstream::LoginProvider;
 
-use super::{COOKIE, REQUEST_SECONDS, Stop, constant_eq, cookie, fail, random, see_other};
+use super::{COOKIE, REQUEST_SECONDS, Stop, cookie, fail, random, see_other};
 
 /// The chooser's route under the issuer.
 pub const LOGIN_ROUTE: &str = "/login";
@@ -73,8 +70,7 @@ impl Departure {
                 saml_request,
                 relay_state,
             } => (
-                pages::saml::post(
-                    state,
+                crate::pages::saml::post(
                     action,
                     &[("SAMLRequest", saml_request), ("RelayState", relay_state)],
                 ),
@@ -296,16 +292,16 @@ pub(crate) async fn allowed<'a>(
 /// that says why there is none.
 async fn choosing(state: &AppState, headers: &HeaderMap) -> Result<Pending, Box<Response>> {
     let Some(id) = cookie(headers, COOKIE) else {
-        return Err(Box::new(pages::fault(state, Fault::Lapsed)));
+        return Err(Box::new(Fault::Lapsed.into_response()));
     };
-    let pending = super::found(state, state.store().pending(&id).await)?;
+    let pending = super::found(state.store().pending(&id).await)?;
     if pending.upstream_provider.is_some() {
-        return Err(Box::new(pages::fault(state, Fault::Lapsed)));
+        return Err(Box::new(Fault::Lapsed.into_response()));
     }
     Ok(pending)
 }
 
-/// `GET {issuer}/login`: the chooser.
+/// `GET {issuer}/login`: hands the browser's request to the UI's provider chooser.
 pub async fn choose_get(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
     let pending = match choosing(&state, &headers).await {
         Ok(pending) => pending,
@@ -313,27 +309,8 @@ pub async fn choose_get(State(state): State<Arc<AppState>>, headers: HeaderMap) 
     };
     // NOTE: RFC 9700 §2.4, the UI shows the providers alone and the credentials go
     // only to the provider chosen (docs/architecture.md §13.34).
-    if let Some(ui) = &state.settings().interaction {
-        return super::interaction::hand_over(&state, &pending, ui, Kind::Login).await;
-    }
-    match allowed(&state, &pending).await {
-        Ok(providers) => pages::chooser(&state, &headers, &pending, &providers),
-        Err(page) => *page,
-    }
-}
-
-/// `POST {issuer}/login`: the person's choice, which sends the browser on to
-/// that provider.
-pub async fn choose_post(
-    State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
-    body: Bytes,
-) -> Response {
-    let (pending, provider) = match chosen(&state, &headers, &body).await {
-        Ok(chosen) => chosen,
-        Err(page) => return *page,
-    };
-    depart(&state, &pending, provider).await
+    super::interaction::hand_over(&state, &pending, &state.settings().interaction, Kind::Login)
+        .await
 }
 
 /// Records `provider` as the one `pending` logs in at and sends the browser
@@ -345,7 +322,7 @@ pub(super) async fn depart(
 ) -> Response {
     let Ok((departure, [upstream_state, nonce, verifier])) = sign_in_at(provider, &pending.asking)
     else {
-        return pages::fault(state, Fault::Server);
+        return Fault::Server.into_response();
     };
     match state
         .store()
@@ -357,30 +334,7 @@ pub(super) async fn depart(
         .await
     {
         Ok(true) => departure.respond(state, &pending.id),
-        Ok(false) => pages::fault(state, Fault::Lapsed),
-        Err(error) => pages::server_error(state, &error),
+        Ok(false) => Fault::Lapsed.into_response(),
+        Err(error) => crate::authorize::fault::server_error(&error),
     }
-}
-
-/// Reads the chooser's form against the request the cookie names: the
-/// request and the provider chosen among those it allows, or the page that
-/// refuses the form.
-async fn chosen<'a>(
-    state: &'a AppState,
-    headers: &HeaderMap,
-    body: &[u8],
-) -> Result<(Pending, &'a LoginProvider), Box<Response>> {
-    let refuse = |fault| Box::new(pages::fault(state, fault));
-    let form = Params::parse(body, &[]).map_err(|_repeated| refuse(Fault::BadRequest))?;
-    let pending = choosing(state, headers).await?;
-    let sent = form.get("form_token").unwrap_or_default();
-    if !constant_eq(sent.as_bytes(), pending.form_token.as_bytes()) {
-        return Err(refuse(Fault::BadRequest));
-    }
-    let provider = allowed(state, &pending)
-        .await?
-        .into_iter()
-        .find(|provider| form.get("provider") == Some(provider.name()))
-        .ok_or_else(|| refuse(Fault::BadRequest))?;
-    Ok((pending, provider))
 }

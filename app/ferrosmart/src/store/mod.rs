@@ -636,7 +636,7 @@ pub struct Pending {
     /// The `[[ferrosmart.upstream]]` provider the person logs in at, once
     /// it is chosen.
     pub upstream_provider: Option<String>,
-    /// The token the consent form carries, against cross-site posts.
+    /// The token the wallet page's form carries, against cross-site posts.
     pub form_token: String,
     /// The person's FerroSMART `sub`, once they logged in.
     pub subject: Option<String>,

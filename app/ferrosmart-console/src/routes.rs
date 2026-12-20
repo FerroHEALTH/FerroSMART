@@ -24,6 +24,7 @@ pub fn web(route: &mut Router) {
     route.post("/interaction/encounters", picker::encounters);
     route.post("/interaction/reveal", picker::reveal);
     route.get("/signed-out", ended::signed_out);
+    route.get("/stayed", ended::stayed);
     route.get("/error", ended::fault);
     route.put("/language", preferences::language);
     route.fallback(errors::not_found);

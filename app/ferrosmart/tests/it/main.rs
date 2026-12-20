@@ -35,7 +35,6 @@ mod replicas;
 mod resources;
 mod revocation;
 mod saml;
-mod screenshots;
 mod sender;
 mod signing;
 mod store;

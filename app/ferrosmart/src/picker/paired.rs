@@ -24,59 +24,14 @@
 use std::net::IpAddr;
 
 use axum::response::Response;
-use http::HeaderMap;
 use serde_json::Value;
 
-use super::purpose::{self, Declared};
-use super::{PickerError, enter, is_fhir_id, openehr};
-use crate::authorize::fault::Fault;
+use super::purpose::Declared;
+use super::{PickerError, openehr};
 use crate::config::settings::Pairing;
-use crate::form::Params;
 use crate::launch::context::Context;
-use crate::pages;
 use crate::server::AppState;
 use crate::store::Pending;
-
-/// The words the picker shows when the chosen patient has no EHR the
-/// person may see.
-const NO_EHR: &str = "picker-paired-none";
-
-/// Reads the patient the form `form` chose at the FHIR server of `pairing`
-/// again as the person, looks their EHR up at the openEHR server of
-/// `pending`, and sends the browser on with both in the launch context.
-pub(super) async fn choose(
-    state: &AppState,
-    headers: &HeaderMap,
-    pending: &Pending,
-    from: IpAddr,
-    pairing: &Pairing,
-    form: &Params,
-) -> Response {
-    let Some(id) = form.get("patient").filter(|id| is_fhir_id(id)) else {
-        return pages::fault(state, Fault::BadRequest);
-    };
-    let (kept, declared) = match purpose::declared(state, pending, form).await {
-        Ok(declared) => declared,
-        Err(response) => return *response,
-    };
-    match context_of(state, &kept, from, pairing, (id, declared)).await {
-        Ok(Some(context)) => match super::shortcuts::remember(state, &kept, id).await {
-            Ok(()) => enter(state, &kept, &context, from).await,
-            Err(error) => pages::server_error(state, &error),
-        },
-        Ok(None) => match super::shortcuts::fhir(state, &kept, from, &pairing.fhir_base).await {
-            Ok(offered) => pages::picker(
-                state,
-                headers,
-                &kept,
-                None,
-                pages::Listed::Offered(&offered, Some(NO_EHR)),
-            ),
-            Err(error) => pages::server_error(state, &error),
-        },
-        Err(unread) => unread.page(state, &kept, id),
-    }
-}
 
 /// Why [`context_of`] found no context: the patient or their EHR could not
 /// be read.
@@ -94,7 +49,7 @@ impl Unread {
     pub(super) fn page(&self, state: &AppState, pending: &Pending, id: &str) -> Response {
         match self {
             Self::Patient(error) => super::patient_fault(state, pending, id, error),
-            Self::Ehr(error) => pages::server_error(state, error),
+            Self::Ehr(error) => crate::authorize::fault::server_error(error),
         }
     }
 }

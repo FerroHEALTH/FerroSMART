@@ -298,11 +298,7 @@ async fn interface<'a>(
     state: &'a AppState,
     access: &Access,
 ) -> Result<&'a Interaction, InteractionError> {
-    let ui = state
-        .settings()
-        .interaction
-        .as_ref()
-        .ok_or(InteractionError::NotFound)?;
+    let ui = &state.settings().interaction;
     let caller = access.caller().and_then(|caller| caller.client_id());
     if caller != Some(ui.client_id.as_str()) {
         return Err(InteractionError::OtherClient);

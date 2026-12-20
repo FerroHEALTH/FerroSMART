@@ -7,23 +7,17 @@
 use std::net::IpAddr;
 use std::sync::Arc;
 
-use axum::body::Bytes;
 use axum::extract::State;
-use axum::response::Response;
+use axum::response::{IntoResponse as _, Response};
 use http::HeaderMap;
 
-use crate::audit::{self, Connected};
+use crate::audit::{self};
 use crate::authorize::fault::Fault;
-use crate::form::Params;
-use crate::pages;
 use crate::server::AppState;
 use crate::store::grant::Access;
 use crate::store::{Asking, Pending, Purpose};
 
-use super::{
-    COOKIE, MANAGE_ROUTE, REQUEST_SECONDS, Stop, constant_eq, cookie, fail, now, random, see_other,
-    set_cookie,
-};
+use super::{COOKIE, MANAGE_ROUTE, REQUEST_SECONDS, Stop, cookie, fail, now, random, set_cookie};
 
 /// `GET {issuer}/manage`: the person's remembered consents and the apps
 /// holding live access to their data, once they logged in at the provider
@@ -35,15 +29,13 @@ pub async fn manage_get(State(state): State<Arc<AppState>>, headers: HeaderMap) 
                 if pending.purpose == Purpose::Manage && pending.subject.is_some() =>
             {
                 // NOTE: SMART App Launch 2.2.0, Conformance, Metadata, the
-                // management_endpoint stays FerroSMART's; a deployment's own UI draws it.
-                if let Some(ui) = &state.settings().interaction {
-                    let kind = crate::store::interaction::Kind::Manage;
-                    return super::interaction::hand_over(&state, &pending, ui, kind).await;
-                }
-                return manage_page(&state, &headers, &pending).await;
+                // management_endpoint stays FerroSMART's; the deployment's own UI draws it.
+                let ui = &state.settings().interaction;
+                let kind = crate::store::interaction::Kind::Manage;
+                return super::interaction::hand_over(&state, &pending, ui, kind).await;
             }
             Ok(_) => {}
-            Err(error) => return pages::server_error(&state, &error),
+            Err(error) => return crate::authorize::fault::server_error(&error),
         }
     }
     let every: Vec<_> = state.providers().iter().collect();
@@ -53,8 +45,8 @@ pub async fn manage_get(State(state): State<Arc<AppState>>, headers: HeaderMap) 
     })();
     let (start, id, form_token) = match begun {
         Ok(begun) => begun,
-        Err(Stop::Deny(_)) => return pages::fault(&state, Fault::BadRequest),
-        Err(Stop::Fail(_)) => return pages::fault(&state, Fault::Server),
+        Err(Stop::Deny(_)) => return Fault::BadRequest.into_response(),
+        Err(Stop::Fail(_)) => return Fault::Server.into_response(),
     };
     let [upstream_state, upstream_nonce, upstream_verifier] = start.sign_in;
     let pending = Pending {
@@ -88,59 +80,12 @@ pub async fn manage_get(State(state): State<Arc<AppState>>, headers: HeaderMap) 
         acr: None,
     };
     if let Err(error) = state.store().begin_authorization(&pending).await {
-        return pages::server_error(&state, &error);
+        return crate::authorize::fault::server_error(&error);
     }
     let mut response = start.departure.respond(&state, &id);
     set_cookie(&state, &mut response, COOKIE, &id, REQUEST_SECONDS);
     response
 }
-
-/// `POST {issuer}/manage`: disconnects the app the form names from the
-/// person, forgetting their remembered consent and revoking the app's
-/// grants and tokens about them.
-pub async fn manage_post(
-    State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
-    Connected(from): Connected,
-    body: Bytes,
-) -> Response {
-    let Ok(form) = Params::parse(&body, &[]) else {
-        return pages::fault(&state, Fault::BadRequest);
-    };
-    // NOTE: our own design, with an external UI the page is never drawn, so no form
-    // is posted to it.
-    if state.settings().interaction.is_some() {
-        return pages::fault(&state, Fault::BadRequest);
-    }
-    let pending = match cookie(&headers, COOKIE) {
-        Some(id) => match state.store().pending(&id).await {
-            Ok(Some(pending)) if pending.purpose == Purpose::Manage => pending,
-            Ok(_) => return pages::fault(&state, Fault::Lapsed),
-            Err(error) => return pages::server_error(&state, &error),
-        },
-        None => return pages::fault(&state, Fault::Lapsed),
-    };
-    let sent = form.get("form_token").unwrap_or_default();
-    let Some(subject) = &pending.subject else {
-        return pages::fault(&state, Fault::BadRequest);
-    };
-    if !constant_eq(sent.as_bytes(), pending.form_token.as_bytes()) {
-        return pages::fault(&state, Fault::BadRequest);
-    }
-    let done = match (form.get("forget"), form.get("client_id")) {
-        (Some(FORGET_RECENT), None) => forget_recent(&state, subject, from).await,
-        (None, Some(client_id)) => disconnect(&state, subject, client_id, from).await,
-        _ => return pages::fault(&state, Fault::BadRequest),
-    };
-    match done {
-        Ok(()) => see_other(&state.settings().endpoint(MANAGE_ROUTE)),
-        Err(error) => pages::server_error(&state, &error),
-    }
-}
-
-/// The value of the management form's `forget` field that forgets the
-/// person's recent patients.
-pub const FORGET_RECENT: &str = "recent";
 
 /// Forgets the recent patients of `subject` with its record in one
 /// transaction (`docs/architecture.md` §13.6 item 4).
@@ -216,15 +161,26 @@ async fn commit(
         .await
 }
 
-/// Draws the management page of `pending`'s person.
-async fn manage_page(state: &AppState, headers: &HeaderMap, pending: &Pending) -> Response {
-    let Some(subject) = &pending.subject else {
-        return pages::fault(state, Fault::Lapsed);
-    };
-    match listed(state, subject).await {
-        Ok((named, recent)) => pages::manage(state, headers, pending, &named, recent),
-        Err(error) => pages::server_error(state, &error),
-    }
+/// An app the person remembered a consent for or that holds live access
+/// to their data, as the management screen lists it.
+#[derive(Debug, Clone)]
+pub struct Remembered {
+    /// The client.
+    pub client_id: String,
+    /// Its name.
+    pub name: String,
+    /// The scopes given.
+    pub scope: String,
+    /// The refresh access the app holds now, if any: how long it may reach
+    /// the person's data without them.
+    pub access: Option<Access>,
+    /// Whether the app holds its access on its registration, with no page,
+    /// which disconnecting leaves in place (`docs/architecture.md` §13.6
+    /// item 6).
+    pub organisation: bool,
+    /// Whether the app is the organisation's own (first party), which the
+    /// screen names as such.
+    pub first_party: bool,
 }
 
 /// Returns the apps `subject` allowed, remembered or holding live access,
@@ -235,7 +191,7 @@ async fn manage_page(state: &AppState, headers: &HeaderMap, pending: &Pending) -
 pub(crate) async fn listed(
     state: &AppState,
     subject: &str,
-) -> Result<(Vec<pages::Remembered>, i32), crate::store::StoreError> {
+) -> Result<(Vec<Remembered>, i32), crate::store::StoreError> {
     let consents = state.store().consents(subject).await?;
     // NOTE: SMART App Launch 2.2.0, Best Practices, remind users which apps have
     // offline access: every app with live access is listed, remembered or not.
@@ -261,7 +217,7 @@ pub(crate) async fn listed(
             .client(&client_id)
             .await?
             .map_or_else(|| client_id.clone(), |client| client.name);
-        named.push(pages::Remembered {
+        named.push(Remembered {
             client_id,
             name,
             scope,

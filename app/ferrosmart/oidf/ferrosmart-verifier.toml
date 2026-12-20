@@ -35,3 +35,10 @@ digital_credentials_api = false
 # and its local run alone the identifier claim (scripts/oidf/lane.sh).
 claims = ["family_name", "given_name", "birthdate", "issuing_country"]
 mdoc_claims = ["family_name", "given_name", "birth_date", "issuing_country"]
+
+# The interaction UI every screen a person decides on is drawn by: the
+# FerroSMART console, whose back end calls the interaction API as its client
+# (docs/architecture.md §13.34).
+[ferrosmart.interaction]
+url = "http://localhost:8081/interaction"
+client_id = "ferrosmart-console"

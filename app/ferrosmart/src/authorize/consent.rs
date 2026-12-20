@@ -7,23 +7,20 @@
 use std::net::IpAddr;
 use std::sync::Arc;
 
-use axum::body::Bytes;
 use axum::extract::State;
-use axum::response::Response;
+use axum::response::{IntoResponse as _, Response};
 use http::HeaderMap;
 
-use crate::audit::{self, Connected};
+use crate::audit::{self};
 use crate::authorize::fault::Fault;
 use crate::clients::{Client, GrantType};
-use crate::form::Params;
 use crate::launch::context::Context;
-use crate::pages;
 use crate::server::AppState;
 use crate::store::{Code, Pending};
 
 use super::{
-    Back, CODE_SECONDS, CONSENT_ROUTE, COOKIE, Denial, constant_eq, found, logged_in, now, random,
-    registered, see_other, set_cookie, sha256,
+    Back, CODE_SECONDS, CONSENT_ROUTE, Denial, logged_in, now, random, registered, see_other,
+    sha256,
 };
 
 /// What the person's `fhirUser` says of them at the request's resource
@@ -141,7 +138,7 @@ pub fn offer(
     offered
 }
 
-/// `GET {issuer}/consent`: the consent page of the browser's request.
+/// `GET {issuer}/consent`: hands the browser's request to the UI's consent.
 pub async fn consent_get(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
     let pending = match logged_in(&state, &headers).await {
         Ok(pending) => pending,
@@ -150,99 +147,18 @@ pub async fn consent_get(State(state): State<Arc<AppState>>, headers: HeaderMap)
     if crate::picker::waits(&state, &pending) {
         return see_other(&state.settings().endpoint(crate::picker::PICKER_ROUTE));
     }
-    let client = match registered(&state, &pending).await {
-        Ok(client) => client,
-        Err(response) => return *response,
-    };
-    // NOTE: RFC 6749 §4.1.1 leaves to the server how it asks the person, so a
-    // deployment's own UI may ask in its place (docs/architecture.md §13.34).
-    if let Some(ui) = &state.settings().interaction {
-        return super::interaction::hand_over(
-            &state,
-            &pending,
-            ui,
-            crate::store::interaction::Kind::Consent,
-        )
-        .await;
+    if let Err(response) = registered(&state, &pending).await {
+        return *response;
     }
-    // NOTE: RFC 8252 §8.6, a request shown the page though a remembered consent
-    // covers it starts from that decision, the remember box ticked.
-    let remembered = match &pending.subject {
-        Some(subject) => match state
-            .store()
-            .remembered(subject, &client.client_id, &pending.audience)
-            .await
-        {
-            Ok(remembered) => remembered.is_some(),
-            Err(error) => return pages::server_error(&state, &error),
-        },
-        None => false,
-    };
-    pages::consent(&state, &headers, &client, &pending, remembered)
-}
-
-/// `POST {issuer}/consent`: the person's decision.
-pub async fn consent_post(
-    State(state): State<Arc<AppState>>,
-    Connected(from): Connected,
-    headers: HeaderMap,
-    body: Bytes,
-) -> Response {
-    let Ok(form) = Params::parse(&body, &["scope"]) else {
-        return pages::fault(&state, Fault::BadRequest);
-    };
-    // NOTE: our own design, with an external UI the built-in page is never drawn,
-    // so no decision is posted to it.
-    if state.settings().interaction.is_some() {
-        return pages::fault(&state, Fault::BadRequest);
-    }
-    let pending = match logged_in(&state, &headers).await {
-        Ok(pending) => pending,
-        Err(response) => return *response,
-    };
-    // NOTE: RFC 6749 §10.12, the decision carries the token its page drew.
-    let sent = form.get("form_token").unwrap_or_default();
-    if !constant_eq(sent.as_bytes(), pending.form_token.as_bytes()) {
-        return pages::fault(&state, Fault::BadRequest);
-    }
-    let client = match registered(&state, &pending).await {
-        Ok(client) => client,
-        Err(response) => return *response,
-    };
-    let pending = match found(&state, state.store().finish(&pending.id).await) {
-        Ok(pending) => pending,
-        Err(response) => return *response,
-    };
-    let back = Back::of(&state, &pending);
-    let mut response = if form.get("decision") == Some("approve") {
-        // NOTE: RFC 7591 §5, an app that registered itself is shown the page every
-        // time, so no consent to it is remembered.
-        let remember = form.get("remember") == Some("yes") && !client.registered_itself();
-        let basis = Basis::Person { remember };
-        approve(
-            &state,
-            &pending,
-            &form.all("scope"),
-            basis,
-            &back,
-            from,
-            None,
-        )
-        .await
-    } else {
-        tracing::info!(
-            target: "ferrosmart::audit",
-            event = "authorization.declined",
-            client_id = ?pending.client_id,
-            "the person declined"
-        );
-        back.deny(Denial {
-            error: "access_denied",
-            description: "the person declined",
-        })
-    };
-    set_cookie(&state, &mut response, COOKIE, "", 0);
-    response
+    // NOTE: RFC 6749 §4.1.1 leaves to the server how it asks the person, so the
+    // deployment's own UI asks (docs/architecture.md §13.34).
+    super::interaction::hand_over(
+        &state,
+        &pending,
+        &state.settings().interaction,
+        crate::store::interaction::Kind::Consent,
+    )
+    .await
 }
 
 /// What a code is issued on (`docs/architecture.md` §13.6 item 6).
@@ -386,7 +302,7 @@ pub(super) async fn approve(
     let (Some(subject), Some(auth_time), Some(client_id)) =
         (&pending.subject, pending.auth_time, &pending.client_id)
     else {
-        return pages::fault(state, Fault::Lapsed);
+        return Fault::Lapsed.into_response();
     };
     let issued = random().map(|code| (sha256(&code), code));
     let Ok((hash, code)) = issued else {

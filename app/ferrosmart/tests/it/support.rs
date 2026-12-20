@@ -162,6 +162,10 @@ pub(crate) const CLIENT_ADDRESS: &str = "192.0.2.10";
 /// The database URL a case that never reaches the database configures.
 pub(crate) const UNREACHED_DATABASE: &str = "postgres://ferrosmart@127.0.0.1:1/unreached";
 
+/// The interaction UI a case's server hands its screens to unless the case
+/// names one (`docs/architecture.md` §13.34).
+pub(crate) const INTERACTION_URL: &str = "https://ui.example.org/consent";
+
 /// Returns `text` split into the configuration and the `[[client]]`
 /// tables with their subtables.
 fn split(text: &str) -> (String, String) {
@@ -245,8 +249,8 @@ pub(crate) fn inline(value: &Value) -> String {
 /// Returns the configuration `text` holds, its `[[client]]` tables left
 /// out, with `[ferrosmart.keys]` naming `keys`' current key unless `text`
 /// names one, a fresh `[ferrosmart.backend]` key when people log in and
-/// `text` names none, and [`UNREACHED_DATABASE`] as the database unless `text`
-/// names one.
+/// `text` names none, [`UNREACHED_DATABASE`] as the database unless `text`
+/// names one, and [`INTERACTION_URL`] as the UI unless `text` names one.
 pub(crate) fn config(text: &str, keys: &Keys) -> Config {
     let (text, _) = split(text);
     let text = text.as_str();
@@ -267,6 +271,16 @@ pub(crate) fn config(text: &str, keys: &Keys) -> Config {
         environment.insert(
             String::from("FERROSMART__FERROSMART__KEYS__PRIVATE_KEY_FILES"),
             keys.current.display().to_string(),
+        );
+    }
+    if !text.contains("[ferrosmart.interaction]") {
+        environment.insert(
+            String::from("FERROSMART__FERROSMART__INTERACTION__URL"),
+            String::from(INTERACTION_URL),
+        );
+        environment.insert(
+            String::from("FERROSMART__FERROSMART__INTERACTION__CLIENT_ID"),
+            String::from("ui"),
         );
     }
     let logs_in = text.contains("[[ferrosmart.upstream]]") || text.contains("[ferrosmart.saml]");

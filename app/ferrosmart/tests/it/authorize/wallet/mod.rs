@@ -149,12 +149,11 @@ impl Wallet {
         table: impl FnOnce(&Pki, &std::path::Path) -> String,
         resource_extra: &str,
     ) -> Self {
-        Self::start_keyed(Pki::new(), Holder::new(), table, resource_extra, false).await
+        Self::start_keyed(Pki::new(), Holder::new(), table, resource_extra).await
     }
 
-    // TODO(#1291): every case takes the UI once the pages go.
     /// Starts FerroSMART as [`Wallet::start_at`] does, over the certificates
-    /// `pki` and the holder's key `holder`, with the UI when `interacting`.
+    /// `pki` and the holder's key `holder`, with the UI.
     #[expect(
         clippy::disallowed_types,
         reason = "the test's fixtures and wire assertions are JSON"
@@ -164,7 +163,6 @@ impl Wallet {
         holder: Holder,
         table: impl FnOnce(&Pki, &std::path::Path) -> String,
         resource_extra: &str,
-        interacting: bool,
     ) -> Self {
         let provider = Provider::start().await;
         let status = MockServer::start().await;
@@ -192,11 +190,8 @@ impl Wallet {
              [[ferrosmart.resource.fhir_user_lookup]]\nresource_type = \"Patient\"\n\
              claim = \"personal_administrative_number\"\nsystem = {BSN:?}\n{resource_extra}"
         );
-        let (interaction, interface) = if interacting {
-            (crate::interface::INTERACTION, ui.ui.clients(&resource))
-        } else {
-            ("", String::new())
-        };
+        let interaction = crate::interface::INTERACTION;
+        let interface = ui.ui.clients(&resource);
         let text = format!(
             "[ferrosmart]\nissuer = {ISSUER:?}\n{interaction}[ferrosmart.database]\nurl = {database:?}\n\
              {resource}\
@@ -260,7 +255,6 @@ impl Wallet {
                 )
             },
             "",
-            true,
         )
         .await
     }
@@ -356,8 +350,9 @@ impl Wallet {
         self.smart.get(&path, cookie).await
     }
 
-    async fn stop(self) {
-        self.smart.stop().await;
+    /// Drops the database, the case's mock servers going with `self`.
+    fn stop(self) -> impl Future<Output = ()> {
+        self.smart.stop()
     }
 }
 
@@ -562,7 +557,6 @@ async fn a_pid_whose_every_key_is_ml_dsa_65_logs_the_person_in() {
             )
         },
         "",
-        false,
     )
     .await;
     let uri = format!("{}/status/1", wallet.status.uri());

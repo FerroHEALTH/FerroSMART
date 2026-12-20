@@ -16,19 +16,14 @@ struct Two {
 }
 
 impl Two {
-    // TODO(#1291): the paged server goes with the pages.
-    /// Starts the two providers and the server, with the UI when
-    /// `interacting`.
-    async fn start_with(interacting: bool) -> Self {
+    /// Starts the two providers and the server, with the UI.
+    async fn start() -> Self {
         let staff = Provider::start().await;
         let patients = Provider::start().await;
         let keys = Keys::new();
         let ui = interface(&keys, SCOPE, RESOURCE);
-        let (interaction, interface) = if interacting {
-            (crate::interface::INTERACTION, ui.ui.clients(""))
-        } else {
-            ("", String::new())
-        };
+        let interaction = crate::interface::INTERACTION;
+        let interface = ui.ui.clients("");
         let database = Database::create().await;
         let assertion = crate::support::upstream_assertion(keys.dir.path());
         let text = format!(
@@ -79,10 +74,6 @@ impl Two {
     }
 
     /// Starts the two providers and the server with the UI.
-    async fn start() -> Self {
-        Self::start_with(true).await
-    }
-
     async fn stop(self) {
         self.smart.stop().await;
     }
@@ -188,31 +179,6 @@ async fn a_client_of_two_providers_shows_the_chooser_and_logs_in_at_the_chosen_o
     assert_eq!("/consent", location(&headers).path());
     let (status, _, _) = smart.api(&route(&challenge, ""), Some(&ui), None).await;
     assert_eq!(StatusCode::NOT_FOUND, status, "the provider is chosen once");
-    two.stop().await;
-}
-
-// TODO(#1291): the chooser page goes with the pages, and this case with it.
-#[tokio::test]
-async fn the_chooser_page_may_send_the_browser_on_to_either_provider() {
-    let two = Two::start_with(false).await;
-    let smart = &two.smart;
-    let (_, headers, _) = smart.get(&authorize_path(&[]), None).await;
-    let cookie = set_cookie(&headers);
-    let (status, headers, page) = smart.get("/login", Some(&cookie)).await;
-    assert_eq!(StatusCode::OK, status, "{page}");
-    assert!(
-        page.contains("Hospital staff") && page.contains("Patients"),
-        "{page}"
-    );
-    let policy = headers
-        .get(header::CONTENT_SECURITY_POLICY)
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or_default();
-    assert!(
-        policy.contains(&two.patients.server.uri())
-            && policy.contains(&smart.provider.server.uri()),
-        "the choice may go on to either provider: {policy}"
-    );
     two.stop().await;
 }
 
