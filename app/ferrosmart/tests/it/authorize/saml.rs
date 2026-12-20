@@ -622,7 +622,7 @@ async fn a_response_in_another_browser_or_without_relay_state_is_refused_and_lea
     let saml = Saml::start(Shape::Post).await;
     let begun = begin(&saml.smart).await;
     let response = saml.answer(&assertion(&begun.request_id));
-    let (status, _, _) = saml
+    let (status, headers, _) = saml
         .acs_post(
             &[
                 ("SAMLResponse", &response),
@@ -631,7 +631,11 @@ async fn a_response_in_another_browser_or_without_relay_state_is_refused_and_lea
             None,
         )
         .await;
-    assert_eq!(StatusCode::FORBIDDEN, status, "RFC 9700 §4.7");
+    assert_eq!(
+        "other_browser",
+        super::interaction::error_code(status, &headers),
+        "RFC 9700 §4.7"
+    );
     // NOTE: saml-profiles-2.0-os §4.1.5, an unsolicited response answers no request.
     let (status, headers, _) = saml
         .acs_post(&[("SAMLResponse", &response)], Some(&begun.binding))

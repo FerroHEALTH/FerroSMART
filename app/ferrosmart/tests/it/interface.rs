@@ -61,7 +61,7 @@ impl Ui {
         let set = crate::support::inline(&json!({ "keys": [self.key.public_jwk()] }));
         let listing = crate::support::resources_of(resource);
         format!(
-            "[[client]]\nclient_id = \"ui\"\ntoken_endpoint_auth_method = \"private_key_jwt\"\n\
+            "\n[[client]]\nclient_id = \"ui\"\ntoken_endpoint_auth_method = \"private_key_jwt\"\n\
              jwks = {set}\n{listing}scope = [\"system/interaction\"]\n\
              grant_types = [\"client_credentials\"]\n\
              [[client]]\nclient_id = \"another-ui\"\ntoken_endpoint_auth_method = \"private_key_jwt\"\n\
