@@ -598,8 +598,10 @@ async fn an_answer_brought_back_in_another_browser_is_refused() {
     assert_eq!(StatusCode::OK, status, "{body}");
     // NOTE: HAIP 1.0 §5.1, the redirect back must arrive in the session that began it.
     let (status, headers, _) = wallet.come_back(&body, Some("another-browser")).await;
-    assert_ne!(StatusCode::SEE_OTHER, status);
-    assert!(headers.get(header::LOCATION).is_none());
+    assert_eq!(
+        "other_browser",
+        crate::authorize::interaction::error_code(status, &headers)
+    );
     let pending = wallet
         .smart
         .store
@@ -608,8 +610,12 @@ async fn an_answer_brought_back_in_another_browser_is_refused() {
         .expect("reads")
         .expect("the request");
     assert_eq!(None, pending.subject, "no one logged in");
-    let (status, _, _) = wallet.come_back(&body, Some(&begun.cookie)).await;
-    assert_ne!(StatusCode::SEE_OTHER, status, "the code was taken once");
+    let (status, headers, _) = wallet.come_back(&body, Some(&begun.cookie)).await;
+    assert_eq!(
+        "lapsed",
+        crate::authorize::interaction::error_code(status, &headers),
+        "the code was taken once"
+    );
     wallet.stop().await;
 }
 
@@ -653,10 +659,10 @@ async fn an_error_posted_against_the_public_state_blocks_no_presentation() {
         .await;
     assert_eq!(StatusCode::OK, status, "{forged}");
     let (status, headers, _) = wallet.come_back(&forged, None).await;
-    assert_ne!(StatusCode::SEE_OTHER, status, "no browser, no request ends");
-    assert!(
-        headers.get(header::LOCATION).is_none(),
-        "nothing redirected"
+    assert_eq!(
+        "other_browser",
+        crate::authorize::interaction::error_code(status, &headers),
+        "no browser, no request ends"
     );
     let presentation = wallet.presentation(&Credential::pid(), &begun);
     let (status, body) = wallet.answer(&begun, &presentation).await;
@@ -677,10 +683,10 @@ async fn a_declined_answer_naming_another_state_ends_nothing() {
     let begun = wallet.begin().await;
     let path = "/wallet/complete?error=access_denied&state=another-state";
     let (status, headers, _) = wallet.smart.get(path, Some(&begun.cookie)).await;
-    assert_ne!(StatusCode::SEE_OTHER, status);
-    assert!(
-        headers.get(header::LOCATION).is_none(),
-        "nothing redirected"
+    assert_eq!(
+        "other_browser",
+        crate::authorize::interaction::error_code(status, &headers),
+        "nothing goes to the app"
     );
     let pending = wallet
         .smart

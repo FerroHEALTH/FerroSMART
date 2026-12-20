@@ -640,7 +640,7 @@ async fn a_response_in_another_browser_or_without_relay_state_is_refused_and_lea
     let (status, headers, _) = saml
         .acs_post(&[("SAMLResponse", &response)], Some(&begun.binding))
         .await;
-    assert_ne!(StatusCode::SEE_OTHER, status, "{headers:?}");
+    assert_eq!("lapsed", interaction::error_code(status, &headers));
     let (status, headers, page) = saml
         .acs_post(
             &[
