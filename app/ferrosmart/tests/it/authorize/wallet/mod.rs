@@ -101,9 +101,11 @@ fn attribute(page: &str, name: &str, starts: &str) -> String {
     let (_, rest) = page.split_once(&marker).expect("the attribute");
     let (rest, _) = rest.split_once('"').expect("a closing quote");
     format!("{starts}{rest}")
-        .replace("&#38;", "&")
-        .replace("&#34;", "\"")
-        .replace("&#39;", "'")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
 }
 
 /// Returns the header and claims of the compact JWS `token`.
