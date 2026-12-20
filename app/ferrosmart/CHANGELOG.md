@@ -12,6 +12,27 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-20
+
+### Added
+
+- The console is the operator console too: an operator signs in at
+  FerroSMART with `user/admin` through `ferrohealth-session` and gets the
+  overview of sign-ins, live grants, tokens and refusals, the identity
+  providers that need attention, the tokens issued over 24 hours, 7 days or
+  30 days, and the signing keys, with Profile, Help and Preferences (#1293).
+- `GET /admin/clients/{client_id}/grants` answers one app's live grants,
+  newest first, each naming the person's subject, and how many consents
+  people remembered for it. The person's grant read and this one share the
+  OpenAPI schema `Grant`, which now names the person's `sub` (#1296).
+- The Keycloak example and the quickstart's Keycloak overlay sign an operator
+  in to the console: Keycloak's role `ferrosmart-operator`, held by the user
+  `operator`, maps to `user/admin`, and the console's client document
+  carries the `authorization_code` grant, its redirect URIs and `user/admin`
+  in its ceiling. The Keycloak lane and the quickstart lane sign the operator
+  in and read the overview, and the lane checks that the clinician gets the
+  forbidden page (#1363).
+
 ## [0.14.2] - 2026-12-20
 
 This release publishes 0.14.1, whose release stopped at its vulnerability
@@ -1628,7 +1649,8 @@ Shipped with functional changes because: the `url` fix is a lockfile move on `ma
   read its token response (SMART App Launch 2.2.0, Considerations for CORS
   support). Every other origin gets no CORS header (#560).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.14.2...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.15.0...HEAD
+[0.15.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.14.2...ferrosmart-v0.15.0
 [0.14.2]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.14.1...ferrosmart-v0.14.2
 [0.14.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.14.0...ferrosmart-v0.14.1
 [0.14.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.13.0...ferrosmart-v0.14.0
