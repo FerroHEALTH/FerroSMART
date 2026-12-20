@@ -14,10 +14,10 @@
 #   scripts/inferno/lane.sh run       start everything, run the suite, record
 #                                     the results and list the pending groups
 #
-# `run` expects, as the `nextest (core and axum)` job of ci.yml provides
+# `run` expects, as the `lane (inferno)` job of ci.yml provides
 # them: built `target/debug/ferrosmart` and `target/debug/ferrosmart-console`
-# with the console's pages built (the console answers the consent and the
-# picker, scripts/idp/console.sh); the kit checked out at the pinned commit
+# with the console's pages and SSR bundle built (the console answers the
+# consent and the picker, scripts/idp/console.sh); the kit checked out at the pinned commit
 # in INFERNO_KIT; PostgreSQL at LANE_PG (a superuser URL without a
 # database); docker, openssl, psql, jq xxd and curl; ports 4567, 6379, 8081,
 # 8180, 8443, 9080, 9443 and 9543 free on

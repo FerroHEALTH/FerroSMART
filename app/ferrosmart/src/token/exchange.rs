@@ -28,6 +28,7 @@ use std::time::Duration;
 use serde_json::{Map, Value};
 
 use crate::clients::{Client, ClientKind, GrantType};
+use crate::config::settings::same_url;
 use crate::form::Params;
 use crate::server::AppState;
 use crate::store::grant::GrantRecord;
@@ -451,7 +452,7 @@ fn target(client: &Client, from: &str, base: &str, form: &Params) -> Result<(), 
         .into_iter()
         .flatten()
     {
-        if named != base {
+        if !same_url(named, base) {
             return Err(refused(
                 "the target is not the openEHR base the exchange issues for",
             ));

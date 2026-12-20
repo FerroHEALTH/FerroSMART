@@ -3404,7 +3404,13 @@ specification governs.
     client credentials request, a refresh, a code redemption or a launch
     registration naming any other base is refused `invalid_target`
     (`rfc8707 §2`: "The requested resource is invalid, missing, unknown,
-    or malformed"). FerroSMART's own issuer stays a target of its own
+    or malformed"). A named base is compared with the configured ones as a
+    URL after the normalizations of `rfc3986 §6.2.2` and `§6.2.3`, so
+    `https://ehr.example.org` and `https://ehr.example.org/` name one base,
+    as the `url` crate a client library parses it with writes it; the
+    token's `aud` is the base as the `[[ferrosmart.resource]]` table
+    spells it, which the resource server's own audience setting repeats
+    (#1272). FerroSMART's own issuer stays a target of its own
     `system/` scopes for every client (item 8, 13.27). The list is read
     from the store on every request, so a base the admin API takes off it
     is refused from the next request. A client that lists none reaches no
@@ -3864,7 +3870,7 @@ test reads the user's resource from it.
 The suite drives a browser through the authorization page, so the lane
 runs the test provider with a scripted login.
 
-The lane is steps of CI's `nextest (core and axum)` job, so its result is
+The lane is CI's `lane (inferno)` job, so its result is
 part of the `conclusion` check; `scripts/inferno/lane.sh` runs it. Every
 party is the family's own, at the release `docs/VERSIONS.md` pins, on the
 runner's host network, with a development CA made for the run that signs
