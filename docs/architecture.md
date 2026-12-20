@@ -3870,7 +3870,7 @@ test reads the user's resource from it.
 The suite drives a browser through the authorization page, so the lane
 runs the test provider with a scripted login.
 
-The lane is steps of CI's `nextest (core and axum)` job, so its result is
+The lane is CI's `lane (inferno)` job, so its result is
 part of the `conclusion` check; `scripts/inferno/lane.sh` runs it. Every
 party is the family's own, at the release `docs/VERSIONS.md` pins, on the
 runner's host network, with a development CA made for the run that signs

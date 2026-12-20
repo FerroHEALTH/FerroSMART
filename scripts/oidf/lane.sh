@@ -32,7 +32,7 @@
 #                                refuses to start while certify_refused says
 #                                why
 #
-# `run` expects, as the `nextest (core and axum)` job of ci.yml provides
+# `run` expects, as the `lane (oidf)` job of ci.yml provides
 # them: a built `target/debug/ferrosmart`; PostgreSQL at LANE_PG (a
 # superuser URL without a database); OIDF_PYTHON, a Python with the
 # packages of app/ferrosmart/oidf/requirements.txt; docker, npm, openssl,
