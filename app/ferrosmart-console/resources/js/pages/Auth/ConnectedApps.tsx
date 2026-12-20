@@ -114,12 +114,12 @@ export default function ConnectedApps({ apps }: Readonly<{ apps: ConnectedAppsPr
                                         </Avatar>
                                     </ItemMedia>
                                     <ItemContent className="min-w-0">
-                                        <ItemTitle className="line-clamp-none flex-wrap gap-2">
-                                            {app.name}
+                                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                            <ItemTitle className="line-clamp-none">{app.name}</ItemTitle>
                                             <StatusBadge tone={app.access ? 'ok' : 'neutral'}>
                                                 {app.access ? t.connected : t.remembered}
                                             </StatusBadge>
-                                        </ItemTitle>
+                                        </div>
                                         {app.scopes.length > 0 ? (
                                             <ItemDescription className="line-clamp-none">
                                                 {app.scopes.map((scope) => scope.words).join(', ')}

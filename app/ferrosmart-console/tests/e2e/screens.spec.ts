@@ -140,6 +140,15 @@ test('the connected apps page', async ({ page }) => {
     expect(rowBox && buttonBox && buttonBox.y - rowBox.y < 24, 'Disconnect sits on the first line of its row').toBe(
         true,
     );
+    const first = page.getByRole('listitem').filter({ hasText: 'Ward Board' });
+    const nameBox = await first.getByText('Ward Board', { exact: true }).boundingBox();
+    const badgeBox = await first.getByText('Connected now', { exact: true }).boundingBox();
+    expect(
+        nameBox &&
+            badgeBox &&
+            (badgeBox.x - (nameBox.x + nameBox.width) >= 4 || badgeBox.y >= nameBox.y + nameBox.height),
+        'the app name keeps a gap before its status badge',
+    ).toBe(true);
     await capture(page, 'connected-apps');
 });
 
