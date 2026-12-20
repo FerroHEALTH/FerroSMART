@@ -88,6 +88,7 @@ export const nl: ConsoleMessages = {
         disconnectTitle: (app) => `Verbinding met ${app} verbreken?`,
         disconnectLine:
             'De toegang tot uw gegevens stopt nu, op elk apparaat, en uw onthouden keuze wordt ingetrokken.',
+        cancel: 'Annuleren',
         recent: 'Patiënten die u onlangs koos',
         recentLine: (count) =>
             count === 1

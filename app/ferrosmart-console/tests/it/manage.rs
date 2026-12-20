@@ -201,3 +201,65 @@ async fn done_on_a_lapsed_visit_still_draws_the_done_page() {
     .await;
     answer.assert_inertia().component("Auth/ManageDone");
 }
+
+#[tokio::test]
+async fn an_ask_to_disconnect_posts_nothing_and_opens_the_confirmation() {
+    let console = Console::start().await.expect("the console starts");
+    console.challenge(200, manage()).await;
+    let answer = post(
+        &console,
+        "/interaction/disconnect",
+        BTreeMap::from([
+            ("challenge", CHALLENGE),
+            ("client_id", "med-review"),
+            ("ask", "1"),
+        ]),
+    )
+    .await;
+    answer.assert_redirect_to(back());
+    answer.assert_session_has("confirming", "med-review");
+    let page = console.app.get(back()).with_cookies_from(&answer).await;
+    page.assert_inertia()
+        .component("Auth/ConnectedApps")
+        .equals("apps.confirming", "med-review");
+    let posted = console
+        .smart
+        .received_requests()
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|request| {
+            request.method.as_str() == "POST" && request.url.path().ends_with("/disconnect")
+        })
+        .count();
+    assert_eq!(posted, 0, "an ask disconnects nothing");
+}
+
+#[tokio::test]
+async fn an_ask_for_an_app_the_page_does_not_list_opens_no_confirmation() {
+    let console = Console::start().await.expect("the console starts");
+    console.challenge(200, manage()).await;
+    let answer = post(
+        &console,
+        "/interaction/disconnect",
+        BTreeMap::from([
+            ("challenge", CHALLENGE),
+            ("client_id", "elsewhere"),
+            ("ask", "1"),
+        ]),
+    )
+    .await;
+    let page = console.app.get(back()).with_cookies_from(&answer).await;
+    page.assert_inertia()
+        .component("Auth/ConnectedApps")
+        .equals("apps.confirming", serde_json::Value::Null);
+}
+
+#[tokio::test]
+async fn the_page_opens_no_confirmation_unasked() {
+    let console = Console::start().await.expect("the console starts");
+    console.challenge(200, manage()).await;
+    let page = console.app.get(back()).await;
+    page.assert_inertia()
+        .equals("apps.confirming", serde_json::Value::Null);
+}

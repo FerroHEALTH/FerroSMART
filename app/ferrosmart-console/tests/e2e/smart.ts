@@ -3,7 +3,8 @@
 
 // The FerroSMART the screens read, on loopback in CI only: its token endpoint answers the console's
 // client, and its interaction API answers one invented challenge of each kind, named by the
-// challenge's first word. Every decision sends the browser to `/returned`. No specification governs
+// challenge's first word. Every decision sends the browser to `/returned`, and `GET /decided` answers the
+// last decision's path and body, so a test reads what the console passed on. No specification governs
 // the stub itself: our own test design; the documents follow `docs/architecture.md` 13.34.
 
 import { createServer } from 'node:http';
@@ -264,6 +265,9 @@ const challenges: Record<string, object> = {
     },
 };
 
+/** The last decision the console passed on: its path and its JSON body. */
+let decided: { path: string; body: unknown } | null = null;
+
 function json(response: import('node:http').ServerResponse, status: number, body: object) {
     response.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     response.end(JSON.stringify(body));
@@ -275,6 +279,10 @@ const server = createServer((request, response) => {
     if (request.method === 'GET' && (url.pathname === '/up' || url.pathname === '/returned')) {
         response.writeHead(200, { 'content-type': 'text/plain' });
         response.end('returned');
+        return;
+    }
+    if (request.method === 'GET' && url.pathname === '/decided') {
+        json(response, 200, decided ?? {});
         return;
     }
     if (request.method === 'POST' && url.pathname === '/token') {
@@ -302,7 +310,15 @@ const server = createServer((request, response) => {
         } else if (request.method === 'GET' && parts[3] === 'patients' && parts[5] === 'encounters') {
             json(response, 200, { encounters });
         } else if (request.method === 'POST' && parts.length === 4) {
-            json(response, 200, { redirect_to: `${BASE}/returned` });
+            let text = '';
+            request.on('data', (chunk: Buffer) => (text += chunk.toString()));
+            request.on('end', () => {
+                decided = {
+                    path: `${(parts[2] ?? '').split('-')[0]}/${parts[3]}`,
+                    body: text ? JSON.parse(text) : null,
+                };
+                json(response, 200, { redirect_to: `${BASE}/returned` });
+            });
         } else {
             json(response, 404, { error: 'not_found' });
         }

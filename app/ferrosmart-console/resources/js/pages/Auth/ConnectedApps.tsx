@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
+    Alert,
+    AlertDescription,
+    AlertTitle,
     Avatar,
     AvatarFallback,
     Button,
@@ -47,6 +50,7 @@ export type ConnectedAppsProps = {
     subject: string;
     apps: ConnectedApp[];
     recentPatients: number;
+    confirming: string | null;
 };
 
 /**
@@ -122,16 +126,28 @@ export default function ConnectedApps({ apps }: Readonly<{ apps: ConnectedAppsPr
                                             </ItemDescription>
                                         ) : null}
                                         <ItemDescription className="line-clamp-none">{note(app)}</ItemDescription>
+                                        {apps.confirming === app.clientId ? (
+                                            <Confirmation challenge={apps.challenge} app={app} />
+                                        ) : null}
                                     </ItemContent>
                                     <ItemActions className="shrink-0">
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            size="sm"
-                                            onClick={() => setLeaving(app)}
-                                        >
-                                            {t.disconnect}
-                                        </Button>
+                                        <form action="/interaction/disconnect" method="post">
+                                            <CsrfField />
+                                            <input type="hidden" name="challenge" value={apps.challenge} />
+                                            <input type="hidden" name="client_id" value={app.clientId} />
+                                            <input type="hidden" name="ask" value="1" />
+                                            <Button
+                                                type="submit"
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={(event) => {
+                                                    event.preventDefault();
+                                                    setLeaving(app);
+                                                }}
+                                            >
+                                                {t.disconnect}
+                                            </Button>
+                                        </form>
                                     </ItemActions>
                                 </Item>
                             ))}
@@ -199,5 +215,38 @@ export default function ConnectedApps({ apps }: Readonly<{ apps: ConnectedAppsPr
             />
             <Toaster />
         </OpenPageLayout>
+    );
+}
+
+/**
+ * The confirmation of a disconnect the person asked for on a page that runs no script, drawn in the
+ * app's row in place of the dialog: Cancel draws the page again, Disconnect posts the change.
+ */
+function Confirmation({ challenge, app }: Readonly<{ challenge: string; app: ConnectedApp }>) {
+    const t = useConsoleMessages().manage;
+    const title = t.disconnectTitle(app.name);
+    return (
+        <section aria-label={title} className="mt-2">
+            <Alert>
+                <AlertTitle>{title}</AlertTitle>
+                <AlertDescription>{t.disconnectLine}</AlertDescription>
+                <div className="mt-3 flex flex-wrap justify-end gap-2">
+                    <form action="/interaction" method="get">
+                        <input type="hidden" name="challenge" value={challenge} />
+                        <Button type="submit" variant="outline" size="sm">
+                            {t.cancel}
+                        </Button>
+                    </form>
+                    <form action="/interaction/disconnect" method="post">
+                        <CsrfField />
+                        <input type="hidden" name="challenge" value={challenge} />
+                        <input type="hidden" name="client_id" value={app.clientId} />
+                        <Button type="submit" variant="destructive" size="sm">
+                            {t.disconnect}
+                        </Button>
+                    </form>
+                </div>
+            </Alert>
+        </section>
     );
 }

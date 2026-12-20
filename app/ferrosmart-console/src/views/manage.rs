@@ -43,6 +43,9 @@ pub struct ConnectedApps {
     pub apps: Vec<ConnectedAppShown>,
     /// How many recent patients the person keeps.
     pub recent_patients: u32,
+    /// The app whose disconnect the page asks to confirm, when the person
+    /// asked from a page that runs no script.
+    pub confirming: Option<String>,
 }
 
 impl std::fmt::Debug for ConnectedApps {
@@ -83,6 +86,7 @@ impl ConnectedApps {
                 })
                 .collect(),
             recent_patients: document.recent_patients,
+            confirming: None,
         }
     }
 }
