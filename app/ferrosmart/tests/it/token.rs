@@ -894,8 +894,17 @@ async fn an_operator_reads_the_records_with_its_own_token_by_time() {
         .iter()
         .filter(|entry| !crate::support::applied(&entry["resource"]))
         .collect();
-    assert_eq!(2, entries.len(), "both token requests");
+    assert_eq!(
+        3,
+        entries.len(),
+        "this read, recorded before it is answered, and both token requests"
+    );
     assert_eq!(json!("AuditEvent"), entries[0]["resource"]["resourceType"]);
+    assert_eq!(
+        json!("110101"),
+        entries[0]["resource"]["type"]["code"],
+        "the newest record is this read, DICOM Audit Log Used"
+    );
     let (_, _, later) = server
         .read_audit("since=2999-01-01T00:00:00Z", Some(&token))
         .await;

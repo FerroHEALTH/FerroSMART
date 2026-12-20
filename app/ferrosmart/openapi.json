@@ -449,6 +449,7 @@
       "get": {
         "operationId": "searchAudit",
         "summary": "FerroSMART's audit records, newest first, a page at a time.",
+        "description": "Every read is itself recorded, as DICOM Audit Log Used, and a read whose record cannot be kept is refused.",
         "security": [
           {
             "admin": [

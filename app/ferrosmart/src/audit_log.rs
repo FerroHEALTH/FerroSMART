@@ -10,8 +10,11 @@
 //! The caller presents a bearer access token FerroSMART issued for its own
 //! issuer with [`AUDIT_SCOPE`]; the answer is a FHIR R4 `searchset` Bundle of
 //! `AuditEvent` resources, newest first, whose `next` link reads the next
-//! page (FHIR R4 Bundle.link). No specification governs the endpoint's
-//! parameters: our own design.
+//! page (FHIR R4 Bundle.link). Every read of the records, here or through
+//! the admin API, is itself recorded as DICOM Audit Log Used (DICOM PS3.15
+//! A.5.3.2) by [`record_read`], and a read whose record cannot be kept is
+//! refused. No specification governs the endpoint's parameters: our own
+//! design.
 
 #![expect(
     clippy::disallowed_types,
@@ -26,6 +29,7 @@ use http::{HeaderValue, StatusCode, header};
 use serde_json::{Value, json};
 
 use crate::admin::openapi::Operation;
+use crate::audit::{Connected, Event, Happening, RecordFailure};
 use crate::introspect::{Refused, bearer, presented};
 use crate::server::AppState;
 use crate::store::audit::{AuditCursor, AuditQuery};
@@ -53,6 +57,7 @@ pub fn table() -> Vec<Operation> {
 /// `GET {issuer}/audit?subject=&client=&event=&outcome=&since=&until=&_count=&cursor=`.
 pub async fn audit_log(
     State(state): State<Arc<AppState>>,
+    Connected(from): Connected,
     headers: http::HeaderMap,
     RawQuery(query): RawQuery,
 ) -> Response {
@@ -61,14 +66,14 @@ pub async fn audit_log(
         Ok(None) => return challenge(StatusCode::UNAUTHORIZED, None),
         Err(refused) => return refused.into_response(),
     };
-    match bearer(&state, token, AUDIT_SCOPE).await {
-        Ok(_client) => {}
+    let client = match bearer(&state, token, AUDIT_SCOPE).await {
+        Ok(client) => client,
         // NOTE: RFC 6750 §3.1, insufficient_scope answers 403.
         Err(Refused::Bearer("insufficient_scope")) => {
             return challenge(StatusCode::FORBIDDEN, Some("insufficient_scope"));
         }
         Err(refused) => return refused.into_response(),
-    }
+    };
     let Ok(asked) = read_query(query.as_deref().unwrap_or_default()) else {
         return (
             StatusCode::BAD_REQUEST,
@@ -76,6 +81,21 @@ pub async fn audit_log(
         )
             .into_response();
     };
+    let mut details: Vec<(&'static str, String)> = asked
+        .filters()
+        .map(|(name, value)| (name, value.to_owned()))
+        .collect();
+    if let Some(cursor) = asked.after {
+        details.push(("cursor", cursor.to_string()));
+    }
+    let reader = Reader {
+        client_id: Some(&client),
+        subject: None,
+    };
+    if let Err(error) = record_read(&state, reader, from, AUDIT_ROUTE, details).await {
+        tracing::error!(error = %ferrohealth_server::run::chain(&error), "the read of the audit records cannot be recorded");
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
     match state.store().audit_page(&asked).await {
         Ok(page) => {
             let entry: Vec<Value> = page
@@ -112,6 +132,51 @@ pub async fn audit_log(
             StatusCode::INTERNAL_SERVER_ERROR.into_response()
         }
     }
+}
+
+/// Who reads the audit records.
+#[derive(Debug, Clone, Copy)]
+pub struct Reader<'a> {
+    /// The reading client, when one.
+    pub client_id: Option<&'a str>,
+    /// The person reading, by their pairwise subject, when one.
+    pub subject: Option<&'a str>,
+}
+
+/// Commits the record of a read of the audit records at `route` by
+/// `reader` from `from`, holding `details`: DICOM Audit Log Used, action
+/// `R` (DICOM PS3.15 A.5.3.2).
+///
+/// Every route that reads the records keeps this record before it answers.
+///
+/// # Errors
+///
+/// Returns [`RecordFailure`] when the record cannot be committed, and the
+/// route then refuses the read.
+pub async fn record_read(
+    state: &AppState,
+    reader: Reader<'_>,
+    from: std::net::IpAddr,
+    route: &str,
+    details: Vec<(&'static str, String)>,
+) -> Result<(), RecordFailure> {
+    let endpoint = state.settings().endpoint_url(route);
+    let tx = state.store().begin().await.map_err(RecordFailure::Store)?;
+    state
+        .audit()
+        .commit_happening(
+            tx,
+            &Happening {
+                event: Event::AuditLogUsed,
+                issuer: state.settings().issuer.as_str(),
+                client_id: reader.client_id,
+                subject: reader.subject,
+                from,
+                endpoint: &endpoint,
+                details,
+            },
+        )
+        .await
 }
 
 /// Returns the answer naming the bearer scheme with `error`, if any (RFC
