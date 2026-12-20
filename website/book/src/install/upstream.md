@@ -126,8 +126,8 @@ deployment serves both over TLS on their own names.
 | Login | the client `ferrosmart`, the standard flow with PKCE `S256`, implicit and direct access grants off, redirect URI `{issuer}/callback` |
 | Client authentication | confidential, client authenticator `client-jwt` with a JWKS URL: FerroSMART's `{issuer}/upstream-jwks`, signed `RS256` |
 | `fhirUser` | a user attribute mapper writes the attribute `fhir_user` into the ID Token |
-| Roles | a realm role mapper, multivalued, writes `roles` into the ID Token; the realm role `clinician` |
-| Tested by | a standalone launch in CI through Keycloak's login form, and the compose quickstart lane, which consents on the console |
+| Roles | a realm role mapper, multivalued, writes `roles` into the ID Token; the realm roles `clinician` and `ferrosmart-operator`, which FerroSMART maps to `user/admin` for the console's operator sign-in |
+| Tested by | a standalone launch in CI through Keycloak's login form, an operator's sign-in to the console and a refused one, and the compose quickstart lane, which consents on the console and signs the operator in |
 
 The `keycloak` preset holds the scope `openid`, the claims `fhir_user`
 and `roles`, and `RS256`.
