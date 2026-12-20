@@ -17,7 +17,7 @@ use ferrohealth_smart::client::assertion::AssertionKey;
 use ferrohealth_smart::metadata::DiscoveryError;
 use ferrohealth_smart::oidc::OidcError;
 use ferrosmart::authorize::COOKIE;
-use ferrosmart::config::Config;
+use ferrosmart::config::{Config, InteractionSection};
 use ferrosmart::server::{AppState, router};
 use ferrosmart::store::Store;
 use http::{Request, StatusCode, header};
@@ -29,6 +29,7 @@ use tower::ServiceExt as _;
 use url::Url;
 use wiremock::{Mock, MockServer, ResponseTemplate, matchers};
 
+use crate::interface::Ui;
 use crate::support::{Database, Keys, audit, from_client, rsa_key};
 
 /// The Entra ID example, run as published.
@@ -357,6 +358,8 @@ struct Smart {
     database: Database,
     /// The keys and the credential files, kept for the case's length.
     keys: Keys,
+    /// The UI the consent step goes to.
+    ui: Ui,
 }
 
 /// Returns the configuration of `example`, with the key and the database
@@ -428,6 +431,11 @@ impl Smart {
         let provider = Provider::start(contract, &upstream.issuer, &keys, ml_dsa).await;
         upstream.issuer.clone_from(&provider.issuer);
         let client_id = upstream.client_id.clone();
+        config.ferrosmart.interaction = Some(InteractionSection {
+            url: String::from(crate::interface::UI),
+            client_id: String::from("ui"),
+        });
+        let ui = Ui::new(&keys);
         let settings = config.resolve().expect("the example resolves");
         let store = Store::connect(&settings.database_url, 2)
             .await
@@ -437,7 +445,9 @@ impl Smart {
         let audit = audit(&settings);
         let state = AppState::new(settings, store.clone(), audit).with_login(providers);
         let app: Value = serde_json::from_str(contract.app).expect("the example's app");
-        crate::support::apply(&state, &[app]).await;
+        let mut documents = vec![app];
+        documents.extend(crate::support::clients(&ui.clients("")));
+        crate::support::apply(&state, &documents).await;
         Self {
             app: router(Arc::new(state)),
             provider,
@@ -445,6 +455,7 @@ impl Smart {
             store,
             database,
             keys,
+            ui,
         }
     }
 
@@ -586,9 +597,14 @@ async fn to_provider(smart: &Smart, contract: &Contract) -> (Url, String) {
     (upstream, cookie)
 }
 
-/// Comes back from the provider's login at `upstream` and returns the form
-/// token of the consent page, which shows what the provider's claims grant.
-async fn to_consent(smart: &Smart, contract: &Contract, upstream: &Url, cookie: &str) -> String {
+/// Comes back from the provider's login at `upstream` to the consent step,
+/// whose challenge shows what the provider's claims grant, and returns the
+/// challenge.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn to_challenge(smart: &Smart, contract: &Contract, upstream: &Url, cookie: &str) -> String {
     smart
         .provider
         .answer(
@@ -603,47 +619,45 @@ async fn to_consent(smart: &Smart, contract: &Contract, upstream: &Url, cookie: 
     );
     let (status, headers, body) = smart.get(&callback, Some(cookie)).await;
     assert_eq!(StatusCode::SEE_OTHER, status, "{body}");
-    assert_eq!("/consent", location(&headers).path(), "to the consent page");
-    let (status, _, page) = smart.get("/consent", Some(cookie)).await;
-    assert_eq!(StatusCode::OK, status, "{page}");
-    assert!(
-        page.contains("Example Clinician"),
-        "the provider's name: {page}"
+    let back = location(&headers);
+    assert_eq!("/consent", back.path(), "to the consent step");
+    let challenge = crate::interface::challenged(&smart.app, cookie, &back).await;
+    let shown = smart.ui.shown(&smart.app, &challenge).await;
+    assert_eq!(
+        Some(&json!("Example Clinician")),
+        shown.pointer("/person/name"),
+        "the provider's name: {shown}"
     );
+    let offered: Vec<&str> = shown
+        .get("scopes")
+        .and_then(Value::as_array)
+        .expect("the offered scopes")
+        .iter()
+        .filter_map(|offered| offered["scope"].as_str())
+        .collect();
     assert!(
-        page.contains("value=\"user/Observation.rs\"")
-            && page.contains("<code class=\"fui-scope-raw\">fhirUser</code>"),
-        "the role the provider names grants its scopes, and fhirUser is offered: {page}"
+        offered.contains(&"user/Observation.rs") && offered.contains(&"fhirUser"),
+        "the role the provider names grants its scopes, and fhirUser is offered: {shown}"
     );
-    page.split("name=\"form_token\" value=\"")
-        .nth(1)
-        .and_then(|rest| rest.split('"').next())
-        .expect("a form token")
-        .to_owned()
+    challenge
 }
 
-/// Approves the consent and redeems the code, returning the token response
-/// and the claims of its ID Token.
+/// Accepts the consent as the UI and redeems the code, returning the token
+/// response and the claims of its ID Token.
 #[expect(
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-async fn to_token(smart: &Smart, cookie: &str, form_token: &str) -> (Value, Value) {
-    let (status, headers, body) = smart
-        .post(
-            "/consent",
-            &[
-                ("form_token", form_token),
-                ("decision", "approve"),
-                ("scope", "openid"),
-                ("scope", "fhirUser"),
-                ("scope", "user/Observation.rs"),
-            ],
-            Some(cookie),
+async fn to_token(smart: &Smart, cookie: &str, challenge: &str) -> (Value, Value) {
+    let back = smart
+        .ui
+        .decide(
+            &smart.app,
+            (cookie, challenge),
+            Some(&json!({ "scope": "openid fhirUser user/Observation.rs" })),
         )
         .await;
-    assert_eq!(StatusCode::SEE_OTHER, status, "{body}");
-    let code = param(&location(&headers), "code").expect("a code");
+    let code = param(&back, "code").expect("a code");
     let (status, _, body) = smart
         .post(
             "/token",
@@ -686,8 +700,8 @@ async fn launch(contract: &Contract) -> (Smart, Value, Value) {
 async fn launch_signed(contract: &Contract, ml_dsa: bool) -> (Smart, Value, Value) {
     let smart = Smart::start(contract, ml_dsa).await;
     let (upstream, cookie) = to_provider(&smart, contract).await;
-    let form_token = to_consent(&smart, contract, &upstream, &cookie).await;
-    let (token, claims) = to_token(&smart, &cookie, &form_token).await;
+    let challenge = to_challenge(&smart, contract, &upstream, &cookie).await;
+    let (token, claims) = to_token(&smart, &cookie, &challenge).await;
     (smart, token, claims)
 }
 

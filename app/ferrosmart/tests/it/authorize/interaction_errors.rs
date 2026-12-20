@@ -9,9 +9,10 @@
 //! request, and every fault at the return, goes to the UI's error page with
 //! its code alone. No specification governs the API: our own design.
 
-use super::interaction::{error_code, route};
+use super::interaction::error_code;
 use super::interaction_context::holds_answer;
 use super::*;
+use crate::interface::route;
 
 /// Returns the `error` challenge the UI's answer `headers` carries.
 fn error_challenge(status: StatusCode, headers: &http::HeaderMap) -> String {

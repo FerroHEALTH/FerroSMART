@@ -8,19 +8,21 @@
 use ferrosmart::authorize::consent::{Basis, Person, without_page};
 use ferrosmart::clients::Registration;
 
+use super::interaction_manage::to_manage;
 use super::*;
 
 /// The ceiling of the case's app.
 const CEILING: &str = "[\"openid\", \"fhirUser\", \"offline_access\", \"user/Observation.rs\", \"patient/Observation.rs\"]";
 
-/// Starts FerroSMART whose app an administrator registered, first party
-/// when `first_party`.
+/// Starts FerroSMART with the UI whose app an administrator registered,
+/// first party when `first_party`.
 async fn start(first_party: bool) -> Smart {
-    Smart::start_with(
-        "[\"authorization_code\", \"refresh_token\"]",
-        &format!("{CEILING}\nfirst_party = {first_party}"),
-        "[\"user/Observation.rs\", \"patient/Observation.rs\"]",
-    )
+    Smart::serving(Over {
+        grants: "[\"authorization_code\", \"refresh_token\"]",
+        ceiling: &format!("{CEILING}\nfirst_party = {first_party}"),
+        role: "[\"user/Observation.rs\", \"patient/Observation.rs\"]",
+        ..Over::default()
+    })
     .await
 }
 
@@ -28,26 +30,34 @@ async fn start(first_party: bool) -> Smart {
 /// person whose `fhirUser` is `fhir_user`, and returns the cookie and where
 /// the callback sends the browser.
 async fn login(smart: &Smart, scope: &str, fhir_user: &str) -> (String, Url) {
-    let (status, headers, _) = smart.get(&authorize_path(&[("scope", scope)]), None).await;
-    assert_eq!(StatusCode::SEE_OTHER, status, "on to the provider");
-    let upstream = location(&headers);
-    let cookie = set_cookie(&headers);
     smart
-        .provider
-        .answer_as(
-            &param(&upstream, "nonce").expect("a nonce"),
+        .login_through(
+            &authorize_path(&[("scope", scope)]),
             &["clinician"],
-            "synthetic-person",
-            fhir_user,
+            ("synthetic-person", fhir_user),
         )
-        .await;
-    let callback = format!(
-        "/callback?code=a&state={}",
-        param(&upstream, "state").expect("a state")
-    );
-    let (status, headers, _) = smart.get(&callback, Some(&cookie)).await;
-    assert_eq!(StatusCode::SEE_OTHER, status, "the login returns");
-    (cookie, location(&headers))
+        .await
+}
+
+/// Runs the management visit to the UI and returns its challenge and what
+/// the `manage` challenge lists of the app `app`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn managed_app(smart: &Smart) -> (String, Value) {
+    let challenge = to_manage(smart).await;
+    let shown = smart.shown(&challenge).await;
+    let app = shown
+        .get("apps")
+        .and_then(Value::as_array)
+        .and_then(|apps| {
+            apps.iter()
+                .find(|app| app.get("client_id") == Some(&json!("app")))
+        })
+        .cloned()
+        .expect("the app is listed");
+    (challenge, app)
 }
 
 /// Exchanges the code `back` carries and returns the token response.
@@ -227,8 +237,11 @@ async fn a_patient_s_login_of_a_first_party_app_skips_the_page_until_the_mark_is
     let kept = records(&smart.store).await;
     assert!(events(&kept).contains(&String::from("consent-first-party")));
     assert_eq!(vec![String::from("first-party")], bases(&kept));
-    let (_, page) = manage_visit(&smart).await;
-    assert!(page.contains("This is your organisation"), "{page}");
+    let (_, app) = managed_app(&smart).await;
+    assert!(
+        app["organisation"] == json!(true) && app["first_party"] == json!(true),
+        "this is the organisation's own app: {app}"
+    );
 
     // NOTE: docs/architecture.md §13.6 item 6, clearing the mark revokes what was
     // issued on it, in the change's transaction.
@@ -258,25 +271,20 @@ async fn a_patient_s_login_of_a_first_party_app_skips_the_page_until_the_mark_is
 // NOTE: docs/architecture.md §13.6 item 6, a remembered consent answers on the
 // page path alone: a patient's for an app of another party.
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_remembered_consent_answers_a_patient_s_next_login() {
     let smart = start(false).await;
     let scope = "openid fhirUser offline_access";
     let (cookie, back) = login(&smart, scope, "Patient/synthetic-2").await;
     assert_eq!("/consent", back.path());
-    let (_, _, page) = smart.get("/consent", Some(&cookie)).await;
-    let (status, headers, _) = smart
-        .post(
-            "/consent",
-            &[
-                ("form_token", form_token(&page).as_str()),
-                ("decision", "approve"),
-                ("remember", "yes"),
-            ],
-            Some(&cookie),
-        )
+    let challenge = smart.challenged(&cookie, &back).await;
+    let back = smart
+        .accept((&cookie, &challenge), &json!({ "remember": true }))
         .await;
-    assert_eq!(StatusCode::SEE_OTHER, status);
-    assert!(location(&headers).as_str().starts_with(REDIRECT));
+    assert!(back.as_str().starts_with(REDIRECT), "{back}");
     let (_, back) = login(&smart, scope, "Patient/synthetic-2").await;
     assert!(back.as_str().starts_with(REDIRECT), "remembered: {back}");
     let kept = records(&smart.store).await;
@@ -288,6 +296,10 @@ async fn a_remembered_consent_answers_a_patient_s_next_login() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_patient_disconnects_the_organisation_s_own_app_and_its_registration_stays() {
     let smart = start(true).await;
     let (_, back) = login(
@@ -301,23 +313,22 @@ async fn a_patient_disconnects_the_organisation_s_own_app_and_its_registration_s
     let token = body["refresh_token"].as_str().expect("a refresh token");
     // NOTE: SMART App Launch 2.2.0, Scopes and Launch Context, offline_access lasts
     // "as long as the authorization server and end-user will allow".
-    let (cookie, page) = manage_visit(&smart).await;
+    let (challenge, app) = managed_app(&smart).await;
     assert!(
-        page.contains("This is your organisation")
-            && page.contains("This app stays connected after you sign out"),
-        "{page}"
+        app["organisation"] == json!(true)
+            && app["first_party"] == json!(true)
+            && app["access"] == json!("offline"),
+        "the organisation's own app, connected after the person signs out: {app}"
     );
-    let (status, _, _) = smart
-        .post(
-            "/manage",
-            &[
-                ("form_token", form_token(&page).as_str()),
-                ("client_id", "app"),
-            ],
-            Some(&cookie),
+    let ui = smart.token("ui", "system/interaction").await;
+    let (status, _, after) = smart
+        .api(
+            &route(&challenge, "/disconnect"),
+            Some(&ui),
+            Some(&json!({ "client_id": "app" })),
         )
         .await;
-    assert_eq!(StatusCode::SEE_OTHER, status, "disconnected");
+    assert_eq!(StatusCode::OK, status, "disconnected: {after}");
     let (status, refused) = refresh(&smart, token).await;
     assert_eq!(StatusCode::BAD_REQUEST, status, "{refused}");
     assert_eq!(json!("invalid_grant"), refused["error"]);

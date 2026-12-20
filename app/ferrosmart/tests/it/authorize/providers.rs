@@ -16,14 +16,23 @@ struct Two {
 }
 
 impl Two {
-    async fn start() -> Self {
+    // TODO(#1291): the paged server goes with the pages.
+    /// Starts the two providers and the server, with the UI when
+    /// `interacting`.
+    async fn start_with(interacting: bool) -> Self {
         let staff = Provider::start().await;
         let patients = Provider::start().await;
         let keys = Keys::new();
+        let ui = interface(&keys, SCOPE, RESOURCE);
+        let (interaction, interface) = if interacting {
+            (crate::interface::INTERACTION, ui.ui.clients(""))
+        } else {
+            ("", String::new())
+        };
         let database = Database::create().await;
         let assertion = crate::support::upstream_assertion(keys.dir.path());
         let text = format!(
-            "[ferrosmart]\nissuer = {ISSUER:?}\n[ferrosmart.database]\nurl = {:?}\n\
+            "[ferrosmart]\nissuer = {ISSUER:?}\n{interaction}[ferrosmart.database]\nurl = {:?}\n\
              [[ferrosmart.upstream]]\nname = \"staff\"\nlabel = \"Hospital staff\"\n\
              [ferrosmart.upstream.oidc]\nissuer = {:?}\nclient_id = {UPSTREAM_CLIENT:?}\n\
              fhir_user_claim = \"fhir_user\"\n{assertion}{ASSURANCE}\
@@ -37,7 +46,7 @@ impl Two {
              upstreams = [\"staff\", \"patients\"]\n\
              [[client]]\nclient_id = \"staff-app\"\nclient_name = \"Staff App\"\ntoken_endpoint_auth_method = \"none\"\n\
              redirect_uris = [{REDIRECT:?}]\ngrant_types = [\"authorization_code\"]\n\
-             scope = [\"openid\", \"user/Observation.rs\"]\nupstreams = [\"staff\"]",
+             scope = [\"openid\", \"user/Observation.rs\"]\nupstreams = [\"staff\"]\n{interface}",
             secrecy::ExposeSecret::expose_secret(&database.url),
             staff.server.uri(),
             patients.server.uri(),
@@ -60,13 +69,18 @@ impl Two {
                 provider: staff,
                 store,
                 database,
-                ui: interface(&keys, SCOPE, RESOURCE),
+                ui,
                 _keys: keys,
                 settings,
                 clients,
             },
             patients,
         }
+    }
+
+    /// Starts the two providers and the server with the UI.
+    async fn start() -> Self {
+        Self::start_with(true).await
     }
 
     async fn stop(self) {
@@ -92,33 +106,97 @@ async fn answered(
     smart.get(&callback, Some(cookie)).await
 }
 
-/// Chooses `provider` on the chooser page of the browser's `cookie` and
-/// returns the upstream request it sends the browser to.
+/// Follows the browser with `cookie` from the authorization endpoint's
+/// `/login` to the UI, and returns the `login` challenge it carries there.
+async fn login_challenge(smart: &Smart, cookie: &str) -> String {
+    let (status, headers, page) = smart.get("/login", Some(cookie)).await;
+    assert_eq!(StatusCode::SEE_OTHER, status, "never the page: {page}");
+    let ui = location(&headers);
+    assert!(ui.as_str().starts_with(UI), "to the UI: {ui}");
+    param(&ui, "challenge").expect("a challenge")
+}
+
+/// Chooses `provider` as the UI on the `login` challenge of the browser's
+/// `cookie`, and returns the upstream request the return sends it to.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn choose(smart: &Smart, cookie: &str, provider: &str) -> Url {
-    let (status, _, page) = smart.get("/login", Some(cookie)).await;
-    assert_eq!(StatusCode::OK, status, "{page}");
-    let (status, headers, _) = smart
-        .post(
-            "/login",
-            &[("form_token", &form_token(&page)), ("provider", provider)],
-            Some(cookie),
+    let challenge = login_challenge(smart, cookie).await;
+    let ui = smart.token("ui", "system/interaction").await;
+    let (status, _, decided) = smart
+        .api(
+            &route(&challenge, "/login"),
+            Some(&ui),
+            Some(&json!({ "upstream": provider })),
         )
         .await;
+    assert_eq!(StatusCode::OK, status, "the choice is taken: {decided}");
+    let redirect_to = decided.get("redirect_to").expect("a redirect_to");
+    let (status, headers) = smart.back(redirect_to, Some(cookie)).await;
     assert_eq!(
         StatusCode::SEE_OTHER,
         status,
-        "the choice sends the browser on"
+        "the return sends the browser on"
     );
     location(&headers)
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_client_of_two_providers_shows_the_chooser_and_logs_in_at_the_chosen_one() {
     let two = Two::start().await;
     let smart = &two.smart;
     let (status, headers, _) = smart.get(&authorize_path(&[]), None).await;
     assert_eq!(StatusCode::SEE_OTHER, status);
     assert_eq!(format!("{ISSUER}/login"), location(&headers).as_str());
+    let cookie = set_cookie(&headers);
+    let challenge = login_challenge(smart, &cookie).await;
+    let shown = smart.shown(&challenge).await;
+    let labels: Vec<&Value> = shown["upstreams"]
+        .as_array()
+        .expect("the providers")
+        .iter()
+        .map(|upstream| &upstream["label"])
+        .collect();
+    assert!(
+        labels.contains(&&json!("Hospital staff")) && labels.contains(&&json!("Patients")),
+        "{shown}"
+    );
+    let ui = smart.token("ui", "system/interaction").await;
+    let (status, _, decided) = smart
+        .api(
+            &route(&challenge, "/login"),
+            Some(&ui),
+            Some(&json!({ "upstream": "patients" })),
+        )
+        .await;
+    assert_eq!(StatusCode::OK, status, "{decided}");
+    let redirect_to = decided.get("redirect_to").expect("a redirect_to");
+    let (_, headers) = smart.back(redirect_to, Some(&cookie)).await;
+    let upstream = location(&headers);
+    assert!(
+        upstream.as_str().starts_with(&two.patients.server.uri()),
+        "the browser goes to the chosen provider: {upstream}"
+    );
+    let (status, headers, page) = answered(smart, &two.patients, &upstream, &cookie).await;
+    assert_eq!(StatusCode::SEE_OTHER, status, "{page}");
+    assert_eq!("/consent", location(&headers).path());
+    let (status, _, _) = smart.api(&route(&challenge, ""), Some(&ui), None).await;
+    assert_eq!(StatusCode::NOT_FOUND, status, "the provider is chosen once");
+    two.stop().await;
+}
+
+// TODO(#1291): the chooser page goes with the pages, and this case with it.
+#[tokio::test]
+async fn the_chooser_page_may_send_the_browser_on_to_either_provider() {
+    let two = Two::start_with(false).await;
+    let smart = &two.smart;
+    let (_, headers, _) = smart.get(&authorize_path(&[]), None).await;
     let cookie = set_cookie(&headers);
     let (status, headers, page) = smart.get("/login", Some(&cookie)).await;
     assert_eq!(StatusCode::OK, status, "{page}");
@@ -135,16 +213,6 @@ async fn a_client_of_two_providers_shows_the_chooser_and_logs_in_at_the_chosen_o
             && policy.contains(&smart.provider.server.uri()),
         "the choice may go on to either provider: {policy}"
     );
-    let upstream = choose(smart, &cookie, "patients").await;
-    assert!(
-        upstream.as_str().starts_with(&two.patients.server.uri()),
-        "the browser goes to the chosen provider: {upstream}"
-    );
-    let (status, headers, page) = answered(smart, &two.patients, &upstream, &cookie).await;
-    assert_eq!(StatusCode::SEE_OTHER, status, "{page}");
-    assert_eq!("/consent", location(&headers).path());
-    let (status, _, _) = smart.get("/login", Some(&cookie)).await;
-    assert_eq!(StatusCode::NOT_FOUND, status, "the provider is chosen once");
     two.stop().await;
 }
 
@@ -172,20 +240,34 @@ async fn a_client_of_one_provider_goes_straight_to_it() {
 }
 
 #[tokio::test]
-async fn a_choice_the_client_does_not_allow_or_with_another_form_token_is_refused() {
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn a_choice_the_client_does_not_allow_or_on_another_challenge_is_refused() {
     let two = Two::start().await;
     let smart = &two.smart;
     let (_, headers, _) = smart.get(&authorize_path(&[]), None).await;
     let cookie = set_cookie(&headers);
-    let (_, _, page) = smart.get("/login", Some(&cookie)).await;
-    let token = form_token(&page);
-    for form in [
-        [("form_token", token.as_str()), ("provider", "unknown")],
-        [("form_token", "synthetic-forged"), ("provider", "patients")],
+    let challenge = login_challenge(smart, &cookie).await;
+    let ui = smart.token("ui", "system/interaction").await;
+    for (on, provider, refused) in [
+        (challenge.as_str(), "unknown", StatusCode::BAD_REQUEST),
+        ("synthetic-forged", "patients", StatusCode::NOT_FOUND),
     ] {
-        let (status, headers, _) = smart.post("/login", &form, Some(&cookie)).await;
-        assert_eq!(StatusCode::BAD_REQUEST, status, "{form:?}");
-        assert!(headers.get(header::LOCATION).is_none(), "{form:?}");
+        let (status, _, answer) = smart
+            .api(
+                &route(on, "/login"),
+                Some(&ui),
+                Some(&json!({ "upstream": provider })),
+            )
+            .await;
+        assert_eq!(refused, status, "{provider}: {answer}");
+        assert_eq!(
+            Value::Null,
+            answer["redirect_to"],
+            "never sent on: {answer}"
+        );
     }
     two.stop().await;
 }
@@ -296,30 +378,15 @@ async fn online_at_patients(two: &Two) -> Value {
     let (_, headers, _) = smart.get(&authorize_path(&[("scope", scope)]), None).await;
     let cookie = set_cookie(&headers);
     let upstream = choose(smart, &cookie, "patients").await;
-    answered(smart, &two.patients, &upstream, &cookie).await;
-    let (_, _, page) = smart.get("/consent", Some(&cookie)).await;
-    let (_, headers, _) = smart
-        .post(
-            "/consent",
-            &[
-                ("form_token", form_token(&page).as_str()),
-                ("decision", "approve"),
-                ("scope", "user/Observation.rs"),
-            ],
-            Some(&cookie),
+    let (_, headers, _) = answered(smart, &two.patients, &upstream, &cookie).await;
+    let challenge = smart.challenged(&cookie, &location(&headers)).await;
+    let back = smart
+        .accept(
+            (&cookie, &challenge),
+            &json!({ "scope": "user/Observation.rs" }),
         )
         .await;
-    let code = param(&location(&headers), "code").expect("a code");
-    let exchange = [
-        ("grant_type", "authorization_code"),
-        ("code", code.as_str()),
-        ("redirect_uri", REDIRECT),
-        ("code_verifier", VERIFIER),
-        ("client_id", "app"),
-    ];
-    let (status, _, body) = smart.post("/token", &exchange, None).await;
-    assert_eq!(StatusCode::OK, status, "{body}");
-    serde_json::from_str(&body).expect("JSON")
+    smart.redeem(&back).await
 }
 
 #[tokio::test]

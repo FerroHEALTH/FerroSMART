@@ -19,14 +19,12 @@ const LOOPBACK: &str = "http://127.0.0.1:8400/callback";
 /// for what a patient's launch asks, and registers `REDIRECT`, [`CUSTOM`]
 /// and [`LOOPBACK`].
 async fn start_first_party() -> Smart {
-    Smart::start_redirecting(
-        "[\"authorization_code\"]",
-        "[\"openid\", \"fhirUser\", \"user/Observation.rs\"]\n\
-         \
-         first_party = true",
-        "[\"user/Observation.rs\"]",
-        &[REDIRECT, CUSTOM, LOOPBACK],
-    )
+    Smart::serving(Over {
+        ceiling: "[\"openid\", \"fhirUser\", \"user/Observation.rs\"]\n\
+                  first_party = true",
+        redirects: &[REDIRECT, CUSTOM, LOOPBACK],
+        ..Over::default()
+    })
     .await
 }
 
@@ -34,26 +32,13 @@ async fn start_first_party() -> Smart {
 /// patient, and returns the cookie and where the callback sends the browser.
 pub(super) async fn login(smart: &Smart, redirect: &str, scope: &str) -> (String, Url) {
     let path = authorize_path(&[("redirect_uri", redirect), ("scope", scope)]);
-    let (status, headers, body) = smart.get(&path, None).await;
-    assert_eq!(StatusCode::SEE_OTHER, status, "on to the provider: {body}");
-    let upstream = location(&headers);
-    let cookie = set_cookie(&headers);
     smart
-        .provider
-        .answer_as(
-            &param(&upstream, "nonce").expect("a nonce"),
+        .login_through(
+            &path,
             &["clinician"],
-            "synthetic-person",
-            "Patient/synthetic-2",
+            ("synthetic-person", "Patient/synthetic-2"),
         )
-        .await;
-    let callback = format!(
-        "/callback?code=a&state={}",
-        param(&upstream, "state").expect("a state")
-    );
-    let (status, headers, _) = smart.get(&callback, Some(&cookie)).await;
-    assert_eq!(StatusCode::SEE_OTHER, status, "the login returns");
-    (cookie, location(&headers))
+        .await
 }
 
 #[tokio::test]
@@ -85,6 +70,8 @@ async fn a_first_party_public_app_with_a_loopback_redirect_shows_the_page() {
 
 #[tokio::test]
 async fn a_remembered_consent_of_a_custom_scheme_app_shows_the_page_with_the_decision_ticked() {
+    // TODO(#1326): the consent challenge names the remembered scopes, and the
+    // case moves onto the UI.
     let smart = Smart::start_redirecting(
         "[\"authorization_code\"]",
         "[\"openid\", \"fhirUser\", \"user/Observation.rs\"]",

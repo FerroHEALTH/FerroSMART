@@ -5,8 +5,8 @@
 //! the patient's identifier as the signed-in person, and its `ehrId` in the
 //! launch context (SMART on openEHR draft, Context Selection).
 
-use super::interaction::route;
 use super::*;
+use crate::interface::route;
 
 /// The patient's identifier in the deployment's subject namespace.
 pub(super) const SUBJECT: &str = "ins01";

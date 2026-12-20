@@ -11,7 +11,6 @@ use aws_lc_rs::rand::SystemRandom;
 use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair};
 use axum::Router;
 use axum::body::Body;
-use ferrohealth_smart::client::assertion::AssertionKey;
 use ferrosmart::authorize::COOKIE;
 use ferrosmart::authorize::consent::{FhirUser, offer};
 use ferrosmart::clients::{AuthMethod, ClientMetadata, GrantType, Material, resolve};
@@ -27,7 +26,7 @@ use tower::ServiceExt as _;
 use url::Url;
 use wiremock::{Mock, MockServer, ResponseTemplate, matchers};
 
-use self::interaction::route;
+use crate::interface::{UI, route};
 use crate::support::{
     ASSURANCE, Database, Keys, RESOURCE, SUBSTANTIAL_ACR, audit, bases, commit, config, events,
     from_client, iua_71, records,
@@ -50,13 +49,6 @@ pub(crate) const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
 pub(crate) const CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 /// The scope a request asks for unless a case names another.
 const SCOPE: &str = "openid fhirUser user/Observation.rs";
-/// Where the external UI answers.
-const UI: &str = "https://ui.example.org/consent";
-/// FerroSMART's token endpoint, the audience of a client assertion.
-const TOKEN_URL: &str = "https://smart.example.org/token";
-/// The `[ferrosmart.interaction]` table of a server with the UI.
-const INTERACTION: &str = "[ferrosmart.interaction]\nurl = \"https://ui.example.org/consent\"\n\
-                           client_id = \"ui\"\n";
 
 /// The stub upstream provider and its signing key.
 pub(crate) struct Provider {
@@ -397,7 +389,7 @@ impl Smart {
             ..
         } = over;
         let (interaction, interface) = if interacting {
-            (INTERACTION, ui_clients(&ui.key, resource))
+            (crate::interface::INTERACTION, ui.ui.clients(resource))
         } else {
             ("", String::new())
         };
@@ -439,36 +431,8 @@ impl Smart {
 
     /// Returns an access token for FerroSMART itself that `client` holds
     /// with `scope`, from the client credentials grant.
-    #[expect(
-        clippy::disallowed_types,
-        reason = "the test's fixtures and wire assertions are JSON"
-    )]
     async fn token(&self, client: &str, scope: &str) -> String {
-        let now = jiff::Timestamp::now().as_second();
-        let mut jti = [0_u8; 16];
-        aws_lc_rs::rand::fill(&mut jti).expect("random");
-        let claims = json!({
-            "iss": client, "sub": client, "aud": TOKEN_URL, "exp": now + 120,
-            "jti": ferrosmart::authorize::sha256(&format!("{jti:?}")),
-        });
-        let assertion = self.ui.key.sign("JWT", &claims).expect("signs");
-        let form = [
-            ("grant_type", "client_credentials"),
-            ("scope", scope),
-            ("resource", ISSUER),
-            (
-                "client_assertion_type",
-                "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
-            ),
-            ("client_assertion", assertion.as_str()),
-        ];
-        let (status, _, body) = self.post("/token", &form, None).await;
-        assert_eq!(StatusCode::OK, status, "{body}");
-        let body: Value = serde_json::from_str(&body).expect("JSON");
-        body.get("access_token")
-            .and_then(Value::as_str)
-            .expect("a token")
-            .to_owned()
+        self.ui.ui.token(&self.app, client, scope).await
     }
 
     /// Calls the interaction API at `path` with `token`, posting `body` when
@@ -483,24 +447,7 @@ impl Smart {
         token: Option<&str>,
         body: Option<&Value>,
     ) -> (StatusCode, http::HeaderMap, Value) {
-        let mut request = if body.is_some() || path.ends_with("/reject") {
-            Request::post(path)
-        } else {
-            Request::get(path)
-        };
-        if let Some(token) = token {
-            request = request.header(header::AUTHORIZATION, format!("Bearer {token}"));
-        }
-        let request = match body {
-            Some(body) => request
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(body.to_string())),
-            None => request.body(Body::empty()),
-        }
-        .expect("a request");
-        let (status, headers, text) = self.send(request).await;
-        let value = serde_json::from_str(&text).unwrap_or(Value::Null);
-        (status, headers, value)
+        crate::interface::call(&self.app, path, token, body).await
     }
 
     /// Runs a request with `overrides` past the login and returns the
@@ -531,7 +478,20 @@ impl Smart {
             ("aud", self.ui.aud.as_str()),
         ];
         asked.extend_from_slice(overrides);
-        let (status, headers, body) = self.get(&authorize_path(&asked), None).await;
+        self.login_through(&authorize_path(&asked), roles, (subject, fhir_user))
+            .await
+    }
+
+    /// Runs the authorization request at `path` past the login of the person
+    /// whose upstream `sub` and `fhirUser` are `person`, holding `roles`, and
+    /// returns the cookie and where the callback sends the browser.
+    async fn login_through(
+        &self,
+        path: &str,
+        roles: &[&str],
+        (subject, fhir_user): (&str, &str),
+    ) -> (String, Url) {
+        let (status, headers, body) = self.get(path, None).await;
         assert_eq!(StatusCode::SEE_OTHER, status, "{body}");
         let upstream = location(&headers);
         let cookie = set_cookie(&headers);
@@ -575,22 +535,7 @@ impl Smart {
     /// consent step or the picker, which hands it to the UI, and returns the
     /// challenge it carries there.
     async fn challenged(&self, cookie: &str, back: &Url) -> String {
-        assert!(
-            ["/consent", "/picker"].contains(&back.path()),
-            "on to the consent step or the picker: {back}"
-        );
-        let (status, headers, page) = self.get(back.path(), Some(cookie)).await;
-        assert_eq!(StatusCode::SEE_OTHER, status, "never the page: {page}");
-        let ui = location(&headers);
-        assert!(ui.as_str().starts_with(UI), "to the UI: {ui}");
-        assert_eq!(
-            Some("no-referrer"),
-            headers
-                .get(header::REFERRER_POLICY)
-                .and_then(|value| value.to_str().ok()),
-            "the challenge leaves in no Referer"
-        );
-        param(&ui, "challenge").expect("a challenge")
+        crate::interface::challenged(&self.app, cookie, back).await
     }
 
     /// Returns what the UI reads of `challenge`.
@@ -599,10 +544,7 @@ impl Smart {
         reason = "the test's fixtures and wire assertions are JSON"
     )]
     async fn shown(&self, challenge: &str) -> Value {
-        let ui = self.token("ui", "system/interaction").await;
-        let (status, _, shown) = self.api(&route(challenge, ""), Some(&ui), None).await;
-        assert_eq!(StatusCode::OK, status, "{shown}");
-        shown
+        self.ui.ui.shown(&self.app, challenge).await
     }
 
     /// Accepts `challenge` with `body` as the UI and follows the browser
@@ -611,30 +553,14 @@ impl Smart {
         clippy::disallowed_types,
         reason = "the test's fixtures and wire assertions are JSON"
     )]
-    async fn accept(&self, (cookie, challenge): (&str, &str), body: &Value) -> Url {
-        let ui = self.token("ui", "system/interaction").await;
-        let (status, _, decided) = self
-            .api(&route(challenge, "/accept"), Some(&ui), Some(body))
-            .await;
-        assert_eq!(StatusCode::OK, status, "{decided}");
-        let redirect_to = decided.get("redirect_to").expect("a redirect_to");
-        let (status, headers) = self.back(redirect_to, Some(cookie)).await;
-        assert_eq!(StatusCode::SEE_OTHER, status, "back to the app");
-        location(&headers)
+    async fn accept(&self, held: (&str, &str), body: &Value) -> Url {
+        self.ui.ui.decide(&self.app, held, Some(body)).await
     }
 
     /// Rejects `challenge` as the UI and follows the browser back with
     /// `cookie`, returning where it lands.
-    async fn reject(&self, (cookie, challenge): (&str, &str)) -> Url {
-        let ui = self.token("ui", "system/interaction").await;
-        let (status, _, decided) = self
-            .api(&route(challenge, "/reject"), Some(&ui), None)
-            .await;
-        assert_eq!(StatusCode::OK, status, "{decided}");
-        let redirect_to = decided.get("redirect_to").expect("a redirect_to");
-        let (status, headers) = self.back(redirect_to, Some(cookie)).await;
-        assert_eq!(StatusCode::SEE_OTHER, status, "back to the app");
-        location(&headers)
+    async fn reject(&self, held: (&str, &str)) -> Url {
+        self.ui.ui.decide(&self.app, held, None).await
     }
 
     /// Redeems the code the app's redirect `back` carries and returns the
@@ -667,34 +593,12 @@ impl Smart {
         redirect_to: &Value,
         cookie: Option<&str>,
     ) -> (StatusCode, http::HeaderMap) {
-        let url = Url::parse(redirect_to.as_str().expect("a redirect_to")).expect("a URL");
-        assert_eq!("/interaction/return", url.path(), "the return route");
-        let path = format!("{}?{}", url.path(), url.query().unwrap_or_default());
-        let (status, headers, _) = self.get(&path, cookie).await;
-        (status, headers)
+        crate::interface::back(&self.app, redirect_to, cookie).await
     }
 
     /// Sends `request` and returns the status, the headers and the body.
     async fn send(&self, request: Request<Body>) -> (StatusCode, http::HeaderMap, String) {
-        let response = self
-            .app
-            .clone()
-            .oneshot(from_client(request))
-            .await
-            .expect("an answer");
-        let status = response.status();
-        let headers = response.headers().clone();
-        let bytes = response
-            .into_body()
-            .collect()
-            .await
-            .expect("the body")
-            .to_bytes();
-        (
-            status,
-            headers,
-            String::from_utf8_lossy(&bytes).into_owned(),
-        )
+        crate::interface::send(&self.app, request).await
     }
 
     /// Gets `path` with the request cookie `cookie`, if any.
@@ -783,49 +687,22 @@ fn authorize_path(overrides: &[(&str, &str)]) -> String {
 /// What a server's UI calls with and a request asks for unless a case
 /// names otherwise.
 struct Interface {
-    /// The key the UI's clients `ui` and `other` sign their assertions with.
-    key: AssertionKey,
+    /// The UI's clients and their key.
+    ui: crate::interface::Ui,
     /// The scope a request asks for.
     scope: String,
     /// The resource server a request is for.
     aud: String,
 }
 
-/// Returns a fresh key for the UI's clients, its PEM written beside `keys`,
-/// with the `scope` and the `aud` a request asks for.
+/// Returns the UI with a fresh key written beside `keys`, with the `scope`
+/// and the `aud` a request asks for.
 fn interface(keys: &Keys, scope: &str, aud: &str) -> Box<Interface> {
-    let pem = std::fs::read(crate::support::ec_key(keys.dir.path(), "ui.pem")).expect("the key");
-    let key = AssertionKey::from_pem(
-        &pem,
-        Some(ferrohealth_smart::jws::algorithm::Algorithm::Es384),
-        Some(String::from("ui-1")),
-    )
-    .expect("a client key");
     Box::new(Interface {
-        key,
+        ui: crate::interface::Ui::new(keys),
         scope: scope.to_owned(),
         aud: aud.to_owned(),
     })
-}
-
-/// Returns the `[[client]]` tables of the UI's client `ui` and a second
-/// client `other` whose ceiling also lists `system/interaction`, both
-/// signing with `key` and reaching every base `resource` configures.
-#[expect(
-    clippy::disallowed_types,
-    reason = "the test's fixtures and wire assertions are JSON"
-)]
-fn ui_clients(key: &AssertionKey, resource: &str) -> String {
-    let set = crate::support::inline(&json!({ "keys": [key.public_jwk()] }));
-    let listing = crate::support::resources_of(resource);
-    format!(
-        "[[client]]\nclient_id = \"ui\"\ntoken_endpoint_auth_method = \"private_key_jwt\"\n\
-         jwks = {set}\n{listing}scope = [\"system/interaction\"]\n\
-         grant_types = [\"client_credentials\"]\n\
-         [[client]]\nclient_id = \"other\"\ntoken_endpoint_auth_method = \"private_key_jwt\"\n\
-         jwks = {set}\n{listing}scope = [\"system/interaction\", \"system/introspect\"]\n\
-         grant_types = [\"client_credentials\"]\n"
-    )
 }
 
 /// Returns the scopes the consent challenge `shown` offers.
