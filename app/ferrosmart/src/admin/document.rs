@@ -22,7 +22,7 @@ use crate::clients::{
     AuthMethod, Client, ClientKeys, ClientKind, ClientMetadata, GrantType, Material,
     TlsSubjectFields,
 };
-use crate::store::admin::Registered;
+use crate::store::admin::{Listed, Registered};
 
 /// A client as an administrator sends it: a JSON object alone, never the
 /// positional array serde would also read a struct from.
@@ -446,6 +446,32 @@ impl<'a> From<&'a Registered> for ClientView<'a> {
             id_token_signed_response_alg: client.id_token_signed_response_alg.name(),
             registered_by: registered.by.as_str(),
             disabled_at: registered.disabled_at.map(instant),
+        }
+    }
+}
+
+/// A client as `GET /admin/clients` lists it: its document, how many live
+/// grants it holds, and when it was registered and last changed.
+#[derive(Debug, Serialize)]
+pub struct ListedView<'a> {
+    /// The client's document.
+    #[serde(flatten)]
+    client: ClientView<'a>,
+    /// Its grants that still hold a live token.
+    live_grants: i64,
+    /// When it was registered, an RFC 3339 instant.
+    registered_at: String,
+    /// When its registration last changed, an RFC 3339 instant.
+    changed_at: String,
+}
+
+impl<'a> From<&'a Listed> for ListedView<'a> {
+    fn from(listed: &'a Listed) -> Self {
+        Self {
+            client: ClientView::from(&listed.registered),
+            live_grants: listed.live_grants,
+            registered_at: instant(listed.registered.added_at),
+            changed_at: instant(listed.registered.changed_at),
         }
     }
 }

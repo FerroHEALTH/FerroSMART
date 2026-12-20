@@ -8,23 +8,22 @@
 //! the event, the outcome and the app, and paged by position. FerroSMART
 //! records every read. No specification governs the pages: our own design.
 
+use http::Method;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use serde::Serialize;
 
-use crate::admin::{Admin, AdminError};
+use crate::admin::Admin;
 use crate::config::Site;
-use crate::http::handlers::overview::refused;
+use crate::http::handlers::overview::{found, refused};
+use crate::http::paging::Paging;
 use crate::preferences::Preferences;
 use crate::views::audit::{
     AppChoice, AuditEntry, AuditEventShown, AuditPage, AuditRecord, Clients,
 };
 use crate::views::operator::SignedIn;
-
-/// The page sizes the trail offers, as the table's pager names them.
-const SIZES: [u64; 3] = [25, 50, 100];
 
 /// The `AuditEvent.outcome` codes (FHIR R4, the `AuditEventOutcome` value set).
 const OUTCOMES: [&str; 4] = ["0", "4", "8", "12"];
@@ -58,8 +57,8 @@ pub struct Filters {
     event: Option<String>,
     outcome: Option<String>,
     client: Option<String>,
-    page: u64,
-    size: u64,
+    #[serde(flatten)]
+    paging: Paging,
 }
 
 /// A value the browser sent, an empty one read as none.
@@ -86,12 +85,7 @@ impl Filters {
             (None, None) => (None, None),
         };
         laravel::abort_if(from > to, 422)?;
-        let number = |text: Option<String>, default: u64| -> laravel::Result<u64> {
-            given(text).map_or(Ok(default), |text| text.parse::<u64>().ok().or_abort(422))
-        };
-        let page = number(query.page, 1)?;
-        let size = number(query.size, SIZES[0])?;
-        laravel::abort_if(page == 0 || !SIZES.contains(&size), 422)?;
+        let paging = Paging::read(query.page, query.size)?;
         let outcome = given(query.outcome);
         laravel::abort_if(
             outcome
@@ -105,8 +99,7 @@ impl Filters {
             event: given(query.event),
             outcome,
             client: given(query.client),
-            page,
-            size,
+            paging,
         })
     }
 
@@ -127,14 +120,8 @@ impl Filters {
         let day =
             |text: &Option<String>| text.as_deref().and_then(|text| text.parse::<Date>().ok());
         let mut asked = vec![
-            ("_count", self.size.to_string()),
-            (
-                "_offset",
-                self.page
-                    .saturating_sub(1)
-                    .saturating_mul(self.size)
-                    .to_string(),
-            ),
+            ("_count", self.paging.size().to_string()),
+            ("_offset", self.paging.offset().to_string()),
         ];
         if let Some(from) = day(&self.from) {
             asked.push(("since", instant(from)?));
@@ -193,8 +180,8 @@ pub async fn index(
         .map(|(name, value)| (*name, value.as_str()))
         .collect();
     let (trail, clients) = tokio::join!(
-        admin.read::<AuditPage>(&token, &["audit"], &pairs),
-        admin.read::<Clients>(&token, &["clients"], &[]),
+        admin.call::<AuditPage>(&token, Method::GET, &["audit"], &pairs),
+        admin.call::<Clients>(&token, Method::GET, &["clients"], &[]),
     );
     let trail = trail.map_err(|error| refused(&error))?;
     // NOTE: our own design: the App filter is a help, so a failed read of the apps leaves it
@@ -223,16 +210,11 @@ pub async fn show(
     Params(id): Params<u64>,
 ) -> laravel::Result<Response> {
     let id = id.to_string();
-    let record = match admin
-        .read::<AuditRecord>(&token, &["audit", &id], &[])
-        .await
-    {
-        Ok(record) => record,
-        Err(AdminError::Refused { status }) if status == StatusCode::NOT_FOUND => {
-            laravel::abort!(404)
-        }
-        Err(error) => return Err(refused(&error)),
-    };
+    let record = found(
+        admin
+            .call::<AuditRecord>(&token, Method::GET, &["audit", &id], &[])
+            .await,
+    )?;
     let event = AuditEventShown::from(record);
     Ok(inertia::render("Audit/Event", props! { event => event }).into_response())
 }

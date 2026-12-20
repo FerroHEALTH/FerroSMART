@@ -79,9 +79,10 @@ picker, connected apps, the logout confirmation, the signed-out and stayed
 pages and the error pages. Every deployment runs it beside FerroSMART,
 which draws no screen of its own. The same application is the operator
 console: an operator signs in at FerroSMART with `user/admin` and reads the
-overview of sign-ins, grants, tokens, identity providers and signing keys
-and the audit trail from the admin API (13.27). Its pages for apps, people
-and policy are planned.
+overview of sign-ins, grants, tokens, identity providers and signing keys,
+the audit trail and the registered apps from the admin API (13.27), and
+disables, enables and issues a new secret to an app there. Its pages to
+register and edit apps, and for people and policy, are planned.
 
 #### Identity providers
 

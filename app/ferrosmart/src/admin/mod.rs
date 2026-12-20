@@ -45,7 +45,7 @@ use crate::store::admin::Registered;
 use crate::store::subjects::GrantsOf;
 use crate::store::{StoreError, Transaction};
 
-use document::{ClientDocument, ClientView};
+use document::{ClientDocument, ClientView, ListedView};
 use openapi::Operation;
 
 /// The registry.
@@ -610,10 +610,12 @@ fn check_names(state: &AppState, client: &Client) -> Result<(), AdminError> {
 /// our own design.
 pub const DOCUMENT_LIMIT: usize = 64 * 1024;
 
-/// `GET /admin/clients`: every registered client, disabled ones included.
+/// `GET /admin/clients`: every registered client, disabled ones included,
+/// each with how many live grants it holds and when it was registered and
+/// last changed.
 async fn list(State(state): State<Arc<AppState>>) -> Result<Response, AdminError> {
-    let registered = state.store().registered().await?;
-    let clients: Vec<ClientView<'_>> = registered.iter().map(ClientView::from).collect();
+    let listed = state.store().listed().await?;
+    let clients: Vec<ListedView<'_>> = listed.iter().map(ListedView::from).collect();
     Ok(no_store(
         Json(json!({ "clients": clients })).into_response(),
     ))

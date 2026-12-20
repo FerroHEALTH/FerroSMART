@@ -2328,6 +2328,21 @@
             "type": "string",
             "format": "date-time",
             "description": "When the client was disabled; absent while enabled."
+          },
+          "live_grants": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many of the client's grants still hold a live token. `GET /admin/clients` alone answers it."
+          },
+          "registered_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the client was registered. `GET /admin/clients` alone answers it."
+          },
+          "changed_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the client's registration last changed. `GET /admin/clients` alone answers it."
           }
         },
         "additionalProperties": false
