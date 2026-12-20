@@ -146,8 +146,9 @@ impl PatientShown {
 #[derive(Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct SealedIdentifier {
-    /// Its last characters, the rest masked.
-    pub masked: String,
+    /// Its last characters, which the browser draws after the mask; empty
+    /// for a short identifier.
+    pub last: String,
     /// The identifier and its challenge, encrypted (AES-256-GCM).
     pub sealed: String,
 }
@@ -179,7 +180,7 @@ impl SealedIdentifier {
             identifier: identifier.to_owned(),
         })?;
         Ok(Self {
-            masked: masked(identifier),
+            last: last(identifier),
             sealed,
         })
     }
@@ -196,19 +197,18 @@ impl SealedIdentifier {
     }
 }
 
-/// `identifier` with all but its last characters masked.
-fn masked(identifier: &str) -> String {
+/// The last characters of `identifier` that stay visible.
+fn last(identifier: &str) -> String {
     let chars: Vec<char> = identifier.chars().collect();
     // NOTE: our own design: a short identifier is masked whole, so the mask never shows
     // most of it.
     if chars.len() <= VISIBLE * 2 {
-        return "••••".to_owned();
+        return String::new();
     }
-    let shown: String = chars
+    chars
         .iter()
         .skip(chars.len().saturating_sub(VISIBLE))
-        .collect();
-    format!("•••• {shown}")
+        .collect()
 }
 
 /// An encounter as the picker names it.
@@ -248,11 +248,11 @@ mod tests {
 
     #[test]
     fn a_long_identifier_shows_its_last_three_characters() {
-        assert_eq!(masked("400-118-77"), "•••• -77");
+        assert_eq!(last("400-118-77"), "-77");
     }
 
     #[test]
     fn a_short_identifier_is_masked_whole() {
-        assert_eq!(masked("4001"), "••••");
+        assert_eq!(last("4001"), "");
     }
 }

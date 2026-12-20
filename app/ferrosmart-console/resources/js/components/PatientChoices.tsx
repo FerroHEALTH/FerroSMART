@@ -87,7 +87,7 @@ export function PatientChoices({
                         {patient.identifier ? (
                             <ItemActions>
                                 <MaskedIdentifier
-                                    masked={patient.identifier.masked}
+                                    last={patient.identifier.last}
                                     label={t.identifierOf(shown.name)}
                                     reveal={async () => {
                                         const answer = await lookup<{ value: string }>('/interaction/reveal', {
