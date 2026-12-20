@@ -2669,7 +2669,7 @@ repositories over a new one. It ships as its own OCI image and the family's
 release artefacts (signed, with SLSA provenance and an SBOM), on its own
 version line beside the library crates: the tag `ferrosmart-vX.Y.Z`, the
 images `ghcr.io/ferrohealth/ferrosmart` and `ghcr.io/ferrohealth/ferrosmart-console`
-(its pages, 13.34) on distroless static, and the
+(its pages, 13.34) on distroless static and distroless Node.js, and the
 `compose.yaml` quickstart beside PostgreSQL (`docs/release.md`, The
 FerroSMART release). It is licensed BUSL-1.1, like the
 rest of the family's hand-written code. The repository carries the
@@ -3404,7 +3404,13 @@ specification governs.
     client credentials request, a refresh, a code redemption or a launch
     registration naming any other base is refused `invalid_target`
     (`rfc8707 §2`: "The requested resource is invalid, missing, unknown,
-    or malformed"). FerroSMART's own issuer stays a target of its own
+    or malformed"). A named base is compared with the configured ones as a
+    URL after the normalizations of `rfc3986 §6.2.2` and `§6.2.3`, so
+    `https://ehr.example.org` and `https://ehr.example.org/` name one base,
+    as the `url` crate a client library parses it with writes it; the
+    token's `aud` is the base as the `[[ferrosmart.resource]]` table
+    spells it, which the resource server's own audience setting repeats
+    (#1272). FerroSMART's own issuer stays a target of its own
     `system/` scopes for every client (item 8, 13.27). The list is read
     from the store on every request, so a base the admin API takes off it
     is refused from the next request. A client that lists none reaches no
@@ -3864,7 +3870,7 @@ test reads the user's resource from it.
 The suite drives a browser through the authorization page, so the lane
 runs the test provider with a scripted login.
 
-The lane is steps of CI's `nextest (core and axum)` job, so its result is
+The lane is CI's `lane (inferno)` job, so its result is
 part of the `conclusion` check; `scripts/inferno/lane.sh` runs it. Every
 party is the family's own, at the release `docs/VERSIONS.md` pins, on the
 runner's host network, with a development CA made for the run that signs
@@ -6004,6 +6010,20 @@ sequenceDiagram
   `Patient` is put in context as today and the challenge asks only the
   encounter. No specification governs the four rules: our own design
   (owner decisions on #827).
+- **The console's pages without script** (#1341). FerroSMART's own UI,
+  `app/ferrosmart-console`, renders every page on the server with Inertia
+  SSR (laravel-rust 0.4 `inertia.md`, Server-side rendering): the console
+  sends each page to the SSR server, `node bootstrap/ssr/app.js` on
+  `127.0.0.1:13714` beside it, and the browser receives the complete
+  HTML, which React then takes over. Each decision form carries its own
+  `method`, `action` and the session's CSRF token in `_token` (`csrf.md`,
+  Forms), and the console answers a plain form post as it answers an
+  Inertia visit, with a `303 See Other` for every redirect (`rfc9110
+  §15.4.4`; RFC 9700 §4.12). A browser that runs no script, such as a
+  locked-down workstation or the OpenID Foundation suite's, still signs in,
+  allows or denies with the choices the page starts from, and logs out.
+  A page the SSR server cannot render falls back to the browser. No
+  specification governs server rendering: our own design.
 
 The tests are `app/ferrosmart/tests/it/authorize/interaction.rs` and
 `interaction_step_up.rs`, the OpenAPI cases of `openapi.rs` and the

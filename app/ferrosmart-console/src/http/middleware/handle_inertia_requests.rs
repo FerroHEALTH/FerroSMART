@@ -36,6 +36,9 @@ impl inertia::Middleware for HandleInertiaRequests {
             notice => request.session().ok().and_then(|session| session.get::<String>(NOTICE)),
             requestId => request.id().map(str::to_owned),
             at => jiff::Timestamp::now().to_string(),
+            // NOTE: laravel-rust 0.4 csrf.md, "Forms": a form posted without script carries the
+            // token in `_token`; a request outside the `web` group has no session, so no token.
+            csrfToken => laravel::session::csrf_token().ok(),
         }))
     }
 

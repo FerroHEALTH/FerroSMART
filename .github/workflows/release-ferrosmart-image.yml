@@ -125,7 +125,7 @@ jobs:
             mkdir -p "dist/linux_${arch}"
             members=("$PACKAGE")
             if [ "$PACKAGE" = ferrosmart-console ]; then
-              members+=(public resources)
+              members+=(public resources bootstrap)
             fi
             tar -C "dist/linux_${arch}" -xzf "$tarball" "${members[@]}"
             test -x "dist/linux_${arch}/${PACKAGE}"

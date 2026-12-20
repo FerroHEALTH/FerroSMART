@@ -29,6 +29,7 @@ use serde_json::{Map, Value};
 
 use crate::clients::{Client, ClientKeys};
 use crate::config::assertion_issuer::AssertionIssuer;
+use crate::config::settings::{base_named, same_url};
 use crate::discovery::TOKEN_ROUTE;
 use crate::form::Params;
 use crate::server::AppState;
@@ -346,16 +347,13 @@ fn target<'a>(
         .collect();
     let base = match (named.first(), issuer.audiences.as_slice()) {
         (Some(first), _) => {
-            if named.iter().any(|other| other != first) {
+            if named.iter().any(|other| !same_url(other, first)) {
                 return Err(refused("the request names more than one target"));
             }
-            issuer
-                .audiences
-                .iter()
-                .find(|audience| audience == first)
+            base_named(&issuer.audiences, first)
                 .ok_or(refused("the target is not one of the issuer's audiences"))?
         }
-        (None, [only]) => only,
+        (None, [only]) => only.as_str(),
         (None, _) => return Err(refused("the request names no target")),
     };
     if !client.reaches(base) {

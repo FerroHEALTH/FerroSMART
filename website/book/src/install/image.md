@@ -35,19 +35,26 @@ SPDX build SBOM, and `compose.yaml`.
 
 The console, FerroSMART's pages, ships beside it as
 `ghcr.io/ferrohealth/ferrosmart-console` on the same version and tags. It
-is one static binary on the same distroless base, with the pages' bundle
-(`public/`) and the root view (`resources/views/`) under `/app`, and no Node
-runtime: the pages render in the browser.
+is one static binary on distroless Node.js, with the pages' bundle
+(`public/`), the root view (`resources/views/`) and the server-rendering
+bundle (`bootstrap/ssr/`) under `/app`. Run the image twice in one network
+namespace (one pod, or Compose's `network_mode`): once as the console, and
+once as its SSR server with the entrypoint `/nodejs/bin/node
+/app/bootstrap/ssr/app.js`, which listens on `127.0.0.1:13714` only. The
+console sends each page there to be rendered, so the browser receives the
+complete page and a browser that runs no script can still sign in, consent
+and log out. A page the SSR server cannot render is drawn in the browser.
 
 | Property | Value |
 |---|---|
-| Entrypoint | `/usr/local/bin/ferrosmart-console` |
+| Entrypoint | `/usr/local/bin/ferrosmart-console` (the SSR server: `/nodejs/bin/node /app/bootstrap/ssr/app.js`) |
 | Working directory | `/app` |
-| Listener | `0.0.0.0:3000` (`SERVER_HOST`, `SERVER_PORT`), plain HTTP |
+| Listener | `0.0.0.0:3000` (`SERVER_HOST`, `SERVER_PORT`), plain HTTP; the SSR server `127.0.0.1:13714` |
 | User | `65532:65532` |
-| Health check | `ferrosmart-console healthcheck` (`GET /up` on loopback) every 30 seconds, 15 seconds to start |
+| Health check | `ferrosmart-console healthcheck` (`GET /up` on loopback) every 30 seconds, 15 seconds to start; turn it off for the SSR server |
 
-The console reads `APP_ENV=production` and `APP_DEBUG=false` from the image;
+The console reads `APP_ENV=production`, `APP_DEBUG=false` and
+`INERTIA_SSR=true` from the image;
 the deployment sets `APP_KEY`, `APP_URL` and the file
 `FERROSMART_CONSOLE_CONFIG` names, with `FERROSMART_CONSOLE__<SECTION>__<KEY>`
 overrides. Each release attaches its tarballs as `ferrosmart-console-<version>-<target>.tar.gz`,

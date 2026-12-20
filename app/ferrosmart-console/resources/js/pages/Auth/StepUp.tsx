@@ -6,6 +6,7 @@ import { Form, Head } from '@inertiajs/react';
 import { ShieldAlertIcon } from 'lucide-react';
 import { useState } from 'react';
 
+import { CsrfField } from '@/components/CsrfField';
 import { Notice } from '@/components/Notice';
 import { useConsoleMessages } from '@/lang';
 import { useAuthFrame } from '@/lib/auth';
@@ -51,6 +52,7 @@ export default function StepUp({ stepUp }: Readonly<{ stepUp: StepUpProps }>) {
             <Form action="/interaction/login" method="post" className="flex flex-col gap-6">
                 {({ processing }) => (
                     <>
+                        <CsrfField />
                         <input type="hidden" name="challenge" value={stepUp.challenge} />
                         <ChoiceField
                             legend={t.legend}
@@ -72,6 +74,7 @@ export default function StepUp({ stepUp }: Readonly<{ stepUp: StepUpProps }>) {
             <Form action="/interaction/step-up" method="post">
                 {({ processing }) => (
                     <>
+                        <CsrfField />
                         <input type="hidden" name="challenge" value={stepUp.challenge} />
                         <Button type="submit" variant="outline" className="w-full" disabled={processing}>
                             {t.cancel}

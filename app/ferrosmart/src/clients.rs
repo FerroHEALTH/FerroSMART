@@ -365,7 +365,7 @@ impl Client {
     /// its `resources` list (RFC 8707 §2, `invalid_target` for any other).
     #[must_use]
     pub fn reaches(&self, base: &str) -> bool {
-        self.resources.iter().any(|listed| listed == base)
+        crate::config::settings::base_named(&self.resources, base).is_some()
     }
 }
 

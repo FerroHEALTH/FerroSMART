@@ -42,6 +42,7 @@ use serde_json::Value;
 use crate::audit::{Connected, Event, Happening, RecordFailure, happened};
 use crate::authorize::{AUTHORIZE_ROUTE, random, sha256};
 use crate::clients::{Client, GrantType};
+use crate::config::settings::base_named;
 use crate::form::Params;
 use crate::launch::context::Context;
 use crate::server::AppState;
@@ -401,13 +402,7 @@ async fn register(
     let app = app(state, &form).await.map_err(refused)?;
     let audience = form
         .get("resource")
-        .filter(|base| {
-            state
-                .settings()
-                .resources
-                .iter()
-                .any(|served| served == base)
-        })
+        .and_then(|named| base_named(&state.settings().resources, named))
         .ok_or_else(|| {
             refused(refusal(
                 "invalid_target",

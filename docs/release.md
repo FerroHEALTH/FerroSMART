@@ -230,10 +230,9 @@ differences:
   3. `build-binaries` (`release-ferrosmart-build.yml`, once per package
      and target): `cargo auditable build` for `x86_64` and `aarch64`, each
      for GNU and musl libc, on a native runner and with no cache. The
-     console's tarball also carries the pages: `npm ci` and `npm run build`
-     write `public/build/`, and the tarball holds `public/` and
-     `resources/views/` beside the binary, with no Node runtime and no SSR
-     bundle, since the pages render in the browser. Per package and target
+     console's tarball also carries the pages: `npm ci` and `npm run build:ssr`
+     write `public/build/` and the SSR bundle `bootstrap/ssr/`, and the tarball holds `public/`, `resources/views/`
+     and `bootstrap/` beside the binary. Per package and target
      the tarball, its `sha256sum`, a CycloneDX source SBOM and a syft SPDX
      build SBOM (over the binary, and for the console its
      `package-lock.json`), the SLSA provenance and both SBOMs attested through Sigstore, and
@@ -242,8 +241,9 @@ differences:
      (`release-ferrosmart-image.yml`, once per package): the package's two
      musl tarballs verified against the build lane's signer, staged for
      `docker/<package>/Dockerfile` (one static binary on
-     `gcr.io/distroless/static-debian13:nonroot`, pinned by index digest,
-     and for the console its pages under `/app`), pushed to
+     `gcr.io/distroless/static-debian13:nonroot`, and for the console on
+     `gcr.io/distroless/nodejs26-debian13:nonroot` with its pages and SSR
+     bundle under `/app`, each pinned by index digest), pushed to
      `ghcr.io/ferrohealth/<package>` for `linux/amd64` and `linux/arm64` by digest with no tag, with the provenance of the index
      and of each platform and an SBOM per platform pushed as OCI referrers.
   5. `vulnerability-record`: Trivy scans both images on both platforms and

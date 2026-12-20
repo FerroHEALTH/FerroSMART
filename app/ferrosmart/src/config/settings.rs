@@ -182,16 +182,17 @@ impl Settings {
         url
     }
 
-    /// Returns whether FerroSMART issues tokens for `base`: a configured
-    /// resource server or the patient index of one (`docs/architecture.md`
-    /// §13.32).
+    /// Returns the configured base FerroSMART issues tokens for that is the
+    /// URL `named`: a resource server or the patient index of one
+    /// (`docs/architecture.md` §13.32), in its configured spelling.
     #[must_use]
-    pub fn serves(&self, base: &str) -> bool {
-        self.resources.iter().any(|served| served == base)
-            || self
-                .patient_indexes
+    pub fn served(&self, named: &str) -> Option<&str> {
+        base_named(&self.resources, named).or_else(|| {
+            self.patient_indexes
                 .values()
-                .any(|index| index.base == base)
+                .map(|index| index.base.as_str())
+                .find(|base| same_url(base, named))
+        })
     }
 
     /// Returns the algorithm the access tokens for `audience` are signed
@@ -684,6 +685,26 @@ fn read_key(
     AssertionKey::from_pem(&pem, Some(algorithm), kid).map_err(|source| Error::Key { key, source })
 }
 
+/// Returns whether `a` and `b` are the same URL: equal as written, or equal
+/// once each is parsed and normalized, so `https://ehr.example.org`
+/// is `https://ehr.example.org/`.
+#[must_use]
+pub fn same_url(a: &str, b: &str) -> bool {
+    // NOTE: RFC 3986 §6.2.2 and §6.2.3, case, percent-encoding and an empty
+    // http or https path ("/") are normalized before URIs are compared.
+    a == b || matches!((Url::parse(a), Url::parse(b)), (Ok(a), Ok(b)) if a == b)
+}
+
+/// Returns the base of `bases` that is the URL `named` (see [`same_url`]),
+/// in the spelling `bases` holds it in.
+#[must_use]
+pub fn base_named<'a>(bases: &'a [String], named: &str) -> Option<&'a str> {
+    bases
+        .iter()
+        .map(String::as_str)
+        .find(|base| same_url(base, named))
+}
+
 /// Returns the base URLs `sections` configure: at least one, each an
 /// absolute `https` URL (a loopback host may be `http`) with no query and
 /// no fragment, none twice.
@@ -699,7 +720,7 @@ fn resources(sections: &[crate::config::ResourceSection]) -> Result<Vec<String>,
         // server"; the loopback exception is the one `issuer_url` makes.
         ferrohealth_smart::metadata::issuer_url(&section.base)
             .map_err(|source| Error::ResourceBase { source })?;
-        if bases.contains(&section.base) {
+        if base_named(&bases, &section.base).is_some() {
             return Err(Error::Resource {
                 rule: "a base is configured twice",
             });
