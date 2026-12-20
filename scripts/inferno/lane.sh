@@ -15,10 +15,12 @@
 #                                     the results and list the pending groups
 #
 # `run` expects, as the `lane (inferno)` job of ci.yml provides
-# them: a built `target/debug/ferrosmart`; the kit checked out at the
-# pinned commit in INFERNO_KIT; PostgreSQL at
-# LANE_PG (a superuser URL without a database); docker, openssl, psql, jq
-# xxd and curl; ports 4567, 6379, 8180, 8443, 9080, 9443 and 9543 free on
+# them: built `target/debug/ferrosmart` and `target/debug/ferrosmart-console`
+# with the console's pages and SSR bundle built (the console answers the
+# consent and the picker, scripts/idp/console.sh); the kit checked out at the pinned commit
+# in INFERNO_KIT; PostgreSQL at LANE_PG (a superuser URL without a
+# database); docker, openssl, psql, jq xxd and curl; ports 4567, 6379, 8081,
+# 8180, 8443, 9080, 9443 and 9543 free on
 # the loopback interface; and sudo for the three /etc/hosts names. It writes
 # its files and the logs to LANE_DIR.
 # shellcheck disable=SC2016 # every backtick in a pattern or a format is a Markdown code span, matched or written literally
@@ -26,6 +28,8 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 lane="$root/app/ferrosmart/inferno"
+# shellcheck source=scripts/idp/console.sh
+source "$root/scripts/idp/console.sh"
 versions="$root/docs/VERSIONS.md"
 
 # The image a row of docs/VERSIONS.md pins, by its item name.
@@ -266,8 +270,10 @@ run() {
     --set "ferrosmart.keys.private_key_files=$LANE_DIR/signing.pem"
     --set "ferrosmart.backend.keys.private_key_file=$LANE_DIR/backend.pem"
     --set "ferrosmart.upstream.0.oidc.private_key_jwt.keys.private_key_file=$LANE_DIR/assertion.pem"
-    --set "ferrosmart.database.url=$LANE_PG/ferrosmart")
+    --set "ferrosmart.database.url=$LANE_PG/ferrosmart" "${console_sets[@]}")
   mkdir -p "$LANE_DIR/clients"
+  console_client "$LANE_DIR"
+  cp "$LANE_DIR/console.json" "$LANE_DIR/clients/"
   jq --slurpfile set "$LANE_DIR/inferno-client.jwks.json" '.jwks = $set[0]' \
     "$lane/clients/inferno-backend-services.json" > "$LANE_DIR/clients/inferno-backend-services.json"
   cp "$lane/clients/inferno-standalone.json" "$LANE_DIR/clients/"
@@ -286,6 +292,7 @@ run() {
   cp "$lane/smart_stu2_2_expected.json" "$LANE_DIR/"
   SSL_CERT_FILE="$LANE_DIR/trust.pem" "${smart[@]}" serve > "$LANE_DIR/ferrosmart.log" 2>&1 &
   wait_for FerroSMART https://smart.localhost:8443/.well-known/smart-configuration
+  SSL_CERT_FILE="$LANE_DIR/trust.pem" console_start "$LANE_DIR" https://smart.localhost:8443
 
   # 4. FerroPIX, the PIXm Manager FerroBRIDGE asks for the patient's
   #    pseudonym (IHE PIXm 3.1.0 ITI-83), trusting FerroSMART's tokens. The
@@ -326,7 +333,9 @@ run() {
   # 6. The kit, in the Ruby image docs/VERSIONS.md pins, on the gems its
   #    Gemfile.lock locks, trusting the lane's CA beside the system roots.
   #    Group 4 introspects with the lane client's token; group 2's EHR
-  #    launches as the lane client (scripts/inferno/ehr-launch.sh).
+  #    launches as the lane client (scripts/inferno/ehr-launch.sh). jq is
+  #    installed for the person's part, which reads the console's page object
+  #    (scripts/idp/authorize.sh).
   printf 'Authorization: Bearer %s' "$(lane_token system/introspect https://smart.localhost:8443)" \
     > "$LANE_DIR/introspection-header.txt"
   docker run -d --name inferno-lane-redis --network host "$(pinned_image 'Redis test image')" > /dev/null
@@ -338,6 +347,7 @@ run() {
     --add-host smart.localhost:127.0.0.1 --add-host bridge.localhost:127.0.0.1 \
     "$(pinned_image 'Inferno runtime')" sh -c '
       cat /etc/ssl/certs/ca-certificates.crt /lane/ca.crt > /tmp/trust.pem &&
+      apt-get update -qq > /dev/null && apt-get install -y -qq --no-install-recommends jq > /dev/null &&
       bundle install --quiet && bundle exec inferno migrate &&
       { bundle exec sidekiq -r ./worker.rb > /tmp/worker.log 2>&1 & } &&
       exec bundle exec puma' > /dev/null
