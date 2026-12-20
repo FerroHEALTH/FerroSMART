@@ -118,7 +118,7 @@
               "optional": true,
               "match": "http://localhost:8081/error*",
               "commands": [
-
+                ["wait", "id", "app", 10, "(?s).+", "update-image-placeholder"]
               ]
             },
             {
@@ -162,7 +162,7 @@
               "optional": true,
               "match": "http://localhost:8081/error*",
               "commands": [
-
+                ["wait", "id", "app", 10, "(?s).+", "update-image-placeholder"]
               ]
             },
             {
@@ -206,7 +206,7 @@
               "optional": true,
               "match": "http://localhost:8081/error*",
               "commands": [
-
+                ["wait", "id", "app", 10, "(?s).+", "update-image-placeholder"]
               ]
             },
             {
