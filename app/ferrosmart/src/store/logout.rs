@@ -28,8 +28,6 @@ pub struct PendingLogout {
     pub redirect_uri: Option<String>,
     /// The client's `state`, sent back with the redirect.
     pub state: Option<String>,
-    /// The token the confirmation form carries.
-    pub form_token: String,
     /// The `state` sent to the upstream provider's end-session endpoint.
     pub upstream_state: String,
     /// The `[[ferrosmart.upstream]]` provider whose logout follows, when
@@ -55,7 +53,6 @@ fn read(row: &sqlx::postgres::PgRow) -> Result<PendingLogout, StoreError> {
         subject: row.try_get("subject")?,
         redirect_uri: row.try_get("redirect_uri")?,
         state: row.try_get("state")?,
-        form_token: row.try_get("form_token")?,
         upstream_state: row.try_get("upstream_state")?,
         upstream_provider: row.try_get("upstream_provider")?,
         expires_at: row.try_get("expires_at")?,
@@ -65,7 +62,7 @@ fn read(row: &sqlx::postgres::PgRow) -> Result<PendingLogout, StoreError> {
 /// The columns [`read`] takes, as a literal the statements are built of.
 macro_rules! columns {
     () => {
-        "id, client_id, subject, redirect_uri, state, form_token, upstream_state, upstream_provider, \
+        "id, client_id, subject, redirect_uri, state, upstream_state, upstream_provider, \
          extract(epoch FROM expires_at)::bigint AS expires_at"
     };
 }
@@ -77,16 +74,15 @@ impl Store {
     /// Returns [`StoreError::Database`] when the statement fails.
     pub async fn begin_logout(&self, logout: &PendingLogout) -> Result<(), StoreError> {
         sqlx::query(
-            "INSERT INTO pending_logout (id, client_id, subject, redirect_uri, state, form_token, \
+            "INSERT INTO pending_logout (id, client_id, subject, redirect_uri, state, \
              upstream_state, upstream_provider, expires_at) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, to_timestamp($9))",
+             VALUES ($1, $2, $3, $4, $5, $6, $7, to_timestamp($8))",
         )
         .bind(&logout.id)
         .bind(&logout.client_id)
         .bind(&logout.subject)
         .bind(&logout.redirect_uri)
         .bind(&logout.state)
-        .bind(&logout.form_token)
         .bind(&logout.upstream_state)
         .bind(&logout.upstream_provider)
         .bind(logout.expires_at)

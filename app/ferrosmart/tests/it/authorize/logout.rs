@@ -145,34 +145,6 @@ async fn with_logout_cookie(
     smart.send(request.body(body).expect("a request")).await
 }
 
-/// Posts the confirmation form `decision` with `token` and `cookie`.
-async fn confirm(
-    smart: &Smart,
-    cookie: &str,
-    token: &str,
-    decision: &str,
-) -> (StatusCode, http::HeaderMap, String) {
-    let body = url::form_urlencoded::Serializer::new(String::new())
-        .extend_pairs([("form_token", token), ("decision", decision)])
-        .finish();
-    let request = Request::post("/logout/confirm")
-        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");
-    with_logout_cookie(smart, request, Some(cookie), Body::from(body)).await
-}
-
-/// Returns the logout cookie a response set.
-fn logout_cookie(headers: &http::HeaderMap) -> String {
-    headers
-        .get_all(header::SET_COOKIE)
-        .iter()
-        .filter_map(|value| value.to_str().ok())
-        .filter_map(|value| value.split(';').next())
-        .filter_map(|pair| pair.split_once('='))
-        .find(|(name, _)| *name == LOGOUT_COOKIE)
-        .map(|(_, value)| value.to_owned())
-        .expect("the logout cookie")
-}
-
 /// Returns the end-session request of `pairs`.
 fn end_session_path(pairs: &[(&str, &str)]) -> String {
     format!(
@@ -303,10 +275,13 @@ async fn a_logout_without_a_hint_never_redirects_to_the_app() {
     let (status, headers, page) =
         with_logout_cookie(&smart, Request::get(&back), Some(&cookie), Body::empty()).await;
     // NOTE: RP-Initiated Logout 1.0 §3, without an id_token_hint the OP MUST NOT
-    // perform the post-logout redirection.
-    assert_eq!(StatusCode::OK, status, "{page}");
-    assert!(headers.get(header::LOCATION).is_none());
-    assert!(page.contains("You are logged out"), "{page}");
+    // perform the post-logout redirection, so the browser ends on the UI's page.
+    assert_eq!(StatusCode::SEE_OTHER, status, "{page}");
+    assert_eq!(
+        "https://ui.example.org/signed-out",
+        location(&headers).as_str(),
+        "the UI's signed-out page, never the app"
+    );
     let (status, _) = refresh(&smart, token).await;
     assert_eq!(
         StatusCode::OK,
@@ -329,8 +304,12 @@ async fn a_person_who_stays_signed_in_keeps_their_grants() {
     let (cookie, challenge) =
         interaction_logout::to_logout_with(&smart, &[("id_token_hint", hint)]).await;
     let (status, headers) = decide(&smart, (&cookie, &challenge), false).await;
-    assert_eq!(StatusCode::OK, status, "the stayed page");
-    assert!(headers.get(header::LOCATION).is_none());
+    assert_eq!(StatusCode::SEE_OTHER, status);
+    assert_eq!(
+        "https://ui.example.org/stayed",
+        location(&headers).as_str(),
+        "the UI's stayed page"
+    );
     let (status, renewed) = refresh(&smart, token).await;
     assert_eq!(StatusCode::OK, status, "{renewed}");
     assert_eq!(0, recorded(&smart, "logged-out").await);
@@ -357,26 +336,8 @@ async fn a_logout_return_with_another_verifier_is_refused() {
     smart.stop().await;
 }
 
-// TODO(#1291): the confirmation page's markup goes with the server-drawn pages.
 #[tokio::test]
-async fn the_built_in_logout_page_draws_its_form() {
-    let smart = Smart::start().await;
-    let path = end_session_path(&[
-        ("client_id", "app"),
-        ("post_logout_redirect_uri", POST_LOGOUT),
-    ]);
-    let (status, headers, page) = smart.get(&path, None).await;
-    assert_eq!(StatusCode::OK, status, "{page}");
-    assert!(page.contains("Log out?"), "{page}");
-    let cookie = logout_cookie(&headers);
-    let (status, headers, _) = confirm(&smart, &cookie, "synthetic-forged", "logout").await;
-    assert_eq!(StatusCode::BAD_REQUEST, status);
-    assert!(headers.get(header::LOCATION).is_none());
-    smart.stop().await;
-}
-
-#[tokio::test]
-async fn a_logout_request_that_does_not_check_is_a_page_and_no_redirect() {
+async fn a_logout_request_that_does_not_check_goes_to_the_error_page_never_the_app() {
     let (smart, body) = launch_with("online_access").await;
     let hint = body["id_token"].as_str().expect("an ID Token");
     let access = body["access_token"].as_str().expect("an access token");
@@ -402,11 +363,13 @@ async fn a_logout_request_that_does_not_check_is_a_page_and_no_redirect() {
             "did not register",
         ),
     ];
-    for (pairs, words) in cases {
-        let (status, headers, page) = smart.get(&end_session_path(pairs), None).await;
-        assert_eq!(StatusCode::BAD_REQUEST, status, "{pairs:?}");
-        assert!(headers.get(header::LOCATION).is_none(), "{pairs:?}");
-        assert!(page.contains(words), "{pairs:?}: {page}");
+    for (pairs, why) in cases {
+        let (status, headers, _) = smart.get(&end_session_path(pairs), None).await;
+        assert_eq!(
+            "bad_request",
+            interaction::error_code(status, &headers),
+            "{why}: {pairs:?}"
+        );
     }
     smart.stop().await;
 }

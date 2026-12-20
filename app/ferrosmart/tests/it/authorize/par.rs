@@ -90,10 +90,10 @@ async fn a_pushed_request_is_taken_once_at_the_authorization_endpoint() {
         upstream.as_str().starts_with(&smart.provider.server.uri()),
         "the pushed request begins the login"
     );
-    let (replayed, _, _) = smart.get(&by_reference("app", request_uri), None).await;
+    let (replayed, headers, _) = smart.get(&by_reference("app", request_uri), None).await;
     assert_eq!(
-        StatusCode::NOT_FOUND,
-        replayed,
+        "lapsed",
+        interaction::error_code(replayed, &headers),
         "RFC 9126 §4: a request_uri is used once"
     );
     smart.stop().await;
@@ -114,8 +114,8 @@ async fn an_expired_request_uri_is_refused() {
         .execute(&mut connection)
         .await
         .expect("lapsed");
-    let (status, _, _) = smart.get(&by_reference("app", request_uri), None).await;
-    assert_eq!(StatusCode::NOT_FOUND, status);
+    let (status, headers, _) = smart.get(&by_reference("app", request_uri), None).await;
+    assert_eq!("lapsed", interaction::error_code(status, &headers));
     smart.stop().await;
 }
 
@@ -126,10 +126,10 @@ async fn another_clients_request_uri_is_refused() {
     let smart = start("").await;
     let (_, _, answer) = push(&smart, &request(&[])).await;
     let request_uri = answer["request_uri"].as_str().expect("a request_uri");
-    let (status, _, _) = smart
+    let (status, headers, _) = smart
         .get(&by_reference("another-app", request_uri), None)
         .await;
-    assert_eq!(StatusCode::NOT_FOUND, status);
+    assert_eq!("lapsed", interaction::error_code(status, &headers));
     smart.stop().await;
 }
 

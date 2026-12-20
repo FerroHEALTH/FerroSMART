@@ -10,14 +10,13 @@ use std::sync::Arc;
 
 use axum::body::Bytes;
 use axum::extract::{RawQuery, State};
-use axum::response::Response;
+use axum::response::{IntoResponse as _, Response};
 
 use crate::audit::Connected;
 use crate::authorize::fault::Fault;
 use crate::clients::{Client, GrantType};
 use crate::form::Params;
 use crate::launch::Unresolved;
-use crate::pages;
 use crate::server::AppState;
 use crate::store::{Pending, Purpose};
 
@@ -49,7 +48,7 @@ pub async fn authorize_post(
 /// `request_uri` names, and sends the browser to the upstream provider.
 async fn authorize(state: &AppState, encoded: &[u8], from: IpAddr) -> Response {
     let Ok(sent) = Params::parse(encoded, &[]) else {
-        return pages::fault(state, Fault::BadRequest);
+        return Fault::BadRequest.into_response();
     };
     let pushed = sent.get("request_uri").is_some();
     let params = if pushed {
@@ -67,10 +66,10 @@ async fn authorize(state: &AppState, encoded: &[u8], from: IpAddr) -> Response {
             Ok(Some(client)) if client.grant_types.contains(&GrantType::AuthorizationCode) => {
                 client
             }
-            Ok(_) => return pages::fault(state, Fault::UnknownClient),
-            Err(error) => return pages::server_error(state, &error),
+            Ok(_) => return Fault::UnknownClient.into_response(),
+            Err(error) => return crate::authorize::fault::server_error(&error),
         },
-        None => return pages::fault(state, Fault::UnknownClient),
+        None => return Fault::UnknownClient.into_response(),
     };
     // NOTE: RFC 9700 §2.1, the redirect URI matches a registered one exactly.
     let Some(redirect_uri) = params.get("redirect_uri").filter(|uri| {
@@ -79,7 +78,7 @@ async fn authorize(state: &AppState, encoded: &[u8], from: IpAddr) -> Response {
             .iter()
             .any(|registered| registered == uri)
     }) else {
-        return pages::fault(state, Fault::UnknownRedirect);
+        return Fault::UnknownRedirect.into_response();
     };
     let back = Back {
         redirect_uri: redirect_uri.to_owned(),
@@ -113,7 +112,7 @@ async fn authorize(state: &AppState, encoded: &[u8], from: IpAddr) -> Response {
     // NOTE: RFC 9700 §4.11.2, the server authenticates the person before it redirects;
     // no administrator vouched for the redirect URI of an app that registered itself.
     if client.registered_itself() {
-        return pages::fault(state, fault);
+        return fault.into_response();
     }
     back.deny(denial)
 }
@@ -124,15 +123,15 @@ async fn authorize(state: &AppState, encoded: &[u8], from: IpAddr) -> Response {
 async fn pushed_request(state: &AppState, sent: &Params) -> Result<Params, Box<Response>> {
     let (Some(request_uri), Some(client_id)) = (sent.get("request_uri"), sent.get("client_id"))
     else {
-        return Err(Box::new(pages::fault(state, Fault::BadRequest)));
+        return Err(Box::new(Fault::BadRequest.into_response()));
     };
     let taken = state
         .store()
         .take_pushed(&super::sha256(request_uri), client_id)
         .await;
-    let parameters = super::found(state, taken)?;
+    let parameters = super::found(taken)?;
     Params::parse(parameters.as_bytes(), &[])
-        .map_err(|_repeated| Box::new(pages::fault(state, Fault::BadRequest)))
+        .map_err(|_repeated| Box::new(Fault::BadRequest.into_response()))
 }
 
 /// Returns the resource server the request names for `client`, spelled as

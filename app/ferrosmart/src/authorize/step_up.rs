@@ -18,13 +18,12 @@
     reason = "an OAuth 2.0, OpenID Connect or SMART document is a JSON object whose members take any JSON type"
 )]
 
-use axum::response::Response;
+use axum::response::{IntoResponse as _, Response};
 use ferrohealth_smart::assurance::AssuranceLevel;
 use serde_json::{Value, json};
 
 use super::{Denial, random, see_other};
 use crate::config::settings::Interaction;
-use crate::pages;
 use crate::server::AppState;
 use crate::store::interaction::Kind;
 use crate::store::{Asking, Pending};
@@ -101,7 +100,7 @@ async fn hand_back(
 ) -> Response {
     let fresh = (random(), random(), random());
     let (Ok(upstream_state), Ok(nonce), Ok(verifier)) = fresh else {
-        return pages::fault(state, crate::authorize::fault::Fault::Server);
+        return crate::authorize::fault::Fault::Server.into_response();
     };
     match state
         .store()
@@ -109,12 +108,12 @@ async fn hand_back(
         .await
     {
         Ok(true) => {}
-        Ok(false) => return pages::fault(state, crate::authorize::fault::Fault::Lapsed),
-        Err(error) => return pages::server_error(state, &error),
+        Ok(false) => return crate::authorize::fault::Fault::Lapsed.into_response(),
+        Err(error) => return crate::authorize::fault::server_error(&error),
     }
     match super::interaction::challenge_url(state, pending, ui, (Kind::Login, Some(detail))).await {
         Ok(url) => see_other(url.as_str()),
-        Err(error) => pages::server_error(state, error.as_ref()),
+        Err(error) => crate::authorize::fault::server_error(error.as_ref()),
     }
 }
 

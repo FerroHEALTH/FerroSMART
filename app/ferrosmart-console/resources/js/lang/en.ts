@@ -184,6 +184,11 @@ export const en = {
         line: 'Your apps stopped working on this device. You can close this window.',
         hint: 'On a shared computer, also close the browser.',
     },
+    stayed: {
+        title: 'You are still logged in',
+        line: 'Nothing has changed. You can close this window or go back to the app.',
+        hint: 'Your apps keep working on this device.',
+    },
     ended: {
         title: 'This sign-in has ended',
         line: 'It took longer than 10 minutes or was already finished. Nothing was shared.',

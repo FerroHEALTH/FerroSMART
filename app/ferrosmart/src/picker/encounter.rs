@@ -21,21 +21,13 @@
 
 use std::net::IpAddr;
 
-use axum::response::Response;
 use ehds_logging::record::{Action, DataSubject, PatientIdentifier};
-use http::HeaderMap;
 use secrecy::SecretString;
 use serde_json::Value;
 use url::Url;
 
 use super::send::as_person;
-use super::{
-    Access, Ask, PickerError, Reach, enter, entries, fhir_request, go_on, is_fhir_id, read_patient,
-};
-use crate::authorize::fault::Fault;
-use crate::form::Params;
-use crate::launch::context::Context;
-use crate::pages;
+use super::{Access, Ask, PickerError, Reach, entries, fhir_request, is_fhir_id};
 use crate::server::AppState;
 use crate::store::Pending;
 
@@ -76,24 +68,6 @@ pub fn wanted(state: &AppState, pending: &Pending) -> bool {
             .unwrap_or_default()
             .split(' ')
             .any(|scope| scope == "launch/encounter")
-}
-
-/// Answers `GET {issuer}/picker?patient=`: the encounters of `patient` the
-/// person may see, to pick one from.
-pub async fn list(
-    state: &AppState,
-    headers: &HeaderMap,
-    pending: &Pending,
-    from: IpAddr,
-    patient: &str,
-) -> Response {
-    if !wanted(state, pending) || !is_fhir_id(patient) {
-        return pages::fault(state, Fault::BadRequest);
-    }
-    match search(state, pending, from, patient).await {
-        Ok(found) => pages::encounter_picker(state, headers, (pending, patient), &found),
-        Err(error) => pages::server_error(state, &error),
-    }
 }
 
 /// Searches the encounters of `patient` the person of `pending` may see.
@@ -142,56 +116,6 @@ pub(crate) async fn is_theirs(
         Err(PickerError::Refused(_)) => Ok(false),
         Err(error) => Err(error),
     }
-}
-
-/// Answers the encounter step's `POST {issuer}/picker`.
-///
-/// The patient is read again, and the chosen encounter read again and
-/// checked to be theirs, before both enter the launch context; when the
-/// person goes on without one, the patient enters alone and
-/// `launch/encounter` is no longer offered.
-pub async fn choose(state: &AppState, pending: &Pending, from: IpAddr, form: &Params) -> Response {
-    if !wanted(state, pending) {
-        return pages::fault(state, Fault::BadRequest);
-    }
-    let Some(patient) = form.get("patient").filter(|id| is_fhir_id(id)) else {
-        return pages::fault(state, Fault::BadRequest);
-    };
-    if let Err(response) = read_patient(state, pending, from, &pending.audience, patient).await {
-        return *response;
-    }
-    let mut context = Context {
-        patient: Some(patient.to_owned()),
-        ..Context::default()
-    };
-    if form.get("without").is_some() {
-        let offered: Vec<&str> = pending
-            .offered_scope
-            .as_deref()
-            .unwrap_or_default()
-            .split(' ')
-            .filter(|scope| !scope.is_empty() && *scope != "launch/encounter")
-            .collect();
-        let offered = offered.join(" ");
-        if let Err(error) = state
-            .store()
-            .set_launch_context_offering(&pending.id, &context, &offered)
-            .await
-        {
-            return pages::server_error(state, &error);
-        }
-        return go_on(state, pending, &offered, from).await;
-    }
-    let Some(id) = form.get("encounter").filter(|id| is_fhir_id(id)) else {
-        return pages::fault(state, Fault::BadRequest);
-    };
-    match is_theirs(state, pending, from, (patient, id)).await {
-        Ok(true) => {}
-        Ok(false) => return pages::fault(state, Fault::BadRequest),
-        Err(error) => return pages::server_error(state, &error),
-    }
-    context.encounter = Some(id.to_owned());
-    enter(state, pending, &context, from).await
 }
 
 /// Returns `[base]/Encounter`, or `[base]/Encounter/[id]` when `id` names one.

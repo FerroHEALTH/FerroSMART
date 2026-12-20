@@ -31,7 +31,6 @@ use url::Url;
 
 use crate::authorize::fault::Fault;
 use crate::clients::Client;
-use crate::pages;
 use crate::server::AppState;
 use crate::store::{Pending, Purpose, StoreError};
 
@@ -100,8 +99,8 @@ async fn registered(state: &AppState, pending: &Pending) -> Result<Client, Box<R
     };
     match found {
         Ok(Some(client)) => Ok(client),
-        Ok(None) => Err(Box::new(pages::fault(state, Fault::UnknownClient))),
-        Err(error) => Err(Box::new(pages::server_error(state, &error))),
+        Ok(None) => Err(Box::new(Fault::UnknownClient.into_response())),
+        Err(error) => Err(Box::new(fault::server_error(&error))),
     }
 }
 
@@ -112,7 +111,7 @@ async fn deny_unsigned(state: &AppState, pending: &Pending, denial: Denial) -> R
     // NOTE: RFC 9700 §4.11.2, the server authenticates the person before it redirects;
     // no administrator vouched for the redirect URI of an app that registered itself.
     match registered(state, pending).await {
-        Ok(client) if client.registered_itself() => pages::fault(state, Fault::Refused),
+        Ok(client) if client.registered_itself() => Fault::Refused.into_response(),
         Ok(_) => Back::of(state, pending).deny(denial),
         Err(response) => *response,
     }
@@ -120,11 +119,11 @@ async fn deny_unsigned(state: &AppState, pending: &Pending, denial: Denial) -> R
 
 /// Returns what a store lookup `looked` found, or the page that says it
 /// lapsed or that the store failed.
-fn found<T>(state: &AppState, looked: Result<Option<T>, StoreError>) -> Result<T, Box<Response>> {
+fn found<T>(looked: Result<Option<T>, StoreError>) -> Result<T, Box<Response>> {
     match looked {
         Ok(Some(found)) => Ok(found),
-        Ok(None) => Err(Box::new(pages::fault(state, Fault::Lapsed))),
-        Err(error) => Err(Box::new(pages::server_error(state, &error))),
+        Ok(None) => Err(Box::new(Fault::Lapsed.into_response())),
+        Err(error) => Err(Box::new(fault::server_error(&error))),
     }
 }
 
@@ -135,13 +134,13 @@ pub(crate) async fn logged_in(
     headers: &HeaderMap,
 ) -> Result<Pending, Box<Response>> {
     let Some(id) = cookie(headers, COOKIE) else {
-        return Err(Box::new(pages::fault(state, Fault::Lapsed)));
+        return Err(Box::new(Fault::Lapsed.into_response()));
     };
-    let pending = found(state, state.store().pending(&id).await)?;
+    let pending = found(state.store().pending(&id).await)?;
     if pending.subject.is_some() && pending.purpose == Purpose::Authorize {
         Ok(pending)
     } else {
-        Err(Box::new(pages::fault(state, Fault::Lapsed)))
+        Err(Box::new(Fault::Lapsed.into_response()))
     }
 }
 

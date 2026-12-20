@@ -5,9 +5,9 @@
 
 **For:** integrators who show the consent step in their own product.
 
-FerroSMART draws its own consent page by default. With
-`[ferrosmart.interaction]` it sends the browser to your UI instead, and
-your UI's back end reads what to show and sends the person's decision
+FerroSMART draws no screen of its own: `[ferrosmart.interaction]` names
+the UI it sends the browser to, the FerroSMART console unless you run your
+own, and that UI's back end reads what to show and sends the person's decision
 through the interaction API. FerroSMART keeps every decision that matters:
 who the person is, what may be offered, whether a page is needed at all,
 the code and the tokens. Your UI never sees the person's credentials or a
@@ -322,7 +322,8 @@ The challenge stays usable for the visit's 10 minutes. Disconnect an app
 with `POST {issuer}/interaction/challenges/<c>/disconnect` and
 `{ "client_id": "app" }`, forget the recent patients with `POST .../forget`,
 and end the visit with `POST .../done`. Each change answers the challenge as
-it then stands and is recorded as the built-in page records it. An app the
+it then stands and is recorded as `consent-withdrawn` or
+`recent-patients-forgotten`. An app the
 person never allowed is refused with `403` and `access_denied`.
 
 ## Errors
@@ -337,11 +338,10 @@ person never allowed is refused with `403` and `access_denied`.
 | `403` | `insufficient_scope` | A token without `system/interaction`, or of another client |
 | `403` | `access_denied` | A patient the person cannot read, an encounter of another patient, or a patient with no EHR the person may see; the challenge stays live |
 | `502` | `server_error` | The resource server failed the search or the read |
-| `404` | `not_found` | The challenge is unknown, expired or used, or no `[ferrosmart.interaction]` is set |
+| `404` | `not_found` | The challenge is unknown, expired or used |
 
-At the return, a browser without the request's cookie gets a page that
-says the request began elsewhere, and a used or expired verifier gets the
-page that says the request lapsed.
+At the return, a browser without the request's cookie goes to your error
+page with `other_browser`, and a used or expired verifier with `lapsed`.
 
 ## What your UI cannot change
 

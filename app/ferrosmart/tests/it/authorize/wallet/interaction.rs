@@ -10,53 +10,33 @@
 //! of #689 are those of the other cases. No specification governs the API:
 //! our own design.
 
-use ferrohealth_smart::client::assertion::AssertionKey;
-
 use super::super::interaction::error_code;
 use super::*;
 
 /// Where the UI answers.
 const UI: &str = "https://ui.example.org/consent";
 
-/// FerroSMART over the wallet and a second provider, with an external UI
-/// whose client signs with `key`, and the second provider kept alive.
+/// FerroSMART over the wallet and a second provider, with the harness's UI,
+/// and the second provider kept alive.
 struct Case {
     /// The wallet case.
     wallet: Wallet,
-    /// The UI client's key.
-    key: AssertionKey,
     /// The second provider.
     _staff: Provider,
-    /// The key directory of the second provider's assertion and the UI's key.
+    /// The key directory of the second provider's assertion.
     _dir: tempfile::TempDir,
 }
 
 impl Case {
     /// Starts the case.
-    #[expect(
-        clippy::disallowed_types,
-        reason = "the test's fixtures and wire assertions are JSON"
-    )]
     async fn start() -> Self {
         let staff = Provider::start().await;
         let dir = tempfile::tempdir().expect("a directory");
-        let pem = std::fs::read(crate::support::ec_key(dir.path(), "ui.pem")).expect("the key");
-        let key = AssertionKey::from_pem(
-            &pem,
-            Some(ferrohealth_smart::jws::algorithm::Algorithm::Es384),
-            Some(String::from("ui-1")),
-        )
-        .expect("a client key");
-        let set = crate::support::inline(&json!({ "keys": [key.public_jwk()] }));
         let assertion = crate::support::upstream_assertion(dir.path());
         let extra = format!(
-            "[ferrosmart.interaction]\nurl = {UI:?}\nclient_id = \"ui\"\n\
-             [[ferrosmart.upstream]]\nname = \"staff\"\nlabel = \"Hospital staff\"\n\
+            "[[ferrosmart.upstream]]\nname = \"staff\"\nlabel = \"Hospital staff\"\n\
              [ferrosmart.upstream.oidc]\nissuer = {:?}\nclient_id = {UPSTREAM_CLIENT:?}\n\
-             fhir_user_claim = \"fhir_user\"\n{assertion}{ASSURANCE}\
-             [[client]]\nclient_id = \"ui\"\ntoken_endpoint_auth_method = \"private_key_jwt\"\n\
-             jwks = {set}\nscope = [\"system/interaction\"]\n\
-             grant_types = [\"client_credentials\"]\n",
+             fhir_user_claim = \"fhir_user\"\n{assertion}{ASSURANCE}",
             staff.server.uri()
         );
         let wallet = Wallet::start_at(
@@ -71,43 +51,19 @@ impl Case {
         .await;
         Self {
             wallet,
-            key,
             _staff: staff,
             _dir: dir,
         }
     }
 
     /// Returns the UI client's access token for FerroSMART itself.
-    #[expect(
-        clippy::disallowed_types,
-        reason = "the test's fixtures and wire assertions are JSON"
-    )]
     async fn token(&self) -> String {
-        let now = jiff::Timestamp::now().as_second();
-        let mut jti = [0_u8; 16];
-        aws_lc_rs::rand::fill(&mut jti).expect("random");
-        let claims = json!({
-            "iss": "ui", "sub": "ui", "aud": format!("{ISSUER}/token"), "exp": now + 120,
-            "jti": ferrosmart::authorize::sha256(&format!("{jti:?}")),
-        });
-        let assertion = self.key.sign("JWT", &claims).expect("signs");
-        let form = [
-            ("grant_type", "client_credentials"),
-            ("scope", "system/interaction"),
-            ("resource", ISSUER),
-            (
-                "client_assertion_type",
-                "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
-            ),
-            ("client_assertion", assertion.as_str()),
-        ];
-        let (status, _, body) = self.wallet.smart.post("/token", &form, None).await;
-        assert_eq!(StatusCode::OK, status, "{body}");
-        let body: Value = serde_json::from_str(&body).expect("JSON");
-        body.get("access_token")
-            .and_then(Value::as_str)
-            .expect("a token")
-            .to_owned()
+        let smart = &self.wallet.smart;
+        smart
+            .ui
+            .ui
+            .token(&smart.app, "ui", "system/interaction")
+            .await
     }
 
     /// Calls the interaction API at `path` with `token`, posting `body` when

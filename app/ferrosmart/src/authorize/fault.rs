@@ -5,6 +5,9 @@
 //! response carries to the layer that sends it to the UI
 //! (`docs/architecture.md` §13.34).
 
+use axum::response::{IntoResponse, Response};
+use http::{StatusCode, header};
+
 /// Why a page answers instead of the flow going on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fault {
@@ -61,4 +64,63 @@ impl Fault {
             Self::Server => "server_error",
         }
     }
+}
+
+impl Fault {
+    /// The HTTP status of the fault's response.
+    #[must_use]
+    pub const fn status(self) -> StatusCode {
+        match self {
+            Self::UnknownClient | Self::UnknownRedirect | Self::BadRequest | Self::Refused => {
+                StatusCode::BAD_REQUEST
+            }
+            Self::Lapsed => StatusCode::NOT_FOUND,
+            Self::OtherBrowser | Self::NoOwnRecord | Self::Assurance => StatusCode::FORBIDDEN,
+            Self::Server => StatusCode::INTERNAL_SERVER_ERROR,
+        }
+    }
+}
+
+/// The fault's bare response: its status and the [`Faulted`] marker, which
+/// the interaction layer sends to the UI.
+impl IntoResponse for Fault {
+    fn into_response(self) -> Response {
+        faulted(
+            self.status(),
+            Faulted {
+                error: self.code(),
+                roles: Vec::new(),
+                redirect_to: None,
+            },
+        )
+    }
+}
+
+/// Returns the response that tells the person no scope the client asked is
+/// theirs: the configured `roles` that would grant one, and the way `back`
+/// to the app, which carries `access_denied`.
+#[must_use]
+pub fn no_scope(roles: &[&str], back: &str) -> Response {
+    faulted(
+        StatusCode::FORBIDDEN,
+        Faulted {
+            error: "no_scope",
+            roles: roles.iter().map(|role| (*role).to_owned()).collect(),
+            redirect_to: Some(back.to_owned()),
+        },
+    )
+}
+
+/// Logs `error` with its whole chain and returns the server's fault.
+pub fn server_error(error: &dyn std::error::Error) -> Response {
+    tracing::error!(error = %ferrohealth_server::run::chain(error), "a page failed");
+    Fault::Server.into_response()
+}
+
+/// Returns the bare response of `status` that carries `marker` and is
+/// never cached.
+fn faulted(status: StatusCode, marker: Faulted) -> Response {
+    let mut response = (status, [(header::CACHE_CONTROL, "no-store")]).into_response();
+    response.extensions_mut().insert(marker);
+    response
 }

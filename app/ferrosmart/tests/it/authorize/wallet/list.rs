@@ -71,7 +71,6 @@ async fn a_list_signed_with_ml_dsa_65_is_read_and_another_signer_refused() {
                 list_table(dir, &signer, &list, "1h")
             },
             "",
-            false,
         )
         .await;
         let (status, body) = present(&wallet, &wallet.pki.issuer).await;

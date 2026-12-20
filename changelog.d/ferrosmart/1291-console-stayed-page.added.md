@@ -1,0 +1,1 @@
+- The console's `/stayed` page, where a logout the person declined ends.

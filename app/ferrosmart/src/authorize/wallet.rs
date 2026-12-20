@@ -31,7 +31,6 @@ use serde_json::{Value, json};
 use crate::audit::Connected;
 use crate::authorize::fault::Fault;
 use crate::form::Params;
-use crate::pages;
 use crate::server::AppState;
 use crate::store::wallet::Answer;
 use crate::store::{Pending, Purpose};
@@ -404,31 +403,31 @@ pub async fn complete(
 ) -> Response {
     let query = query.unwrap_or_default();
     let Ok(params) = Params::parse(query.as_bytes(), &[]) else {
-        return pages::fault(&state, Fault::BadRequest);
+        return Fault::BadRequest.into_response();
     };
     let Some(code) = params.get("response_code") else {
         return declined_back(&state, &headers, &params).await;
     };
-    let answer = match found(&state, state.store().take_answer(&sha256(code)).await) {
+    let answer = match found(state.store().take_answer(&sha256(code)).await) {
         Ok(answer) => answer,
         Err(response) => return *response,
     };
-    let pending = match found(&state, state.store().pending(&answer.pending_id).await) {
+    let pending = match found(state.store().pending(&answer.pending_id).await) {
         Ok(pending) => pending,
         Err(response) => return *response,
     };
     // NOTE: HAIP 1.0 §5.1, an answer brought back in another session is refused.
     if cookie(&headers, COOKIE).as_deref() != Some(pending.id.as_str()) {
-        return pages::fault(&state, Fault::OtherBrowser);
+        return Fault::OtherBrowser.into_response();
     }
     let Some(provider) = wallet_of(&state, &pending) else {
-        return pages::fault(&state, Fault::Lapsed);
+        return Fault::Lapsed.into_response();
     };
     match serde_json::from_value::<Identity>(answer.identity) {
         Ok(identity) => {
             super::callback::complete(&state, &pending, provider, &identity, from).await
         }
-        Err(error) => pages::server_error(&state, &error),
+        Err(error) => crate::authorize::fault::server_error(&error),
     }
 }
 
@@ -437,19 +436,19 @@ pub async fn complete(
 /// `access_denied` for the app.
 async fn declined_back(state: &AppState, headers: &HeaderMap, params: &Params) -> Response {
     let (Some(_), Some(named)) = (params.get("error"), params.get("state")) else {
-        return pages::fault(state, Fault::BadRequest);
+        return Fault::BadRequest.into_response();
     };
     let Some(id) = cookie(headers, COOKIE) else {
-        return pages::fault(state, Fault::OtherBrowser);
+        return Fault::OtherBrowser.into_response();
     };
-    let pending = match found(state, state.store().pending(&id).await) {
+    let pending = match found(state.store().pending(&id).await) {
         Ok(pending) => pending,
         Err(response) => return *response,
     };
     let at_wallet = wallet_of(state, &pending).is_some_and(|provider| provider.wallet().is_some());
     // NOTE: RFC 6749 §10.12, the state ties the answer to the browser's own request.
     if !at_wallet || !super::constant_eq(named.as_bytes(), pending.upstream_state.as_bytes()) {
-        return pages::fault(state, Fault::OtherBrowser);
+        return Fault::OtherBrowser.into_response();
     }
     back_declined(state, &pending).await
 }
@@ -459,7 +458,7 @@ async fn declined_back(state: &AppState, headers: &HeaderMap, params: &Params) -
 async fn back_declined(state: &AppState, pending: &Pending) -> Response {
     forget(state, pending).await;
     if pending.purpose == Purpose::Manage {
-        return pages::fault(state, Fault::Lapsed);
+        return Fault::Lapsed.into_response();
     }
     let denial = Denial {
         error: "access_denied",
@@ -475,12 +474,12 @@ async fn at_wallet<'a>(
     headers: &HeaderMap,
 ) -> Result<(Pending, &'a LoginProvider), Box<Response>> {
     let Some(id) = cookie(headers, COOKIE) else {
-        return Err(Box::new(pages::fault(state, Fault::Lapsed)));
+        return Err(Box::new(Fault::Lapsed.into_response()));
     };
-    let pending = found(state, state.store().pending(&id).await)?;
+    let pending = found(state.store().pending(&id).await)?;
     match wallet_of(state, &pending) {
         Some(provider) if provider.wallet().is_some() => Ok((pending, provider)),
-        _ => Err(Box::new(pages::fault(state, Fault::Lapsed))),
+        _ => Err(Box::new(Fault::Lapsed.into_response())),
     }
 }
 
@@ -492,7 +491,7 @@ pub async fn page(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Res
         Err(page) => return *page,
     };
     let Some(login) = provider.wallet() else {
-        return pages::fault(&state, Fault::Lapsed);
+        return Fault::Lapsed.into_response();
     };
     let origin = login.upstream().origin().to_owned();
     let invocation = login.invocation(&pending.upstream_state);
@@ -505,15 +504,15 @@ pub async fn page(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Res
     );
     match (invocation, request) {
         (Ok(invocation), Ok(request)) => {
-            pages::wallet::page(&state, &headers, &pending, &invocation, &request)
+            crate::pages::wallet::page(&state, &pending, &invocation, &request)
         }
-        (Err(error), _) | (_, Err(error)) => pages::server_error(&state, &error),
+        (Err(error), _) | (_, Err(error)) => crate::authorize::fault::server_error(&error),
     }
 }
 
 /// `GET {issuer}/wallet/dc.js`: the page's module.
 pub async fn module() -> Response {
-    pages::wallet::module()
+    crate::pages::wallet::module()
 }
 
 /// `POST {issuer}/wallet/dc`: the wallet's answer through the Digital
@@ -530,15 +529,15 @@ pub async fn digital_credentials(
         Err(page) => return *page,
     };
     let Ok(form) = Params::parse(&body, &[]) else {
-        return pages::fault(&state, Fault::BadRequest);
+        return Fault::BadRequest.into_response();
     };
     let sent = form.get("form_token").unwrap_or_default();
     if !super::constant_eq(sent.as_bytes(), pending.form_token.as_bytes()) {
-        return pages::fault(&state, Fault::BadRequest);
+        return Fault::BadRequest.into_response();
     }
     let data: Value = match form.get("data").map(serde_json::from_str) {
         Some(Ok(data)) => data,
-        _ => return pages::fault(&state, Fault::BadRequest),
+        _ => return Fault::BadRequest.into_response(),
     };
     // NOTE: OpenID4VP 1.0 Appendix A.4, a wallet's error is an object with one error member.
     if data.get("error").is_some() {

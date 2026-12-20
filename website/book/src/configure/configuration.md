@@ -232,9 +232,10 @@ The deployment's own words on the pages. Content, never code.
 
 ## `[ferrosmart.interaction]`
 
-An external consent UI over the interaction API
-([Run your own consent UI](../integrate/consent-ui.md)). Without the table
-FerroSMART draws its own consent page.
+The UI every screen a person decides on is drawn by, over the interaction
+API ([Run your own consent UI](../integrate/consent-ui.md)): the FerroSMART
+console, or your own. The table is required: FerroSMART refuses to start
+without it.
 
 | Key | What it is |
 |---|---|
