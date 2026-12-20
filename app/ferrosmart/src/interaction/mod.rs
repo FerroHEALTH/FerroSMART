@@ -479,6 +479,7 @@ async fn challenge(answering: Answering) -> Result<Response, InteractionError> {
         "scopes": scopes,
         "remembered": remembered,
         "remember_allowed": !client.registered_itself(),
+        "fhir_user_unknown": crate::authorize::consent::fhir_user_unknown(&pending),
         "prompt": pending.asking.prompt.values().split(' ').filter(|value| !value.is_empty()).collect::<Vec<_>>(),
         "consent_text": (!consent_text.is_empty()).then_some(consent_text),
         "expires_at": pending.expires_at,

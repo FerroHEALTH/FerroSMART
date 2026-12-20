@@ -47,6 +47,7 @@ export type ConsentProps = {
     fixed: Scope[];
     lasting: 'token' | 'online' | 'offline';
     rememberAllowed: boolean;
+    fhirUserUnknown: boolean;
     remembered: boolean;
     consentText: string | null;
     picker: Picker | null;
@@ -201,6 +202,9 @@ function Decision({
             </div>
             <Notice />
             {banner}
+            {consent.fhirUserUnknown ? (
+                <p className="text-sm text-muted-foreground">{t.fhirUserUnknown(app.name)}</p>
+            ) : null}
             {consent.asksConsent && consent.scopes.length > 0 ? (
                 <FieldSet>
                     <FieldLegend variant="label">{t.access}</FieldLegend>

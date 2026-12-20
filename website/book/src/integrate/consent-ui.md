@@ -98,6 +98,7 @@ and `insufficient_scope`.
      ],
      "remembered": false,
      "remember_allowed": true,
+     "fhir_user_unknown": false,
      "prompt": [],
      "consent_text": null,
      "expires_at": 1764763200
@@ -110,6 +111,10 @@ and `insufficient_scope`.
    `locale`. Offer a remember box only when `remember_allowed` is `true`:
    an app that registered itself (`registered_by` `self`) is asked every
    time. Show `consent_text`, the deployment's own words, when it is set.
+   When `fhir_user_unknown` is `true`, the app asked who the person is as a
+   FHIR resource and their account is linked to no single record here, so
+   the app is not told: say so, and ask the person to have the account
+   linked by its administrator.
 3. Your back end sends the decision:
 
    ```text
