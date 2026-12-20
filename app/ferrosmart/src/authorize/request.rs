@@ -139,9 +139,18 @@ async fn pushed_request(state: &AppState, sent: &Params) -> Result<Params, Box<R
 fn audience<'a>(state: &'a AppState, client: &Client, params: &Params) -> Result<&'a str, Denial> {
     // NOTE: SMART App Launch 2.2.0, `aud` is required of the app and `resource` MAY
     // be its synonym; with one base configured a missing one defaults to it (#670).
-    let resources = &state.settings().resources;
+    let settings = state.settings();
+    let named = params.get("aud").or_else(|| params.get("resource"));
+    // NOTE: docs/architecture.md 13.27, an operator signs in for FerroSMART's own issuer, the
+    // admin API's audience, as a client credentials request names it (13.6 item 8).
+    if let Some(aud) = named
+        && crate::config::settings::same_url(aud, &settings.issuer)
+    {
+        return Ok(settings.issuer.as_str());
+    }
+    let resources = &settings.resources;
     let audience = match (
-        params.get("aud").or_else(|| params.get("resource")),
+        named,
         resources.as_slice(),
     ) {
         (Some(aud), _) => crate::config::settings::base_named(resources, aud),

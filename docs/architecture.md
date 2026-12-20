@@ -5096,7 +5096,9 @@ change audited.
   a person: a `[[ferrosmart.role]]` grants it (13.6 item 5), so it reaches
   a token only through a person's login whose roles hold it and a client
   whose ceiling lists it, and a token issued to a client alone keeps no
-  `user/` scope at the guard. An operator signed in at the console calls
+  `user/` scope at the guard. An operator signs in at the console with
+  `aud` FerroSMART's own issuer, which an authorization request may name
+  as a client credentials request does (13.6 item 8), and calls
   the admin API with their own access token, which the console server
   keeps and never hands to the browser; the console's own client holds no
   admin scope, and its `default_acr_values` hold the operator's login to
