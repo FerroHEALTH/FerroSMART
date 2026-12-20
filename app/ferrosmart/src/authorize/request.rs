@@ -149,10 +149,7 @@ fn audience<'a>(state: &'a AppState, client: &Client, params: &Params) -> Result
         return Ok(settings.issuer.as_str());
     }
     let resources = &settings.resources;
-    let audience = match (
-        named,
-        resources.as_slice(),
-    ) {
+    let audience = match (named, resources.as_slice()) {
         (Some(aud), _) => crate::config::settings::base_named(resources, aud),
         (None, [only]) => Some(only.as_str()),
         (None, _) => None,

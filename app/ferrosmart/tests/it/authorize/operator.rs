@@ -85,3 +85,37 @@ async fn another_server_of_the_issuer_s_host_is_no_audience() {
     );
     smart.stop().await;
 }
+
+#[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn an_operator_s_refresh_keeps_the_issuer_as_the_audience() {
+    let smart = Smart::serving(Over {
+        grants: "[\"authorization_code\", \"refresh_token\"]",
+        ceiling: "[\"openid\", \"user/admin\", \"offline_access\"]",
+        role: "[\"user/admin\"]",
+        ..Over::default()
+    })
+    .await;
+    let (cookie, challenge) = smart
+        .to_challenge(&[
+            ("scope", "openid user/admin offline_access"),
+            ("aud", ISSUER),
+        ])
+        .await;
+    let back = smart
+        .accept((&cookie, &challenge), &json!({ "scope": "user/admin" }))
+        .await;
+    let body = smart.redeem(&back).await;
+    let refresh_token = body["refresh_token"].as_str().expect("a refresh token");
+    let (status, refreshed) = refresh(&smart, refresh_token).await;
+    assert_eq!(StatusCode::OK, status, "{refreshed}");
+    let claims: Value = jsonwebtoken::dangerous::insecure_decode_claims(
+        refreshed["access_token"].as_str().expect("a token"),
+    )
+    .expect("claims");
+    assert_eq!(json!(ISSUER), claims["aud"], "the refresh keeps the issuer");
+    smart.stop().await;
+}
