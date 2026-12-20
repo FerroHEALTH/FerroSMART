@@ -18,8 +18,8 @@ all='["upstream","oidf","inferno"]'
 # Prints the lanes one path reaches, one per line.
 reaches() {
   case "$1" in
-    app/ferrosmart/* | crates/ferrohealth-smart/src/* | .github/workflows/ci.yml | docs/VERSIONS.md | \
-      scripts/ci/lanes-reach.sh)
+    app/ferrosmart/* | app/ferrosmart-console/* | crates/ferrohealth-smart/src/* | .github/workflows/ci.yml | \
+      docs/VERSIONS.md | scripts/ci/lanes-reach.sh | scripts/idp/console.sh | scripts/idp/authorize.sh)
       printf '%s\n' upstream oidf inferno
       ;;
     scripts/idp/* | tools/zitadel-fhir-user/*) echo upstream ;;
@@ -41,8 +41,10 @@ self_test() {
   local got
   got="$(printf 'README.md\n' | lanes)"
   [[ "$got" == '[]' ]] || { echo "lanes-reach: self-test FAILED: README reaches $got" >&2; exit 1; }
-  got="$(printf 'scripts/inferno/lane.sh\nscripts/idp/authorize.sh\n' | lanes)"
+  got="$(printf 'scripts/inferno/lane.sh\nscripts/idp/keycloak-launch.sh\n' | lanes)"
   [[ "$got" == '["upstream","inferno"]' ]] || { echo "lanes-reach: self-test FAILED: two scripts reach $got" >&2; exit 1; }
+  got="$(printf 'scripts/idp/console.sh\n' | lanes)"
+  [[ "$got" == "$all" ]] || { echo "lanes-reach: self-test FAILED: the console's lane script reaches $got" >&2; exit 1; }
   got="$(printf 'app/ferrosmart/src/main.rs\n' | lanes)"
   [[ "$got" == "$all" ]] || { echo "lanes-reach: self-test FAILED: the server reaches $got" >&2; exit 1; }
   got="$(printf 'docs/specs/oidf-conformance-suite/PROVENANCE.md\n' | lanes)"

@@ -481,7 +481,8 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: echo "lanes=$(scripts/ci/lanes-reach.sh "$EVENT" "$BASE" "$HEAD")" >> "$GITHUB_OUTPUT"
 
-  # The binaries every lane runs, built once and handed to the lanes as a tar
+  # The binaries every lane runs, with the console's pages and SSR bundle
+  # (scripts/idp/console.sh), built once and handed to the lanes as a tar
   # file, which keeps their mode.
   lanes-build:
     name: lanes build
@@ -498,10 +499,16 @@ jobs:
       - uses: ./.github/actions/setup-rust
         with:
           cache-save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: app/ferrosmart-console/.node-version
+          package-manager-cache: false
       - name: Build what the lanes run
         run: |
-          cargo build -p ferrosmart -p zitadel-fhir-user --locked
-          tar -cf "$RUNNER_TEMP/lane-build.tar" target/debug/ferrosmart target/debug/zitadel-fhir-user
+          cargo build -p ferrosmart -p ferrosmart-console -p zitadel-fhir-user --locked
+          (cd app/ferrosmart-console && npm ci --ignore-scripts --no-audit --no-fund && npm run build:ssr)
+          tar -cf "$RUNNER_TEMP/lane-build.tar" target/debug/ferrosmart target/debug/ferrosmart-console \
+            target/debug/zitadel-fhir-user app/ferrosmart-console/public/build app/ferrosmart-console/bootstrap/ssr
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lane-build
@@ -551,6 +558,11 @@ jobs:
           path: ${{ runner.temp }}
       - name: Unpack what the lanes run
         run: tar -xf "$RUNNER_TEMP/lane-build.tar"
+      # The Node the console's SSR server runs on.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: app/ferrosmart-console/.node-version
+          package-manager-cache: false
       # FerroSMART with Keycloak upstream (#522): a SMART standalone launch
       # through the example's realm to a token with the mapped fhirUser
       # (scripts/idp/keycloak-launch.sh).

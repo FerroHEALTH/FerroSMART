@@ -25,13 +25,17 @@
 #
 #   scripts/idp/third-party-fhir.sh
 #
-# It expects a built `target/debug/ferrosmart`, PostgreSQL at LANE_PG (a
-# superuser URL without a database), docker, openssl, psql, jq, xxd and
-# curl, and ports 8080, 8090, 8091, 8092 and 8180 free on the loopback interface.
+# The console answers the consent (scripts/idp/console.sh). It expects
+# built `target/debug/ferrosmart` and `target/debug/ferrosmart-console`, the
+# console's pages built, PostgreSQL at LANE_PG (a superuser URL without a
+# database), docker, openssl, psql, jq, xxd and curl, and ports 8080, 8081,
+# 8090, 8091, 8092 and 8180 free on the loopback interface.
 # It writes its files and logs to LANE_DIR.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# shellcheck source=scripts/idp/console.sh
+source "$root/scripts/idp/console.sh"
 lane="$root/app/ferrosmart/third-party"
 : "${LANE_PG:?the PostgreSQL URL}" "${LANE_DIR:?the run directory}"
 mkdir -p "$LANE_DIR"
@@ -58,7 +62,7 @@ pinned_image() {
 }
 
 stop() {
-  kill "${smart:-}" 2> /dev/null || true
+  kill "${smart:-}" "${console_pid:-}" "${console_ssr_pid:-}" 2> /dev/null || true
   for name in ferrosmart-third-party-envoy ferrosmart-third-party-apisix ferrosmart-third-party-fhir \
     ferrosmart-third-party-keycloak; do
     docker logs "$name" > "$LANE_DIR/$name.log" 2>&1 || true
@@ -100,8 +104,10 @@ ferrosmart=("$root/target/debug/ferrosmart" --config "$lane/ferrosmart.toml"
   --set "ferrosmart.keys.private_key_files=$LANE_DIR/signing.pem"
   --set "ferrosmart.backend.keys.private_key_file=$LANE_DIR/backend.pem"
   --set "ferrosmart.upstream.0.oidc.private_key_jwt.keys.private_key_file=$LANE_DIR/assertion.pem"
-  --set "ferrosmart.database.url=$LANE_PG/ferrosmart_third_party")
+  --set "ferrosmart.database.url=$LANE_PG/ferrosmart_third_party" "${console_sets[@]}")
 mkdir -p "$LANE_DIR/clients"
+console_client "$LANE_DIR"
+cp "$LANE_DIR/console.json" "$LANE_DIR/clients/"
 cp "$lane/clients/example-app.json" "$LANE_DIR/clients/"
 jq --slurpfile set "$LANE_DIR/client.jwks.json" '.jwks = $set[0]' \
   "$lane/clients/third-party-lane.json" > "$LANE_DIR/clients/third-party-lane.json"
@@ -117,6 +123,7 @@ for _ in $(seq 1 30); do
   curl -fsS -o /dev/null "$issuer/.well-known/smart-configuration" && break
   sleep 1
 done
+console_start "$LANE_DIR" "$issuer"
 
 # The validator, which reads FerroSMART's JWK Set on the first token.
 docker run -d --name ferrosmart-third-party-envoy --network host \
