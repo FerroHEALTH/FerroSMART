@@ -60,6 +60,7 @@ fn change<'a>(on: &'a OnClient, by: Option<&'a str>) -> Change<'a> {
         state: &on.state,
         by,
         from: on.from,
+        person: None,
     }
 }
 
@@ -218,6 +219,7 @@ async fn register(
         state: &state,
         by: admin.as_deref(),
         from,
+        person: None,
     };
     let created = async {
         let tx = state.store().begin().await?;

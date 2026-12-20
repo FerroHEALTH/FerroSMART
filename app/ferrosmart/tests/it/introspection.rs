@@ -421,6 +421,67 @@ impl Server {
         token
     }
 
+    /// Returns an access token of `client` for FerroSMART's own issuer with
+    /// `scope`, its `sub` `subject`: issued under a grant of that person when
+    /// `person`, else to the client alone, as a client credentials token is.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
+    pub(crate) async fn own_token(
+        &self,
+        client: &str,
+        subject: &str,
+        scope: &str,
+        person: bool,
+    ) -> String {
+        let now = jiff::Timestamp::now().as_second();
+        let grant = unique();
+        if person {
+            self.store
+                .create_grant(&NewGrant {
+                    id: &grant,
+                    client_id: client,
+                    subject,
+                    fhir_user: None,
+                    audience: ISSUER,
+                    scope,
+                    context: &json!({}),
+                    auth_time: Some(now),
+                    access: None,
+                    upstream_session: None,
+                    basis: Some("page"),
+                    roles: &[],
+                    acr: None,
+                    dpop_jkt: None,
+                    person_claims: None,
+                })
+                .await
+                .expect("recorded");
+        }
+        let jti = unique();
+        let claims = json!({
+            "iss": ISSUER, "sub": subject, "aud": ISSUER, "exp": now + 300, "iat": now,
+            "jti": jti, "client_id": client, "scope": scope,
+        });
+        let token = self.signing_key.sign("at+jwt", &claims).expect("signs");
+        self.store
+            .record_token(&IssuedToken {
+                jti: &jti,
+                client_id: client,
+                subject,
+                audience: ISSUER,
+                scope,
+                issued_at: now,
+                expires_at: now + 300,
+                code_hash: None,
+                grant_id: person.then_some(grant.as_str()),
+            })
+            .await
+            .expect("recorded");
+        token
+    }
+
     /// Returns the settings every replica starts on.
     pub(crate) const fn settings(&self) -> &Settings {
         &self.settings

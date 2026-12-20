@@ -226,6 +226,11 @@
             "admin": [
               "system/admin"
             ]
+          },
+          {
+            "operator": [
+              "user/admin"
+            ]
           }
         ],
         "responses": {
@@ -267,6 +272,11 @@
           {
             "admin": [
               "system/admin"
+            ]
+          },
+          {
+            "operator": [
+              "user/admin"
             ]
           }
         ],
@@ -316,6 +326,11 @@
             "admin": [
               "system/admin"
             ]
+          },
+          {
+            "operator": [
+              "user/admin"
+            ]
           }
         ],
         "responses": {
@@ -352,6 +367,11 @@
           {
             "admin": [
               "system/admin"
+            ]
+          },
+          {
+            "operator": [
+              "user/admin"
             ]
           }
         ],
@@ -514,6 +534,11 @@
             "admin": [
               "system/admin"
             ]
+          },
+          {
+            "operator": [
+              "user/admin"
+            ]
           }
         ],
         "responses": {
@@ -544,6 +569,11 @@
           {
             "admin": [
               "system/admin"
+            ]
+          },
+          {
+            "operator": [
+              "user/admin"
             ]
           }
         ],
@@ -627,6 +657,11 @@
             "admin": [
               "system/admin"
             ]
+          },
+          {
+            "operator": [
+              "user/admin"
+            ]
           }
         ],
         "responses": {
@@ -676,6 +711,11 @@
           {
             "admin": [
               "system/admin"
+            ]
+          },
+          {
+            "operator": [
+              "user/admin"
             ]
           }
         ],
@@ -730,6 +770,11 @@
             "admin": [
               "system/admin"
             ]
+          },
+          {
+            "operator": [
+              "user/admin"
+            ]
           }
         ],
         "responses": {
@@ -772,6 +817,11 @@
             "admin": [
               "system/admin"
             ]
+          },
+          {
+            "operator": [
+              "user/admin"
+            ]
           }
         ],
         "responses": {
@@ -813,6 +863,11 @@
           {
             "admin": [
               "system/admin"
+            ]
+          },
+          {
+            "operator": [
+              "user/admin"
             ]
           }
         ],
@@ -1552,6 +1607,19 @@
             "scopes": {
               "system/admin": "The administration API.",
               "system/AuditEvent.rs": "Read and search the audit records."
+            }
+          }
+        }
+      },
+      "operator": {
+        "type": "oauth2",
+        "description": "A person's access token FerroSMART issued for its own issuer, holding the scope a `[[ferrosmart.role]]` grants an operator; a token issued to a client alone never carries it.",
+        "flows": {
+          "authorizationCode": {
+            "authorizationUrl": "https://issuer.invalid/authorize",
+            "tokenUrl": "https://issuer.invalid/token",
+            "scopes": {
+              "user/admin": "The administration API, as the person signed in."
             }
           }
         }

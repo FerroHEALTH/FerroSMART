@@ -83,7 +83,7 @@ pub fn router(state: &Arc<AppState>) -> Router<Arc<AppState>> {
         .route_layer(crate::admin::guard::scoped(
             Arc::clone(state),
             INTERACTION,
-            INTERACTION_SCOPE,
+            ferrohealth_smart::guard::Requirement::Scope(INTERACTION_SCOPE.to_owned()),
             REALM,
         ))
 }

@@ -1,0 +1,1 @@
+- A person whose `[[ferrosmart.role]]` grants `user/admin` reaches the admin API with their own access token. Every admin change is recorded naming that person by their `sub` and the client they act through, and a token issued to a client alone keeps no `user/` scope at the guard.

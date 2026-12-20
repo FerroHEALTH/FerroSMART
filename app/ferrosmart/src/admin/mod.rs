@@ -283,10 +283,12 @@ pub const APPLY_REQUESTER: &str = "ferrosmart client apply";
 struct Change<'a> {
     /// The state.
     state: &'a AppState,
-    /// The admin client.
+    /// The admin client, or the client the person acts through.
     by: Option<&'a str>,
     /// The address the request came from.
     from: std::net::IpAddr,
+    /// The person who acts, by their `sub`; none for an admin client.
+    person: Option<&'a str>,
 }
 
 /// What a change's record says: the event, the client changed and the
@@ -306,6 +308,7 @@ impl<'a> Change<'a> {
         Self {
             state,
             by: access.caller().and_then(|caller| caller.client_id()),
+            person: guard::person(access),
             from,
         }
     }
@@ -345,7 +348,7 @@ impl<'a> Change<'a> {
                 event,
                 issuer: self.state.settings().issuer.as_str(),
                 client_id: self.by,
-                subject: None,
+                subject: self.person,
                 from: self.from,
                 endpoint: &endpoint,
                 details,
@@ -476,6 +479,7 @@ pub async fn apply(state: &AppState, document: ClientDocument) -> Result<Applied
         state,
         by: Some(APPLY_REQUESTER),
         from: std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
+        person: None,
     };
     let mut tx = state.store().begin().await?;
     let client_id = document.client_id().to_owned();
@@ -502,6 +506,7 @@ pub async fn issue_secret(
         state,
         by: Some(APPLY_REQUESTER),
         from: std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
+        person: None,
     };
     change.new_secret(client_id).await.map(|(_, secret)| secret)
 }

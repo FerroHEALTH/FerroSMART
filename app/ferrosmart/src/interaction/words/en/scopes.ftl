@@ -1,6 +1,7 @@
 # The plain words of each scope a request offers, as the interaction API
 # hands them to a UI (docs/architecture.md 13.34).
 scope-openid = Who you are, by OpenID Connect
+scope-admin = Administer this authorization server: its apps, keys and the access people hold
 scope-profile = Your profile: your name, picture and the like
 scope-fhir-user = Who you are as a FHIR resource
 scope-launch = The context of the EHR that launched the app

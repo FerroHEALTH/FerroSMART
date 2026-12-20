@@ -208,8 +208,10 @@ struct SubjectChange<'a> {
     by: Option<&'a str>,
     /// The address the request came from.
     from: IpAddr,
-    /// The person.
+    /// The person whose access changes.
     subject: &'a str,
+    /// The administrator who acts, by their `sub`; none for an admin client.
+    person: Option<&'a str>,
 }
 
 impl<'a> SubjectChange<'a> {
@@ -220,6 +222,7 @@ impl<'a> SubjectChange<'a> {
             by: access.caller().and_then(|caller| caller.client_id()),
             from,
             subject,
+            person: super::guard::person(access),
         }
     }
 
@@ -228,8 +231,13 @@ impl<'a> SubjectChange<'a> {
         &self,
         tx: Transaction,
         event: audit::Event,
-        details: Vec<(&'static str, String)>,
+        mut details: Vec<(&'static str, String)>,
     ) -> Result<(), AdminError> {
+        // NOTE: our own design (#1292): the record names the person whose access changes
+        // as its subject, and the administrator who acted beside it.
+        if let Some(person) = self.person {
+            details.push(("administrator", person.to_owned()));
+        }
         let endpoint = self.state.settings().endpoint_url(SUBJECTS_ROUTE);
         self.state
             .audit()

@@ -3175,7 +3175,9 @@ specification governs.
    role grants it, never on the request alone, and `scopes_supported`
    advertises every one a role lists ("The server could advertise this
    scope in its developer-facing documentation"). Any other scope outside
-   the SMART set is never granted to a person (owner, 2026-11-19, #647).
+   the SMART set is never granted to a person (owner, 2026-11-19, #647),
+   save `user/admin`, FerroSMART's own scope of an operator, which a role
+   grants for the admin API (13.27; owner decision on #1292).
 6. **Consent.** (Built in #515: the consent page's "Remember this choice"
    box, off by default and explained to app developers on the book's
    flows page, writes the `consent` row; a later request whose offered scopes the
@@ -5085,12 +5087,25 @@ document, check it by one validator and write it with one store path, each
 change audited.
 
 - **The guard.** Every admin route sits behind the `ferrohealth-smart`
-  layer with `Requirement::Scope("system/admin")`, and the layer writes its
-  audit line for each request. The bearer token is an access token
-  FerroSMART issued for its own issuer (`resource` the issuer, as for
-  introspection, 13.6 item 8), to a Backend Services client whose ceiling
-  lists `system/admin`; no role grants a `system/` scope, so no person
-  holds it. The verifier confirms each token against the store on every
+  layer with `Requirement::Either` of `system/admin` and `user/admin`, and
+  the layer writes its audit line for each request. The bearer token is an
+  access token FerroSMART issued for its own issuer (`resource` the
+  issuer, as for introspection, 13.6 item 8). `system/admin` is held by a
+  Backend Services client whose ceiling lists it, for automation; no role
+  grants a `system/` scope, so no person holds it. `user/admin` is held by
+  a person: a `[[ferrosmart.role]]` grants it (13.6 item 5), so it reaches
+  a token only through a person's login whose roles hold it and a client
+  whose ceiling lists it, and a token issued to a client alone keeps no
+  `user/` scope at the guard. An operator signed in at the console calls
+  the admin API with their own access token, which the console server
+  keeps and never hands to the browser; the console's own client holds no
+  admin scope, and its `default_acr_values` hold the operator's login to
+  a level of assurance (13.28). A person without the role is answered
+  `403 insufficient_scope` (`rfc6750 §3.1`). The ground is RFC 6749 §3.3
+  (the server defines its scopes) and RFC 9068 §2.2 (`sub` and
+  `client_id`); a token exchange with an `act` claim (`rfc8693 §4.1`)
+  records nothing more and was not taken (owner decision on #1292). The
+  verifier confirms each token against the store on every
   request: its `access_token` row active, its `aud` the issuer, its client
   registered and enabled. Nothing is cached between requests, so a revoked
   token or a disabled admin client is refused on the next request at every
@@ -5154,8 +5169,11 @@ change audited.
   insufficient_scope` (RFC 6750 §3.1) with its challenge.
 - **The record.** Every change commits in one transaction with its
   `AuditEvent` (`client-created`, `client-updated`, `client-disabled`,
-  `client-enabled`), naming the admin client, or `ferrosmart client
-  apply`, as the requester and the client changed, never a key or a hash.
+  `client-enabled`), naming the requester and the client changed, never a
+  key or a hash: the admin client, `ferrosmart client apply`, or the
+  person by their `sub` with the client they act through (`client_id`).
+  A change to a person's access names that person and the acting
+  administrator's `sub` beside them.
 - **Revocation at once.** A change that clears `first_party` revokes, in
   its own transaction, every grant issued with no page on the mark with
   its refresh and access tokens, and drops its unredeemed codes; the
