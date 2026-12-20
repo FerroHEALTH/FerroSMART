@@ -423,6 +423,13 @@ jobs:
       - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
           tool: cargo-nextest
+      # The Node the console's pages build with, for the lanes below that run
+      # the console beside FerroSMART (scripts/ci/console-pages.sh).
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: github.event_name != 'merge_group'
+        with:
+          node-version-file: app/ferrosmart-console/.node-version
+          package-manager-cache: false
       # The Brands Bundle case reads the FHIR packages the SMART package
       # depends on, fetched at build time and never committed (#602).
       - name: Read the pinned FHIR packages
@@ -470,7 +477,8 @@ jobs:
           run=false
           while IFS= read -r path; do
             case "$path" in
-              app/ferrosmart/* | scripts/idp/* | crates/ferrohealth-smart/src/* | tools/zitadel-fhir-user/* | \
+              app/ferrosmart/* | app/ferrosmart-console/* | scripts/idp/* | scripts/ci/console-pages.sh | \
+                crates/ferrohealth-smart/src/* | tools/zitadel-fhir-user/* | \
                 .github/workflows/ci.yml | docs/VERSIONS.md)
                 echo "reaches the upstream login: $path"
                 run=true
@@ -488,7 +496,8 @@ jobs:
           LANE_DIR: ${{ runner.temp }}/keycloak-launch
           LANE_PG: postgres://ferrosmart@localhost:5432
         run: |
-          cargo build -p ferrosmart --locked
+          cargo build -p ferrosmart -p ferrosmart-console --locked
+          scripts/ci/console-pages.sh
           scripts/idp/keycloak-launch.sh
       - if: failure() && steps.upstream.outputs.run == 'true'
         name: Keep the Keycloak launch's logs
@@ -507,7 +516,8 @@ jobs:
           LANE_DIR: ${{ runner.temp }}/zitadel-launch
           LANE_PG: postgres://ferrosmart@localhost:5432
         run: |
-          cargo build -p ferrosmart -p zitadel-fhir-user --locked
+          cargo build -p ferrosmart -p ferrosmart-console -p zitadel-fhir-user --locked
+          scripts/ci/console-pages.sh
           scripts/idp/zitadel-launch.sh
       - if: failure() && steps.upstream.outputs.run == 'true'
         name: Keep the ZITADEL launch's logs
@@ -528,7 +538,8 @@ jobs:
           LANE_DIR: ${{ runner.temp }}/third-party-fhir
           LANE_PG: postgres://ferrosmart@localhost:5432
         run: |
-          cargo build -p ferrosmart --locked
+          cargo build -p ferrosmart -p ferrosmart-console --locked
+          scripts/ci/console-pages.sh
           scripts/idp/third-party-fhir.sh
       - if: failure() && steps.upstream.outputs.run == 'true'
         name: Keep the third-party lane's logs
@@ -558,7 +569,8 @@ jobs:
           run=false
           while IFS= read -r path; do
             case "$path" in
-              app/ferrosmart/* | scripts/oidf/* | crates/ferrohealth-smart/src/* | \
+              app/ferrosmart/* | app/ferrosmart-console/* | scripts/oidf/* | scripts/idp/console.sh | \
+                scripts/ci/console-pages.sh | crates/ferrohealth-smart/src/* | \
                 docs/specs/oidf-conformance-suite/* | .github/workflows/ci.yml | docs/VERSIONS.md)
                 echo "reaches the OpenID Foundation lane: $path"
                 run=true
@@ -577,7 +589,8 @@ jobs:
           LANE_PG: postgres://ferrosmart@localhost:5432
           OIDF_PYTHON: ${{ runner.temp }}/oidf-python/bin/python
         run: |
-          cargo build -p ferrosmart --locked
+          cargo build -p ferrosmart -p ferrosmart-console --locked
+          scripts/ci/console-pages.sh
           python3 -m venv "$RUNNER_TEMP/oidf-python"
           "$OIDF_PYTHON" -m pip install --quiet --require-hashes --no-deps -r app/ferrosmart/oidf/requirements.txt
           scripts/oidf/lane.sh run
@@ -612,7 +625,8 @@ jobs:
           run=false
           while IFS= read -r path; do
             case "$path" in
-              app/ferrosmart/* | scripts/inferno/* | crates/ferrohealth-smart/src/* | \
+              app/ferrosmart/* | app/ferrosmart-console/* | scripts/inferno/* | scripts/idp/console.sh | \
+                scripts/idp/authorize.sh | scripts/ci/console-pages.sh | crates/ferrohealth-smart/src/* | \
                 .github/workflows/ci.yml | docs/VERSIONS.md)
                 echo "reaches the Inferno lane: $path"
                 run=true
@@ -640,7 +654,8 @@ jobs:
           LANE_DIR: ${{ runner.temp }}/inferno-lane
           LANE_PG: postgres://ferrosmart@localhost:5432
         run: |
-          cargo build -p ferrosmart --locked
+          cargo build -p ferrosmart -p ferrosmart-console --locked
+          scripts/ci/console-pages.sh
           scripts/inferno/lane.sh run
       - if: failure() && steps.inferno.outputs.run == 'true'
         name: Keep the Inferno lane's logs

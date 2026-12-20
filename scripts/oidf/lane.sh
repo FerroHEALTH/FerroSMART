@@ -33,10 +33,12 @@
 #                                why
 #
 # `run` expects, as the `nextest (core and axum)` job of ci.yml provides
-# them: a built `target/debug/ferrosmart`; PostgreSQL at LANE_PG (a
-# superuser URL without a database); OIDF_PYTHON, a Python with the
-# packages of app/ferrosmart/oidf/requirements.txt; docker, npm, openssl,
-# psql, jq, xxd and curl; ports 8080, 8180, 8443 to 8445, 9443 and 27017
+# them: built `target/debug/ferrosmart` and `target/debug/ferrosmart-console`
+# with the console's pages built (the console answers the provider's
+# consent, scripts/idp/console.sh); PostgreSQL at LANE_PG (a superuser URL
+# without a database); OIDF_PYTHON, a Python with the packages of
+# app/ferrosmart/oidf/requirements.txt; docker, npm, openssl, psql, jq, xxd
+# and curl; ports 8080, 8081, 8180, 8443 to 8445, 9443 and 27017
 # free on the loopback interface; and sudo for the /etc/hosts name.
 # `verifier` and `certify` also need OIDF_CHROMEDRIVER, a chromedriver
 # beside its Chrome, and port 9515 free. It writes its files and logs to
@@ -45,6 +47,8 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 lane="$root/app/ferrosmart/oidf"
+# shellcheck source=scripts/idp/console.sh
+source "$root/scripts/idp/console.sh"
 runner="$root/docs/specs/oidf-conformance-suite"
 host=localhost.emobix.co.uk
 suite="https://$host:8443"
@@ -269,7 +273,7 @@ wait_for() {
 
 stop() {
   local name
-  kill "${smart:-}" 2> /dev/null || true
+  kill "${smart:-}" "${console_pid:-}" 2> /dev/null || true
   for name in "${containers[@]}"; do
     docker logs "$name" > "$LANE_DIR/$name.log" 2>&1 || true
     docker rm -f -v "$name" > /dev/null 2>&1 || true
@@ -375,9 +379,11 @@ start_provider() {
     --set "ferrosmart.upstream.0.oidc.private_key_jwt.keys.private_key_file=$LANE_DIR/assertion.pem"
     --set "ferrosmart.database.url=$LANE_PG/ferrosmart_oidf_op"
     --set "server.tls.client_auth=optional"
-    --set "server.tls.client_ca_file=$LANE_DIR/ca.crt")
+    --set "server.tls.client_ca_file=$LANE_DIR/ca.crt" "${console_sets[@]}")
   fapi_config "$password"
-  "${op[@]}" client apply "$lane"/op-clients/*.json "$LANE_DIR"/fapi-client-*.json > "$LANE_DIR/apply.log"
+  console_client "$LANE_DIR"
+  "${op[@]}" client apply "$lane"/op-clients/*.json "$LANE_DIR"/fapi-client-*.json "$LANE_DIR/console.json" \
+    > "$LANE_DIR/apply.log"
   # The suite's configuration takes the secrets FerroSMART issued its two
   # clients (RFC 7591 §3.2.1).
   local one two post
@@ -392,6 +398,7 @@ start_provider() {
   SSL_CERT_FILE="$LANE_DIR/trust.pem" "${op[@]}" serve > "$LANE_DIR/ferrosmart-op.log" 2>&1 &
   smart=$!
   wait_for FerroSMART "$issuer/.well-known/openid-configuration"
+  SSL_CERT_FILE="$LANE_DIR/trust.pem" console_start "$LANE_DIR" "$issuer"
 }
 
 # Runs the plan SPEC with the suite configuration CONFIG and appends each

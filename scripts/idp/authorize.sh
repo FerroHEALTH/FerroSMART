@@ -3,11 +3,10 @@
 # SPDX-License-Identifier: BUSL-1.1
 # A person's part of FerroSMART's authorization code flow, as a browser
 # without script would take it: from the authorization request an app sent
-# the browser to, through the upstream provider's login form, FerroSMART's
-# patient picker when the app asks for `launch/patient`, and its consent
-# page, or the console's with `[ferrosmart.interaction]`, when it shows
-# one, approving every scope offered, to the redirect
-# back to the app (SMART App Launch 2.2.0, Obtain authorization code). It
+# the browser to, through the upstream provider's login form and the
+# console's consent page, with its patient picker when the app asks for
+# `launch/patient`, approving every scope offered, to the redirect back to
+# the app (SMART App Launch 2.2.0, Obtain authorization code). It
 # prints that redirect and, with --follow, also requests it, which is how
 # the Inferno lane hands the code to the kit. No specification governs the
 # driver: our own design.
@@ -89,32 +88,23 @@ case "$login" in
   *) fail "unknown login '$login'" ;;
 esac
 
-# 2. The provider sends it back to FerroSMART's callback. For `launch/patient`
-#    FerroSMART shows its patient picker first: the person searches by
-#    LAUNCH_PATIENT_NAME and picks the first patient found.
+# 2. The provider sends it back to FerroSMART's callback, which goes on to
+#    the console at the UI's URL with `?challenge=` (docs/architecture.md
+#    §13.34), through `/consent` or `/picker`, unless the client's
+#    registration answers for the person (a professional at an
+#    administrator-registered app) and the code goes to the app at once.
 case "$location" in "$issuer"/callback*) ;; *) fail "the login did not return to FerroSMART: $location" ;; esac
 location=$(redirect "$location")
-if [[ "$location" == "$issuer"/picker* ]]; then
-  : "${LAUNCH_PATIENT_NAME:?the name the person searches a patient by}"
-  page=$(curl -sS -c "$jar" -b "$jar" -G "$issuer/picker" --data-urlencode "name=$LAUNCH_PATIENT_NAME")
-  form_token=$(attribute "$page" '<input[^>]*name="form_token"[^>]*>' value)
-  patient=$(attribute "$page" '<input[^>]*name="patient"[^>]*>' value)
-  [[ -n "$form_token" ]] && [[ -n "$patient" ]] || fail "the picker found no patient named $LAUNCH_PATIENT_NAME"
-  location=$(redirect --data-urlencode "form_token=$form_token" --data-urlencode "patient=$patient" "$issuer/picker")
-fi
+case "$location" in
+  "$issuer"/consent* | "$issuer"/picker*) location=$(redirect "$location") ;;
+  *) ;;
+esac
 
-# 3. FerroSMART shows the consent page, unless the client's registration
-#    answers for the person (a professional at an administrator-registered
-#    app) and the code goes to the app at once; on the page the person
-#    approves every scope offered. With `[ferrosmart.interaction]` `/consent`
-#    hands the browser to the console, at the UI's URL with `?challenge=`,
-#    where the person allows every resource scope it offers through the
-#    page's form, and the console sends the browser back to FerroSMART's `/interaction/return`
-#    (docs/architecture.md §13.34).
-if [[ "$location" == "$issuer"/consent* ]]; then
-  handed=$(curl -sS -c "$jar" -b "$jar" -o /dev/null -w '%{redirect_url}' "$location")
-  [[ -z "$handed" ]] || location=$handed
-fi
+# 3. On the console's consent page the person allows every resource scope it
+#    offers. For `launch/patient` the page asks for a patient first: the
+#    person searches by LAUNCH_PATIENT_NAME and picks the first patient
+#    found. The console sends the browser back to FerroSMART's
+#    `/interaction/return`, which redirects to the app.
 case "$location" in
   */interaction\?challenge=*)
     page=$(curl -sS -c "$jar" -b "$jar" -w '\n%{http_code} %{content_type}' "$location")
@@ -130,10 +120,20 @@ case "$location" in
     [[ -n "$props" ]] || fail "the console's page carries no page object"
     component=$(jq -r .component <<< "$props")
     [[ "$component" = Auth/Consent ]] || fail "the console drew $component, not the consent page"
-    jq -e '.props.consent.picker == null' <<< "$props" > /dev/null ||
-      fail "the consent asks for a patient, which this driver does not choose through the console"
+    challenge=$(jq -r .props.consent.challenge <<< "$props")
     allow=(--data-urlencode "_token=$token" --data-urlencode "decision=accept"
-      --data-urlencode "challenge=$(jq -r .props.consent.challenge <<< "$props")")
+      --data-urlencode "challenge=$challenge")
+    if jq -e '.props.consent.picker != null' <<< "$props" > /dev/null; then
+      jq -e '.props.consent.picker.needsEncounter != true and (.props.consent.picker.purposes // [] | length) == 0' \
+        <<< "$props" > /dev/null || fail "the consent asks for an encounter or a purpose, which this driver does not choose"
+      : "${LAUNCH_PATIENT_NAME:?the name the person searches a patient by}"
+      found=$(curl -sS -c "$jar" -b "$jar" -H 'Content-Type: application/json' -H 'Accept: application/json' \
+        -H "X-CSRF-TOKEN: $token" "$console/interaction/patients" \
+        -d "$(jq -n --arg challenge "$challenge" --arg name "$LAUNCH_PATIENT_NAME" '{challenge: $challenge, name: $name}')")
+      patient=$(jq -r '.patients[0].id // empty' <<< "$found" 2> /dev/null || true)
+      [[ -n "$patient" ]] || fail "the console found no patient named $LAUNCH_PATIENT_NAME"
+      allow+=(--data-urlencode "patient=$patient")
+    fi
     if jq -e .props.consent.asksConsent <<< "$props" > /dev/null; then
       allow+=(--data-urlencode "decides=1")
       while IFS= read -r offered; do
@@ -144,17 +144,7 @@ case "$location" in
     case "$location" in "$issuer"/interaction/return*) ;; *) fail "the console did not hand back to FerroSMART: $location" ;; esac
     location=$(redirect "$location")
     ;;
-  "$issuer"/consent*)
-    page=$(curl -sS -c "$jar" -b "$jar" "$location")
-    form_token=$(attribute "$page" '<input[^>]*name="form_token"[^>]*>' value)
-    [[ -n "$form_token" ]] || fail "the consent page has no form token"
-    approve=(--data-urlencode "form_token=$form_token" --data-urlencode "decision=approve")
-    while IFS= read -r offered; do
-      approve+=(--data-urlencode "scope=$offered")
-    done < <(grep -oE '<input[^>]*name="scope"[^>]*>' <<< "$page" | grep -oE 'value="[^"]*"' | sed -E 's/^value="//; s/"$//')
-    location=$(redirect "${approve[@]}" "$issuer/consent")
-    ;;
-  "$issuer"*) fail "FerroSMART answered neither the consent page nor the app: $location" ;;
+  "$issuer"*) fail "FerroSMART answered neither the console nor the app: $location" ;;
   *) ;;
 esac
 printf '%s\n' "$location"

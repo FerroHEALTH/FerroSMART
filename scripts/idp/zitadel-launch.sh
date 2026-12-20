@@ -13,14 +13,17 @@
 #
 #   scripts/idp/zitadel-launch.sh
 #
-# It expects built `target/debug/ferrosmart` and
-# `target/debug/zitadel-fhir-user`, PostgreSQL at LANE_PG (a superuser URL
-# without a database), docker, openssl, psql, jq and curl, and ports 8080,
-# 8280 and 8290 free on the loopback interface. It writes its files and logs
-# to LANE_DIR.
+# The console answers the consent (scripts/idp/console.sh). It expects
+# built `target/debug/ferrosmart`, `target/debug/ferrosmart-console` and
+# `target/debug/zitadel-fhir-user`, the console's pages built, PostgreSQL at
+# LANE_PG (a superuser URL without a database), docker, openssl, psql, jq and
+# curl, and ports 8080, 8081, 8280 and 8290 free on the loopback interface.
+# It writes its files and logs to LANE_DIR.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# shellcheck source=scripts/idp/console.sh
+source "$root/scripts/idp/console.sh"
 example="$root/app/ferrosmart/examples/zitadel"
 : "${LANE_PG:?the PostgreSQL URL}" "${LANE_DIR:?the run directory}"
 mkdir -p "$LANE_DIR/zitadel" "$LANE_DIR/out"
@@ -69,7 +72,7 @@ done
 ZITADEL_FHIR_USER_SIGNING_KEY_FILE="$LANE_DIR/out/target-signing-key" \
   "$root/target/debug/zitadel-fhir-user" > "$LANE_DIR/zitadel-fhir-user.log" 2>&1 &
 target=$!
-trap 'kill "$target" "${smart:-}" 2> /dev/null || true; docker rm -f ferrosmart-zitadel > /dev/null 2>&1 || true' EXIT
+trap 'kill "$target" "${smart:-}" "${console_pid:-}" 2> /dev/null || true; docker rm -f ferrosmart-zitadel > /dev/null 2>&1 || true' EXIT
 
 ZITADEL_API=http://localhost:8280 ADMIN_PAT_FILE="$LANE_DIR/zitadel/admin.pat" \
   USER_PASSWORD_FILE="$LANE_DIR/password" FERROSMART_ISSUER=http://localhost:8080 \
@@ -83,14 +86,16 @@ ferrosmart=("$root/target/debug/ferrosmart" --config "$LANE_DIR/out/ferrosmart.t
   --set server.listen=127.0.0.1:8080
   --set "ferrosmart.keys.private_key_files=$LANE_DIR/signing.pem"
   --set "ferrosmart.backend.keys.private_key_file=$LANE_DIR/backend.pem"
-  --set "ferrosmart.database.url=$LANE_PG/ferrosmart_zitadel")
-"${ferrosmart[@]}" client apply "$LANE_DIR/out/example-app.json"
+  --set "ferrosmart.database.url=$LANE_PG/ferrosmart_zitadel" "${console_sets[@]}")
+console_client "$LANE_DIR"
+"${ferrosmart[@]}" client apply "$LANE_DIR/out/example-app.json" "$LANE_DIR/console.json"
 "${ferrosmart[@]}" serve > "$LANE_DIR/ferrosmart-zitadel.log" 2>&1 &
 smart=$!
 for _ in $(seq 1 30); do
   curl -fsS -o /dev/null http://localhost:8080/.well-known/smart-configuration && break
   sleep 1
 done
+console_start "$LANE_DIR" http://localhost:8080
 
 answer=$(ZITADEL_API=http://localhost:8280 ZITADEL_LOGIN_PAT_FILE="$LANE_DIR/zitadel/login-client.pat" \
   LAUNCH_USER=clinician LAUNCH_PASSWORD="$(cat "$LANE_DIR/password")" \

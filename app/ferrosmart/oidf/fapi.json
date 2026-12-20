@@ -36,11 +36,12 @@
           ]
         },
         {
-          "task": "Approve at FerroSMART's consent page",
+          "task": "Allow on the console's consent page",
           "optional": true,
-          "match": "https://localhost.emobix.co.uk:9443/consent*",
+          "match": "http://localhost:8081/interaction*",
           "commands": [
-            ["click", "xpath", "//button[@value='approve']"]
+            ["wait", "xpath", "//form[.//input[@name='decision' and @value='accept']]//button[@type='submit']", 10],
+            ["click", "xpath", "//form[.//input[@name='decision' and @value='accept']]//button[@type='submit']"]
           ]
         },
         {
@@ -70,10 +71,11 @@
               ]
             },
             {
-              "task": "Deny at FerroSMART's consent page",
-              "match": "https://localhost.emobix.co.uk:9443/consent*",
+              "task": "Deny on the console's consent page",
+              "match": "http://localhost:8081/interaction*",
               "commands": [
-                ["click", "xpath", "//button[@value='deny']"]
+                ["wait", "xpath", "//form[.//input[@name='decision' and @value='reject']]//button[@type='submit']", 10],
+                ["click", "xpath", "//form[.//input[@name='decision' and @value='reject']]//button[@type='submit']"]
               ]
             },
             {
@@ -103,11 +105,12 @@
               ]
             },
             {
-              "task": "Approve at FerroSMART's consent page",
+              "task": "Allow on the console's consent page",
               "optional": true,
-              "match": "https://localhost.emobix.co.uk:9443/consent*",
+              "match": "http://localhost:8081/interaction*",
               "commands": [
-                ["click", "xpath", "//button[@value='approve']"]
+                ["wait", "xpath", "//form[.//input[@name='decision' and @value='accept']]//button[@type='submit']", 10],
+            ["click", "xpath", "//form[.//input[@name='decision' and @value='accept']]//button[@type='submit']"]
               ]
             },
             {
@@ -146,11 +149,12 @@
               ]
             },
             {
-              "task": "Approve at FerroSMART's consent page",
+              "task": "Allow on the console's consent page",
               "optional": true,
-              "match": "https://localhost.emobix.co.uk:9443/consent*",
+              "match": "http://localhost:8081/interaction*",
               "commands": [
-                ["click", "xpath", "//button[@value='approve']"]
+                ["wait", "xpath", "//form[.//input[@name='decision' and @value='accept']]//button[@type='submit']", 10],
+            ["click", "xpath", "//form[.//input[@name='decision' and @value='accept']]//button[@type='submit']"]
               ]
             },
             {
@@ -189,11 +193,12 @@
               ]
             },
             {
-              "task": "Approve at FerroSMART's consent page",
+              "task": "Allow on the console's consent page",
               "optional": true,
-              "match": "https://localhost.emobix.co.uk:9443/consent*",
+              "match": "http://localhost:8081/interaction*",
               "commands": [
-                ["click", "xpath", "//button[@value='approve']"]
+                ["wait", "xpath", "//form[.//input[@name='decision' and @value='accept']]//button[@type='submit']", 10],
+            ["click", "xpath", "//form[.//input[@name='decision' and @value='accept']]//button[@type='submit']"]
               ]
             },
             {

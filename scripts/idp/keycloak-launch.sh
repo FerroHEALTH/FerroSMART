@@ -13,13 +13,17 @@
 #
 #   scripts/idp/keycloak-launch.sh
 #
-# It expects a built `target/debug/ferrosmart`, PostgreSQL at LANE_PG (a
-# superuser URL without a database), docker, openssl, psql, jq and curl, and
-# ports 8080 and 8180 free on the loopback interface. It writes its files
+# The console answers the consent (scripts/idp/console.sh). It expects a
+# built `target/debug/ferrosmart` and `target/debug/ferrosmart-console`, the
+# console's pages built, PostgreSQL at LANE_PG (a superuser URL without a
+# database), docker, openssl, psql, jq and curl, and ports 8080, 8081 and
+# 8180 free on the loopback interface. It writes its files
 # and logs to LANE_DIR.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# shellcheck source=scripts/idp/console.sh
+source "$root/scripts/idp/console.sh"
 example="$root/app/ferrosmart/examples/keycloak"
 : "${LANE_PG:?the PostgreSQL URL}" "${LANE_DIR:?the run directory}"
 mkdir -p "$LANE_DIR"
@@ -44,15 +48,17 @@ ferrosmart=("$root/target/debug/ferrosmart" --config "$example/ferrosmart.toml"
   --set "ferrosmart.keys.private_key_files=$LANE_DIR/signing.pem"
   --set "ferrosmart.backend.keys.private_key_file=$LANE_DIR/backend.pem"
   --set "ferrosmart.upstream.0.oidc.private_key_jwt.keys.private_key_file=$LANE_DIR/assertion.pem"
-  --set "ferrosmart.database.url=$LANE_PG/ferrosmart_keycloak")
-"${ferrosmart[@]}" client apply "$example/example-app.json"
+  --set "ferrosmart.database.url=$LANE_PG/ferrosmart_keycloak" "${console_sets[@]}")
+console_client "$LANE_DIR"
+"${ferrosmart[@]}" client apply "$example/example-app.json" "$LANE_DIR/console.json"
 "${ferrosmart[@]}" serve > "$LANE_DIR/ferrosmart-keycloak.log" 2>&1 &
 smart=$!
-trap 'kill "$smart" 2> /dev/null || true; docker rm -f ferrosmart-keycloak > /dev/null 2>&1 || true' EXIT
+trap 'kill "$smart" "${console_pid:-}" 2> /dev/null || true; docker rm -f ferrosmart-keycloak > /dev/null 2>&1 || true' EXIT
 for _ in $(seq 1 30); do
   curl -fsS -o /dev/null http://localhost:8080/.well-known/smart-configuration && break
   sleep 1
 done
+console_start "$LANE_DIR" http://localhost:8080
 
 answer=$(LAUNCH_USER=clinician LAUNCH_PASSWORD=$password \
   "$root/scripts/idp/standalone-launch.sh" keycloak http://localhost:8080 example-app \
