@@ -14,6 +14,7 @@
 use laravel::inertia::{self, HttpResponse, Page, props};
 use laravel::prelude::*;
 
+use crate::http::handlers::manage::CONFIRMING;
 use crate::http::middleware::content_security_policy::ImageSource;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::interaction::{
@@ -313,7 +314,12 @@ fn page(challenge: &Challenge, document: Document, request: &Request) -> laravel
         }
         Document::Manage(manage) => {
             let locale = language(request, Locale::parse(&manage.locale));
-            let apps = ConnectedApps::new(posted, manage);
+            let mut apps = ConnectedApps::new(posted, manage);
+            apps.confirming = request
+                .session()
+                .ok()
+                .and_then(|session| session.get::<String>(CONFIRMING))
+                .filter(|asked| apps.apps.iter().any(|app| app.client_id == *asked));
             Ok(inertia::render(
                 "Auth/ConnectedApps",
                 props! { apps => apps, locale => locale },

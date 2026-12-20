@@ -81,3 +81,23 @@ test('allow posts the scopes left ticked and remember turned off', async ({ page
         },
     });
 });
+
+test('disconnect asks in the row, then disconnects with a notice', async ({ page }) => {
+    await page.goto(challenge('manage'));
+    await page.getByRole('button', { name: 'Disconnect' }).nth(1).click();
+    const confirmation = page.getByRole('region', { name: 'Disconnect Medication Review?' });
+    await expect(confirmation).toBeVisible();
+    await confirmation.getByRole('button', { name: 'Disconnect' }).click();
+    await expect(page.getByText('The app is disconnected.')).toBeVisible();
+});
+
+test('cancel on the disconnect confirmation keeps the app', async ({ page }) => {
+    await page.goto(challenge('manage'));
+    await page.getByRole('button', { name: 'Disconnect' }).nth(1).click();
+    await page
+        .getByRole('region', { name: 'Disconnect Medication Review?' })
+        .getByRole('button', { name: 'Cancel' })
+        .click();
+    await expect(page.getByRole('region', { name: 'Disconnect Medication Review?' })).toHaveCount(0);
+    await expect(page.getByText('The app is disconnected.')).toHaveCount(0);
+});

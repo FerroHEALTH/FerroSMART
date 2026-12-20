@@ -89,6 +89,7 @@ export const en = {
         disconnect: 'Disconnect',
         disconnectTitle: (app: string) => `Disconnect ${app}?`,
         disconnectLine: 'Its access to your data ends now, on every device, and your remembered choice is withdrawn.',
+        cancel: 'Cancel',
         recent: 'Patients you chose lately',
         recentLine: (count: number) =>
             count === 1
