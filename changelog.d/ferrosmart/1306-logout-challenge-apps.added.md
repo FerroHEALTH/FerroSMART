@@ -1,1 +1,0 @@
-- The `logout` challenge carries `apps`: for a person an ID Token hint names, each app with live access to their data, by `client_id` and `client_name`, with `stops`, whether the logout ends all of its access. The console's logout confirmation lists them with "Stops now" or "Keeps working while you are away", and names the app that asked.

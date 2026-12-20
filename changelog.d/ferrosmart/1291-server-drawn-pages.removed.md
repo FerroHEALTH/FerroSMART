@@ -1,2 +1,0 @@
-- FerroSMART's own consent, patient picker, encounter picker, EHR picker, chooser, management, logout and error pages, with the form posts to `/consent`, `/picker`, `/manage`, `/login` and `/logout/confirm`, the FerroUI assets they loaded and their locales. The SAML HTTP-POST form and the EUDI Wallet page stay, as plain HTML.
-- The dispatched capture of the book's screenshots of those pages (`screenshots.yml`) and the Chrome for Testing it installed.

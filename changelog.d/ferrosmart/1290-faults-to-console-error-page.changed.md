@@ -1,1 +1,0 @@
-- With `[ferrosmart.interaction]` set, a fault with no live authorization request, a fault whose `error` challenge cannot be stored and every fault at `/interaction/return` send the browser with a `303` to the UI's error page, `error` beside the UI's `url`, with the fault's code alone as `code`, in place of FerroSMART's built-in page.
