@@ -16,6 +16,7 @@ use crate::config::{Config, Site};
 use crate::http::middleware::content_security_policy::ContentSecurityPolicy;
 use crate::http::middleware::handle_inertia_requests::{HandleInertiaRequests, NOTICE};
 use crate::http::middleware::privacy_headers::privacy_headers;
+use crate::http::middleware::see_other::see_other;
 use crate::interaction::Interaction;
 use crate::routes;
 
@@ -84,6 +85,7 @@ pub fn configure(site: Site, issuer: &url::Url, interaction: Interaction) -> App
                 middleware.append(privacy_headers);
                 middleware.web(move |web| {
                     web.append(inertia::middleware(shared));
+                    web.append(see_other);
                 });
             }
         })

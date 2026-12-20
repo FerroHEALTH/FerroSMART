@@ -98,9 +98,8 @@ jobs:
             *) echo "::error::unknown package $PACKAGE" >&2; exit 1 ;;
           esac
 
-      # The console serves its pages from the bundle Vite writes to public/build/.
-      # The image runs no Node: the pages render in the browser, so no SSR
-      # bundle is built or shipped.
+      # The console serves its pages from the bundle Vite writes to public/build/,
+      # and its SSR server renders them from the bundle in bootstrap/ssr/.
       - if: ${{ inputs.package == 'ferrosmart-console' }}
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -112,8 +111,9 @@ jobs:
         run: |
           set -euo pipefail
           npm ci --ignore-scripts --no-audit --no-fund
-          npm run build
+          npm run build:ssr
           test -f public/build/manifest.json
+          test -f bootstrap/ssr/app.js
 
       - name: Build the binary
         env:
@@ -132,13 +132,15 @@ jobs:
           cp LICENSE NOTICE README.md pkg/
           strip "pkg/${PACKAGE}"
           members=("$PACKAGE" LICENSE NOTICE README.md)
-          # The console reads public/ and resources/views/ from the folder it
-          # starts in (FW deployment, What goes on the server).
+          # The console reads public/, resources/views/ and bootstrap/ssr/ from
+          # the folder it starts in (FW deployment, What goes on the server).
           if [ "$PACKAGE" = ferrosmart-console ]; then
             cp -R app/ferrosmart-console/public pkg/public
             mkdir -p pkg/resources
             cp -R app/ferrosmart-console/resources/views pkg/resources/views
-            members+=(public resources)
+            mkdir -p pkg/bootstrap
+            cp -R app/ferrosmart-console/bootstrap/ssr pkg/bootstrap/ssr
+            members+=(public resources bootstrap)
           fi
           # A flat archive with a fixed owner, order and time: the image lane
           # extracts the members it needs by name, and an operator drops the
