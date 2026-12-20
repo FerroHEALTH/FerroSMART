@@ -309,9 +309,9 @@ async fn an_answer_without_the_page_s_token_or_cookie_is_refused() {
         )
         .await;
     assert_eq!(
-        "bad_request",
-        crate::authorize::interaction::error_code(status, &headers),
-        "nothing goes to the app"
+        json!("bad_request"),
+        error_challenge(&wallet.smart, status, &headers).await["error"],
+        "nothing goes to the app: an error challenge of the live request"
     );
     let (status, headers, _) = wallet
         .smart

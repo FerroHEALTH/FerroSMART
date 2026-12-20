@@ -614,9 +614,9 @@ async fn an_answer_brought_back_in_another_browser_is_refused() {
     assert_eq!(None, pending.subject, "no one logged in");
     let (status, headers, _) = wallet.come_back(&body, Some(&begun.cookie)).await;
     assert_eq!(
-        "lapsed",
-        crate::authorize::interaction::error_code(status, &headers),
-        "the code was taken once"
+        json!("lapsed"),
+        error_challenge(&wallet.smart, status, &headers).await["error"],
+        "the code was taken once: an error challenge of the live request"
     );
     wallet.stop().await;
 }
@@ -686,9 +686,9 @@ async fn a_declined_answer_naming_another_state_ends_nothing() {
     let path = "/wallet/complete?error=access_denied&state=another-state";
     let (status, headers, _) = wallet.smart.get(path, Some(&begun.cookie)).await;
     assert_eq!(
-        "other_browser",
-        crate::authorize::interaction::error_code(status, &headers),
-        "nothing goes to the app"
+        json!("other_browser"),
+        error_challenge(&wallet.smart, status, &headers).await["error"],
+        "nothing goes to the app: an error challenge of the live request"
     );
     let pending = wallet
         .smart
