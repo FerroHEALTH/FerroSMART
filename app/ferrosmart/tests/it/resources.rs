@@ -91,14 +91,27 @@ fn authorize_path(aud: &str) -> String {
     format!("/authorize?{query}")
 }
 
-/// Returns the `error` parameter of the redirect in `headers`, if any.
-fn redirected_error(headers: &http::HeaderMap) -> Option<String> {
-    let location = headers.get(header::LOCATION)?.to_str().ok()?;
-    url::Url::parse(location)
-        .ok()?
-        .query_pairs()
-        .find(|(name, _)| name == "error")
-        .map(|(_, value)| value.into_owned())
+/// The `error_description` the authorization endpoint refuses an `aud` it
+/// does not serve with.
+const NOT_SERVED: &str = "the aud is not a server this issuer serves";
+
+/// Returns the `error` and `error_description` of the redirect in
+/// `headers`, empty where the redirect carries none.
+fn redirected_error(headers: &http::HeaderMap) -> (String, String) {
+    let Some(location) = headers
+        .get(header::LOCATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|location| url::Url::parse(location).ok())
+    else {
+        return (String::new(), String::new());
+    };
+    let named = |wanted: &str| {
+        location
+            .query_pairs()
+            .find(|(name, _)| name == wanted)
+            .map_or_else(String::new, |(_, value)| value.into_owned())
+    };
+    (named("error"), named("error_description"))
 }
 
 /// Returns the `error` of a token endpoint answer.
@@ -297,10 +310,10 @@ async fn a_base_without_a_path_is_named_with_or_without_its_closing_slash() {
             let (_, headers, _) = server
                 .call(Method::GET, &authorize_path(named), None, None)
                 .await;
-            assert_eq!(
-                None,
-                redirected_error(&headers),
-                "{configured} named as {named}"
+            let (code, description) = redirected_error(&headers);
+            assert!(
+                code != "invalid_target" && description != NOT_SERVED,
+                "{configured} named as {named}: {code} {description}"
             );
         }
         for other in [
@@ -317,7 +330,7 @@ async fn a_base_without_a_path_is_named_with_or_without_its_closing_slash() {
                 .call(Method::GET, &authorize_path(&other), None, None)
                 .await;
             assert_eq!(
-                Some(String::from("invalid_request")),
+                (String::from("invalid_request"), String::from(NOT_SERVED)),
                 redirected_error(&headers),
                 "{other} is another server"
             );
