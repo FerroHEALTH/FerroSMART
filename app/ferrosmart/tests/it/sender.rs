@@ -108,21 +108,6 @@ fn backend(server: &Server) -> Vec<(String, String)> {
     form
 }
 
-/// Returns the claims of the JWT `token`, unverified.
-#[expect(
-    clippy::disallowed_types,
-    reason = "the test's fixtures and wire assertions are JSON"
-)]
-fn claims(token: &str) -> Value {
-    let payload = token.split('.').nth(1).expect("a JWT");
-    serde_json::from_slice(
-        &base64::engine::general_purpose::URL_SAFE_NO_PAD
-            .decode(payload)
-            .expect("base64url"),
-    )
-    .expect("JSON")
-}
-
 /// Runs `statement` against the case's database.
 async fn execute(server: &Server, statement: &str) {
     let mut connection = sqlx::PgConnection::connect(&server.database_url())
@@ -148,7 +133,10 @@ async fn a_dpop_proof_binds_the_token_to_its_key() {
     assert_eq!(StatusCode::OK, status, "{body}");
     assert_eq!(json!("DPoP"), body["token_type"]);
     let token = body["access_token"].as_str().expect("a token");
-    assert_eq!(json!({"jkt": key.thumbprint()}), claims(token)["cnf"]);
+    assert_eq!(
+        json!({"jkt": key.thumbprint()}),
+        crate::support::claims(token)["cnf"]
+    );
     assert_eq!(
         json!({"jkt": key.thumbprint()}),
         server.introspect(token).await["cnf"]
@@ -157,7 +145,7 @@ async fn a_dpop_proof_binds_the_token_to_its_key() {
     assert_eq!(StatusCode::OK, status, "{body}");
     assert_eq!(json!("bearer"), body["token_type"], "no proof, no binding");
     let token = body["access_token"].as_str().expect("a token");
-    assert_eq!(Value::Null, claims(token)["cnf"]);
+    assert_eq!(Value::Null, crate::support::claims(token)["cnf"]);
     server.stop().await;
 }
 
@@ -245,7 +233,10 @@ async fn a_public_clients_refresh_token_is_used_with_its_key_alone() {
     assert_eq!(StatusCode::OK, status, "{body}");
     assert_eq!(json!("DPoP"), body["token_type"]);
     let access = body["access_token"].as_str().expect("a token");
-    assert_eq!(json!({"jkt": key.thumbprint()}), claims(access)["cnf"]);
+    assert_eq!(
+        json!({"jkt": key.thumbprint()}),
+        crate::support::claims(access)["cnf"]
+    );
     server.stop().await;
 }
 
@@ -304,7 +295,7 @@ async fn a_confidential_clients_sender_constrained_refresh_keeps_its_token() {
             );
             let access = body["access_token"].as_str().expect("a token");
             assert!(
-                claims(access)["cnf"].is_object(),
+                crate::support::claims(access)["cnf"].is_object(),
                 "{binding}: a bound token"
             );
         }
@@ -392,7 +383,7 @@ async fn a_client_bound_to_its_certificate_gets_a_certificate_bound_token() {
     assert_eq!(json!("bearer"), body["token_type"]);
     let token = body["access_token"].as_str().expect("a token");
     let bound = json!({"x5t#S256": thumbprint(&der)});
-    assert_eq!(bound, claims(token)["cnf"]);
+    assert_eq!(bound, crate::support::claims(token)["cnf"]);
     assert_eq!(bound, server.introspect(token).await["cnf"]);
     server.stop().await;
 }
@@ -578,6 +569,6 @@ async fn an_ml_dsa_proof_binds_the_token_to_its_key() {
     assert_eq!(StatusCode::OK, status, "{body}");
     assert_eq!(json!("DPoP"), body["token_type"]);
     let token = body["access_token"].as_str().expect("a token");
-    assert_eq!(json!({"jkt": jkt}), claims(token)["cnf"]);
+    assert_eq!(json!({"jkt": jkt}), crate::support::claims(token)["cnf"]);
     server.stop().await;
 }

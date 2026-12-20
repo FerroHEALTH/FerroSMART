@@ -231,19 +231,6 @@ fn unique() -> String {
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
 }
 
-/// Returns the claims of the JWT `token`.
-#[expect(
-    clippy::disallowed_types,
-    reason = "the test's fixtures and wire assertions are JSON"
-)]
-fn claims_of(token: &str) -> Value {
-    let payload = token.split('.').nth(1).expect("a payload");
-    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
-        .decode(payload)
-        .expect("base64url");
-    serde_json::from_slice(&bytes).expect("JSON")
-}
-
 /// Asserts that `answer` is the refusal `expected`, its `error` and its
 /// `error_description` joined by `: `.
 #[expect(
@@ -283,7 +270,9 @@ async fn a_trusted_issuer_s_assertion_of_a_professional_is_exchanged() {
         )
         .await;
     let assertion = server.assertion(PROFESSIONAL, "user-assertion+jwt", |_| {});
-    let asserted_exp = claims_of(&assertion)["exp"].as_i64().expect("an exp");
+    let asserted_exp = crate::support::claims(&assertion)["exp"]
+        .as_i64()
+        .expect("an exp");
     let (status, body) = server.exchange("ferrotask", &assertion, &[]).await;
     assert_eq!(StatusCode::OK, status, "{body}");
     assert_eq!(
@@ -292,7 +281,7 @@ async fn a_trusted_issuer_s_assertion_of_a_professional_is_exchanged() {
         "RFC 8693 §2.2.1"
     );
     assert!(body.get("refresh_token").is_none(), "no refresh token");
-    let token = claims_of(body["access_token"].as_str().expect("a token"));
+    let token = crate::support::claims(body["access_token"].as_str().expect("a token"));
     assert_eq!(Some(PROFESSIONAL), token["sub"].as_str());
     assert_eq!(Some(OPENEHR), token["aud"].as_str());
     assert_eq!(json!({"sub": "ferrotask"}), token["act"], "RFC 8693 §4.1");
@@ -545,7 +534,7 @@ async fn an_ml_dsa_65_assertion_of_a_professional_is_exchanged() {
         .grant(PROFESSIONAL, "Practitioner/d-1", "user/Observation.rs")
         .await;
     let assertion = server.assertion(PROFESSIONAL, "user-assertion+jwt", |_| {});
-    let header = claims_of(&format!(
+    let header = crate::support::claims(&format!(
         "x.{}",
         assertion.split('.').next().expect("a header")
     ));
@@ -553,7 +542,7 @@ async fn an_ml_dsa_65_assertion_of_a_professional_is_exchanged() {
     assert_eq!(Some("user-1"), header["kid"].as_str());
     let (status, body) = server.exchange("ferrotask", &assertion, &[]).await;
     assert_eq!(StatusCode::OK, status, "an AKP key verifies it: {body}");
-    let token = claims_of(body["access_token"].as_str().expect("a token"));
+    let token = crate::support::claims(body["access_token"].as_str().expect("a token"));
     assert_eq!(Some(PROFESSIONAL), token["sub"].as_str());
     assert_eq!(json!({"sub": "ferrotask"}), token["act"], "RFC 8693 §4.1");
     server.stop().await;

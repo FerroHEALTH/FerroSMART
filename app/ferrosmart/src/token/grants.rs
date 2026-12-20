@@ -354,7 +354,7 @@ fn audience(state: &AppState, client: &Client, resource: Option<&str>) -> Result
         description,
     };
     match (resource, client.resources.as_slice()) {
-        (Some(named), _) if named == settings.issuer => Ok(settings.issuer.clone()),
+        (Some(named), _) if names_issuer(named, &settings.issuer) => Ok(settings.issuer.clone()),
         (Some(named), _) if !settings.serves(named) => {
             Err(target("the resource is not served by this issuer"))
         }
@@ -363,4 +363,14 @@ fn audience(state: &AppState, client: &Client, resource: Option<&str>) -> Result
         (None, [only]) => Ok(only.clone()),
         (None, _) => Err(target("the request names no resource")),
     }
+}
+
+/// Whether the resource `named` is the server at `issuer`, a root URL:
+/// the same URL, so `https://smart.example.org/` names the issuer
+/// `https://smart.example.org`.
+fn names_issuer(named: &str, issuer: &str) -> bool {
+    // NOTE: RFC 3986 §6.2.3, an empty path of an http or https URI is
+    // equivalent to "/"; the url crate writes both with the slash.
+    named == issuer
+        || matches!((url::Url::parse(named), url::Url::parse(issuer)), (Ok(named), Ok(issuer)) if named == issuer)
 }
