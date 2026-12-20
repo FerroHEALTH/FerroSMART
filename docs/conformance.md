@@ -77,8 +77,8 @@ certification team; none counts as passed:
 
 | Module | Screenshot |
 |---|---|
-| `oidcc-ensure-registered-redirect-uri` | the suite holds the module for its certification team with the screenshot of FerroSMART's error page, which the suite's scripted browser takes and the lane checks |
-| `oidcc-ensure-request-object-with-redirect-uri` | the suite holds the module for its certification team with the screenshot of FerroSMART's error page, which the suite's scripted browser takes and the lane checks |
+| `oidcc-ensure-registered-redirect-uri` | the suite holds the module for its certification team with the screenshot of the console's error page, which the suite's scripted browser takes and the lane checks |
+| `oidcc-ensure-request-object-with-redirect-uri` | the suite holds the module for its certification team with the screenshot of the console's error page, which the suite's scripted browser takes and the lane checks |
 
 ## OpenID Connect Core 1.0: relying party plans
 
@@ -135,12 +135,12 @@ certification team; none counts as passed:
 
 | Module | Screenshot |
 |---|---|
-| `fapi2-security-profile-final-par-attempt-reuse-request_uri` | the suite holds the module for its certification team with the screenshot of FerroSMART's error page, which the suite's scripted browser takes and the lane checks |
-| `fapi2-security-profile-final-par-attempt-to-use-expired-request_uri` | the suite holds the module for its certification team with the screenshot of FerroSMART's error page, which the suite's scripted browser takes and the lane checks |
-| `fapi2-security-profile-final-par-attempt-to-use-request_uri-for-different-client` | the suite holds the module for its certification team with the screenshot of FerroSMART's error page, which the suite's scripted browser takes and the lane checks |
-| `fapi2-security-profile-final-par-attempt-reuse-request_uri` | the suite holds the module for its certification team with the screenshot of FerroSMART's error page, which the suite's scripted browser takes and the lane checks |
-| `fapi2-security-profile-final-par-attempt-to-use-expired-request_uri` | the suite holds the module for its certification team with the screenshot of FerroSMART's error page, which the suite's scripted browser takes and the lane checks |
-| `fapi2-security-profile-final-par-attempt-to-use-request_uri-for-different-client` | the suite holds the module for its certification team with the screenshot of FerroSMART's error page, which the suite's scripted browser takes and the lane checks |
+| `fapi2-security-profile-final-par-attempt-reuse-request_uri` | the suite holds the module for its certification team with the screenshot of the console's error page, which the suite's scripted browser takes and the lane checks |
+| `fapi2-security-profile-final-par-attempt-to-use-expired-request_uri` | the suite holds the module for its certification team with the screenshot of the console's error page, which the suite's scripted browser takes and the lane checks |
+| `fapi2-security-profile-final-par-attempt-to-use-request_uri-for-different-client` | the suite holds the module for its certification team with the screenshot of the console's error page, which the suite's scripted browser takes and the lane checks |
+| `fapi2-security-profile-final-par-attempt-reuse-request_uri` | the suite holds the module for its certification team with the screenshot of the console's error page, which the suite's scripted browser takes and the lane checks |
+| `fapi2-security-profile-final-par-attempt-to-use-expired-request_uri` | the suite holds the module for its certification team with the screenshot of the console's error page, which the suite's scripted browser takes and the lane checks |
+| `fapi2-security-profile-final-par-attempt-to-use-request_uri-for-different-client` | the suite holds the module for its certification team with the screenshot of the console's error page, which the suite's scripted browser takes and the lane checks |
 
 ## SMART App Launch 2.2.0
 
