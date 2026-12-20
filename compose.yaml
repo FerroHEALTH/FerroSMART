@@ -185,6 +185,9 @@ services:
     depends_on:
       ferrosmart:
         condition: service_started
+      # The SSR server is up before the first page is asked for.
+      ferrosmart-console-ssr:
+        condition: service_started
     environment:
       APP_URL: ${FERROSMART_CONSOLE_URL:-http://localhost:8081}
       SERVER_PORT: "8081"
