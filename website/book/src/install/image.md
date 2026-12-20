@@ -35,19 +35,22 @@ SPDX build SBOM, and `compose.yaml`.
 
 The console, FerroSMART's pages, ships beside it as
 `ghcr.io/ferrohealth/ferrosmart-console` on the same version and tags. It
-is one static binary on distroless Node.js, with the pages' bundle
+is one static binary on Chainguard's Node.js image (Wolfi), with the pages' bundle
 (`public/`), the root view (`resources/views/`) and the server-rendering
 bundle (`bootstrap/ssr/`) under `/app`. Run the image twice in one network
 namespace (one pod, or Compose's `network_mode`): once as the console, and
-once as its SSR server with the entrypoint `/nodejs/bin/node
+once as its SSR server with the entrypoint `/usr/bin/node
 /app/bootstrap/ssr/app.js`, which listens on `127.0.0.1:13714` only. The
 console sends each page there to be rendered, so the browser receives the
 complete page and a browser that runs no script can still sign in, consent
 and log out. A page the SSR server cannot render is drawn in the browser.
+The base scans clean when it is pinned, because Wolfi ships fixed packages
+within days; it carries busybox and npm, which the server image's distroless
+base does not.
 
 | Property | Value |
 |---|---|
-| Entrypoint | `/usr/local/bin/ferrosmart-console` (the SSR server: `/nodejs/bin/node /app/bootstrap/ssr/app.js`) |
+| Entrypoint | `/usr/local/bin/ferrosmart-console` (the SSR server: `/usr/bin/node /app/bootstrap/ssr/app.js`) |
 | Working directory | `/app` |
 | Listener | `0.0.0.0:3000` (`SERVER_HOST`, `SERVER_PORT`), plain HTTP; the SSR server `127.0.0.1:13714` |
 | User | `65532:65532` |
