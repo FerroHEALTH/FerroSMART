@@ -8,7 +8,13 @@
 #
 #   console_client DIR          writes DIR/console_key.pem, a P-256 key made
 #                               for the run, and DIR/console.json, the
-#                               console's client for `ferrosmart client apply`
+#                               console's client for `ferrosmart client apply`:
+#                               the interaction API's client and the
+#                               operator's sign-in
+#   console_operator DIR ISSUER exports the `[oidc]` and `[session]` of the
+#                               operator's sign-in at the FerroSMART at ISSUER
+#                               (docs/architecture.md §13.27), which
+#                               console_start passes on to the console
 #   console_start DIR ISSUER    starts the console's SSR server, logging to
 #                               DIR/console-ssr.log, and the console for the
 #                               FerroSMART at ISSUER, logging to
@@ -47,10 +53,21 @@ console_client() {
   "token_endpoint_auth_method": "private_key_jwt",
   "jwks": { "keys": [{ "kty": "EC", "crv": "P-256", "kid": "console",
     "x": "$(point | head -c 32 | b64url)", "y": "$(point | tail -c 32 | b64url)" }] },
-  "scope": "system/interaction",
-  "grant_types": ["client_credentials"]
+  "scope": "openid user/admin system/interaction",
+  "grant_types": ["client_credentials", "authorization_code"],
+  "redirect_uris": ["$console_url/auth/callback"],
+  "post_logout_redirect_uris": ["$console_url/signed-out"]
 }
 JSON
+}
+
+console_operator() {
+  local dir="$1" issuer="$2"
+  export FERROSMART_CONSOLE__OIDC__ISSUER="$issuer" FERROSMART_CONSOLE__OIDC__CLIENT_ID=ferrosmart-console \
+    FERROSMART_CONSOLE__OIDC__PRIVATE_KEY_FILE="$dir/console_key.pem" FERROSMART_CONSOLE__OIDC__KID=console FERROSMART_CONSOLE__OIDC__REDIRECT_URI="$console_url/auth/callback" \
+    FERROSMART_CONSOLE__OIDC__POST_LOGOUT_REDIRECT_URI="$console_url/signed-out" \
+    FERROSMART_CONSOLE__OIDC__SCOPES__0=openid FERROSMART_CONSOLE__OIDC__SCOPES__1=user/admin \
+    FERROSMART_CONSOLE__OIDC__LAUNCH__AUDIENCE="$issuer" FERROSMART_CONSOLE__SESSION__SECURE_COOKIE=false
 }
 
 console_start() {

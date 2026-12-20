@@ -90,9 +90,12 @@ docker compose run --rm ferrosmart client apply /etc/ferrosmart/admin.json
 ```
 
 The console is the second, a client whose `system/interaction` scope
-reaches the interaction API. Its document carries the public half of the
-console key by value: the P-256 point is the last 64 bytes of the key's DER
-form, `x` then `y` (RFC 7518 §6.2.1):
+reaches the interaction API. It is also the client an operator signs in to
+the console through: `user/admin` reaches a token only for a person whose
+role grants it ([Sign in to the console](#sign-in-to-the-console)). Its
+document carries the public half of the console key by value: the P-256
+point is the last 64 bytes of the key's DER form, `x` then `y` (RFC 7518
+§6.2.1):
 
 ```sh
 b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
@@ -104,8 +107,10 @@ cat > config/console.json <<JSON
   "token_endpoint_auth_method": "private_key_jwt",
   "jwks": { "keys": [{ "kty": "EC", "crv": "P-256", "kid": "console",
     "x": "$(point | head -c 32 | b64url)", "y": "$(point | tail -c 32 | b64url)" }] },
-  "scope": "system/interaction",
-  "grant_types": ["client_credentials"]
+  "scope": "openid user/admin system/interaction",
+  "grant_types": ["client_credentials", "authorization_code"],
+  "redirect_uris": ["${FERROSMART_CONSOLE_URL:-http://localhost:8081}/auth/callback"],
+  "post_logout_redirect_uris": ["${FERROSMART_CONSOLE_URL:-http://localhost:8081}/signed-out"]
 }
 JSON
 docker compose run --rm ferrosmart client apply /etc/ferrosmart/console.json
@@ -128,6 +133,22 @@ docker compose -f compose.yaml -f compose.zitadel.yaml up
 Each needs a few more secret files, listed at the top of the overlay, and a
 checkout of the repository for its realm file or bootstrap script.
 [Identity providers](upstream.md) describes both, and Entra ID and Okta.
+
+## Sign in to the console
+
+An operator signs in to the console at FerroSMART itself, which issues
+them a token with `user/admin` for its admin API, and the console reads
+the overview with it. The Keycloak overlay sets this up: Keycloak holds
+the role `ferrosmart-operator`, which FerroSMART's role table maps to
+`user/admin`, and the user `operator`, who holds it. Open
+`http://localhost:8081`, choose to sign in and log in at Keycloak as
+`operator` with the password in `secrets/keycloak_user_password`. The
+`clinician` signs in too, but holds no `user/admin`, so the console shows
+the forbidden page.
+
+The overlay runs the console on plain `http` on `localhost`, so it sets
+`FERROSMART_CONSOLE__SESSION__SECURE_COOKIE` to `false`. A deployment
+serves the console over TLS and keeps its cookies `Secure`.
 
 ## The hardening the file applies
 

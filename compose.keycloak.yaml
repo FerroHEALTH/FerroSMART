@@ -24,6 +24,9 @@
 # a key apart from the token signing key, which Keycloak verifies against
 # that URL, so no client secret exists.
 # Sign in as `clinician` with the password in secrets/keycloak_user_password.
+# The realm's `operator`, with the same password, signs in to the console at
+# http://localhost:8081 and reads its overview; the clinician gets the
+# forbidden page there.
 #
 # CLIENTS. The example's public SMART app is the client document
 # app/ferrosmart/examples/keycloak/example-app.json. Apply it once
@@ -101,6 +104,10 @@ services:
       FERROSMART__FERROSMART__ROLE__0__NAME: clinician
       FERROSMART__FERROSMART__ROLE__0__SCOPES__0: user/Patient.rs
       FERROSMART__FERROSMART__ROLE__0__SCOPES__1: user/Observation.rs
+      # The realm role `ferrosmart-operator` may be granted `user/admin`, the
+      # scope of the admin API, with which an operator signs in to the console.
+      FERROSMART__FERROSMART__ROLE__1__NAME: ferrosmart-operator
+      FERROSMART__FERROSMART__ROLE__1__SCOPES__0: user/admin
       # FerroSMART's own Backend Services client (docs/architecture.md §13.33).
       FERROSMART__FERROSMART__BACKEND__KEYS__PRIVATE_KEY_FILE: /run/secrets/backend_assertion_key
     secrets:
@@ -114,8 +121,23 @@ services:
         target: /etc/ferrosmart-example/example-app.json
         read_only: true
 
+  # The operator's sign-in at FerroSMART (docs/architecture.md §13.27):
+  # FerroSMART's own issuer as the audience and `user/admin`, which the realm
+  # role `ferrosmart-operator` grants. The console runs on plain http on
+  # localhost here, so its cookies drop `Secure` and the `__Host-` prefix.
   ferrosmart-console:
     network_mode: service:keycloak
+    environment:
+      FERROSMART_CONSOLE__OIDC__ISSUER: ${FERROSMART_ISSUER:-http://localhost:8080}
+      FERROSMART_CONSOLE__OIDC__CLIENT_ID: ferrosmart-console
+      FERROSMART_CONSOLE__OIDC__PRIVATE_KEY_FILE: /run/secrets/console_key
+      FERROSMART_CONSOLE__OIDC__KID: console
+      FERROSMART_CONSOLE__OIDC__REDIRECT_URI: ${FERROSMART_CONSOLE_URL:-http://localhost:8081}/auth/callback
+      FERROSMART_CONSOLE__OIDC__POST_LOGOUT_REDIRECT_URI: ${FERROSMART_CONSOLE_URL:-http://localhost:8081}/signed-out
+      FERROSMART_CONSOLE__OIDC__SCOPES__0: openid
+      FERROSMART_CONSOLE__OIDC__SCOPES__1: user/admin
+      FERROSMART_CONSOLE__OIDC__LAUNCH__AUDIENCE: ${FERROSMART_ISSUER:-http://localhost:8080}
+      FERROSMART_CONSOLE__SESSION__SECURE_COOKIE: "false"
 
 secrets:
   upstream_assertion_key:

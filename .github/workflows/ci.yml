@@ -111,6 +111,9 @@ jobs:
       - name: The lane reach rule sends each change to the lanes it reaches
         if: ${{ !cancelled() }}
         run: bash scripts/ci/lanes-reach.sh --self-test
+      - name: The Node major check reads the major the row records and the major node prints
+        if: ${{ !cancelled() }}
+        run: bash scripts/ci/node-major.sh --self-test
       - name: The release plan orders tags by version and counts the support period
         if: ${{ !cancelled() }}
         run: bash scripts/release/plan.sh --self-test
@@ -799,6 +802,11 @@ jobs:
             run=true
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
+      # The console image base runs the Node.js major docs/VERSIONS.md records
+      # (#1366): a digest bump that moves `latest` to a new major fails here.
+      - if: steps.reach.outputs.run == 'true'
+        name: The console image base runs the recorded Node.js major
+        run: bash scripts/ci/node-major.sh
       - if: steps.reach.outputs.run == 'true'
         uses: ./.github/actions/setup-rust
         with:

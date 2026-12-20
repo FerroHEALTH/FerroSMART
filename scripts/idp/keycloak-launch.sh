@@ -6,10 +6,13 @@
 # ferrosmart-realm.json, FerroSMART on that directory's configuration, and a
 # SMART standalone launch through both (scripts/idp/standalone-launch.sh)
 # to a token response whose ID Token and access token carry the person's
-# mapped `fhirUser`. FerroSMART authenticates to Keycloak with a JWT its
-# assertion key signs, which Keycloak verifies against FerroSMART's
-# upstream JWK Set URL. Every secret is made for the run and never kept. No
-# specification governs the check itself: our own design.
+# mapped `fhirUser`, then an operator's sign-in to the console
+# (scripts/idp/operator-sign-in.sh, #1363): the realm's `operator` reads
+# the overview, and the clinician gets the forbidden page. FerroSMART
+# authenticates to Keycloak with a JWT its assertion key signs, which
+# Keycloak verifies against FerroSMART's upstream JWK Set URL. Every
+# secret is made for the run and never kept. No specification governs the
+# check itself: our own design.
 #
 #   scripts/idp/keycloak-launch.sh
 #
@@ -58,6 +61,7 @@ for _ in $(seq 1 30); do
   curl -fsS -o /dev/null http://localhost:8080/.well-known/smart-configuration && break
   sleep 1
 done
+console_operator "$LANE_DIR" http://localhost:8080
 console_start "$LANE_DIR" http://localhost:8080
 
 answer=$(LAUNCH_USER=clinician LAUNCH_PASSWORD=$password \
@@ -83,3 +87,18 @@ got=$(payload "$id_token" | jq -r '.fhirUser // empty')
 got=$(payload "$(jq -r .access_token <<< "$answer")" | jq -r '.fhirUser // empty')
 [[ "$got" = "$fhir_user" ]] || fail "the access token's fhirUser is '$got', the realm maps '$fhir_user'"
 echo "keycloak-launch: a standalone launch through Keycloak granted '$scope' with fhirUser $fhir_user"
+
+# An operator signs in to the console at FerroSMART and reads the overview
+# with their own token (docs/architecture.md §13.27); the clinician, whose
+# realm role grants no `user/admin`, signs in and gets the forbidden page.
+signed_in=$(LAUNCH_USER=operator LAUNCH_PASSWORD=$password \
+  "$root/scripts/idp/operator-sign-in.sh" keycloak "$console_url")
+jq -e '.status == 200 and .page.component == "Overview" and .page.props.overview.sign_ins.last_24h >= 1' \
+  <<< "$signed_in" > /dev/null ||
+  fail "the operator did not read the overview: $(jq -c '{status, component: .page.component}' <<< "$signed_in")"
+echo "keycloak-launch: the operator reads the overview, $(jq .page.props.overview.sign_ins.last_24h <<< "$signed_in") sign-ins in 24 hours"
+signed_in=$(LAUNCH_USER=clinician LAUNCH_PASSWORD=$password \
+  "$root/scripts/idp/operator-sign-in.sh" keycloak "$console_url")
+jq -e '.status == 403 and .page.component == "Error"' <<< "$signed_in" > /dev/null ||
+  fail "the clinician was not refused the overview: $(jq -c '{status, component: .page.component}' <<< "$signed_in")"
+echo "keycloak-launch: a person without the operator role gets the forbidden page"
