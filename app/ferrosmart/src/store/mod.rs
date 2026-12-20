@@ -22,6 +22,7 @@ pub mod grant;
 pub mod interaction;
 pub mod launch;
 pub mod logout;
+pub mod overview;
 pub mod pushed;
 pub mod recent;
 pub mod signing;

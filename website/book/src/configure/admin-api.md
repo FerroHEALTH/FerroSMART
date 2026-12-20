@@ -233,6 +233,29 @@ secrets stay in the file and are never answered.
 }
 ```
 
+## The overview counts
+
+`GET /admin/overview` answers what the operator console's overview shows,
+read from the store in one call. It holds counts and times alone, never a
+person or a client:
+
+- `clients`: the `registered` clients, disabled ones included, and the
+  `disabled` ones;
+- `people`: the people who hold a live grant, each once;
+- `grants`: the `live` grants and the `offline` ones among them, which
+  outlast the person's sign-out;
+- `sign_ins`, `tokens` and `refused`: the logins that succeeded, the tokens
+  issued and the token requests refused, each over the `last_24h` and the
+  same 24 hours a week before (`week_before`);
+- `launches`: the EHR launches registered in the `last_24h`;
+- `issued`: the tokens issued as three series, `24h` per hour, `7d` per
+  four hours and `30d` per day, each with the start of its first point
+  (`from`), its `step_hours` and its `counts`, the last point the one now
+  running.
+
+The providers' state and the signing keys stay with `GET /admin/upstreams`
+and `GET /admin/keys`.
+
 ## A person's access
 
 An administrator finds a person and ends their access through the API,

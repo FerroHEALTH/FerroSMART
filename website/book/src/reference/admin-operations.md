@@ -38,3 +38,4 @@ OpenAPI document at `GET {issuer}/admin/openapi.json` describes them.
 | `POST /interaction/challenges/{challenge}/disconnect` | Disconnects an app from the person of a `manage` challenge: their remembered consent is forgotten and the app's grants and tokens about them revoked, recorded as `consent-withdrawn`. | a token of `system/interaction` | `200`, `400`, `401`, `403`, `404` |
 | `POST /interaction/challenges/{challenge}/forget` | Forgets the recent patients of the person of a `manage` challenge, recorded as `recent-patients-forgotten`. | a token of `system/interaction` | `200`, `401`, `403`, `404` |
 | `POST /interaction/challenges/{challenge}/done` | Ends a `manage` challenge and its visit before they lapse. | a token of `system/interaction` | `204`, `401`, `403`, `404` |
+| `GET /admin/overview` | What the operator console's overview counts, read from the store. | a token of `system/admin`; or a token of `user/admin` | `200`, `401`, `403` |

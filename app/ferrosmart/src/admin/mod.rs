@@ -19,6 +19,7 @@
 pub mod document;
 pub mod guard;
 pub mod openapi;
+pub mod overview;
 pub mod register;
 pub mod subjects;
 pub mod upstreams;
@@ -71,6 +72,7 @@ fn table() -> Vec<Operation> {
         Operation::post(ENABLE_ROUTE, enable),
         Operation::post(SECRET_ROUTE, secret),
         Operation::get(KEYS_ROUTE, keys),
+        Operation::get(overview::OVERVIEW_ROUTE, overview::overview),
         Operation::get(upstreams::UPSTREAMS_ROUTE, upstreams::upstreams),
         Operation::get(subjects::SUBJECTS_ROUTE, subjects::lookup),
         Operation::get(subjects::GRANTS_ROUTE, subjects::grants),
