@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import type { AppKind, RegisteredBy } from '@/types/apps';
+import type { AppKind, RegisteredBy, RegistrationAuthentication, RegistrationShape } from '@/types/apps';
 import type { Role } from '@/types/global';
 
 import type { ConsoleMessages } from './en';
@@ -393,7 +393,8 @@ export const nl: ConsoleMessages = {
         enabled: 'Aan',
         disabled: 'Uitgeschakeld',
         none: 'Nog geen apps',
-        noneLine: 'Pas een clientbestand toe met ferrosmart client apply om de eerste app te registreren.',
+        noneLine: 'Registreer hier de eerste app, of pas een clientbestand toe met ferrosmart client apply.',
+        register: 'App registreren',
         kinds: {
             ehrLauncher: 'EPD-starter',
             backendService: 'Achtergronddienst',
@@ -409,6 +410,15 @@ export const nl: ConsoleMessages = {
             count === 1 ? '1 onthouden toestemming' : `${shown} onthouden toestemmingen`,
         views: 'Weergaven van de app',
         overview: 'Overzicht',
+        redirectsView: 'Redirects en starten',
+        scopesView: 'Scopes',
+        edit: 'Registratie bewerken',
+        redirectsLine: 'Waar de app zijn autorisatiecode ontvangt',
+        address: 'Adres',
+        launchCard: 'Starten',
+        signOut: 'Adressen na afmelden',
+        scope: 'Scope',
+        scopesLine: 'Het meeste dat deze app kan krijgen. Mensen beperken het via hun rol en op de toestemmingspagina.',
         auditTrail: 'Audittrail',
         disable: 'App uitschakelen…',
         enable: 'App inschakelen',
@@ -466,6 +476,73 @@ export const nl: ConsoleMessages = {
             refresh_token: 'vernieuwingstoken',
             'urn:ietf:params:oauth:grant-type:token-exchange': 'tokenuitwisseling',
         } as Record<string, string>,
+    },
+    registration: {
+        title: 'App registreren',
+        line: 'Eén clientdocument, gecontroleerd met dezelfde regels als het registratie-endpoint.',
+        editTitle: (name: string) => `${name} bewerken`,
+        editLine: 'Wijzigingen gelden vanaf het volgende autorisatieverzoek. Lopende toestemmingen houden hun scopes.',
+        kind: 'Soort',
+        shapes: {
+            confidential: { title: 'Vertrouwelijke app', description: 'Meldt zich aan met een eigen sleutel' },
+            public: { title: 'Publieke app', description: 'Draait in een browser of op een telefoon, gebruikt PKCE' },
+            backendService: { title: 'Backenddienst', description: 'Geen persoon, client credentials' },
+            ehrLauncher: { title: 'EPD-starter', description: 'Registreert starts voor andere apps' },
+        } as Record<RegistrationShape, { title: string; description: string }>,
+        app: 'App',
+        name: 'Naam',
+        nameLine: 'Staat op de toestemmingspagina.',
+        clientId: 'Client-ID',
+        clientIdLine: 'Laat leeg en FerroSMART geeft de app een naam.',
+        logo: 'Logoadres',
+        logoLine: 'Vierkant, alleen https.',
+        policy: 'Privacybeleid',
+        policyLine: 'Gelinkt op de toestemmingspagina.',
+        terms: 'Gebruiksvoorwaarden',
+        addresses: 'Adressen',
+        redirects: 'Redirectadressen',
+        redirectsLine: 'Eén per regel, exact vergeleken.',
+        launch: 'Startadres',
+        keySet: 'Adres van de sleutelset',
+        keySetLine: 'De app ondertekent zijn verklaringen met deze sleutels.',
+        signOut: 'Adressen na afmelden',
+        signOutLine: 'Eén per regel.',
+        access: 'Toegang',
+        authentication: 'Clientauthenticatie',
+        methods: {
+            private_key_jwt: 'Ondertekende JWT (private_key_jwt)',
+            client_secret_basic: 'Clientgeheim (client_secret_basic)',
+        } as Record<RegistrationAuthentication, string>,
+        scopes: 'Scopeplafond',
+        scopesLine: 'Typ een scope en druk op Enter.',
+        addScope: 'Scope toevoegen',
+        removeScope: (scope: string) => `${scope} verwijderen`,
+        resources: 'Resourceservers',
+        resourcesLine: 'Eén adres per regel.',
+        providers: 'Identiteitsproviders',
+        providersLine:
+            'Niets aangevinkt: mensen melden zich aan bij elke provider. Twee of meer tonen de keuze bij aanmelden.',
+        security: 'Beveiliging',
+        firstParty: 'Eigen app',
+        firstPartyLine: 'De eigen app van uw organisatie. Mensen krijgen geen toestemmingsvraag.',
+        pushed: 'Gepushte verzoeken vereisen',
+        pushedLine: 'De app moet zijn autorisatieverzoek eerst pushen (PAR).',
+        dpop: 'Tokens aan de sleutel van de app binden',
+        dpopLine: 'Tokens werken alleen met een DPoP-bewijs van de app.',
+        submit: 'App registreren',
+        save: 'Wijzigingen opslaan',
+        cancel: 'Annuleren',
+        required: 'Vul een naam in.',
+        notAddress: 'Vul een volledig adres in, zoals https://app.example.org.',
+        fix: (count: number) =>
+            count === 1
+                ? '1 veld moet worden aangepast voordat de app kan worden opgeslagen.'
+                : `${count} velden moeten worden aangepast voordat de app kan worden opgeslagen.`,
+        refused: 'FerroSMART heeft de registratie geweigerd.',
+        unavailable: 'FerroSMART kon de registratie niet opslaan. Probeer het opnieuw.',
+        saved: 'De registratie is opgeslagen.',
+        secretShown: 'Het clientgeheim van de app',
+        secretShownLine: 'Kopieer het nu. FerroSMART toont het één keer en bewaart alleen de hash.',
     },
     audit: {
         title: 'Audittrail',

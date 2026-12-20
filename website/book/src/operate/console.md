@@ -81,6 +81,36 @@ authenticates with a client secret a new one. Disabling revokes every
 grant and token the app holds. A new secret is shown once.
 [Dark theme](../integrate/img/app-dark.png).
 
+![The Redirects and launch view of an app: its redirect addresses, its launch address and its post-logout addresses](../integrate/img/app-redirects.png)
+
+Redirects and launch lists where the app receives its authorization
+code, where an EHR launches it and where a sign-out may send the browser
+back to.
+[Dark theme](../integrate/img/app-redirects-dark.png).
+
+![The Scopes view of an app: its scope ceiling, one scope to a row](../integrate/img/app-scopes.png)
+
+Scopes lists the app's scope ceiling: the most it can get. A person's
+roles and the consent page narrow it.
+[Dark theme](../integrate/img/app-scopes-dark.png).
+
+![The form that registers an app: its kind, name, client ID and links, its addresses, its scope ceiling, resource servers and identity providers, and its security switches](../integrate/img/app-register.png)
+
+Register app, on the Apps list, opens one form for a new app. It sends
+the app's client document to FerroSMART's registration endpoint (RFC
+7591), and a refusal shows on the field it names. Leave the client ID
+empty and FerroSMART names the app. When FerroSMART issues a client
+secret, the form shows it once.
+[Dark theme](../integrate/img/app-register-dark.png).
+
+![The Edit registration sheet over an app's page, with the same form filled in](../integrate/img/app-edit.png)
+
+Edit registration, on an app's page, opens the same form in a sheet.
+Saving replaces the app's registration (RFC 7592) and keeps every member
+the form does not show. A change applies to the next authorization
+request; live grants keep their scopes.
+[Dark theme](../integrate/img/app-edit-dark.png).
+
 ## The audit trail
 
 ![The audit trail: the events newest first with their time, event, person, app and outcome, filtered by days, event, outcome and app, with the number of events that match](../integrate/img/audit.png)

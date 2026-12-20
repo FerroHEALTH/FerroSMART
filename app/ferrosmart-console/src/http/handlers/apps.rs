@@ -2,8 +2,11 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! `GET /apps` and `GET /apps/{client_id}`: the registered apps and one
-//! app's page, read from the admin API as the operator, and the app's
-//! disable, enable and new secret (`docs/architecture.md` 13.27).
+//! app's page.
+//!
+//! The page has its Overview, Redirects and launch, and Scopes, read from
+//! the admin API as the operator, and the app's disable, enable and new
+//! secret (`docs/architecture.md` 13.27).
 //!
 //! A new secret is answered once to the page that asked, as JSON, so it
 //! never reaches a page's props, the browser's history or a log line. No
@@ -18,6 +21,7 @@ use serde::de::IgnoredAny;
 use crate::admin::{Admin, AdminError};
 use crate::http::handlers::overview::{found, refused};
 use crate::http::handlers::picker::{Lookup, Unanswered};
+use crate::http::handlers::registration::providers;
 use crate::http::paging::Paging;
 use crate::views::apps::{AppRow, AppShown, IssuedSecret, NewSecret, Registry, Remembered};
 use crate::views::operator::SignedIn;
@@ -82,10 +86,12 @@ pub async fn show(
     Params(client_id): Params<String>,
 ) -> laravel::Result<Response> {
     let grants = ["clients", client_id.as_str(), "grants"];
-    let (registry, remembered) = tokio::join!(
+    let (registry, remembered, providers) = tokio::join!(
         admin.call::<Registry>(&token, Method::GET, &["clients"], &[]),
         admin.call::<Remembered>(&token, Method::GET, &grants, &[]),
+        providers(&admin, &token),
     );
+    let providers = providers?;
     let registry = registry.map_err(|error| refused(&error))?;
     let remembered = found(remembered)?;
     let client = registry
@@ -94,7 +100,7 @@ pub async fn show(
         .find(|client| client.client_id == client_id)
         .or_abort(404)?;
     let app = AppShown::new(client, remembered);
-    Ok(inertia::render("Apps/Show", props! { app => app }).into_response())
+    Ok(inertia::render("Apps/Show", props! { app => app, providers => providers }).into_response())
 }
 
 /// Sends `change` (`disable` or `enable`) for the app `client_id`, then

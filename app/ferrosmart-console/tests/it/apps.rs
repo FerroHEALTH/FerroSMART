@@ -19,7 +19,7 @@ const SECRET: &str = "synthetic-client-secret-0123456789";
 
 /// Mounts the registry: an EHR, a backend service, a disabled public app
 /// that registered itself, and a confidential app with a key set by value.
-async fn mount_registry(smart: &MockServer) {
+pub(crate) async fn mount_registry(smart: &MockServer) {
     let times = serde_json::json!({
         "registered_at": "2026-10-03T09:00:00Z", "changed_at": "2026-12-02T09:00:00Z",
         "redirect_uris": [], "post_logout_redirect_uris": [], "upstreams": [], "resources": [],
@@ -76,6 +76,21 @@ async fn mount_registry(smart: &MockServer) {
                 })),
             ],
         })))
+        .mount(smart)
+        .await;
+    mount_providers(smart).await;
+}
+
+/// Mounts the one provider the registration form offers.
+pub(crate) async fn mount_providers(smart: &MockServer) {
+    Mock::given(method("GET"))
+        .and(path("/admin/upstreams"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(serde_json::json!({ "upstreams": [{
+                "name": "hospital", "label": "Hospital account", "protocol": "oidc",
+                "issuer": "https://idp.example.org", "clients": [], "documents": [],
+            }]})),
+        )
         .mount(smart)
         .await;
 }
@@ -184,6 +199,7 @@ async fn an_app_s_page_shows_its_registration_and_how_many_consents_people_remem
         .equals("app.pushed", true)
         .equals("app.dpop", true)
         .equals("app.usesSecret", false)
+        .equals("providers.0.name", "hospital")
         .equals("app.registeredAt", "2026-10-03T09:00:00Z");
     assert!(
         !carried(&page).contains("synthetic-x"),

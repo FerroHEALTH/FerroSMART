@@ -11,6 +11,7 @@ use laravel::routing::Router;
 
 use crate::http::handlers::{
     apps, audit, auth, console, ended, errors, interaction, manage, overview, picker, preferences,
+    registration,
 };
 use crate::http::middleware::signed_in::signed_in;
 use crate::sign_in::{ConsolePages, EXPIRED, SIGN_IN, SIGNED_OUT};
@@ -45,7 +46,10 @@ pub fn web(route: &mut Router) {
     route.middleware(signed_in).group(|route| {
         route.get("/", overview::show);
         route.get("/apps", apps::index);
+        route.get("/apps/register", registration::page);
+        route.post("/apps", registration::register);
         route.get("/apps/{client_id}", apps::show);
+        route.post("/apps/{client_id}", registration::update);
         route.post("/apps/{client_id}/disable", apps::disable);
         route.post("/apps/{client_id}/enable", apps::enable);
         route.post("/apps/{client_id}/secret", apps::secret);

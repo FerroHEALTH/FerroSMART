@@ -7,7 +7,9 @@
 //! Each read carries the operator's own access token, which the session
 //! keeps in this process and never hands to the browser. A refusal keeps
 //! FerroSMART's status and drops its body, so no answer of the API reaches
-//! a page, a log line or an error message. No specification governs the
+//! a page, a log line or an error message; the one exception is the RFC
+//! 7591 §3.2.2 error of a client document, which the registration form
+//! shows the operator who sent it. No specification governs the
 //! API: our own design.
 
 use std::time::Duration;
@@ -36,6 +38,16 @@ impl std::fmt::Debug for AccessToken {
     }
 }
 
+/// An RFC 7591 §3.2.2 error: the code and the words FerroSMART gave. The
+/// words name what the operator sent, never a secret.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+pub struct Refusal {
+    /// The error code.
+    pub error: String,
+    /// What the error is, in words.
+    pub error_description: Option<String>,
+}
+
 /// Why a read of the admin API failed. It names no token and no body.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
@@ -45,6 +57,14 @@ pub enum AdminError {
     Refused {
         /// The status.
         status: StatusCode,
+    },
+    /// FerroSMART refused a client document with an RFC 7591 §3.2.2 error.
+    #[error("FerroSMART refused the client document with {status}")]
+    Rejected {
+        /// The status, `400` or `409`.
+        status: StatusCode,
+        /// The error FerroSMART named.
+        refusal: Refusal,
     },
     /// FerroSMART could not be reached, or did not answer in time.
     #[error("FerroSMART could not be reached")]
@@ -67,14 +87,15 @@ impl AdminError {
     #[must_use]
     pub fn status(&self) -> StatusCode {
         match self {
-            Self::Refused { status }
+            Self::Refused { status } | Self::Rejected { status, .. }
                 if *status == StatusCode::UNAUTHORIZED || *status == StatusCode::FORBIDDEN =>
             {
                 *status
             }
-            Self::Refused { .. } | Self::Unreachable { .. } | Self::Decode(_) => {
-                StatusCode::SERVICE_UNAVAILABLE
-            }
+            Self::Refused { .. }
+            | Self::Rejected { .. }
+            | Self::Unreachable { .. }
+            | Self::Decode(_) => StatusCode::SERVICE_UNAVAILABLE,
         }
     }
 
@@ -83,6 +104,7 @@ impl AdminError {
     pub const fn kind(&self) -> &'static str {
         match self {
             Self::Refused { .. } => "refused",
+            Self::Rejected { .. } => "rejected",
             Self::Unreachable { timeout: true, .. } => "timeout",
             Self::Unreachable { .. } => "unreachable",
             Self::Decode(_) => "decode",
@@ -146,9 +168,62 @@ impl Admin {
         if !query.is_empty() {
             url.query_pairs_mut().extend_pairs(query);
         }
+        let response = self.send(self.http.request(method, url), token).await?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(AdminError::Refused { status });
+        }
+        response.json::<T>().await.map_err(AdminError::Decode)
+    }
+
+    /// Sends `method` with the client metadata `document` to
+    /// `{issuer}/{segments}`, the registration endpoint or a client's
+    /// configuration endpoint (RFC 7591 §3, RFC 7592 §2), as the operator
+    /// holding `token`, and reads the answer as `T`.
+    ///
+    /// # Errors
+    /// Returns [`AdminError::Rejected`] for a `400` or `409` that carries an
+    /// RFC 7591 §3.2.2 error, and otherwise as [`Admin::call`].
+    #[expect(
+        clippy::disallowed_types,
+        reason = "a client metadata document is a JSON object at the RFC 7591 wire seam"
+    )]
+    pub async fn register<T: DeserializeOwned>(
+        &self,
+        token: &AccessToken,
+        method: http::Method,
+        segments: &[&str],
+        document: &serde_json::Map<String, serde_json::Value>,
+    ) -> Result<T, AdminError> {
+        let mut url = self.issuer.clone();
+        if let Ok(mut path) = url.path_segments_mut() {
+            path.pop_if_empty().extend(segments);
+        }
         let response = self
-            .http
-            .request(method, url)
+            .send(self.http.request(method, url).json(document), token)
+            .await?;
+        let status = response.status();
+        if status == StatusCode::BAD_REQUEST || status == StatusCode::CONFLICT {
+            // NOTE: RFC 7591 §3.2.2, a refusal names its error code; an answer
+            // that names none is a refusal all the same.
+            return Err(match response.json::<Refusal>().await {
+                Ok(refusal) => AdminError::Rejected { status, refusal },
+                Err(_unread) => AdminError::Refused { status },
+            });
+        }
+        if !status.is_success() {
+            return Err(AdminError::Refused { status });
+        }
+        response.json::<T>().await.map_err(AdminError::Decode)
+    }
+
+    /// Sends `request` with the operator's `token`, asking for JSON.
+    async fn send(
+        &self,
+        request: reqwest::RequestBuilder,
+        token: &AccessToken,
+    ) -> Result<reqwest::Response, AdminError> {
+        request
             .bearer_auth(token.0.expose())
             .header(http::header::ACCEPT, "application/json")
             .send()
@@ -156,12 +231,7 @@ impl Admin {
             .map_err(|source| AdminError::Unreachable {
                 timeout: source.is_timeout(),
                 source,
-            })?;
-        let status = response.status();
-        if !status.is_success() {
-            return Err(AdminError::Refused { status });
-        }
-        response.json::<T>().await.map_err(AdminError::Decode)
+            })
     }
 }
 

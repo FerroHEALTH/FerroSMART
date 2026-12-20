@@ -3,6 +3,7 @@
 
 import {
     AppLink,
+    buttonVariants,
     DataTable,
     EmptyState,
     PageHeader,
@@ -10,7 +11,7 @@ import {
     useFormat,
     type DataTableColumn,
 } from '@ferrohealth/ui';
-import { Head, router, setLayoutProps } from '@inertiajs/react';
+import { Head, Link, router, setLayoutProps } from '@inertiajs/react';
 import { AppWindowIcon } from 'lucide-react';
 
 import { useConsoleMessages } from '@/lang';
@@ -89,10 +90,15 @@ export default function AppsIndex({ apps, paging }: Readonly<{ apps: Apps; pagin
             { preserveState: true },
         );
     };
+    const register = (
+        <Link href="/apps/register" className={buttonVariants()}>
+            {a.register}
+        </Link>
+    );
     return (
         <>
             <Head title={a.title} />
-            <PageHeader title={a.title} description={a.line} />
+            <PageHeader title={a.title} description={a.line} primary={register} />
             <DataTable<AppRow>
                 caption={a.caption(number(apps.total))}
                 columns={columns}
@@ -106,7 +112,12 @@ export default function AppsIndex({ apps, paging }: Readonly<{ apps: Apps; pagin
                 hiddenColumns={[]}
                 rowActions={(row) => [{ id: 'open', label: a.open, href: `/apps/${encodeURIComponent(row.clientId)}` }]}
                 empty={
-                    <EmptyState icon={<AppWindowIcon aria-hidden="true" />} title={a.none} description={a.noneLine} />
+                    <EmptyState
+                        icon={<AppWindowIcon aria-hidden="true" />}
+                        title={a.none}
+                        description={a.noneLine}
+                        action={register}
+                    />
                 }
             />
         </>
