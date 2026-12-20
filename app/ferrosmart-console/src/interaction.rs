@@ -413,6 +413,9 @@ pub struct ConsentChallenge {
     pub scopes: Vec<OfferedScope>,
     /// Whether the person's consent to the app is remembered.
     pub remembered: bool,
+    /// The offered scopes the remembered consent holds, empty when none is
+    /// remembered.
+    pub remembered_scopes: Vec<String>,
     /// Whether the person may ask to remember it.
     pub remember_allowed: bool,
     /// Whether the app asked for `fhirUser` and no single record of the

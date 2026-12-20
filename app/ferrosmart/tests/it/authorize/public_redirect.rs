@@ -4,7 +4,7 @@
 //! No silent code for a public client without a claimed `https` redirect:
 //! an organisation approval or a remembered consent answers for the person
 //! only when the request's redirect URI assures the app's identity, and the
-//! page shows otherwise, starting from the remembered decision (RFC 8252
+//! person is asked otherwise, starting from the remembered decision (RFC 8252
 //! §8.6, §7.2; RFC 6749 §10.2).
 
 use super::*;
@@ -69,53 +69,51 @@ async fn a_first_party_public_app_with_a_loopback_redirect_shows_the_page() {
 }
 
 #[tokio::test]
-async fn a_remembered_consent_of_a_custom_scheme_app_shows_the_page_with_the_decision_ticked() {
-    // TODO(#1326): the consent challenge names the remembered scopes, and the
-    // case moves onto the UI.
-    let smart = Smart::start_redirecting(
-        "[\"authorization_code\"]",
-        "[\"openid\", \"fhirUser\", \"user/Observation.rs\"]",
-        "[\"user/Observation.rs\"]",
-        &[CUSTOM],
-    )
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn a_remembered_consent_of_a_custom_scheme_app_asks_again_from_the_remembered_decision() {
+    let smart = Smart::serving(Over {
+        ceiling: "[\"openid\", \"fhirUser\", \"user/Observation.rs\"]",
+        redirects: &[CUSTOM],
+        ..Over::default()
+    })
     .await;
     let scope = "openid fhirUser user/Observation.rs";
     let (cookie, back) = login(&smart, CUSTOM, scope).await;
-    assert_eq!("/consent", back.path());
-    let (_, _, page) = smart.get("/consent", Some(&cookie)).await;
-    assert!(
-        !page
-            .contains("name=\"remember\" value=\"yes\" aria-describedby=\"remember-help\" checked"),
-        "nothing remembered yet: {page}"
+    let challenge = smart.challenged(&cookie, &back).await;
+    let shown = smart.shown(&challenge).await;
+    assert_eq!(json!(true), shown["consent"], "the person is asked");
+    assert_eq!(json!(false), shown["remembered"], "nothing remembered yet");
+    assert_eq!(
+        json!([]),
+        shown["remembered_scopes"],
+        "nothing remembered yet"
     );
-    let decision = [
-        ("form_token", form_token(&page)),
-        ("decision", String::from("approve")),
-        ("scope", String::from("user/Observation.rs")),
-        ("remember", String::from("yes")),
-    ];
-    let pairs: Vec<(&str, &str)> = decision
-        .iter()
-        .map(|(name, value)| (*name, value.as_str()))
-        .collect();
-    let (status, headers, _) = smart.post("/consent", &pairs, Some(&cookie)).await;
-    assert_eq!(StatusCode::SEE_OTHER, status);
-    assert!(location(&headers).as_str().starts_with(CUSTOM), "the code");
+    let decided = json!({ "scope": "user/Observation.rs", "remember": true });
+    let code = smart.accept((&cookie, &challenge), &decided).await;
+    assert!(code.as_str().starts_with(CUSTOM), "the code: {code}");
 
     let (cookie, back) = login(&smart, CUSTOM, scope).await;
+    // NOTE: RFC 8252 §8.6, a custom scheme does not prove the app's identity,
+    // so the remembered consent never answers for the person.
+    let challenge = smart.challenged(&cookie, &back).await;
+    let shown = smart.shown(&challenge).await;
     assert_eq!(
-        "/consent",
-        back.path(),
+        json!(true),
+        shown["consent"],
         "the remembered consent does not answer for an unassured app"
     );
-    let (_, _, page) = smart.get("/consent", Some(&cookie)).await;
-    assert!(
-        page.contains("name=\"remember\" value=\"yes\" aria-describedby=\"remember-help\" checked"),
-        "the remembered decision is preselected: {page}"
+    assert_eq!(
+        json!(true),
+        shown["remembered"],
+        "the remembered decision is preselected"
     );
-    assert!(
-        page.contains("value=\"user/Observation.rs\" checked"),
-        "the remembered scope is ticked: {page}"
+    assert_eq!(
+        json!(["openid", "fhirUser", "user/Observation.rs"]),
+        shown["remembered_scopes"],
+        "the remembered scopes are named, the kept resource scope among them"
     );
     smart.stop().await;
 }

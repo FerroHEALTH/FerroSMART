@@ -49,6 +49,7 @@ export type ConsentProps = {
     rememberAllowed: boolean;
     fhirUserUnknown: boolean;
     remembered: boolean;
+    rememberedScopes: string[];
     consentText: string | null;
     picker: Picker | null;
 };
@@ -173,7 +174,17 @@ function Decision({
 }>) {
     const t = useConsoleMessages().consent;
     const organisation = usePage().props.site?.organisation ?? '';
-    const [off, setOff] = useState<ReadonlySet<string>>(new Set());
+    // A remembered consent the request still asks about starts from what it kept (13.6 item 6).
+    const [off, setOff] = useState<ReadonlySet<string>>(
+        () =>
+            new Set(
+                consent.remembered
+                    ? consent.scopes
+                          .map((scope) => scope.scope)
+                          .filter((scope) => !consent.rememberedScopes.includes(scope))
+                    : [],
+            ),
+    );
     const [remember, setRemember] = useState(consent.rememberAllowed);
     const app = consent.app;
     const kept = consent.asksConsent ? consent.scopes.filter((scope) => !off.has(scope.scope)) : [];

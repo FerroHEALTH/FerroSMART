@@ -308,17 +308,6 @@ impl Smart {
         Self::start_full(grants, ceiling, role, resource, &[REDIRECT]).await
     }
 
-    /// Starts the server of [`Smart::start_with`] whose app registers the
-    /// redirect URIs `redirects`.
-    async fn start_redirecting(
-        grants: &str,
-        ceiling: &str,
-        role: &str,
-        redirects: &[&str],
-    ) -> Self {
-        Self::start_full(grants, ceiling, role, "", redirects).await
-    }
-
     /// Starts the server of [`Smart::start_over`] whose app registers the
     /// redirect URIs `redirects`.
     async fn start_full(
