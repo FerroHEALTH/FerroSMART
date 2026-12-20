@@ -451,8 +451,6 @@ async fn at_a_paired_base_the_professional_chooses_the_purpose_with_the_patient(
     let (listing, _fhir) = paired_listing().await;
     let smart = &listing.smart;
     let (_, challenge) = at_picker(&listing).await;
-    let (status, found) = search(smart, &challenge, "name=Synthetic").await;
-    assert_eq!(StatusCode::OK, status, "{found}");
     let shown = smart.shown(&challenge).await;
     assert_eq!(
         json!("ETREAT"),
@@ -470,6 +468,16 @@ async fn at_a_paired_base_the_professional_chooses_the_purpose_with_the_patient(
         status,
         "no purpose chosen: {answer}"
     );
+    // NOTE: docs/architecture.md §13.34, at a base that lists several purposes the
+    // search declares the one chosen, and a search without one is refused.
+    let (status, found) = search(smart, &challenge, "name=Synthetic").await;
+    assert_eq!(
+        StatusCode::BAD_REQUEST,
+        status,
+        "no purpose chosen: {found}"
+    );
+    let (status, found) = search(smart, &challenge, "purpose=ETREAT&name=Synthetic").await;
+    assert_eq!(StatusCode::OK, status, "{found}");
     let (status, answer) = choose(
         smart,
         &challenge,
