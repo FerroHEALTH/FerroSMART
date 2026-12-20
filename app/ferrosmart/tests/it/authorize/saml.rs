@@ -633,7 +633,7 @@ async fn a_response_in_another_browser_or_without_relay_state_is_refused_and_lea
         .await;
     assert_eq!(
         "other_browser",
-        super::interaction::error_code(status, &headers),
+        interaction::error_code(status, &headers),
         "RFC 9700 §4.7"
     );
     // NOTE: saml-profiles-2.0-os §4.1.5, an unsolicited response answers no request.
