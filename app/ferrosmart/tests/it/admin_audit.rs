@@ -73,6 +73,63 @@ async fn the_trail_pages_by_position_and_counts_what_matches() {
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
+async fn the_trail_reads_a_list_of_events_with_each_record_s_details() {
+    let server = Server::start().await;
+    let admin = server.token("admin", "system/admin", ISSUER).await;
+    let (status, _, body) = checked(
+        &server,
+        Method::GET,
+        TRAIL,
+        &format!("{TRAIL}?event=token"),
+        &admin,
+    )
+    .await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+
+    let (status, _, body) = checked(
+        &server,
+        Method::GET,
+        TRAIL,
+        &format!("{TRAIL}?event=token,audit-log-used&client=admin"),
+        &admin,
+    )
+    .await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+    let listed = body["events"].as_array().expect("events");
+    let kinds: Vec<&str> = listed
+        .iter()
+        .map(|event| event["event"].as_str().expect("an event"))
+        .collect();
+    assert!(
+        kinds
+            .iter()
+            .all(|kind| ["token", "audit-log-used"].contains(kind)),
+        "only the events the list names match: {kinds:?}"
+    );
+    assert!(
+        kinds.contains(&"token") && kinds.contains(&"audit-log-used"),
+        "every event the list names matches: {kinds:?}"
+    );
+    let first_read = listed
+        .iter()
+        .rev()
+        .find(|event| event["event"] == json!("audit-log-used"))
+        .expect("the first read is recorded");
+    assert!(
+        first_read["details"]
+            .as_array()
+            .expect("the read's details")
+            .contains(&json!({ "name": "event", "value": "token" })),
+        "the entry carries the details written into its record: {first_read}"
+    );
+    server.stop().await;
+}
+
+#[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn every_read_of_the_trail_is_recorded() {
     let server = Server::start().await;
     let admin = server.token("admin", "system/admin", ISSUER).await;
@@ -175,6 +232,9 @@ async fn a_query_the_trail_does_not_read_is_refused() {
         "since=yesterday",
         "colour=red",
         "event=token&event=login",
+        "event=token,",
+        "event=,token",
+        "event=token,,login",
     ] {
         let (status, _, body) = checked(
             &server,

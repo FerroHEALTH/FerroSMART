@@ -3,6 +3,7 @@
 
 import type { AppKind, RegisteredBy, RegistrationAuthentication, RegistrationShape } from '@/types/apps';
 import type { Role } from '@/types/global';
+import type { LaunchStep } from '@/types/launches';
 
 import type { ConsoleMessages } from './en';
 
@@ -268,6 +269,9 @@ export const nl: ConsoleMessages = {
         access: 'Toegang',
         overview: 'Overzicht',
         apps: 'Apps',
+        allApps: 'Alle apps',
+        registerApp: 'App registreren',
+        launches: 'EPD-starts',
         records: 'Vastleggingen',
         audit: 'Audittrail',
     },
@@ -632,6 +636,25 @@ export const nl: ConsoleMessages = {
             'audit-log-used': 'Audittrail gelezen',
         } as Record<string, string>,
         outcomes: { '0': 'Gelukt', '4': 'Geweigerd', '8': 'Mislukt', '12': 'Mislukt' } as Record<string, string>,
+    },
+    launches: {
+        title: 'EPD-starts',
+        line: 'Starts die een EPD voor een app registreerde, en elk gebruik en elke weigering. Een start wordt één keer gebruikt en leeft 5 minuten.',
+        caption: (count: string) => `${count} startvastleggingen`,
+        time: 'Tijd',
+        ehr: 'EPD',
+        app: 'App',
+        resource: 'Resourceserver',
+        outcome: 'Uitkomst',
+        steps: {
+            'launch-registered': 'Geregistreerd',
+            'launch-redeemed': 'Gebruikt',
+            'launch-refused': 'Geweigerd',
+        } as Record<LaunchStep, string>,
+        none: 'Nog geen starts',
+        noneLine: 'Een EPD dat een app start, registreert de start hier eerst.',
+        noneMatch: 'Geen start past bij deze filters',
+        open: 'Openen in de audittrail',
     },
     auditEvent: {
         title: (event: string) => event,

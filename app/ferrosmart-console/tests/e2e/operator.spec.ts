@@ -142,6 +142,15 @@ test('the audit trail', async ({ page }) => {
     await capture(page, 'audit');
 });
 
+test('the EHR launches', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/launches');
+    await expect(page.getByRole('heading', { level: 1, name: 'EHR launches' })).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'Growth Curves' })).toBeVisible();
+    await expect(page.getByText('Refused', { exact: true })).toBeVisible();
+    await capture(page, 'launches');
+});
+
 test('an audit event', async ({ page }) => {
     await signIn(page);
     await page.goto('/audit/5518');

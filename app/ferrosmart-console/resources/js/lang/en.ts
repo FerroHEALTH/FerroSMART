@@ -3,6 +3,7 @@
 
 import type { AppKind, RegisteredBy, RegistrationAuthentication, RegistrationShape } from '@/types/apps';
 import type { Fault, Level, Role } from '@/types/global';
+import type { LaunchStep } from '@/types/launches';
 
 /** The words of a fault's page: its title for the app it names, and one line. */
 type FaultWords = { title: (app: string) => string; line: string };
@@ -267,6 +268,9 @@ export const en = {
         access: 'Access',
         overview: 'Overview',
         apps: 'Apps',
+        allApps: 'All apps',
+        registerApp: 'Register app',
+        launches: 'EHR launches',
         records: 'Records',
         audit: 'Audit trail',
     },
@@ -628,6 +632,25 @@ export const en = {
             'audit-log-used': 'Audit trail read',
         } as Record<string, string>,
         outcomes: { '0': 'Success', '4': 'Refused', '8': 'Failed', '12': 'Failed' } as Record<string, string>,
+    },
+    launches: {
+        title: 'EHR launches',
+        line: 'Launches EHRs registered for an app, and each use and refusal. A launch is used once and lives 5 minutes.',
+        caption: (count: string) => `${count} launch records`,
+        time: 'Time',
+        ehr: 'EHR',
+        app: 'App',
+        resource: 'Resource server',
+        outcome: 'Outcome',
+        steps: {
+            'launch-registered': 'Registered',
+            'launch-redeemed': 'Used',
+            'launch-refused': 'Refused',
+        } as Record<LaunchStep, string>,
+        none: 'No launches yet',
+        noneLine: 'An EHR that launches an app registers the launch here first.',
+        noneMatch: 'No launch matches these filters',
+        open: 'Open in audit trail',
     },
     auditEvent: {
         title: (event: string) => event,

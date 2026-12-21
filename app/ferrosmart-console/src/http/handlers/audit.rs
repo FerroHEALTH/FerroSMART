@@ -14,8 +14,9 @@ use jiff::tz::TimeZone;
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 
-use crate::admin::Admin;
+use crate::admin::{AccessToken, Admin};
 use crate::config::Site;
 use crate::http::handlers::overview::{found, refused};
 use crate::http::paging::Paging;
@@ -33,19 +34,19 @@ const OUTCOMES: [&str; 4] = ["0", "4", "8", "12"];
 #[derive(Debug)]
 pub struct TrailQuery {
     /// The first day, `YYYY-MM-DD`.
-    from: Option<String>,
+    pub(crate) from: Option<String>,
     /// The last day, `YYYY-MM-DD`.
-    to: Option<String>,
+    pub(crate) to: Option<String>,
     /// The event.
-    event: Option<String>,
+    pub(crate) event: Option<String>,
     /// The `AuditEvent.outcome` code.
-    outcome: Option<String>,
+    pub(crate) outcome: Option<String>,
     /// The app, by its client id.
-    client: Option<String>,
+    pub(crate) client: Option<String>,
     /// The page, from 1.
-    page: Option<String>,
+    pub(crate) page: Option<String>,
     /// The rows a page holds.
-    size: Option<String>,
+    pub(crate) size: Option<String>,
 }
 
 /// The filters and the page the trail shows, as the page's props name
@@ -73,7 +74,7 @@ impl Filters {
     /// Fails with `422` for a day that is no ISO day, a range that ends
     /// before it starts, an outcome that is no outcome code, and a page or
     /// a size the trail does not offer.
-    fn of(query: TrailQuery) -> laravel::Result<Self> {
+    pub(crate) fn of(query: TrailQuery) -> laravel::Result<Self> {
         let day = |text: Option<String>| -> laravel::Result<Option<Date>> {
             given(text)
                 .map(|text| text.parse::<Date>().ok().or_abort(422))
@@ -103,12 +104,17 @@ impl Filters {
         })
     }
 
+    /// The event the trail is filtered to, when one.
+    pub(crate) fn event(&self) -> Option<&str> {
+        self.event.as_deref()
+    }
+
     /// The admin API's query for the page, the days read as whole days in
     /// `zone`.
     ///
     /// # Errors
     /// Fails with `422` for a day `zone` cannot place.
-    fn asked(&self, zone: &TimeZone) -> laravel::Result<Vec<(&'static str, String)>> {
+    pub(crate) fn asked(&self, zone: &TimeZone) -> laravel::Result<Vec<(&'static str, String)>> {
         let instant = |day: Date| -> laravel::Result<String> {
             Ok(day
                 .to_zoned_datetime(zone.clone())
@@ -144,7 +150,7 @@ impl Filters {
 
 /// The time zone the operator reads days in: their own choice, else the
 /// site's.
-fn zone(request: &Request, site: &Site) -> TimeZone {
+pub(crate) fn zone(request: &Request, site: &Site) -> TimeZone {
     let name = Preferences::of(request)
         .time_zone
         .map_or_else(|| site.time_zone.clone(), String::from);
@@ -169,6 +175,31 @@ impl From<AuditPage> for Trail {
     }
 }
 
+/// One page of the trail `asked` names, read beside the registered apps that
+/// name its rows and its App filter.
+///
+/// # Errors
+/// Fails with FerroSMART's `401` or `403`, and `503` when the trail
+/// cannot be read.
+pub(crate) async fn read_trail<T: DeserializeOwned>(
+    admin: &Admin,
+    token: &AccessToken,
+    asked: &[(&'static str, String)],
+) -> laravel::Result<(T, Vec<AppChoice>)> {
+    let pairs: Vec<(&str, &str)> = asked
+        .iter()
+        .map(|(name, value)| (*name, value.as_str()))
+        .collect();
+    let (trail, clients) = tokio::join!(
+        admin.call::<T>(token, Method::GET, &["audit"], &pairs),
+        admin.call::<Clients>(token, Method::GET, &["clients"], &[]),
+    );
+    let trail = trail.map_err(|error| refused(&error))?;
+    // NOTE: our own design: the apps name the rows and offer the App filter, a help, so a
+    // failed read of them names each app by its client id and the trail still shows.
+    Ok((trail, clients.map_or_default(|read| read.clients)))
+}
+
 /// `GET /audit`: one page of the trail, newest first, with the apps its
 /// App filter offers.
 ///
@@ -184,18 +215,7 @@ pub async fn index(
 ) -> laravel::Result<Response> {
     let filters = Filters::of(query)?;
     let asked = filters.asked(&zone(&request, &site))?;
-    let pairs: Vec<(&str, &str)> = asked
-        .iter()
-        .map(|(name, value)| (*name, value.as_str()))
-        .collect();
-    let (trail, clients) = tokio::join!(
-        admin.call::<AuditPage>(&token, Method::GET, &["audit"], &pairs),
-        admin.call::<Clients>(&token, Method::GET, &["clients"], &[]),
-    );
-    let trail = trail.map_err(|error| refused(&error))?;
-    // NOTE: our own design: the App filter is a help, so a failed read of the apps leaves it
-    // out and the trail still shows.
-    let mut apps: Vec<AppChoice> = clients.map_or_default(|read| read.clients);
+    let (trail, mut apps) = read_trail::<AuditPage>(&admin, &token, &asked).await?;
     apps.sort_by(|one, other| one.client_name.cmp(&other.client_name));
     let trail = Trail::from(trail);
     Ok(inertia::render(

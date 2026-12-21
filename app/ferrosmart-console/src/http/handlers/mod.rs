@@ -11,6 +11,7 @@ pub mod console;
 pub mod ended;
 pub mod errors;
 pub mod interaction;
+pub mod launches;
 pub mod manage;
 pub mod overview;
 pub mod picker;
