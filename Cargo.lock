@@ -1520,9 +1520,9 @@ dependencies = [
 
 [[package]]
 name = "ferrobridge-term"
-version = "0.38.0"
+version = "0.38.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6418e18f4770be1dec3ec550370d5514f378f782eddc29c34bd208149cbf1095"
+checksum = "db3a29b623fb1a3b3047da3dfc06fc499660f864a643d2fa7bbd8d541afa9207"
 dependencies = [
  "async-trait",
  "backon",
@@ -1539,9 +1539,9 @@ dependencies = [
 
 [[package]]
 name = "ferrobridge-validator"
-version = "0.39.0"
+version = "0.39.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0ccbe9702902a36b2095d6ba8525ed4b97a3053dfe306e4e00fac9a88f374bee"
+checksum = "748b58b55addeca8d55788ec9f0096177b76642c1dae7fee4186179bf59e785a"
 dependencies = [
  "ferrobridge-fhirpath",
  "ferrobridge-term",
