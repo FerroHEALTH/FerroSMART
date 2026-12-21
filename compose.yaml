@@ -128,7 +128,7 @@ name: ferrosmart
 
 services:
   ferrosmart:
-    image: ghcr.io/ferrohealth/ferrosmart:${FERROSMART_VERSION:-0.17.0}
+    image: ghcr.io/ferrohealth/ferrosmart:${FERROSMART_VERSION:-0.18.0}
     container_name: ferrosmart
     restart: unless-stopped
     depends_on:
@@ -182,7 +182,7 @@ services:
   # namespace, where http://localhost:8080 is FerroSMART for the browser and
   # the console alike, and its port is published on the ferrosmart service.
   ferrosmart-console:
-    image: ghcr.io/ferrohealth/ferrosmart-console:${FERROSMART_VERSION:-0.17.0}
+    image: ghcr.io/ferrohealth/ferrosmart-console:${FERROSMART_VERSION:-0.18.0}
     container_name: ferrosmart-console
     restart: unless-stopped
     network_mode: service:ferrosmart
@@ -224,7 +224,7 @@ services:
   # listens on 127.0.0.1:13714 only, in the namespace it shares with
   # FerroSMART and the console, which is where the console calls it.
   ferrosmart-console-ssr:
-    image: ghcr.io/ferrohealth/ferrosmart-console:${FERROSMART_VERSION:-0.17.0}
+    image: ghcr.io/ferrohealth/ferrosmart-console:${FERROSMART_VERSION:-0.18.0}
     container_name: ferrosmart-console-ssr
     restart: unless-stopped
     network_mode: service:ferrosmart
