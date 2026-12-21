@@ -44,6 +44,7 @@ function useColumns(): DataTableColumn<AppRow>[] {
         },
         {
             id: 'kind',
+            meta: { phone: 'under' },
             header: a.kind,
             enableSorting: false,
             enableHiding: false,
@@ -51,18 +52,21 @@ function useColumns(): DataTableColumn<AppRow>[] {
         },
         {
             id: 'registeredBy',
+            meta: { phone: 'hide' },
             header: a.registeredBy,
             enableSorting: false,
             cell: ({ row }) => a.by[row.original.registeredBy],
         },
         {
             id: 'liveGrants',
+            meta: { phone: 'hide' },
             header: a.liveGrants,
             enableSorting: false,
             cell: ({ row }) => <span className="tabular-nums">{number(row.original.liveGrants)}</span>,
         },
         {
             id: 'status',
+            meta: { phone: 'under' },
             header: a.status,
             enableSorting: false,
             enableHiding: false,
