@@ -233,7 +233,6 @@ export default function ScopesIndex({
                         clearLabel={s.clear}
                     />
                 }
-                optionalColumns={['apps', 'grants']}
                 rowActions={(row) => [{ id: 'open', label: s.open, onSelect: () => setOpened(row) }]}
                 empty={
                     <EmptyState
