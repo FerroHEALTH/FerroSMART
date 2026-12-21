@@ -51,12 +51,38 @@ Actions Security Cheat Sheet, SLSA v1.0, OpenSSF Scorecard, and Sigstore.
   change reaches, `lanes build` builds what they run once, and each lane runs
   in a `lane (...)` job of its own beside the suites.
 
+  The `detect` job asks `scripts/checks/affected.sh` what a change reaches
+  (#1410), and `lint`, `nextest`, the PostgreSQL 18 store and `console`
+  wait for it, one short wave, so a lane a change cannot reach starts no
+  runner. The script reads the workspace graph from `cargo metadata
+  --no-deps`, never a hand list. A path under a member reaches that
+  member's code, and code reaches the code of its normal and build
+  dependants and the tests of their dev-dependants. Documentation (the
+  book, the docs other than the vendored specifications and the pin matrix,
+  the changelog fragments, the agent rules, the root Markdown) reaches the
+  tests of each member whose Rust source names it. A changed pin row of
+  `docs/VERSIONS.md` reaches the member whose file the row names. A script
+  only the guards job names reaches nothing. `.github`, the root manifest,
+  the lockfile, the toolchain, any other script and any unknown path reach
+  everything, and so do a push to `main` and a dispatch. rustfmt, clippy
+  and rustdoc run when a member's code is reached, clippy over the reached
+  members; the library crates' feature sets when a crate under `crates/` is;
+  cargo-deny and the advisory check when a Cargo manifest or the lockfile
+  changed; nextest and the doctests over the members whose tests are
+  reached; the store lane when `ferrosmart`'s tests are; `console` when the
+  console is. A lane skipped this way is a pass to `conclusion`, and a
+  failed or cancelled one fails it.
+
   A merge-group run is light (owner, 2026-11-25), since the pull request
   ran the full suite on the same change: the guards without the publish dry
   run, rustfmt, clippy, cargo-deny and the advisory-exception check without
   rustdoc, and every test target compiled with every feature with only the
   unit tests (`--lib --bins`) run and no lane, since two pull requests that
-  each passed alone can break a test binary together. Clippy runs there for
+  each passed alone can break a test binary together. Each runs when the
+  group reaches it, measured from the group's base, so a group runs the
+  union of its pull requests. The console with its screens runs there too,
+  because a lane that runs only on the pull request lets its head enter the
+  queue before that lane passes (FerroHEALTH/FerroEHR#7938). Clippy runs there for
   the same reason (owner decision 2026-12-09, #1183, after two pull requests
   that each passed clippy put a lint failure on FerroEHR's `main`).
   `cargo-semver-checks` and `quickstart` do not run there.
