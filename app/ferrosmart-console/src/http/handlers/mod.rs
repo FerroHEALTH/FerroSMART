@@ -14,6 +14,8 @@ pub mod interaction;
 pub mod launches;
 pub mod manage;
 pub mod overview;
+pub mod people;
 pub mod picker;
 pub mod preferences;
 pub mod registration;
+pub mod sessions;
