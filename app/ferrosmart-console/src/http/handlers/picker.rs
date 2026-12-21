@@ -16,6 +16,7 @@ use http::StatusCode;
 use laravel::prelude::*;
 use serde::Serialize;
 
+use crate::admin::AdminError;
 use crate::interaction::{Challenge, Interaction, InteractionError, Search};
 use crate::views::picker::{EncounterShown, PatientShown, SealedIdentifier};
 
@@ -141,6 +142,26 @@ impl<T> From<InteractionError> for Lookup<T> {
             InteractionError::Lapsed => Self::Unanswered(Unanswered::Ended),
             error => {
                 tracing::warn!(error = %error, "a lookup at FerroSMART's interaction API failed");
+                Self::Unanswered(Unanswered::Unavailable)
+            }
+        }
+    }
+}
+
+/// A change the operator asked of the admin API that FerroSMART refused or
+/// could not make: `refused` for its `400` or `404`, which name what was
+/// asked, and `unavailable` for any other failure. The log line names no
+/// part of FerroSMART's answer.
+impl<T> From<AdminError> for Lookup<T> {
+    fn from(error: AdminError) -> Self {
+        match error {
+            AdminError::Refused { status }
+                if status == StatusCode::BAD_REQUEST || status == StatusCode::NOT_FOUND =>
+            {
+                Self::Unanswered(Unanswered::Refused)
+            }
+            error => {
+                tracing::warn!(kind = error.kind(), status = %error.status(), "a change at FerroSMART's admin API failed");
                 Self::Unanswered(Unanswered::Unavailable)
             }
         }

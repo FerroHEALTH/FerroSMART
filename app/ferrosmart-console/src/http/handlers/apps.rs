@@ -21,7 +21,7 @@ use serde::de::IgnoredAny;
 use crate::admin::{Admin, AdminError};
 use crate::http::handlers::audit::Trail;
 use crate::http::handlers::overview::{found, refused};
-use crate::http::handlers::picker::{Lookup, Unanswered};
+use crate::http::handlers::picker::Lookup;
 use crate::http::handlers::registration::providers;
 use crate::http::paging::Paging;
 use crate::views::apps::{
@@ -41,6 +41,16 @@ pub struct ListQuery {
     size: Option<String>,
 }
 
+impl ListQuery {
+    /// The page the query names.
+    ///
+    /// # Errors
+    /// Fails with `422` for a page or a size the list does not offer.
+    pub fn paging(self) -> laravel::Result<Paging> {
+        Paging::read(self.page, self.size)
+    }
+}
+
 /// The list's page of apps and how many are registered.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Apps {
@@ -58,7 +68,7 @@ pub async fn index(
     SignedIn(token): SignedIn,
     Query(query): Query<ListQuery>,
 ) -> laravel::Result<Response> {
-    let paging = Paging::read(query.page, query.size)?;
+    let paging = query.paging()?;
     let registry = admin
         .call::<Registry>(&token, Method::GET, &["clients"], &[])
         .await
@@ -282,7 +292,7 @@ pub async fn delete(
     Params(client_id): Params<String>,
 ) -> Lookup<Deleted> {
     let answer = admin
-        .deprovision(&token, &client_id)
+        .delete(&token, &["register", &client_id])
         .await
         .map(|()| Deleted {
             client_id: client_id.clone(),
@@ -291,30 +301,20 @@ pub async fn delete(
 }
 
 /// The answer to the operator's `change` of the app `client_id`: what
-/// FerroSMART answered, `refused` for a `400` or a `404`, and `unavailable`
-/// for any other failure. The log line names the app and the change, never
-/// what FerroSMART answered.
+/// FerroSMART answered, or why it answered nothing. The log line names the
+/// app and the change, never what FerroSMART answered.
 fn changed<T>(answer: Result<T, AdminError>, client_id: &str, change: &'static str) -> Lookup<T> {
-    match answer {
-        Ok(value) => {
-            tracing::info!(
-                target: "ferrosmart_console::audit",
-                client_id = %client_id,
-                change,
-                "an operator changed an app"
-            );
-            Lookup::Found(value)
-        }
-        Err(AdminError::Refused { status })
-            if status == StatusCode::BAD_REQUEST || status == StatusCode::NOT_FOUND =>
-        {
-            Lookup::Unanswered(Unanswered::Refused)
-        }
-        Err(error) => {
-            tracing::warn!(kind = error.kind(), status = %error.status(), change, "an app could not be changed");
-            Lookup::Unanswered(Unanswered::Unavailable)
-        }
-    }
+    let value = match answer {
+        Ok(value) => value,
+        Err(error) => return error.into(),
+    };
+    tracing::info!(
+        target: "ferrosmart_console::audit",
+        client_id = %client_id,
+        change,
+        "an operator changed an app"
+    );
+    Lookup::Found(value)
 }
 
 /// The app a delete removed.

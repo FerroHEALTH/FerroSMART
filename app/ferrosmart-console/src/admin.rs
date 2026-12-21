@@ -161,10 +161,7 @@ impl Admin {
         segments: &[&str],
         query: &[(&str, &str)],
     ) -> Result<T, AdminError> {
-        let mut url = self.issuer.clone();
-        if let Ok(mut path) = url.path_segments_mut() {
-            path.pop_if_empty().push("admin").extend(segments);
-        }
+        let mut url = self.at(std::iter::once("admin").chain(segments.iter().copied()));
         if !query.is_empty() {
             url.query_pairs_mut().extend_pairs(query);
         }
@@ -176,22 +173,16 @@ impl Admin {
         response.json::<T>().await.map_err(AdminError::Decode)
     }
 
-    /// Deletes the client `client_id` at its configuration endpoint
-    /// `{issuer}/register/{client_id}` (RFC 7592 §2.3) as the operator
-    /// holding `token`; FerroSMART revokes every grant and token it held.
+    /// Deletes `{issuer}/{segments}` as the operator holding `token`: a
+    /// client at its configuration endpoint `register/{client_id}` (RFC 7592
+    /// §2.3), which revokes every grant and token it held, or one grant of a
+    /// person under `admin/subjects`.
     ///
     /// # Errors
     /// Returns [`AdminError::Refused`] for a status other than `204`, and
     /// [`AdminError::Unreachable`] when FerroSMART does not answer.
-    pub async fn deprovision(
-        &self,
-        token: &AccessToken,
-        client_id: &str,
-    ) -> Result<(), AdminError> {
-        let mut url = self.issuer.clone();
-        if let Ok(mut path) = url.path_segments_mut() {
-            path.pop_if_empty().extend(["register", client_id]);
-        }
+    pub async fn delete(&self, token: &AccessToken, segments: &[&str]) -> Result<(), AdminError> {
+        let url = self.at(segments.iter().copied());
         let response = self
             .send(self.http.request(http::Method::DELETE, url), token)
             .await?;
@@ -221,10 +212,7 @@ impl Admin {
         segments: &[&str],
         document: &serde_json::Map<String, serde_json::Value>,
     ) -> Result<T, AdminError> {
-        let mut url = self.issuer.clone();
-        if let Ok(mut path) = url.path_segments_mut() {
-            path.pop_if_empty().extend(segments);
-        }
+        let url = self.at(segments.iter().copied());
         let response = self
             .send(self.http.request(method, url).json(document), token)
             .await?;
@@ -241,6 +229,15 @@ impl Admin {
             return Err(AdminError::Refused { status });
         }
         response.json::<T>().await.map_err(AdminError::Decode)
+    }
+
+    /// The address `{issuer}/{segments}`, each segment percent-encoded.
+    fn at<'a>(&self, segments: impl IntoIterator<Item = &'a str>) -> Url {
+        let mut url = self.issuer.clone();
+        if let Ok(mut path) = url.path_segments_mut() {
+            path.pop_if_empty().extend(segments);
+        }
+        url
     }
 
     /// Sends `request` with the operator's `token`, asking for JSON.
