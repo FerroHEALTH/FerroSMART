@@ -22,6 +22,7 @@ pub mod key_set;
 pub mod openapi;
 pub mod overview;
 pub mod people;
+pub mod policy;
 pub mod register;
 pub mod subjects;
 pub mod trail;
@@ -95,6 +96,9 @@ fn table() -> Vec<Operation> {
         Operation::get(people::ACCESS_TOKENS_ROUTE, people::access_tokens),
         Operation::get(people::REFRESH_TOKENS_ROUTE, people::refresh_tokens),
         Operation::get(people::UPSTREAM_SESSIONS_ROUTE, people::sessions),
+        Operation::get(policy::SCOPES_ROUTE, policy::scopes),
+        Operation::get(policy::ROLES_ROUTE, policy::roles),
+        Operation::get(policy::CONSENT_ROUTE, policy::consent),
     ]
 }
 

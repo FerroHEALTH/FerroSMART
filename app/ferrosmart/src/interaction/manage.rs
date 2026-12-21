@@ -120,12 +120,13 @@ impl axum::extract::FromRequestParts<Arc<AppState>> for OnManage {
 /// Returns [`InteractionError::Store`] when the store cannot be read.
 pub(super) async fn document(on: &OnManage) -> Result<Response, InteractionError> {
     let (apps, recent) = crate::authorize::manage::listed(&on.state, &on.subject).await?;
-    let (locale, _) = worded(&on.pending, &[]);
+    let ui_locales = on.pending.asking.ui_locales.as_deref().unwrap_or_default();
+    let (locale, _) = worded(ui_locales, &[]);
     let apps: Vec<Value> = apps
         .iter()
         .map(|app| {
             let given: Vec<&str> = app.scope.split_whitespace().collect();
-            let (_, scopes) = worded(&on.pending, &given);
+            let (_, scopes) = worded(ui_locales, &given);
             json!({
                 "client_id": app.client_id,
                 "client_name": app.name,

@@ -14,6 +14,7 @@ mod admin_audit;
 mod admin_keys;
 mod admin_overview;
 mod admin_people;
+mod admin_policy;
 mod admin_subjects;
 mod audit;
 mod audit_search;

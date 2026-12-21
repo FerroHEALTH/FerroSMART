@@ -144,7 +144,7 @@ pub fn metadata(settings: &Settings, login: bool) -> ServerMetadata {
 /// Metadata, `scopes_supported`), so the resource scopes, which a client's
 /// ceiling and a person's roles decide, are left out; the extension scopes
 /// a role lists follow them.
-const APP_LAUNCH_SCOPES: [&str; 9] = [
+pub(crate) const APP_LAUNCH_SCOPES: [&str; 9] = [
     "openid",
     "fhirUser",
     "profile",
