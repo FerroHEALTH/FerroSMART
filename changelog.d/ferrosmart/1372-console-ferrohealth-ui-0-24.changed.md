@@ -1,1 +1,0 @@
-- The console takes `@ferrohealth/ui` 0.24.0, whose table can show an optional column from the start.

@@ -1,1 +1,0 @@
-- The console takes `@ferrohealth/ui` 0.23.0, which writes English dates day-month-year ("30 Dec 2026", "Today 13:58") and puts the overview chart's period toggle under its title on a phone.
