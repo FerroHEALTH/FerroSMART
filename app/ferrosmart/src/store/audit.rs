@@ -39,7 +39,8 @@ pub struct AuditQuery {
     pub subject: Option<String>,
     /// Only the records naming this client.
     pub client: Option<String>,
-    /// Only the records of this event, such as `token` or `grant-revoked`.
+    /// Only the records of these events, a comma-separated list such as
+    /// `token` or `token,grant-revoked`.
     pub event: Option<String>,
     /// Only the records with this `AuditEvent.outcome` code.
     pub outcome: Option<String>,
@@ -265,6 +266,9 @@ pub struct AuditEntry {
     pub client_id: Option<String>,
     /// The name the client is registered under, while it is registered.
     pub client_name: Option<String>,
+    /// The details FerroSMART wrote into the record, each a name and its
+    /// value, in the order written.
+    pub details: Vec<(String, String)>,
 }
 
 /// One page of records by position, newest first, with how many match.
@@ -293,7 +297,12 @@ pub struct AuditRecord {
 /// The columns of an [`AuditEntry`], over `audit_record r` joined to
 /// `client c`.
 const ENTRY_COLUMNS: &str = "r.seq, floor(extract(epoch FROM r.recorded_at))::bigint AS recorded_at, \
-     r.kind, r.outcome, r.subject, r.client_id, c.client_name";
+     r.kind, r.outcome, r.subject, r.client_id, c.client_name, \
+     COALESCE((SELECT jsonb_agg(jsonb_build_array(d.v->>'type', d.v->>'valueString') \
+     ORDER BY e.n, d.m) FROM jsonb_array_elements(r.document->'entity') WITH ORDINALITY AS e(v, n), \
+     jsonb_array_elements(e.v->'detail') WITH ORDINALITY AS d(v, m) \
+     WHERE d.v->>'type' IS NOT NULL AND d.v->>'valueString' IS NOT NULL), '[]'::jsonb) \
+     AS details";
 
 /// Reads the [`AuditEntry`] of `row`.
 fn entry(row: &sqlx::postgres::PgRow) -> Result<AuditEntry, sqlx::Error> {
@@ -305,6 +314,9 @@ fn entry(row: &sqlx::postgres::PgRow) -> Result<AuditEntry, sqlx::Error> {
         subject: row.try_get("subject")?,
         client_id: row.try_get("client_id")?,
         client_name: row.try_get("client_name")?,
+        details: row
+            .try_get::<sqlx::types::Json<Vec<(String, String)>>, _>("details")?
+            .0,
     })
 }
 
@@ -373,7 +385,7 @@ const FILTER: &str = "WHERE ($1::text IS NULL OR r.subject = $1) \
      AND ($2::timestamptz IS NULL OR r.recorded_at >= $2::timestamptz) \
      AND ($3::timestamptz IS NULL OR r.recorded_at < $3::timestamptz) \
      AND ($4::text IS NULL OR r.client_id = $4) \
-     AND ($5::text IS NULL OR r.kind = $5) \
+     AND ($5::text[] IS NULL OR r.kind = ANY($5::text[])) \
      AND ($6::text IS NULL OR r.outcome = $6)";
 
 /// Returns `statement` with the filters of `query` bound as [`FILTER`]
@@ -387,6 +399,11 @@ fn filtered(
         .bind(query.since.as_deref())
         .bind(query.until.as_deref())
         .bind(query.client.as_deref())
-        .bind(query.event.as_deref())
+        .bind(
+            query
+                .event
+                .as_deref()
+                .map(|events| events.split(',').collect::<Vec<_>>()),
+        )
         .bind(query.outcome.as_deref())
 }

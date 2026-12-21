@@ -139,6 +139,19 @@ the form does not show. A change applies to the next authorization
 request; live grants keep their scopes.
 [Dark theme](../integrate/img/app-edit-dark.png).
 
+## EHR launches
+
+![The EHR launches: the launch records newest first with their time, EHR, app and outcome, a refusal with the rule it broke, filtered by days and outcome](../integrate/img/launches.png)
+
+EHR launches, under Apps, lists what the audit trail recorded of each
+EHR launch: the EHR registering it, the app using it, and each refusal
+with the rule it broke. FerroSMART keeps a launch only while it can be
+used, 5 minutes at most, so the page reads the audit trail; it names no
+patient and no launch value. Filter it by a range of days or the outcome,
+and show the resource server from the View menu. A row opens its event in
+the audit trail.
+[Dark theme](../integrate/img/launches-dark.png).
+
 ## The audit trail
 
 ![The audit trail: the events newest first with their time, event, person, app and outcome, filtered by days, event, outcome and app, with the number of events that match](../integrate/img/audit.png)

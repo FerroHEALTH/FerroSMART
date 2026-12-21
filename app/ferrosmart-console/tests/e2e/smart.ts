@@ -327,6 +327,44 @@ const auditEvents = [
     client_name: clientName,
 }));
 
+/** The EHR launches' records, invented, newest first, a few seconds to minutes apart before now. */
+const launchEvents = (
+    [
+        ['launch-redeemed', 'acme-ehr', 'ward-board', 14, null],
+        ['launch-registered', 'acme-ehr', 'ward-board', 18, null],
+        ['launch-redeemed', 'acme-ehr', 'medication-review', 40, null],
+        ['launch-registered', 'acme-ehr', 'medication-review', 46, null],
+        ['launch-registered', 'acme-ehr', 'growth-curves', 101, null],
+        [
+            'launch-refused',
+            null,
+            'ward-board',
+            245,
+            'the launch is unknown, used, lapsed or for another app or resource server',
+        ],
+        ['launch-redeemed', 'acme-ehr', 'ward-board', 382, null],
+        ['launch-registered', 'acme-ehr', 'ward-board', 390, null],
+    ] as const
+).map(([event, ehr, app, seconds, reason], index) => ({
+    id: 6120 - index,
+    recorded_at: new Date(Date.now() - seconds * 1000).toISOString(),
+    event,
+    outcome: event === 'launch-refused' ? '4' : '0',
+    client_id: event === 'launch-redeemed' || !ehr ? app : ehr,
+    details: [
+        ...(reason
+            ? [
+                  { name: 'error', value: 'invalid_request' },
+                  { name: 'reason', value: reason },
+              ]
+            : []),
+        ...(ehr ? [{ name: 'ehr', value: ehr }] : []),
+        { name: 'app', value: app },
+        ...(reason ? [] : [{ name: 'resource', value: 'https://fhir.example.org' }]),
+        ...(event === 'launch-redeemed' ? [{ name: 'form', value: 'registered' }] : []),
+    ],
+}));
+
 /** Ward Board's 96 live grants, newest first, invented: people a few hours apart, a few with offline access. */
 const wardGrants = Array.from({ length: 96 }, (_, index) => ({
     grant_id: `G-${(0x81f2 - index * 23).toString(16).toUpperCase()}`,
@@ -656,6 +694,14 @@ function operator(
         const record = request.headers.authorization === `Bearer ${OPERATOR}` ? auditRecord(third) : null;
         if (record) json(response, 200, record);
         else json(response, 404, { error: 'not_found' });
+        return true;
+    }
+    const events = url.searchParams.get('event');
+    if (request.method === 'GET' && first === 'admin' && second === 'audit' && events?.startsWith('launch-')) {
+        const kinds = events.split(',');
+        const launches = launchEvents.filter((launch) => kinds.includes(launch.event));
+        if (request.headers.authorization !== `Bearer ${OPERATOR}`) json(response, 401, { error: 'invalid_token' });
+        else json(response, 200, { total: launches.length, events: launches });
         return true;
     }
     const client = url.searchParams.get('client');
