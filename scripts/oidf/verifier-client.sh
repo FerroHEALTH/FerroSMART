@@ -12,21 +12,22 @@
 # FerroSMART made of the presentation:
 #
 #   accepted   the response URI answered with a redirect_uri, which brought
-#              the browser on to the consent page
+#              the browser on to the console's consent page
 #   refused    the response URI refused the presentation
 #
 # After an acceptance, headless Chrome takes the way back with the
-# browser's session, and its screenshot of the page FerroSMART shows fills
-# the module's image placeholder. No specification governs the driver: our
-# own design.
+# browser's session, and its screenshot of the consent page the console
+# shows fills the module's image placeholder. No specification governs the
+# driver: our own design.
 #
 # It reads MODULE_NAME from run-test-plan.py and LANE_DIR, OIDF_PLAN,
-# OIDF_SUITE, OIDF_ISSUER and OIDF_CHROMEDRIVER from the lane, and needs
-# bash, curl, jq and openssl.
+# OIDF_SUITE, OIDF_ISSUER, OIDF_CONSOLE and OIDF_CHROMEDRIVER from the lane,
+# and needs bash, curl, jq and openssl.
 set -euo pipefail
 
 : "${MODULE_NAME:?the test module}" "${LANE_DIR:?the run directory}" "${OIDF_PLAN:?the test plan}"
 : "${OIDF_SUITE:?the base URL of the suite}" "${OIDF_ISSUER:?the issuer of FerroSMART}"
+: "${OIDF_CONSOLE:?the base URL of the console}"
 : "${OIDF_CHROMEDRIVER:?the chromedriver of headless Chrome}"
 
 issuer=$OIDF_ISSUER
@@ -91,15 +92,18 @@ present() {
       return
       ;;
   esac
-  # 3. The person's browser brings the response code back (§14.2) and shows
-  #    the page FerroSMART answers with.
+  # 3. The person's browser brings the response code back (§14.2), and
+  #    FerroSMART hands it to the console's consent page
+  #    (docs/architecture.md §13.34).
   browse "$location"
   [[ -z "$fault" ]] || {
     echo "unexpected: $fault"
     return
   }
   case "$landed" in
-    "$issuer"/consent*) echo accepted ;;
+    "$OIDF_CONSOLE"/interaction\?challenge=*)
+      if [[ "$consent" = true ]]; then echo accepted; else echo "unexpected: the console drew no consent form at $landed"; fi
+      ;;
     *) echo "unexpected: the way back answered $landed" ;;
   esac
 }
@@ -122,11 +126,12 @@ cdp() {
 wd_error() { jq -r '.value | objects | select(.error) | "\(.error): \(.message // "")"' <<< "$1"; }
 
 # Opens URL in headless Chrome with the cookies FerroSMART set in the jar,
-# and sets `landed` to the location the browser ends at, or `fault` to the
-# step of the browser that failed.
+# and sets `landed` to the location the browser ends at and `consent` to
+# whether the page there carries the console's consent form, or `fault` to
+# the step of the browser that failed.
 browse() {
   local url=$1 host name value path secure answer error want held
-  landed="" fault=""
+  landed="" consent=false fault=""
   "$OIDF_CHROMEDRIVER" --port=9515 > "$LANE_DIR/chromedriver-$MODULE_NAME.log" 2>&1 &
   driver=$!
   for _ in $(seq 1 50); do
@@ -168,6 +173,10 @@ browse() {
     return
   }
   landed=$(curl -sS "$webdriver/session/$session/url" | jq -r '.value // empty')
+  # NOTE: WebDriver §13.2.1, Execute Script answers the script's return value.
+  consent=$(wd execute/sync "$(jq -n --arg script \
+    'return Array.from(document.forms).some((form) => form.getAttribute("action") === "/interaction/consent")' \
+    '{script: $script, args: []}')" | jq -r '.value == true')
 }
 
 # Uploads the browser's screenshot of FerroSMART's page to the module's image

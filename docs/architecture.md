@@ -4828,7 +4828,7 @@ the lane runs them with a `client_secret_basic` upstream (#706). The FAPI 2.0 pl
 RFC 10070's audience rule, need PAR and DPoP and are the lane's next
 target.
 
-**The verifier plan.** `.github/workflows/oidf-verifier.yml` runs the
+**The verifier plan.** The `lane (verifier)` job of `ci.yml` runs the
 suite's `oid4vp-1final-verifier-haip-test-plan` (OpenID4VP 1.0 Final with
 HAIP 1.0, `x509_hash`, a signed `request_uri`) against the EUDI Wallet
 verifier of 13.32, with `response_mode=direct_post.jwt`, once with
@@ -4837,7 +4837,9 @@ name for the mdoc (#793), FerroSMART started afresh asking for that one
 format. In the mdoc run the suite signs with its own IACA root, served at
 `/mdoc-iaca-root.pem`, which that run alone takes as its anchor. `scripts/oidf/lane.sh verifier`
 runs it on the pinned suite image for a pull request that reaches the
-verifier, on every push to `main` and weekly. The suite's PID carries no
+verifier and on every push to `main`, and `conclusion` needs it. The
+console runs beside FerroSMART and draws the consent page every accepted
+presentation lands on (13.34). The suite's PID carries no
 `personal_administrative_number`, FerroSMART's default identifier claim
 (`AbstractCreateSdJwtCredential` at `release-v5.3.5`), so this run alone
 sets `identifier_claim = "family_name"` and claims no certification
@@ -4849,20 +4851,20 @@ FerroSMART, whose wallet endpoint is the suite's authorization endpoint,
 and records whether FerroSMART accepted or refused it. Every module's
 result is a row of `expected.tsv`. A negative module ends in FerroSMART's
 `400` at the response URI. After a positive one, headless Chrome takes the
-way back with the browser's session, and the driver uploads its screenshot
-of the page FerroSMART shows to the module's image placeholder through the
+way back with the browser's session, the driver holds it to landing on the
+console's consent form, and uploads its screenshot of that page to the
+module's image placeholder through the
 suite's `POST /api/log/{id}/images/{placeholder}` (#851). The suite then
 ends the module as REVIEW, the result it gives every module with an
 image, for its reviewers; the lane fails when a module in REVIEW lacks
-the screenshot or keeps a placeholder open. The `certification` job runs the same plan at
-www.certification.openid.net, by hand from `main` only, with FerroSMART's
+the screenshot or keeps a placeholder open. The `certification` job of `.github/workflows/oidf-verifier.yml` runs
+the same plan at www.certification.openid.net, by hand from `main` only, with FerroSMART's
 default identifier claim; `lane.sh certify` refuses to start, naming #1059
 and the suite source, while the suite cannot present that claim. It reaches
 FerroSMART through a Cloudflare quick tunnel (cloudflared, pinned by
 sha256), reads the suite's token from the `OIDF_CONFORMANCE_TOKEN` secret
 into one step's environment, and first checks that the suite answers
-`/api/currentuser` with `200`. The README shows the workflow's status on
-`main` and claims no OpenID certification.
+`/api/currentuser` with `200`. The README claims no OpenID certification.
 
 ### 13.25 What every OpenID Provider implements
 

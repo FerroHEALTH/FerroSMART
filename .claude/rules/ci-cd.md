@@ -33,7 +33,7 @@ Actions Security Cheat Sheet, SLSA v1.0, OpenSSF Scorecard, and Sigstore.
   ferrohealth-smart --dry-run --locked`; the crate-version guard and
   `dependency-review-action` on pull requests; the end-to-end lanes (the
   Keycloak, ZITADEL and third-party FHIR launches, the OpenID Foundation
-  suite and the Inferno kit) on a pull request that reaches them
+  suite, its OpenID4VP verifier plans and the Inferno kit) on a pull request that reaches them
   (`scripts/ci/lanes-reach.sh`) and on every push to `main`, which saves the
   build cache the pull request runs restore). The `conclusion` job is the
   single required status check on `main`.
@@ -80,6 +80,10 @@ Actions Security Cheat Sheet, SLSA v1.0, OpenSSF Scorecard, and Sigstore.
   in a normal change or recorded on the tracker with its reason.
 - `.github/workflows/scorecard.yml`: OpenSSF Scorecard, published to the
   OpenSSF API and to code scanning.
+- `.github/workflows/oidf-verifier.yml`: the OpenID4VP verifier plan at the
+  OpenID Foundation's hosted suite, dispatched by hand from `main`. The same
+  plan on the pinned suite image is the `lane (verifier)` job of `ci.yml`,
+  which `conclusion` needs.
 - `.github/workflows/release.yml`: dormant until a `v*` tag is pushed. It
   validates the tag against the workspace version, takes the notes from the
   matching section of the tagged crate's `crates/<crate>/CHANGELOG.md`, creates the release as a draft, calls
