@@ -3,27 +3,27 @@
 # SPDX-License-Identifier: BUSL-1.1
 # Prints, as a JSON array, the end-to-end lanes of ci.yml a change reaches:
 # `upstream` (the Keycloak, ZITADEL and third-party FHIR launches), `oidf`
-# (the OpenID Foundation suite) and `inferno` (the Inferno SMART App Launch
-# kit). Every lane runs on an event other than a pull request, and on a pull
-# request whose Cargo.lock change reaches what the lanes measure
-# (scripts/checks/lock-reaches.sh). No specification governs this: our own
-# design.
+# (the OpenID Foundation suite), `verifier` (the suite's OpenID4VP verifier
+# plans) and `inferno` (the Inferno SMART App Launch kit). Every lane runs on
+# an event other than a pull request, and on a pull request whose Cargo.lock
+# change reaches what the lanes measure (scripts/checks/lock-reaches.sh). No
+# specification governs this: our own design.
 #
 # Usage: scripts/ci/lanes-reach.sh <event> <base> <head>
 #        scripts/ci/lanes-reach.sh --self-test
 set -euo pipefail
 
-all='["upstream","oidf","inferno"]'
+all='["upstream","oidf","verifier","inferno"]'
 
 # Prints the lanes one path reaches, one per line.
 reaches() {
   case "$1" in
     app/ferrosmart/* | app/ferrosmart-console/* | crates/ferrohealth-smart/src/* | .github/workflows/ci.yml | \
       docs/VERSIONS.md | scripts/ci/lanes-reach.sh | scripts/idp/console.sh | scripts/idp/authorize.sh)
-      printf '%s\n' upstream oidf inferno
+      printf '%s\n' upstream oidf verifier inferno
       ;;
     scripts/idp/* | tools/zitadel-fhir-user/*) echo upstream ;;
-    scripts/oidf/* | docs/specs/oidf-conformance-suite/*) echo oidf ;;
+    scripts/oidf/* | docs/specs/oidf-conformance-suite/*) printf '%s\n' oidf verifier ;;
     scripts/inferno/*) echo inferno ;;
     *) ;;
   esac
@@ -48,7 +48,7 @@ self_test() {
   got="$(printf 'app/ferrosmart/src/main.rs\n' | lanes)"
   [[ "$got" == "$all" ]] || { echo "lanes-reach: self-test FAILED: the server reaches $got" >&2; exit 1; }
   got="$(printf 'docs/specs/oidf-conformance-suite/PROVENANCE.md\n' | lanes)"
-  [[ "$got" == '["oidf"]' ]] || { echo "lanes-reach: self-test FAILED: the suite corpus reaches $got" >&2; exit 1; }
+  [[ "$got" == '["oidf","verifier"]' ]] || { echo "lanes-reach: self-test FAILED: the suite corpus reaches $got" >&2; exit 1; }
   echo "lanes-reach: self-test passed"
 }
 

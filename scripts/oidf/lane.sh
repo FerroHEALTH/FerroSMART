@@ -32,10 +32,11 @@
 #                                refuses to start while certify_refused says
 #                                why
 #
-# `run` expects, as the `lane (oidf)` job of ci.yml provides
-# them: built `target/debug/ferrosmart` and `target/debug/ferrosmart-console`
-# with the console's pages and SSR bundle built (the console answers the
-# provider's consent, scripts/idp/console.sh); PostgreSQL at LANE_PG (a superuser URL
+# `run` and `verifier` expect, as the `lane (oidf)` and `lane (verifier)`
+# jobs of ci.yml provide them, and `certify` too: built
+# `target/debug/ferrosmart` and `target/debug/ferrosmart-console` with the
+# console's pages and SSR bundle built (the console answers the provider's
+# and the verifier's consent, scripts/idp/console.sh); PostgreSQL at LANE_PG (a superuser URL
 # without a database); OIDF_PYTHON, a Python with the packages of
 # app/ferrosmart/oidf/requirements.txt; docker, npm, openssl, psql, jq, xxd
 # and curl; ports 8080, 8081, 8180, 8443 to 8445, 9443 and 27017
@@ -681,29 +682,33 @@ start_verifier() {
     --set "ferrosmart.upstream.0.openid4vp.credential_formats=$format"
     --set "ferrosmart.upstream.0.openid4vp.wallet_endpoint=${suite_base}test/a/$alias/authorize"
     --set "ferrosmart.resource.0.base=$issuer/fhir"
-    ${lane_sets[@]+"${lane_sets[@]}"})
+    ${lane_sets[@]+"${lane_sets[@]}"} "${console_sets[@]}")
   if [ "$tls" = tls ]; then
     sets+=(--set "server.tls.certificate_file=$LANE_DIR/host.crt" --set "server.tls.key_file=$LANE_DIR/host.key")
   fi
   local smart_cmd=("$root/target/debug/ferrosmart" --config "$lane/ferrosmart-verifier.toml" "${sets[@]}")
   jq --arg issuer "$issuer" '.redirect_uris = [$issuer + "/app-callback"] | .resources = [$issuer + "/fhir"]' \
     "$lane/verifier-app.json" > "$LANE_DIR/verifier-app.json"
-  "${smart_cmd[@]}" client apply "$LANE_DIR/verifier-app.json" > /dev/null
+  "${smart_cmd[@]}" client apply "$LANE_DIR/verifier-app.json" "$LANE_DIR/console.json" > /dev/null
   SSL_CERT_FILE="$LANE_DIR/trust.pem" "${smart_cmd[@]}" serve >> "$LANE_DIR/ferrosmart-verifier.log" 2>&1 &
   smart=$!
 }
 
 # Each verifier plan with FerroSMART at ISSUER, its wallet the suite's alias
-# ALIAS at SUITE, started afresh for the plan's credential format.
+# ALIAS at SUITE, started afresh for the plan's credential format with the
+# console, which draws the consent page the way back of an accepted
+# presentation lands on (docs/architecture.md §13.34).
 verifier_plans() {
   local issuer=$1 suite_base=$2 alias=$3 tls=${4:-tls} plan
+  console_client "$LANE_DIR"
   for plan in "${plans[@]}"; do
     [ "${plan##* }" = verifier ] || continue
     start_verifier "$issuer" "$suite_base" "$alias" "${plan%% *}" "$tls"
     wait_for FerroSMART "$issuer/.well-known/smart-configuration"
+    SSL_CERT_FILE="$LANE_DIR/trust.pem" console_start "$LANE_DIR" "$issuer" || fail "the console did not start"
     run_plan "${plan%% *}" verifier
-    kill "$smart" 2> /dev/null || true
-    wait "$smart" 2> /dev/null || true
+    kill "$smart" "$console_pid" "$console_ssr_pid" 2> /dev/null || true
+    wait "$smart" "$console_pid" "$console_ssr_pid" 2> /dev/null || true
   done
 }
 
@@ -712,7 +717,7 @@ verifier() {
   : "${LANE_PG:?the PostgreSQL URL}" "${LANE_DIR:?the lane directory}" "${OIDF_PYTHON:?the Python of the runner}"
   local plan
   : "${OIDF_CHROMEDRIVER:?the chromedriver of headless Chrome}"
-  export LANE_PG LANE_DIR OIDF_SUITE=$suite OIDF_ISSUER=$issuer OIDF_CHROMEDRIVER
+  export LANE_PG LANE_DIR OIDF_SUITE=$suite OIDF_ISSUER=$issuer OIDF_CONSOLE=$console_url OIDF_CHROMEDRIVER
   export CONFORMANCE_SERVER="$suite/" CONFORMANCE_SERVER_MTLS="https://$host:8444/" CONFORMANCE_DEV_MODE=1
   export CONFORMANCE_MAX_CONSECUTIVE_FAILURES=1000
   # The suite's PID lacks FerroSMART's default identifier claim (#1059), so
@@ -754,7 +759,7 @@ certify() {
   export OIDF_CHROMEDRIVER
   local hosted=https://www.certification.openid.net plan
   suite=$hosted
-  export LANE_PG LANE_DIR OIDF_SUITE=$hosted OIDF_ISSUER=$TUNNEL_URL CONFORMANCE_SERVER="$hosted/"
+  export LANE_PG LANE_DIR OIDF_SUITE=$hosted OIDF_ISSUER=$TUNNEL_URL OIDF_CONSOLE=$console_url CONFORMANCE_SERVER="$hosted/"
   export CONFORMANCE_SERVER_MTLS="$hosted/" CONFORMANCE_MAX_CONSECUTIVE_FAILURES=1000
   mkdir -p "$LANE_DIR"
   check

@@ -14,7 +14,8 @@
 #      (scripts/ci/lanes-reach.sh), `lanes build` builds what they run once,
 #      and `lane (...)` runs each on its own runner: the standalone launches
 #      through Keycloak and ZITADEL and the third-party FHIR server, the
-#      OpenID Foundation suite and the Inferno SMART App Launch kit.
+#      OpenID Foundation suite, its OpenID4VP verifier plans and the Inferno
+#      SMART App Launch kit.
 #   5. `cargo-semver-checks` runs on a pull request only.
 #   6. `quickstart` builds the FerroSMART and console images from static
 #      binaries and runs a standalone launch, consented on the console,
@@ -646,6 +647,32 @@ jobs:
             ${{ runner.temp }}/oidf-lane/*.tsv
             ${{ runner.temp }}/oidf-lane/plan-*.json
             ${{ runner.temp }}/oidf-lane/log-*.json
+          if-no-files-found: ignore
+      # The suite's OpenID4VP 1.0 + HAIP 1.0 verifier plans (#817, #793)
+      # against FerroSMART's EUDI Wallet verifier, with the console drawing
+      # the consent page an accepted presentation lands on (#1408). The
+      # suite's PID lacks FerroSMART's default identifier claim, so this run
+      # names the person by family_name and claims no certification (#1059);
+      # oidf-verifier.yml runs the certification by hand.
+      - if: matrix.lane == 'verifier'
+        name: The OpenID4VP verifier plans
+        env:
+          LANE_DIR: ${{ runner.temp }}/oidf-verifier
+          OIDF_PYTHON: ${{ runner.temp }}/oidf-python/bin/python
+        run: |
+          python3 -m venv "$RUNNER_TEMP/oidf-python"
+          "$OIDF_PYTHON" -m pip install --quiet --require-hashes --no-deps -r app/ferrosmart/oidf/requirements.txt
+          OIDF_CHROMEDRIVER="$CHROMEWEBDRIVER/chromedriver" scripts/oidf/lane.sh verifier
+      - if: (failure() || cancelled()) && matrix.lane == 'verifier'
+        name: Keep the verifier plans' logs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: oidf-verifier
+          path: |
+            ${{ runner.temp }}/oidf-verifier/*.log
+            ${{ runner.temp }}/oidf-verifier/*.tsv
+            ${{ runner.temp }}/oidf-verifier/*.png
+            ${{ runner.temp }}/oidf-verifier/plan-*.json
           if-no-files-found: ignore
       # The Inferno SMART App Launch lane (#520): the kit's STU 2.2 suite
       # against FerroSMART, with FerroEHR as the resource server

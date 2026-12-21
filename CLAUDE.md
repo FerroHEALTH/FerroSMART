@@ -201,7 +201,8 @@ pinned in `docs/VERSIONS.md` and held to their provenance by
   and a GHCR image scanned before it is tagged (`release-ferrosmart.yml` with
   its `-build`, `-image` and `-scan` reusable workflows), and the weekly scan
   of the published image (`image-scan.yml`), and the OpenID4VP verifier
-  plan of the OpenID Foundation suite (`oidf-verifier.yml`), and the
+  certification at the OpenID Foundation's suite, run by hand
+  (`oidf-verifier.yml`), and the
   performance gate (`perf.yml`, with `scripts/perf/gate.sh` and `perf/`),
   run by CI and by FerroSMART's release lane.
 - `docker/ferrosmart/Dockerfile`, `compose.yaml`, `trivy.yaml`,
