@@ -18,6 +18,7 @@
 
 pub mod document;
 pub mod guard;
+pub mod key_set;
 pub mod openapi;
 pub mod overview;
 pub mod register;
@@ -39,6 +40,7 @@ use http::{HeaderValue, StatusCode, header};
 use serde_json::{Value, json};
 
 use crate::audit::{self, Connected, Happening, RecordFailure};
+use crate::client_keys::KeysError;
 use crate::clients::{Client, ClientError, ClientMetadata, Material};
 use crate::server::AppState;
 use crate::store::admin::Registered;
@@ -76,6 +78,7 @@ fn table() -> Vec<Operation> {
         Operation::post(ENABLE_ROUTE, enable),
         Operation::post(SECRET_ROUTE, secret),
         Operation::get(CLIENT_GRANTS_ROUTE, client_grants),
+        Operation::get(key_set::KEY_SET_ROUTE, key_set::key_set),
         Operation::get(KEYS_ROUTE, keys),
         Operation::get(overview::OVERVIEW_ROUTE, overview::overview),
         Operation::get(trail::AUDIT_ROUTE, trail::list),
@@ -168,6 +171,9 @@ pub enum AdminError {
     /// No audit record has the id.
     #[error("no audit record has the id")]
     NoRecord,
+    /// The client registers no JWK Set, or its set cannot be read.
+    #[error(transparent)]
+    Keys(#[from] KeysError),
 }
 
 impl From<StoreError> for AdminError {
@@ -198,9 +204,12 @@ impl AdminError {
             | Self::UnknownUpstream { .. }
             | Self::UnknownResource { .. }
             | Self::UnheldAlgorithm { .. } => (StatusCode::BAD_REQUEST, "invalid_client_metadata"),
-            Self::NotFound(_) | Self::NoProvider(_) | Self::NoGrant | Self::NoRecord => {
-                (StatusCode::NOT_FOUND, "not_found")
-            }
+            Self::NotFound(_)
+            | Self::NoProvider(_)
+            | Self::NoGrant
+            | Self::NoRecord
+            | Self::Keys(KeysError::NoKeys) => (StatusCode::NOT_FOUND, "not_found"),
+            Self::Keys(_) => (StatusCode::BAD_GATEWAY, "jwks_unavailable"),
             Self::Exists(_) => (StatusCode::CONFLICT, "client_exists"),
             Self::LaunchUriTaken => (StatusCode::CONFLICT, "launch_uri_taken"),
             Self::Unchanged(_) => (StatusCode::CONFLICT, "unchanged"),

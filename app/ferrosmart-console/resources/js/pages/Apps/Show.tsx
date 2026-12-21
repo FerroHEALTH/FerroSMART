@@ -26,11 +26,13 @@ import { Head, router, setLayoutProps, usePage } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
 
 import { AppForm } from '@/components/AppForm';
+import { ActivityView, GrantsView, KeysView } from '@/components/AppRecords';
 import { RedirectsView, ScopesView } from '@/components/AppViews';
 import { SecretShown } from '@/components/SecretShown';
 import { useConsoleMessages } from '@/lang';
 import { lookup } from '@/lib/lookup';
-import type { AppShown, Provider, Saved } from '@/types/apps';
+import type { AppShown, Grants, KeysShown, Paging, Provider, Saved } from '@/types/apps';
+import type { Trail } from '@/types/audit';
 
 /** A value drawn in monospace, as an address or an id is. */
 function Mono({ children }: Readonly<{ children: ReactNode }>) {
@@ -96,12 +98,15 @@ function useFacts(app: AppShown): Definition[] {
 }
 
 /** The views of an app's page, chosen by the address's `view`. */
-type View = 'overview' | 'redirects' | 'scopes';
+type View = 'overview' | 'redirects' | 'scopes' | 'keys' | 'grants' | 'activity';
+
+/** The views the address can name besides the Overview. */
+const VIEWS: readonly View[] = ['redirects', 'scopes', 'keys', 'grants', 'activity'];
 
 /** The view the address `url` names; the Overview when it names none. */
 function viewOf(url: string): View {
     const view = new URLSearchParams(url.split('?')[1] ?? '').get('view');
-    return view === 'redirects' || view === 'scopes' ? view : 'overview';
+    return VIEWS.find((one) => one === view) ?? 'overview';
 }
 
 /** The Overview: the registration's facts beside its scope ceiling. */
@@ -138,7 +143,21 @@ function Overview({ app }: Readonly<{ app: AppShown }>) {
 }
 
 /** One app's page: its header, its views and the sheet that edits its registration. */
-export default function AppShow({ app, providers }: Readonly<{ app: AppShown; providers: Provider[] }>) {
+export default function AppShow({
+    app,
+    providers,
+    keys,
+    grants,
+    activity,
+    paging,
+}: Readonly<{
+    app: AppShown;
+    providers: Provider[];
+    keys: KeysShown | null;
+    grants: Grants | null;
+    activity: Trail | null;
+    paging: Paging;
+}>) {
     const t = useConsoleMessages();
     const a = t.apps;
     const p = t.app;
@@ -186,6 +205,16 @@ export default function AppShow({ app, providers }: Readonly<{ app: AppShown; pr
         { title: p.overview, href: here, isActive: view === 'overview' },
         { title: p.redirectsView, href: `${here}?view=redirects`, isActive: view === 'redirects' },
         { title: p.scopesView, href: `${here}?view=scopes`, isActive: view === 'scopes' },
+        ...(app.keySet.at === 'none'
+            ? []
+            : [{ title: p.keysView, href: `${here}?view=keys`, isActive: view === 'keys' }]),
+        {
+            title: p.grantsView,
+            href: `${here}?view=grants`,
+            isActive: view === 'grants',
+            count: number(app.liveGrants),
+        },
+        { title: p.activityView, href: `${here}?view=activity`, isActive: view === 'activity' },
     ];
     return (
         <>
@@ -211,6 +240,9 @@ export default function AppShow({ app, providers }: Readonly<{ app: AppShown; pr
             <PageTabs label={p.views} tabs={tabs} />
             {view === 'redirects' ? <RedirectsView app={app} /> : null}
             {view === 'scopes' ? <ScopesView app={app} /> : null}
+            {view === 'keys' && keys ? <KeysView app={app} keys={keys} /> : null}
+            {view === 'grants' && grants ? <GrantsView app={app} grants={grants} paging={paging} /> : null}
+            {view === 'activity' && activity ? <ActivityView app={app} activity={activity} paging={paging} /> : null}
             {view === 'overview' ? <Overview app={app} /> : null}
             <Sheet open={editing} onOpenChange={setEditing}>
                 <SheetContent size="lg" className="overflow-y-auto">

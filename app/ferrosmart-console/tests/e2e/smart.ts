@@ -327,6 +327,18 @@ const auditEvents = [
     client_name: clientName,
 }));
 
+/** Ward Board's 96 live grants, newest first, invented: people a few hours apart, a few with offline access. */
+const wardGrants = Array.from({ length: 96 }, (_, index) => ({
+    grant_id: `G-${(0x81f2 - index * 23).toString(16).toUpperCase()}`,
+    sub: `synthetic-subject-${['sam', 'robin', 'casey', 'alex', 'morgan', 'drew'][index % 6]}-${index}`,
+    client_id: 'ward-board',
+    aud: 'https://fhir.example.org',
+    scope: ['openid fhirUser launch user/Observation.rs', 'openid launch user/Observation.rs'][index % 2],
+    basis: 'page',
+    ...(index % 5 === 3 ? { access: 'offline' } : { access: 'online' }),
+    issued_at: new Date(Date.now() - (index + 1) * 2_700_000).toISOString(),
+}));
+
 /** One record of the trail with its AuditEvent, as `GET /admin/audit/{id}` writes it. */
 function auditRecord(id: string): object | null {
     const entry = auditEvents.find((event) => String(event.id) === id);
@@ -578,7 +590,21 @@ function operator(
         if (request.headers.authorization !== `Bearer ${OPERATOR}`) json(response, 401, { error: 'invalid_token' });
         else if (!known) json(response, 404, { error: 'not_found' });
         else if (request.method === 'GET' && fourth === 'grants')
-            json(response, 200, { client_id: third, grants: [], remembered: third === 'ward-board' ? 212 : 0 });
+            json(response, 200, {
+                client_id: third,
+                grants: third === 'ward-board' ? wardGrants : [],
+                remembered: third === 'ward-board' ? 212 : 0,
+            });
+        else if (request.method === 'GET' && fourth === 'keys')
+            json(response, 200, {
+                client_id: third,
+                source: 'jwks_uri',
+                jwks_uri: `https://${third}.example.org/jwks.json`,
+                keys: [
+                    { kid: 'wb-2026-10', kty: 'EC', alg: 'ES384', use: 'sig' },
+                    { kid: 'wb-2026-04', kty: 'EC', alg: 'ES384', use: 'sig' },
+                ],
+            });
         else if (request.method === 'POST' && fourth === 'secret')
             json(response, 200, {
                 client_id: third,
@@ -622,6 +648,13 @@ function operator(
         const record = request.headers.authorization === `Bearer ${OPERATOR}` ? auditRecord(third) : null;
         if (record) json(response, 200, record);
         else json(response, 404, { error: 'not_found' });
+        return true;
+    }
+    const client = url.searchParams.get('client');
+    if (request.method === 'GET' && first === 'admin' && second === 'audit' && client) {
+        const events = auditEvents.filter((event) => event.client_id === client);
+        if (request.headers.authorization !== `Bearer ${OPERATOR}`) json(response, 401, { error: 'invalid_token' });
+        else json(response, 200, { total: events.length, events });
         return true;
     }
     if (request.method === 'GET' && first === 'admin' && second && admin[second]) {

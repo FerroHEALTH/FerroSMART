@@ -409,6 +409,73 @@
         }
       }
     },
+    "/admin/clients/{client_id}/keys": {
+      "parameters": [
+        {
+          "name": "client_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The client's `client_id`."
+        }
+      ],
+      "get": {
+        "operationId": "listClientKeys",
+        "summary": "The public keys an asymmetric client authenticates with, read now through the token endpoint's cache.",
+        "security": [
+          {
+            "admin": [
+              "system/admin"
+            ]
+          },
+          {
+            "operator": [
+              "user/admin"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The client's keys, in the set's order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientKeySet"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "No client is registered under the id, or the client registers no JWK Set.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The JWK Set at the client's `jwks_uri` cannot be read: the fetch failed, the URL answered another status than 200, or the document is too large or no JWK Set. The error is `jwks_unavailable`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/keys": {
       "get": {
         "operationId": "listSigningKeys",
@@ -2550,6 +2617,54 @@
             "type": "integer",
             "minimum": 0,
             "description": "How many consents people remembered for the client, over every resource server."
+          }
+        }
+      },
+      "ClientKeySet": {
+        "type": "object",
+        "required": [
+          "client_id",
+          "source",
+          "keys"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "client_id": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": ["jwks", "jwks_uri"],
+            "description": "Whether the client registers its set by value or at a URL."
+          },
+          "jwks_uri": {
+            "type": "string",
+            "format": "uri",
+            "description": "The URL the set is read from, when the source is `jwks_uri`."
+          },
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "kty"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "kid": {
+                  "type": "string"
+                },
+                "kty": {
+                  "type": "string"
+                },
+                "alg": {
+                  "type": "string"
+                },
+                "use": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       },

@@ -160,6 +160,15 @@ pub struct Trail {
     rows: Vec<AuditEntry>,
 }
 
+impl From<AuditPage> for Trail {
+    fn from(page: AuditPage) -> Self {
+        Self {
+            total: page.total,
+            rows: page.events,
+        }
+    }
+}
+
 /// `GET /audit`: one page of the trail, newest first, with the apps its
 /// App filter offers.
 ///
@@ -188,10 +197,7 @@ pub async fn index(
     // out and the trail still shows.
     let mut apps: Vec<AppChoice> = clients.map_or_default(|read| read.clients);
     apps.sort_by(|one, other| one.client_name.cmp(&other.client_name));
-    let trail = Trail {
-        total: trail.total,
-        rows: trail.events,
-    };
+    let trail = Trail::from(trail);
     Ok(inertia::render(
         "Audit/Index",
         props! { trail => trail, filters => filters, apps => apps },

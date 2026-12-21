@@ -51,6 +51,10 @@ pub enum KeysError {
     /// The body is no JSON.
     #[error("the JWK Set is no JSON")]
     Json(#[from] serde_json::Error),
+    /// The document is no JWK Set: no `keys` array, or a key that is no
+    /// object with a `kty` (RFC 7517 §5 and §4.1).
+    #[error("the document at the JWK Set URL is no JWK Set")]
+    NotASet,
     /// The client registers no JWK Set.
     #[error("the client registers no JWK Set")]
     NoKeys,

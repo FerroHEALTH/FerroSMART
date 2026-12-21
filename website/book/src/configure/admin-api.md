@@ -75,6 +75,7 @@ it.
 | `GET /admin/clients` | Lists every client, disabled ones included, each with how many of its grants hold a live token and when it was registered and last changed |
 | `POST /admin/clients/{client_id}/disable` | Disables a client and ends everything it holds |
 | `POST /admin/clients/{client_id}/enable` | Enables a disabled client |
+| `GET /admin/clients/{client_id}/keys` | Lists the `kid`, `kty`, `alg` and `use` of each key of a client's JWK Set, read now through the token endpoint's cache; a set at a `jwks_uri` that cannot be read answers `502` with `jwks_unavailable` |
 | `GET /admin/keys` | Lists the token signing keys, each public key with its state |
 
 Every answer is JSON with `Cache-Control: no-store`.
