@@ -5200,7 +5200,10 @@ change audited.
   honours the revocation when the token expires, at most
   `access_token_lifetime` later (3.2).
 - **The key ring.** `GET /admin/keys` lists the public JWK of each key the
-  replica publishes with its state: `active`, `next` or `retiring` (13.11).
+  replica publishes with its state: `active`, `next` or `retiring` (13.11),
+  with the times of its `signing_key` row, when the active key hands over
+  (`signs_until`, the next key's `signs_from`) and when a retiring key
+  stops being published (`retires_at`), beside the rotation period.
   The private keys stay in the files of `[ferrosmart.keys]`; the API never
   carries private material.
 

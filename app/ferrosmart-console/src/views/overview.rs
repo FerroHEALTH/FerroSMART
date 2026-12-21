@@ -5,12 +5,13 @@
 //! (`docs/architecture.md` 13.27), and what of them the page shows.
 //!
 //! `GET /admin/overview` holds counts and times alone and reaches the page
-//! as written. Of `GET /admin/upstreams` the page gets each provider's
-//! name, protocol, whether its documents read and when its certificates or
-//! its list end, never a failure's text; of `GET /admin/keys` each key's
-//! state, algorithm and id, never the key.
+//! as written. Of the reads of [`crate::views::trust`] the page gets each
+//! provider's name, protocol, whether its documents read and when its
+//! certificates or its list end, and each key's state, algorithm and id.
 
 use serde::{Deserialize, Serialize};
+
+use crate::views::trust::{KeyRead, UpstreamRead};
 
 /// Two counts over the same 24 hours a week apart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -80,38 +81,6 @@ pub struct Overview {
     pub issued: Vec<Series>,
 }
 
-/// One document of a provider as `GET /admin/upstreams` reports it.
-#[derive(Debug, Clone, Deserialize)]
-pub struct DocumentRead {
-    /// Whether the last read succeeded.
-    pub ok: bool,
-    /// When each certificate of the document ends, earliest first.
-    #[serde(default)]
-    pub certificates_expire_at: Vec<String>,
-    /// Until when the document, or the list, holds.
-    pub valid_until: Option<String>,
-}
-
-/// One provider as `GET /admin/upstreams` reports it.
-#[derive(Debug, Clone, Deserialize)]
-pub struct UpstreamRead {
-    /// The provider's name.
-    pub name: String,
-    /// The words the chooser shows.
-    pub label: String,
-    /// `oidc`, `saml` or `openid4vp`.
-    pub protocol: String,
-    /// Its documents.
-    pub documents: Vec<DocumentRead>,
-}
-
-/// `GET /admin/upstreams`.
-#[derive(Debug, Clone, Deserialize)]
-pub struct Upstreams {
-    /// Every provider, in configuration order.
-    pub upstreams: Vec<UpstreamRead>,
-}
-
 /// A provider as the overview shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Provider {
@@ -131,54 +100,15 @@ pub struct Provider {
 
 impl From<UpstreamRead> for Provider {
     fn from(read: UpstreamRead) -> Self {
-        let earliest = |times: Vec<String>| times.into_iter().min();
-        let ok = read.documents.iter().all(|document| document.ok);
-        let certificates_end = earliest(
-            read.documents
-                .iter()
-                .flat_map(|document| document.certificates_expire_at.iter().cloned())
-                .collect(),
-        );
-        let valid_until = earliest(
-            read.documents
-                .iter()
-                .filter_map(|document| document.valid_until.clone())
-                .collect(),
-        );
         Self {
+            ok: read.ok(),
+            certificates_end: read.certificates_end(),
+            valid_until: read.valid_until(),
             name: read.name,
             label: read.label,
             protocol: read.protocol,
-            ok,
-            certificates_end,
-            valid_until,
         }
     }
-}
-
-/// The public half of a signing key, of which the page shows the names.
-#[derive(Debug, Clone, Deserialize)]
-pub struct PublicKey {
-    /// The algorithm it signs with.
-    pub alg: Option<String>,
-    /// Its key id.
-    pub kid: Option<String>,
-}
-
-/// One key as `GET /admin/keys` reports it.
-#[derive(Debug, Clone, Deserialize)]
-pub struct KeyRead {
-    /// `active`, `next` or `retiring`.
-    pub state: String,
-    /// Its public half.
-    pub jwk: PublicKey,
-}
-
-/// `GET /admin/keys`.
-#[derive(Debug, Clone, Deserialize)]
-pub struct Keys {
-    /// Every key of every ring.
-    pub keys: Vec<KeyRead>,
 }
 
 /// A signing key as the overview shows it.

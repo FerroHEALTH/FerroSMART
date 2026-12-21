@@ -27,8 +27,8 @@ use crate::admin::{AccessToken, Admin, AdminError};
 use crate::http::handlers::overview::refused;
 use crate::http::handlers::picker::Unanswered;
 use crate::views::operator::SignedIn;
-use crate::views::overview::Upstreams;
 use crate::views::registration::{Answered, Authentication, Form, Problem, Provider, Saved, Shape};
+use crate::views::trust::Upstreams;
 
 /// The form as the page posts it.
 #[laravel::input]

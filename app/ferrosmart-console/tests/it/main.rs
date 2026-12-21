@@ -111,4 +111,10 @@ mod support;
     clippy::disallowed_types,
     reason = "the stub FerroSMART answers JSON documents written inline, a test's wire seam"
 )]
+mod trust;
+#[cfg(test)]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the stub FerroSMART answers JSON documents written inline, a test's wire seam"
+)]
 mod wallet;
