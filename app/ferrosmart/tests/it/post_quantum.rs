@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! The TLS 1.3 key exchange of FerroSMART's listener and of every client it
-//! builds: each agrees on X25519MLKEM768 (RFC 10024) with a peer that offers
-//! it, and on X25519 with a classical-only peer (RFC 8446 §4.2.7).
+//! builds: each offers X25519MLKEM768 (RFC 10024) first, then X25519, P-256
+//! and P-384, and agrees on X25519MLKEM768 with a peer that offers it, and
+//! on the classical group a peer without it picks (RFC 8446 §4.2.7).
 //!
 //! The peer and the listener's probe are the family's,
 //! `ferrohealth_server::test_peer`: the peer offers only the groups a case
-//! names and records the group of each connection; its certificate is
+//! names and records the groups each connection offered and agreed; its certificate is
 //! trusted by no root, so each call ends after the key exchange.
 
 use std::sync::Arc;
@@ -23,9 +24,21 @@ fn url(peer: &KxPeer) -> url::Url {
     url::Url::parse(&peer.url()).expect("a URL")
 }
 
-/// The group of `peer`'s first connection.
-fn first(peer: &KxPeer) -> Option<NamedGroup> {
-    peer.first().expect("a connection reached the peer")
+/// The groups every client offers, in the order of
+/// `ferrohealth_server::tls::provider`.
+const FAMILY_OFFER: [NamedGroup; 4] = [
+    NamedGroup::X25519MLKEM768,
+    NamedGroup::X25519,
+    NamedGroup::secp256r1,
+    NamedGroup::secp384r1,
+];
+
+/// The groups `peer`'s first connection offered, and the group it agreed.
+fn first(peer: &KxPeer) -> (Vec<NamedGroup>, Option<NamedGroup>) {
+    (
+        peer.offered(0).expect("a connection reached the peer"),
+        peer.first().expect("a connection reached the peer"),
+    )
 }
 
 /// The groups of a peer that offers both, and of a classical-only one.
@@ -48,15 +61,18 @@ fn peers() -> [(KxPeer, NamedGroup); 2] {
 
 #[tokio::test]
 async fn the_default_http_client_prefers_x25519mlkem768() {
-    // NOTE: the client of a client's JWK Set, of the FHIR server and of the
-    // wallet's trusted list is reqwest's default, over rustls's default provider.
+    // NOTE: the client of a client's JWK Set, of the FHIR server and of the wallet's trusted
+    // list is reqwest's default, over the process default `run::Run` installs.
+    drop(CryptoProvider::install_default(Arc::unwrap_or_clone(
+        ferrohealth_server::tls::provider(),
+    )));
     for (peer, expected) in peers() {
         let client = reqwest::Client::new();
         assert!(
             client.get(url(&peer)).send().await.is_err(),
             "an untrusted peer"
         );
-        assert_eq!(Some(expected), first(&peer));
+        assert_eq!((FAMILY_OFFER.to_vec(), Some(expected)), first(&peer));
     }
 }
 
@@ -64,10 +80,10 @@ async fn the_default_http_client_prefers_x25519mlkem768() {
 #[derive(Debug, clap::Parser)]
 struct Cli {}
 
-// NOTE: rustls `server/hs.rs`; the peer takes the first group of the client's list it supports,
-// so a client over rustls 0.23.48's default order would agree on P-384 here.
+// NOTE: rustls 0.23.49 `server/hs.rs`; a rustls server picks the group of the lowest
+// `NamedGroup::rank` both sides support, so P-384 here, whatever order the client offers.
 #[test]
-fn the_default_http_client_over_the_run_path_falls_back_to_x25519() {
+fn the_default_http_client_over_the_run_path_falls_back_to_a_classical_group() {
     let peer = KxPeer::start(vec![
         aws_lc_rs::kx_group::SECP384R1,
         aws_lc_rs::kx_group::X25519,
@@ -84,16 +100,24 @@ fn the_default_http_client_over_the_run_path_falls_back_to_x25519() {
             Ok(std::process::ExitCode::SUCCESS)
         });
     assert_eq!(std::process::ExitCode::SUCCESS, code);
-    assert_eq!(Some(NamedGroup::X25519), first(&peer));
+    assert_eq!(
+        (FAMILY_OFFER.to_vec(), Some(NamedGroup::secp384r1)),
+        first(&peer)
+    );
 }
 
 #[tokio::test]
 async fn the_upstream_openid_client_prefers_x25519mlkem768() {
+    // NOTE: ferrohealth-server `run::Run`; the upstream engine's reqwest client takes the
+    // process default, which the run path installs before the engine is built.
+    drop(CryptoProvider::install_default(Arc::unwrap_or_clone(
+        ferrohealth_server::tls::provider(),
+    )));
     for (peer, expected) in peers() {
         let http =
             ferrohealth_smart::metadata::Http::new(Duration::from_secs(10)).expect("the engine");
         assert!(http.get(url(&peer)).await.is_err(), "an untrusted peer");
-        assert_eq!(Some(expected), first(&peer));
+        assert_eq!((FAMILY_OFFER.to_vec(), Some(expected)), first(&peer));
     }
 }
 
@@ -117,7 +141,7 @@ async fn the_saml_and_audit_feed_tls_prefers_x25519mlkem768() {
             connector.connect(name, stream).await.is_err(),
             "an untrusted peer"
         );
-        assert_eq!(Some(expected), first(&peer));
+        assert_eq!((FAMILY_OFFER.to_vec(), Some(expected)), first(&peer));
     }
     for (peer, expected) in peers() {
         let section: ferrohealth_smart::config::endpoint::EndpointSection = toml::from_str(
@@ -134,7 +158,7 @@ async fn the_saml_and_audit_feed_tls_prefers_x25519mlkem768() {
             .send(&http::Method::GET, &url(&peer), |request| request)
             .await;
         assert!(sent.is_err(), "an untrusted peer");
-        assert_eq!(Some(expected), first(&peer));
+        assert_eq!((FAMILY_OFFER.to_vec(), Some(expected)), first(&peer));
     }
 }
 

@@ -56,11 +56,22 @@ user in FerroSMART takes the same order from the process default: the clients Fe
 builds itself, the clients built through `ferrohealth-smart`, and the
 PostgreSQL connection of `sqlx`. Tests (`app/ferrosmart/tests/it/post_quantum.rs`)
 show the listener and each of those clients agreeing on X25519MLKEM768 with
-a peer that offers it, and on X25519 with a peer that offers only that.
-reqwest's default client, built inside `run::Run`, agrees on X25519 with a
-peer that offers P-384 ahead of X25519. rustls's own default order since
-0.23.48 puts P-384 before X25519, and no manifest enables the
-`prefer-post-quantum` feature, which that release retired.
+a peer that offers it, and on X25519 with a peer that offers only that, and
+each client offering X25519MLKEM768, X25519, P-256 and P-384 in that order,
+recorded from its `ClientHello` (`ferrohealth-server` 0.17.1). reqwest's
+default client, built inside `run::Run`, agrees on P-384 with a rustls peer
+that offers P-384 beside X25519. rustls's own default order puts P-384
+before X25519, and no manifest enables the `prefer-post-quantum` feature,
+which rustls 0.23.48 retired.
+
+The server side of a handshake picks the group. A rustls server from
+0.23.49 on picks by `NamedGroup::rank`, whatever order the client lists: a
+post-quantum group first, then P-384, P-521 and X448, then X25519 and
+P-256, in TLS 1.2 as in TLS 1.3. So the listener agrees on X25519MLKEM768
+with every client that offers it, and FerroSMART's clients agree on
+X25519MLKEM768 with every peer that supports it. With a peer that lacks
+the hybrid, the classical group is the peer's choice: P-384 from a rustls
+peer that supports it, which is no weaker than X25519.
 
 FerroSMART signs an access token with ML-DSA-65 when its resource server's
 `access_token_signing_alg` names it, and an ID Token when the client's
@@ -134,10 +145,10 @@ algorithm stays the operator's choice.
 <!-- post-quantum table -->
 | Use | Algorithm | Safe | Post-quantum standard | Location |
 |---|---|---|---|---|
-| TLS 1.3 key exchange of the listener | X25519MLKEM768 first; X25519, P-256, P-384 for a peer without it | yes | RFC 10024 | `ferrohealth-server tls, app/ferrosmart/src/command.rs, app/ferrosmart/tests/it/post_quantum.rs` |
-| TLS 1.3 key exchange of the clients FerroSMART builds: client JWK Sets, the FHIR server, the wallet's trusted list, the upstream OpenID Providers, the SAML artifact resolution, the audit feed and the CRL and OCSP sources of the revocation check (TLS 1.3 alone since ferrohealth-server 0.16.2, required at 0.16.5) | X25519MLKEM768 first (the process default run::Run installs); X25519, P-256, P-384 for a peer without it | yes | RFC 10024 | `app/ferrosmart/src/server.rs, app/ferrosmart/src/upstream/wallet.rs, app/ferrosmart/src/upstream/mod.rs, app/ferrosmart/src/upstream/saml.rs, app/ferrosmart/src/config/settings.rs, app/ferrosmart/tests/it/post_quantum.rs, ferrohealth-server revocation` |
+| TLS 1.3 key exchange of the listener | X25519MLKEM768 with a client that offers it; with one that does not, the classical group rustls 0.23.49 ranks highest of those both sides support: P-384, then X25519 or P-256 | yes | RFC 10024 | `ferrohealth-server tls, app/ferrosmart/src/command.rs, app/ferrosmart/tests/it/post_quantum.rs` |
+| TLS 1.3 key exchange of the clients FerroSMART builds: client JWK Sets, the FHIR server, the wallet's trusted list, the upstream OpenID Providers, the SAML artifact resolution, the audit feed and the CRL and OCSP sources of the revocation check (TLS 1.3 alone since ferrohealth-server 0.16.2, required at 0.16.5) | X25519MLKEM768 offered first (the process default run::Run installs), then X25519, P-256 and P-384; a peer without the hybrid chooses among those, a rustls 0.23.49 server by its rank, P-384 first | yes | RFC 10024 | `app/ferrosmart/src/server.rs, app/ferrosmart/src/upstream/wallet.rs, app/ferrosmart/src/upstream/mod.rs, app/ferrosmart/src/upstream/saml.rs, app/ferrosmart/src/config/settings.rs, app/ferrosmart/tests/it/post_quantum.rs, ferrohealth-server revocation` |
 | TLS 1.3 key exchange of the PostgreSQL connection | X25519MLKEM768 first (the process default run::Run installs) | yes | RFC 10024 | `Cargo.toml (sqlx tls-rustls-aws-lc-rs), app/ferrosmart/tests/it/post_quantum.rs` |
-| TLS 1.2 key exchange where min_version lowers the minimum | ECDHE over X25519, P-256 or P-384 | no | the eHDSI trust model's: Cryptographic Algorithms 9.0.0 §3 requires at least TLS 1.2, and RFC 10024 defines the hybrid groups for TLS 1.3 alone | `ferrohealth-server tls (protocol_versions)` |
+| TLS 1.2 key exchange where min_version lowers the minimum | ECDHE over X25519, P-256 or P-384, a listener choosing by the rustls 0.23.49 rank, P-384 first | no | the eHDSI trust model's: Cryptographic Algorithms 9.0.0 §3 requires at least TLS 1.2, and RFC 10024 defines the hybrid groups for TLS 1.3 alone | `ferrohealth-server tls (protocol_versions)` |
 | TLS 1.3 server and client certificate authentication by an ML-DSA certificate | ML-DSA-44, ML-DSA-65 or ML-DSA-87, verified by webpki on every operating system for an outbound chain to a root of trust_roots_file or trust_roots_without_revocation_file, with CRLs and OCSP answers an ML-DSA key signs | yes | RFC 9881 | `ferrohealth-server tls, ferrohealth-server tls_client` |
 | TLS server and client certificate authentication by any other certificate | ECDSA, RSA or Ed25519, as the operator's certificates hold | no | the operator's: the certificates it configures under [server.tls] and the peers' it reaches | `ferrohealth-server tls, ferrohealth-server tls_client` |
 | Outbound certificate verification of the ferrosmart server of a chain to no configured root, on its Linux release targets | ML-DSA-44, ML-DSA-65 or ML-DSA-87 beside ECDSA, RSA and Ed25519: rustls-platform-verifier 0.7.1 verifies by webpki over the aws-lc-rs provider on Linux (src/verification/others.rs); macOS (refuses ML-DSA, FerroHEALTH/FerroSYS#470) and Windows (untested) are no release targets | yes | RFC 9881; draft-ietf-tls-mldsa-06 (IANA TLS SignatureScheme 0x0904 to 0x0906) | `ferrohealth-smart config (ServerTls), app/ferrosmart/tests/it/post_quantum.rs, .github/workflows/release-ferrosmart-build.yml, .github/workflows/release-ferrosmart-image.yml` |
