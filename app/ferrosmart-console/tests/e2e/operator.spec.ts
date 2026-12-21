@@ -111,7 +111,7 @@ test("an app's redirects and scopes", async ({ page }) => {
     await page.getByRole('link', { name: 'Redirects and launch' }).click();
     await expect(page.getByRole('cell', { name: 'https://ward-board.example.org/callback' })).toBeVisible();
     await capture(page, 'app-redirects');
-    await page.getByRole('link', { name: 'Scopes' }).click();
+    await page.getByRole('main').getByRole('link', { name: 'Scopes' }).click();
     await expect(page.getByRole('cell', { name: 'user/Observation.rs' })).toBeVisible();
     await capture(page, 'app-scopes');
 });
