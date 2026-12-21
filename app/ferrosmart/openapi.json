@@ -479,7 +479,7 @@
     "/admin/keys": {
       "get": {
         "operationId": "listSigningKeys",
-        "summary": "The signing key ring: each public key with its state.",
+        "summary": "The signing key ring: each public key with its state and where it stands in its rotation.",
         "security": [
           {
             "admin": [
@@ -3225,9 +3225,21 @@
       "KeyRing": {
         "type": "object",
         "required": [
+          "rotation_period",
+          "retirement",
           "keys"
         ],
         "properties": {
+          "rotation_period": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How long a key signs before the next one takes over, in seconds."
+          },
+          "retirement": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How long a key stays published after it stops signing, in seconds."
+          },
           "keys": {
             "type": "array",
             "items": {
@@ -3253,6 +3265,36 @@
                     "kid"
                   ],
                   "description": "The public key (RFC 7517 §4)."
+                },
+                "published_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "When the key was first published."
+                },
+                "active_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "When the key began to sign."
+                },
+                "retiring_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "When the key stopped signing."
+                },
+                "signs_until": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "The active key: when it hands over to the next key."
+                },
+                "signs_from": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "The next key: when it takes over."
+                },
+                "retires_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "The retiring key: when it stops being published."
                 }
               }
             }

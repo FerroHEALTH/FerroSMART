@@ -165,6 +165,34 @@ pub fn plan(rows: &[KeyRow], pool: &[&str], schedule: &Schedule, now: i64) -> Ve
     plan.changed.into_values().collect()
 }
 
+/// Returns when the retiring key `row` stops being published under
+/// `schedule`, the moment [`plan`] retires it.
+#[must_use]
+pub fn retires(row: &KeyRow, schedule: &Schedule) -> Option<i64> {
+    row.retiring_at.map(|at| after(at, schedule.retirement))
+}
+
+/// Returns when the active key of one algorithm's `rows` hands over.
+///
+/// It is the first moment [`plan`] moves it to its next key under
+/// `schedule`: once the period has passed, the next key has been published
+/// for the lead and no key is still retiring. `None` without an active and
+/// a next key.
+#[must_use]
+pub fn hand_over(rows: &[KeyRow], schedule: &Schedule) -> Option<i64> {
+    let find = |state: KeyState| rows.iter().find(|row| row.state == state);
+    let active = find(KeyState::Active)?;
+    let next = find(KeyState::Next)?;
+    let due = active
+        .active_at
+        .map_or(i64::MIN, |at| after(at, schedule.period));
+    let announced = after(next.published_at, schedule.lead);
+    let retired = find(KeyState::Retiring)
+        .and_then(|row| retires(row, schedule))
+        .unwrap_or(i64::MIN);
+    Some(due.max(announced).max(retired))
+}
+
 /// The rows as [`plan`] moves them, and the ones it changed.
 struct Plan<'a> {
     /// Every row by `kid`.
@@ -257,6 +285,21 @@ impl Store {
         }
         let rows = read_keys(&mut tx, algorithm).await?;
         tx.commit().await?;
+        Ok(rows
+            .into_iter()
+            .filter(|row| row.state != KeyState::Retired)
+            .collect())
+    }
+
+    /// Returns every key of `algorithm` that is not retired, as the store
+    /// holds it, without moving any.
+    ///
+    /// # Errors
+    /// Returns [`StoreError::Database`] when the read fails, and
+    /// [`StoreError::CorruptKey`] for a row the server never writes.
+    pub async fn signing_keys(&self, algorithm: &str) -> Result<Vec<KeyRow>, StoreError> {
+        let mut connection = self.pool.acquire().await?;
+        let rows = read_keys(&mut connection, algorithm).await?;
         Ok(rows
             .into_iter()
             .filter(|row| row.state != KeyState::Retired)
@@ -421,5 +464,42 @@ mod tests {
             Vec::<KeyRow>::new(),
             plan(&rows, &["a", "b", "c"], &SCHEDULE, 100 * DAY + 1)
         );
+    }
+
+    #[test]
+    fn the_hand_over_is_the_moment_the_plan_makes_it() {
+        let pool = ["a", "b", "c"];
+        let rows = step(&[], &pool, 0);
+        let at = hand_over(&rows, &SCHEDULE).expect("an active and a next key");
+        assert_eq!(30 * DAY, at);
+        assert_eq!(
+            Some(KeyState::Active),
+            state(&step(&rows, &pool, at - 1), "a")
+        );
+        assert_eq!(Some(KeyState::Active), state(&step(&rows, &pool, at), "b"));
+    }
+
+    #[test]
+    fn a_late_next_key_moves_the_hand_over_to_the_end_of_its_lead() {
+        let rows = step(&[], &["a"], 0);
+        assert_eq!(
+            None,
+            hand_over(&rows, &SCHEDULE),
+            "no next key, no hand-over"
+        );
+        let added = step(&rows, &["a", "b"], 40 * DAY);
+        assert_eq!(Some(40 * DAY + 3660), hand_over(&added, &SCHEDULE));
+    }
+
+    #[test]
+    fn a_retiring_key_retires_after_its_retirement_and_holds_the_hand_over_until_then() {
+        let pool = ["a", "b", "c"];
+        let rotated = step(&step(&[], &pool, 0), &pool, 30 * DAY);
+        let retiring = rotated
+            .iter()
+            .find(|row| row.state == KeyState::Retiring)
+            .expect("the old key retires");
+        assert_eq!(Some(30 * DAY + 3960), retires(retiring, &SCHEDULE));
+        assert_eq!(Some(60 * DAY), hand_over(&rotated, &SCHEDULE));
     }
 }

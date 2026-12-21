@@ -87,22 +87,27 @@ export function KeysView({ app, keys }: Readonly<{ app: AppShown; keys: KeysShow
                         <TableHeader>
                             <TableRow>
                                 <TableHead>{p.keyId}</TableHead>
-                                <TableHead>{p.keyType}</TableHead>
-                                <TableHead>{p.algorithm}</TableHead>
-                                <TableHead>{p.keyUse}</TableHead>
+                                <TableHead phone="under">{p.keyType}</TableHead>
+                                <TableHead phone="under">{p.algorithm}</TableHead>
+                                <TableHead phone="hide">{p.keyUse}</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
                             {keys.keys.map((key, index) => (
                                 <TableRow key={`${index}:${key.kid ?? ''}`}>
-                                    <TableCell>
+                                    <TableCell
+                                        under={[
+                                            { label: p.keyType, value: key.kty },
+                                            { label: p.algorithm, value: key.alg },
+                                        ]}
+                                    >
                                         <Member value={key.kid} />
                                     </TableCell>
-                                    <TableCell>{key.kty}</TableCell>
-                                    <TableCell>
+                                    <TableCell phone="under">{key.kty}</TableCell>
+                                    <TableCell phone="under">
                                         <Member value={key.alg} />
                                     </TableCell>
-                                    <TableCell>
+                                    <TableCell phone="hide">
                                         {key.use ? (
                                             (p.useWords[key.use] ?? key.use)
                                         ) : (

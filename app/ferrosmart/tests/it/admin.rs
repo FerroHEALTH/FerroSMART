@@ -743,6 +743,32 @@ async fn the_key_ring_lists_each_public_key_with_its_state() {
     server.stop().await;
 }
 
+#[tokio::test]
+async fn each_key_says_when_it_was_published_and_began_to_sign() {
+    let server = Server::start().await;
+    server.refresh_keys().await;
+    let token = admin_token(&server).await;
+    let (status, _, body) = server
+        .call(Method::GET, "/admin/keys", None, Some(&token))
+        .await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+    assert!(
+        body["rotation_period"]
+            .as_u64()
+            .is_some_and(|period| period > 0),
+        "{body}"
+    );
+    assert!(body["retirement"].as_u64().is_some(), "{body}");
+    let active = &body["keys"][0];
+    assert_eq!(json!("active"), active["state"]);
+    for member in ["published_at", "active_at"] {
+        let at = active[member].as_str().expect("an instant");
+        assert!(at.parse::<jiff::Timestamp>().is_ok(), "{member}: {at}");
+    }
+    assert!(active.get("retiring_at").is_none(), "{body}");
+    server.stop().await;
+}
+
 /// The admin routes the operator console reads.
 const READS: [&str; 10] = [
     "/admin/clients",

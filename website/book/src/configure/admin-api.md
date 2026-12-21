@@ -76,7 +76,7 @@ it.
 | `POST /admin/clients/{client_id}/disable` | Disables a client and ends everything it holds |
 | `POST /admin/clients/{client_id}/enable` | Enables a disabled client |
 | `GET /admin/clients/{client_id}/keys` | Lists the `kid`, `kty`, `alg` and `use` of each key of a client's JWK Set, read now through the token endpoint's cache; a set at a `jwks_uri` that cannot be read answers `502` with `jwks_unavailable` |
-| `GET /admin/keys` | Lists the token signing keys, each public key with its state |
+| `GET /admin/keys` | Lists the token signing keys, each public key with its state and where it stands in its rotation |
 
 Every answer is JSON with `Cache-Control: no-store`.
 
@@ -182,7 +182,11 @@ cleared `first_party` names the grants it revoked ([audit records](../operate/au
 `GET /admin/keys` lists the token signing ring the replica publishes: the
 public JWK of each key with its state, `active` (signs), `next` (published
 ahead of the rotation that makes it sign) and `retiring` (published until
-the tokens it signed have expired). The private keys stay in the files
+the tokens it signed have expired), with when it was published and began
+and stopped signing, when the active key hands over to the next
+(`signs_until` and `signs_from`), when a retiring key stops being
+published (`retires_at`), and the `rotation_period` and `retirement` in
+seconds. The private keys stay in the files
 `[ferrosmart.keys]` names ([keys and rotation](../operate/keys.md)).
 
 ## The upstream providers

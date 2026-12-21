@@ -86,8 +86,10 @@ endpoint, and disables, enables and issues a new secret to an app there.
 It lists the people FerroSMART holds and their grants, tokens and
 sessions, and revokes a grant, withdraws a consent or ends a person's
 sessions. It shows the scopes in the words people see for them, previews
-the consent page for an app and a role, and lists the roles. Its pages
-for identity providers, signing keys and settings are planned.
+the consent page for an app and a role, and lists the roles. It shows
+each identity provider with its documents read now, and each signing key
+with where it stands in its rotation beside the public key set as
+served. Its settings page is planned.
 
 #### Identity providers
 
