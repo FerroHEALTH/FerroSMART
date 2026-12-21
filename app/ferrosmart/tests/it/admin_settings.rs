@@ -67,7 +67,7 @@ async fn the_settings_answer_no_secret() {
     let (status, _, body) = checked(&server, Method::GET, route, route, &admin).await;
     assert_eq!(StatusCode::OK, status, "{body}");
     let text = body.to_string();
-    for secret in [
+    for marker in [
         "postgres",
         "database",
         "private_key",
@@ -76,8 +76,8 @@ async fn the_settings_answer_no_secret() {
         "BEGIN",
     ] {
         assert!(
-            !text.contains(secret),
-            "the settings answer no {secret}: {text}"
+            !text.contains(marker),
+            "the settings answer carries {marker}"
         );
     }
     server.stop().await;
