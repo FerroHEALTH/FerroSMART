@@ -81,7 +81,7 @@ function useColumns(): DataTableColumn<LaunchRow>[] {
                 <div className="flex items-center gap-2">
                     <StatusBadge tone={TONES[row.original.step]}>{l.steps[row.original.step]}</StatusBadge>
                     {row.original.reason ? (
-                        <span className="text-muted-foreground whitespace-normal">{row.original.reason}</span>
+                        <span className="whitespace-nowrap text-muted-foreground">{row.original.reason}</span>
                     ) : null}
                 </div>
             ),
