@@ -6,7 +6,7 @@
 //!
 //! The page has its Overview, Redirects and launch, Scopes, Keys, Grants
 //! and Activity, read from the admin API as the operator, and the app's
-//! disable, enable and new secret (`docs/architecture.md` 13.27).
+//! disable, enable, new secret and delete (`docs/architecture.md` 13.27).
 //!
 //! A new secret is answered once to the page that asked, as JSON, so it
 //! never reaches a page's props, the browser's history or a log line. No
@@ -286,4 +286,40 @@ pub async fn secret(
             Lookup::Unanswered(Unanswered::Unavailable)
         }
     }
+}
+
+/// `POST /apps/{client_id}/delete`: deletes the app (RFC 7592 §2.3).
+///
+/// The answer is JSON to the page that asked. FerroSMART revokes every
+/// grant and token the app held, forgets its remembered consents and keeps
+/// its audit records. The log line names the app.
+pub async fn delete(
+    admin: Inject<Admin>,
+    SignedIn(token): SignedIn,
+    Params(client_id): Params<String>,
+) -> Lookup<Deleted> {
+    match admin.deprovision(&token, &client_id).await {
+        Ok(()) => {
+            tracing::info!(
+                target: "ferrosmart_console::audit",
+                client_id = %client_id,
+                "an app was deleted"
+            );
+            Lookup::Found(Deleted { client_id })
+        }
+        Err(AdminError::Refused { status }) if status == StatusCode::NOT_FOUND => {
+            Lookup::Unanswered(Unanswered::Refused)
+        }
+        Err(error) => {
+            tracing::warn!(kind = error.kind(), status = %error.status(), "an app could not be deleted");
+            Lookup::Unanswered(Unanswered::Unavailable)
+        }
+    }
+}
+
+/// The app a delete removed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Deleted {
+    client_id: String,
 }

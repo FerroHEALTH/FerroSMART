@@ -564,3 +564,55 @@ async fn a_refusal_of_the_activity_read_draws_its_status() {
         .await;
     page.assert_status(StatusCode::SERVICE_UNAVAILABLE);
 }
+
+#[tokio::test]
+async fn a_delete_removes_the_app_at_its_configuration_endpoint() {
+    let (console, provider) = operator_console().await;
+    let (_answers, session) = signed_in(&console, &provider, "openid user/admin").await;
+    Mock::given(method("DELETE"))
+        .and(path("/register/ward-board"))
+        .and(header(
+            "authorization",
+            format!("Bearer {OPERATOR}").as_str(),
+        ))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&console.smart)
+        .await;
+    let answer = console
+        .app
+        .post("/apps/ward-board/delete")
+        .header("sec-fetch-site", "same-origin")
+        .cookie(SESSION_COOKIE, &session)
+        .json(serde_json::json!({}))
+        .await;
+    answer.assert_ok();
+    answer.assert_json_path("clientId", "ward-board");
+    console.smart.verify().await;
+}
+
+#[tokio::test]
+async fn a_delete_ferrosmart_refuses_is_answered_as_refused_or_unavailable() {
+    for (status, answered, error) in [
+        (404, StatusCode::BAD_REQUEST, "refused"),
+        (403, StatusCode::BAD_GATEWAY, "unavailable"),
+        (500, StatusCode::BAD_GATEWAY, "unavailable"),
+    ] {
+        let (console, provider) = operator_console().await;
+        let (_answers, session) = signed_in(&console, &provider, "openid user/admin").await;
+        Mock::given(method("DELETE"))
+            .and(path("/register/ward-board"))
+            .respond_with(ResponseTemplate::new(status))
+            .mount(&console.smart)
+            .await;
+        let answer = console
+            .app
+            .post("/apps/ward-board/delete")
+            .header("sec-fetch-site", "same-origin")
+            .cookie(SESSION_COOKIE, &session)
+            .json(serde_json::json!({}))
+            .await;
+        answer.assert_status(answered);
+        answer.assert_json_path("error", error);
+    }
+}

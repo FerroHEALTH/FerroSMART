@@ -456,6 +456,15 @@ export const nl: ConsoleMessages = {
         disableLine:
             'Geen verzoek vindt de app nog, en elke toegang en elk token van de app wordt ingetrokken. Mensen melden zich opnieuw aan zodra de app weer aan staat.',
         disableConfirm: 'App uitschakelen',
+        delete: 'App verwijderen…',
+        deleteTitle: (name) => `${name} verwijderen?`,
+        deleteLine: (grants, shownGrants, consents, shownConsents) =>
+            `De ${shownGrants} ${grants === 1 ? 'eindigt' : 'eindigen'} meteen en de ${shownConsents} ${consents === 1 ? 'wordt' : 'worden'} vergeten. Wie de app gebruikt, wordt erbij afgemeld. De audittrail bewaart elke gebeurtenis. Dit kan niet ongedaan worden gemaakt.`,
+        deleteType: 'Typ de client-ID om te bevestigen:',
+        deleteConfirm: 'App verwijderen',
+        deleted: (name) => `${name} is verwijderd.`,
+        deleteRefused: 'FerroSMART kent deze app niet meer.',
+        deleteUnavailable: 'FerroSMART was niet bereikbaar. Probeer het opnieuw.',
         secretTitle: 'Een nieuw clientgeheim uitgeven?',
         secretLine: 'Het huidige geheim werkt meteen niet meer. U ziet het nieuwe één keer.',
         secretConfirm: 'Nieuw geheim uitgeven',

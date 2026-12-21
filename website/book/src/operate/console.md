@@ -76,10 +76,19 @@ Registered by and Live grants columns.
 ![One app's page: its kind, live grants and remembered consents, and its registration with client ID, client authentication, grant types, key set, addresses, resource servers, identity providers and bound tokens, beside its scope ceiling](../integrate/img/app.png)
 
 An app's page shows its registration. Its More menu opens the app's
-audit trail, disables or enables the app, and issues an app that
-authenticates with a client secret a new one. Disabling revokes every
-grant and token the app holds. A new secret is shown once.
+audit trail, disables or enables the app, issues an app that
+authenticates with a client secret a new one, and deletes the app.
+Disabling revokes every grant and token the app holds. A new secret is
+shown once.
 [Dark theme](../integrate/img/app-dark.png).
+
+![The alert dialog before an app is deleted: what the delete ends, and the client ID to type before Delete app acts](../integrate/img/app-delete.png)
+
+Delete app asks first: its live grants end, its remembered consents are
+forgotten and people using it are signed out of it, while the audit
+trail keeps every event. Delete app acts once you type the app's client
+ID. The console deletes the app at its configuration endpoint (RFC 7592).
+[Dark theme](../integrate/img/app-delete-dark.png).
 
 ![The Redirects and launch view of an app: its redirect addresses, its launch address and its post-logout addresses](../integrate/img/app-redirects.png)
 

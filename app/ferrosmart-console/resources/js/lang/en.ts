@@ -454,6 +454,15 @@ export const en = {
         disableLine:
             'No request finds the app again, and every grant and token it holds is revoked. People sign in again once it is enabled.',
         disableConfirm: 'Disable app',
+        delete: 'Delete app…',
+        deleteTitle: (name: string) => `Delete ${name}?`,
+        deleteLine: (grants: number, shownGrants: string, consents: number, shownConsents: string) =>
+            `Its ${shownGrants} ${grants === 1 ? 'ends' : 'end'} at once and its ${shownConsents} ${consents === 1 ? 'is' : 'are'} forgotten. People using it are signed out of it. The audit trail keeps every event. You cannot undo this.`,
+        deleteType: 'Type the client ID to confirm:',
+        deleteConfirm: 'Delete app',
+        deleted: (name: string) => `${name} is deleted.`,
+        deleteRefused: 'FerroSMART no longer holds this app.',
+        deleteUnavailable: 'FerroSMART could not be reached. Try again.',
         secretTitle: 'Issue a new client secret?',
         secretLine: 'The current secret stops working at once. You see the new one once.',
         secretConfirm: 'Issue new secret',
