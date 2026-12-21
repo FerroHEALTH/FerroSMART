@@ -113,7 +113,7 @@ async fn one_launch_event_and_a_range_of_days_are_sent_as_the_trail_s_filters() 
 }
 
 #[tokio::test]
-async fn an_event_that_is_no_launch_event_is_refused() {
+async fn an_event_that_is_no_launch_event_or_a_filter_the_page_has_not_is_refused() {
     let (console, provider) = operator_console().await;
     let (_answers, session) = signed_in(&console, &provider, "openid user/admin").await;
     for query in ["event=token", "event=launch-registered,token", "page=0"] {
@@ -123,6 +123,14 @@ async fn an_event_that_is_no_launch_event_is_refused() {
             .cookie(SESSION_COOKIE, &session)
             .await;
         page.assert_status(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    for query in ["outcome=4", "client=ward-board"] {
+        let page = console
+            .app
+            .get(format!("/launches?{query}"))
+            .cookie(SESSION_COOKIE, &session)
+            .await;
+        page.assert_status(StatusCode::BAD_REQUEST);
     }
 }
 

@@ -34,19 +34,19 @@ const OUTCOMES: [&str; 4] = ["0", "4", "8", "12"];
 #[derive(Debug)]
 pub struct TrailQuery {
     /// The first day, `YYYY-MM-DD`.
-    from: Option<String>,
+    pub(crate) from: Option<String>,
     /// The last day, `YYYY-MM-DD`.
-    to: Option<String>,
+    pub(crate) to: Option<String>,
     /// The event.
-    event: Option<String>,
+    pub(crate) event: Option<String>,
     /// The `AuditEvent.outcome` code.
-    outcome: Option<String>,
+    pub(crate) outcome: Option<String>,
     /// The app, by its client id.
-    client: Option<String>,
+    pub(crate) client: Option<String>,
     /// The page, from 1.
-    page: Option<String>,
+    pub(crate) page: Option<String>,
     /// The rows a page holds.
-    size: Option<String>,
+    pub(crate) size: Option<String>,
 }
 
 /// The filters and the page the trail shows, as the page's props name

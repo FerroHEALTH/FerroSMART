@@ -21,6 +21,38 @@ use crate::http::handlers::audit::{Filters, TrailQuery, read_trail, zone};
 use crate::views::launches::{LAUNCH_EVENTS, LaunchPage, LaunchRow};
 use crate::views::operator::SignedIn;
 
+/// The page's address as the browser sends it: the trail's days, one launch
+/// event and the page, and no other filter.
+#[laravel::query]
+#[derive(Debug)]
+#[serde(deny_unknown_fields)]
+pub struct LaunchQuery {
+    /// The first day, `YYYY-MM-DD`.
+    from: Option<String>,
+    /// The last day, `YYYY-MM-DD`.
+    to: Option<String>,
+    /// The launch event.
+    event: Option<String>,
+    /// The page, from 1.
+    page: Option<String>,
+    /// The rows a page holds.
+    size: Option<String>,
+}
+
+impl From<LaunchQuery> for TrailQuery {
+    fn from(query: LaunchQuery) -> Self {
+        Self {
+            from: query.from,
+            to: query.to,
+            event: query.event,
+            outcome: None,
+            client: None,
+            page: query.page,
+            size: query.size,
+        }
+    }
+}
+
 /// The page's launch records and how many match.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Launches {
@@ -32,17 +64,17 @@ pub struct Launches {
 /// named while it is registered.
 ///
 /// # Errors
-/// Fails with `422` for a filter the page does not take or an event that
-/// is no launch event, with FerroSMART's `401` or `403`, and `503` when the
+/// Fails with `400` for a filter the page does not have, `422` for a day,
+/// a page or a size it does not offer or an event that is no launch event, with FerroSMART's `401` or `403`, and `503` when the
 /// trail cannot be read.
 pub async fn index(
     admin: Inject<Admin>,
     site: Inject<Site>,
     SignedIn(token): SignedIn,
-    Query(query): Query<TrailQuery>,
+    Query(query): Query<LaunchQuery>,
     request: Request,
 ) -> laravel::Result<Response> {
-    let filters = Filters::of(query)?;
+    let filters = Filters::of(TrailQuery::from(query))?;
     laravel::abort_if(
         filters
             .event()
