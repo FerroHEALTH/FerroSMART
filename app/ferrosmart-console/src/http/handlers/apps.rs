@@ -6,7 +6,7 @@
 //!
 //! The page has its Overview, Redirects and launch, Scopes, Keys, Grants
 //! and Activity, read from the admin API as the operator, and the app's
-//! disable, enable and new secret (`docs/architecture.md` 13.27).
+//! disable, enable, new secret and delete (`docs/architecture.md` 13.27).
 //!
 //! A new secret is answered once to the page that asked, as JSON, so it
 //! never reaches a page's props, the browser's history or a log line. No
@@ -257,7 +257,7 @@ pub async fn secret(
     SignedIn(token): SignedIn,
     Params(client_id): Params<String>,
 ) -> Lookup<NewSecret> {
-    match admin
+    let answer = admin
         .call::<IssuedSecret>(
             &token,
             Method::POST,
@@ -265,16 +265,45 @@ pub async fn secret(
             &[],
         )
         .await
-    {
-        Ok(issued) => {
+        .map(|issued| NewSecret {
+            secret: issued.client_secret,
+        });
+    changed(answer, &client_id, "secret")
+}
+
+/// `POST /apps/{client_id}/delete`: deletes the app (RFC 7592 §2.3).
+///
+/// The answer is JSON to the page that asked. FerroSMART revokes every
+/// grant and token the app held, forgets its remembered consents and keeps
+/// its audit records. The log line names the app.
+pub async fn delete(
+    admin: Inject<Admin>,
+    SignedIn(token): SignedIn,
+    Params(client_id): Params<String>,
+) -> Lookup<Deleted> {
+    let answer = admin
+        .deprovision(&token, &client_id)
+        .await
+        .map(|()| Deleted {
+            client_id: client_id.clone(),
+        });
+    changed(answer, &client_id, "delete")
+}
+
+/// The answer to the operator's `change` of the app `client_id`: what
+/// FerroSMART answered, `refused` for a `400` or a `404`, and `unavailable`
+/// for any other failure. The log line names the app and the change, never
+/// what FerroSMART answered.
+fn changed<T>(answer: Result<T, AdminError>, client_id: &str, change: &'static str) -> Lookup<T> {
+    match answer {
+        Ok(value) => {
             tracing::info!(
                 target: "ferrosmart_console::audit",
                 client_id = %client_id,
-                "an app was issued a new client secret"
+                change,
+                "an operator changed an app"
             );
-            Lookup::Found(NewSecret {
-                secret: issued.client_secret,
-            })
+            Lookup::Found(value)
         }
         Err(AdminError::Refused { status })
             if status == StatusCode::BAD_REQUEST || status == StatusCode::NOT_FOUND =>
@@ -282,8 +311,15 @@ pub async fn secret(
             Lookup::Unanswered(Unanswered::Refused)
         }
         Err(error) => {
-            tracing::warn!(kind = error.kind(), status = %error.status(), "a new client secret could not be issued");
+            tracing::warn!(kind = error.kind(), status = %error.status(), change, "an app could not be changed");
             Lookup::Unanswered(Unanswered::Unavailable)
         }
     }
+}
+
+/// The app a delete removed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Deleted {
+    client_id: String,
 }

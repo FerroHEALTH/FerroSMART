@@ -50,6 +50,22 @@ test('a new client secret is shown once', async ({ page }) => {
     await expect(page.getByText('synthetic-new-secret')).toHaveCount(0);
 });
 
+test('delete an app behind its alert dialog', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/apps/ward-board');
+    await page.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: 'Delete app…' }).click();
+    const dialog = page.getByRole('alertdialog', { name: 'Delete Ward Board?' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText(/96 live grants end at once/)).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Delete app' })).toBeDisabled();
+    await capture(page, 'app-delete');
+    await dialog.getByRole('textbox').fill('ward-board');
+    await dialog.getByRole('button', { name: 'Delete app' }).click();
+    await expect(page).toHaveURL('http://127.0.0.1:8000/apps');
+    await expect(page.getByText('Ward Board is deleted.')).toBeVisible();
+});
+
 test('register an app', async ({ page }) => {
     await signIn(page);
     await page.goto('/apps');
