@@ -66,6 +66,16 @@ pub(crate) struct Server {
 }
 
 impl Server {
+    /// Moves the signing keys on at the clock's now, as a serving replica does
+    /// at its start.
+    pub(crate) async fn refresh_keys(&self) {
+        self.settings
+            .keys
+            .refresh(&self.store, jiff::Timestamp::now().as_second())
+            .await
+            .expect("the signing keys move on");
+    }
+
     /// Starts the server.
     pub(crate) async fn start() -> Self {
         Self::start_with("").await

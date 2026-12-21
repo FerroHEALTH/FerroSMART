@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
+    AppLink,
     Badge,
     Card,
     CardContent,
@@ -10,6 +11,12 @@ import {
     CardTitle,
     EmptyState,
     PageHeader,
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
     useFormat,
 } from '@ferrohealth/ui';
 import { Head, setLayoutProps } from '@inertiajs/react';
@@ -65,36 +72,46 @@ export default function RolesIndex({ roles, providers }: Readonly<{ roles: RoleR
                     <CardDescription>{r.whereLine}</CardDescription>
                 </CardHeader>
                 <CardContent>
-                    <table className="w-full text-sm">
-                        <thead>
-                            <tr className="border-b text-left">
-                                <th className="py-2 pr-4 font-medium">{r.provider}</th>
-                                <th className="py-2 pr-4 font-medium">{r.roleClaim}</th>
-                                <th className="py-2 font-medium">{r.fhirUserClaim}</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {providers.map((provider) => (
-                                <tr key={provider.name} className="border-b last:border-b-0">
-                                    <td className="py-2 pr-4">{provider.label}</td>
-                                    <td className="py-2 pr-4">
-                                        {provider.roleClaims.length > 0 ? (
-                                            <span className="font-mono text-xs">{provider.roleClaims.join(', ')}</span>
-                                        ) : (
-                                            <span className="text-muted-foreground">{r.noRoles}</span>
-                                        )}
-                                    </td>
-                                    <td className="py-2">
-                                        {provider.fhirUserClaim ? (
-                                            <span className="font-mono text-xs">{provider.fhirUserClaim}</span>
-                                        ) : (
-                                            <span className="text-muted-foreground">{r.noFhirUser}</span>
-                                        )}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead>{r.provider}</TableHead>
+                                <TableHead phone="under">{r.roleClaim}</TableHead>
+                                <TableHead phone="under">{r.fhirUserClaim}</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {providers.map((provider) => {
+                                const roles =
+                                    provider.roleClaims.length > 0 ? (
+                                        <span className="font-mono text-xs">{provider.roleClaims.join(', ')}</span>
+                                    ) : (
+                                        <span className="text-muted-foreground">{r.noRoles}</span>
+                                    );
+                                const fhirUser = provider.fhirUserClaim ? (
+                                    <span className="font-mono text-xs">{provider.fhirUserClaim}</span>
+                                ) : (
+                                    <span className="text-muted-foreground">{r.noFhirUser}</span>
+                                );
+                                return (
+                                    <TableRow key={provider.name}>
+                                        <TableCell
+                                            under={[
+                                                { label: r.roleClaim, value: roles },
+                                                { label: r.fhirUserClaim, value: fhirUser },
+                                            ]}
+                                        >
+                                            <AppLink href={`/upstreams/${encodeURIComponent(provider.name)}`}>
+                                                {provider.label}
+                                            </AppLink>
+                                        </TableCell>
+                                        <TableCell phone="under">{roles}</TableCell>
+                                        <TableCell phone="under">{fhirUser}</TableCell>
+                                    </TableRow>
+                                );
+                            })}
+                        </TableBody>
+                    </Table>
                 </CardContent>
             </Card>
         </>

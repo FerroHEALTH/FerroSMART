@@ -21,3 +21,4 @@ pub mod preferences;
 pub mod registration;
 pub mod sessions;
 pub mod settings;
+pub mod trust;

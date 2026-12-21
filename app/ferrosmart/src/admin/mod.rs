@@ -25,6 +25,7 @@ pub mod people;
 pub mod policy;
 pub mod register;
 pub mod settings;
+pub mod signing_keys;
 pub mod subjects;
 pub mod trail;
 pub mod upstreams;
@@ -63,8 +64,6 @@ pub const ENABLE_ROUTE: &str = "/admin/clients/{client_id}/enable";
 pub const SECRET_ROUTE: &str = "/admin/clients/{client_id}/secret";
 /// One client's live grants and how many consents people remembered for it.
 pub const CLIENT_GRANTS_ROUTE: &str = "/admin/clients/{client_id}/grants";
-/// The signing key ring.
-pub const KEYS_ROUTE: &str = "/admin/keys";
 
 /// Returns the admin routes, each behind the guard.
 pub fn router(state: &Arc<AppState>) -> Router<Arc<AppState>> {
@@ -82,7 +81,7 @@ fn table() -> Vec<Operation> {
         Operation::post(SECRET_ROUTE, secret),
         Operation::get(CLIENT_GRANTS_ROUTE, client_grants),
         Operation::get(key_set::KEY_SET_ROUTE, key_set::key_set),
-        Operation::get(KEYS_ROUTE, keys),
+        Operation::get(signing_keys::KEYS_ROUTE, signing_keys::keys),
         Operation::get(overview::OVERVIEW_ROUTE, overview::overview),
         Operation::get(trail::AUDIT_ROUTE, trail::list),
         Operation::get(trail::RECORD_ROUTE, trail::record),
@@ -718,29 +717,4 @@ async fn secret(on: OnClient, access: Access) -> Result<Response, AdminError> {
         secret: Some(secret),
     };
     Ok(issued(StatusCode::OK, &applied, Value::Null))
-}
-
-/// `GET /admin/keys`: the signing key rings this replica signs with, one
-/// per algorithm, each public key with its state and its `alg`: `active` signs, `next` is published ahead of
-/// the rotation that makes it sign, and `retiring` stays published until
-/// the tokens it signed have expired (`docs/architecture.md` §13.11). The
-/// private keys stay in the files the configuration names; the API never
-/// carries one.
-async fn keys(State(state): State<Arc<AppState>>) -> Response {
-    let signing = &state.settings().keys;
-    let rings: Vec<_> = signing
-        .algorithms()
-        .into_iter()
-        .filter_map(|algorithm| signing.ring(algorithm))
-        .collect();
-    let keys: Vec<Value> = rings
-        .iter()
-        .flat_map(|ring| {
-            std::iter::once(("active", ring.current()))
-                .chain(ring.retiring().map(|key| ("retiring", key)))
-                .chain(ring.next().map(|key| ("next", key)))
-        })
-        .map(|(state, key)| json!({ "state": state, "jwk": key.public_jwk() }))
-        .collect();
-    no_store(Json(json!({ "keys": keys })).into_response())
 }

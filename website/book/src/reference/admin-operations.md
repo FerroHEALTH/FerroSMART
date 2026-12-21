@@ -21,7 +21,7 @@ OpenAPI document at `GET {issuer}/admin/openapi.json` describes them.
 | `POST /admin/clients/{client_id}/enable` | Enables a disabled client. | a token of `system/admin`; or a token of `user/admin` | `200`, `401`, `403`, `404`, `409` |
 | `GET /admin/clients/{client_id}/grants` | A client's live grants, newest first, and how many consents people remembered for it. | a token of `system/admin`; or a token of `user/admin` | `200`, `401`, `403`, `404` |
 | `GET /admin/clients/{client_id}/keys` | The public keys an asymmetric client authenticates with, read now through the token endpoint's cache. | a token of `system/admin`; or a token of `user/admin` | `200`, `401`, `403`, `404`, `502` |
-| `GET /admin/keys` | The signing key ring: each public key with its state. | a token of `system/admin`; or a token of `user/admin` | `200`, `401`, `403` |
+| `GET /admin/keys` | The signing key ring: each public key with its state and where it stands in its rotation. | a token of `system/admin`; or a token of `user/admin` | `200`, `401`, `403` |
 | `GET /audit` | FerroSMART's audit records, newest first, a page at a time. | a token of `system/AuditEvent.rs` | `200`, `400`, `401`, `403` |
 | `GET /admin/upstreams` | The state of each upstream provider, in configuration order. | a token of `system/admin`; or a token of `user/admin` | `200`, `401`, `403` |
 | `GET /admin/subjects` | A person's FerroSMART subject: the pairwise subject of their sub at a provider. | a token of `system/admin`; or a token of `user/admin` | `200`, `400`, `401`, `403`, `404` |

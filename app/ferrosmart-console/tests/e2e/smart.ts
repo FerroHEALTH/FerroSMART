@@ -280,6 +280,47 @@ function json(response: import('node:http').ServerResponse, status: number, body
 const signing = generateKeyPairSync('ec', { namedCurve: 'P-256' });
 const jwk = { ...signing.publicKey.export({ format: 'jwk' }), kid: 'stub-1', use: 'sig', alg: 'ES256' };
 
+/** Now plus `days`, as an ISO instant. */
+function inDays(days: number): string {
+    return new Date(Date.now() + days * 86_400_000).toISOString();
+}
+
+/** A synthetic base64url value of `length` characters, the same every run. */
+function filler(seed: string, length: number): string {
+    return seed.repeat(Math.ceil(length / seed.length)).slice(0, length);
+}
+
+/** The token signing ring the admin API lists: each key's public half and where it stands. */
+const ring = [
+    {
+        state: 'active',
+        jwk: { kty: 'RSA', use: 'sig', alg: 'RS256', kid: '9pLdx4Qe2mTsZa2W', n: filler('u1Qex9Kw', 512), e: 'AQAB' },
+        published_at: inDays(-40),
+        active_at: inDays(-37),
+        signs_until: inDays(50),
+    },
+    {
+        state: 'next',
+        jwk: { kty: 'RSA', use: 'sig', alg: 'RS256', kid: 'vB7nK2cYp0hRUe4M', n: filler('q7HcL2tA', 512), e: 'AQAB' },
+        published_at: inDays(-11),
+        signs_from: inDays(50),
+    },
+    {
+        state: 'active',
+        jwk: { kty: 'AKP', use: 'sig', alg: 'ML-DSA-65', kid: 'Tm0sW8vNa3fJKk1J', pub: filler('Zr4dmB0Q', 64) },
+        published_at: inDays(-40),
+        active_at: inDays(-37),
+        signs_until: inDays(50),
+    },
+    {
+        state: 'next',
+        jwk: { kty: 'AKP', use: 'sig', alg: 'ML-DSA-65', kid: 'Rx8eG5uLd9yQPo6C', pub: filler('kP2wVn7S', 64) },
+        published_at: inDays(-11),
+        signs_from: inDays(50),
+    },
+    { state: 'active', jwk, published_at: inDays(-40), active_at: inDays(-37) },
+];
+
 /** The operator's access token the stub issues at the sign-in, and the admin API's only key. */
 const OPERATOR = 'synthetic-operator-token';
 
@@ -768,22 +809,27 @@ const admin: Record<string, () => object> = {
                 name: 'hospital',
                 label: 'Hospital account',
                 protocol: 'oidc',
-                issuer: 'https://login.example.org',
-                clients: [],
-                documents: [{ document: 'jwks', read_at: new Date().toISOString(), ok: true }],
+                issuer: 'https://login.example.org/realms/staff',
+                clients: ['ward-board', 'med-chart', 'lab-viewer', 'quality-batch'],
+                documents: [
+                    { document: 'openid_configuration', read_at: new Date().toISOString(), ok: true },
+                    { document: 'jwks', read_at: new Date().toISOString(), ok: true, certificates_expire_at: [] },
+                ],
             },
             {
-                name: 'region',
+                name: 'partner',
                 label: 'Partner region login',
                 protocol: 'saml',
-                issuer: 'https://region.example.org/saml',
-                clients: [],
+                issuer: 'https://idp.region.example.org/saml',
+                clients: ['ward-board'],
                 documents: [
                     {
-                        document: 'metadata',
-                        read_at: new Date().toISOString(),
+                        document: 'saml_metadata',
+                        read_at: inDays(-0.3),
                         ok: true,
-                        certificates_expire_at: [new Date(Date.now() + 12.5 * 86_400_000).toISOString()],
+                        last_good_read_at: inDays(-0.3),
+                        valid_until: inDays(20),
+                        certificates_expire_at: [inDays(12.5)],
                     },
                 ],
             },
@@ -791,14 +837,14 @@ const admin: Record<string, () => object> = {
                 name: 'wallet',
                 label: 'EUDI Wallet',
                 protocol: 'openid4vp',
-                issuer: null,
-                clients: [],
+                issuer: 'https://smart.example.org',
+                clients: ['med-chart'],
                 documents: [
                     {
-                        document: 'trust_list',
-                        read_at: new Date().toISOString(),
+                        document: 'pid_providers_list',
+                        read_at: inDays(-0.05),
                         ok: true,
-                        valid_until: new Date(Date.now() + 60 * 86_400_000).toISOString(),
+                        valid_until: inDays(60),
                     },
                 ],
             },
@@ -811,13 +857,7 @@ const admin: Record<string, () => object> = {
     'refresh-tokens': () => ({ total: 371, chains: refreshChains }),
     sessions: () => ({ total: 204, sessions: providerSessions }),
     audit: () => ({ total: 48920, events: auditEvents }),
-    keys: () => ({
-        keys: [
-            { state: 'active', jwk: { kty: 'RSA', alg: 'RS256', kid: 'rs-2026-12', n: 'AQAB', e: 'AQAB' } },
-            { state: 'active', jwk: { kty: 'AKP', alg: 'ML-DSA-65', kid: 'mldsa-2026-12', pub: 'AQAB' } },
-            { state: 'next', jwk: { kty: 'RSA', alg: 'RS256', kid: 'rs-2027-02', n: 'AQAB', e: 'AQAB' } },
-        ],
-    }),
+    keys: () => ({ rotation_period: 7_776_000, retirement: 3960, keys: ring }),
 };
 
 /** Answers the operator's sign-in and the admin API, or says the request is none of them. */
@@ -840,7 +880,8 @@ function operator(
         return true;
     }
     if (request.method === 'GET' && url.pathname === '/jwks') {
-        json(response, 200, { keys: [jwk] });
+        response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'public, max-age=3600' });
+        response.end(JSON.stringify({ keys: ring.map((key) => key.jwk) }));
         return true;
     }
     if (request.method === 'GET' && url.pathname === '/authorize') {

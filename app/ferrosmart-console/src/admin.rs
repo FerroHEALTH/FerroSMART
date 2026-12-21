@@ -112,6 +112,21 @@ impl AdminError {
     }
 }
 
+/// The JWK Set FerroSMART publishes, as [`Admin::published_keys`] read it.
+#[derive(Debug, Clone)]
+#[expect(
+    clippy::disallowed_types,
+    reason = "a JWK Set is a JSON object whose members take any JSON type"
+)]
+pub struct PublishedKeys {
+    /// Where it is served.
+    pub address: Url,
+    /// The set as served.
+    pub set: serde_json::Map<String, serde_json::Value>,
+    /// How long a reader may keep it, in seconds.
+    pub max_age: Option<u64>,
+}
+
 /// The client of the admin API at FerroSMART's issuer.
 #[derive(Clone)]
 pub struct Admin {
@@ -171,6 +186,50 @@ impl Admin {
             return Err(AdminError::Refused { status });
         }
         response.json::<T>().await.map_err(AdminError::Decode)
+    }
+
+    /// Reads the JWK Set FerroSMART publishes at `{issuer}/jwks` (RFC 7517
+    /// §5) as a resource server reads it, with no token, and the seconds its
+    /// `Cache-Control: max-age` lets a reader keep it (RFC 9111 §5.2.2.1).
+    ///
+    /// # Errors
+    /// Returns [`AdminError::Refused`] for a status other than a success,
+    /// [`AdminError::Unreachable`] when FerroSMART does not answer, and
+    /// [`AdminError::Decode`] for a body that is no JSON object.
+    pub async fn published_keys(&self) -> Result<PublishedKeys, AdminError> {
+        let address = self.at(["jwks"]);
+        let response = self
+            .http
+            .get(address.clone())
+            .header(http::header::ACCEPT, "application/json")
+            .send()
+            .await
+            .map_err(|source| AdminError::Unreachable {
+                timeout: source.is_timeout(),
+                source,
+            })?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(AdminError::Refused { status });
+        }
+        // NOTE: RFC 9111 §5.2.2.1, a set with no max-age, or one that is no number, has no
+        // lifetime to show, which is the answer and no failure.
+        let max_age = response
+            .headers()
+            .get(http::header::CACHE_CONTROL)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| {
+                value
+                    .split(',')
+                    .filter_map(|directive| directive.trim().strip_prefix("max-age="))
+                    .find_map(|seconds| seconds.parse::<u64>().ok())
+            });
+        let set = response.json().await.map_err(AdminError::Decode)?;
+        Ok(PublishedKeys {
+            address,
+            set,
+            max_age,
+        })
     }
 
     /// Deletes `{issuer}/{segments}` as the operator holding `token`: a

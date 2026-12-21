@@ -237,6 +237,45 @@ gets the scopes of all their roles together. Below, each identity
 provider shows the claim its roles and its `fhirUser` are read from.
 [Dark theme](../integrate/img/roles-dark.png).
 
+## Identity providers
+
+![Identity providers: each provider people log in at with its issuer, its documents read now, the end of its certificate or list, and the apps that use it](../integrate/img/upstreams.png)
+
+Identity providers lists each `[[ferrosmart.upstream]]` with its
+documents read now: the OpenID configuration and keys, the SAML metadata,
+or the wallet's lists. A notice names a provider whose document cannot be
+read, is out of date, or whose certificate ends within 30 days. Check all
+reads them again. [Dark theme](../integrate/img/upstreams-dark.png).
+
+![An identity provider: its registration, each document with when it was read and how long it holds, the claims it carries roles and fhirUser in, and the apps that use it](../integrate/img/upstream.png)
+
+A provider's page shows its registration, each document with its read
+time and validity, and the claims FerroSMART reads its roles and
+`fhirUser` from. [Dark theme](../integrate/img/upstream-dark.png).
+
+## Signing keys
+
+![Signing keys: a timeline of each key's published, signing and retiring stretches, and each key with its state, algorithm and dates](../integrate/img/keys.png)
+
+Signing keys shows the keys that sign every token, per algorithm, on a
+timeline: a next key is published before it signs, so resource servers
+hold it before the hand-over, and a retiring key stays published until
+the last token it signed has expired
+([Rotate keys](keys.md)).
+[Dark theme](../integrate/img/keys-dark.png).
+
+![A signing key: its key ID, which is its RFC 7638 thumbprint, its algorithm and size, when it was published, began to sign and hands over, and the next key](../integrate/img/key.png)
+
+A key's page shows its key ID, which is its RFC 7638 thumbprint, its
+dates and the next key that takes over.
+[Dark theme](../integrate/img/key-dark.png).
+
+![The public key set: the JWK Set at /jwks as resource servers read it, with how long they may cache it and the JSON as served](../integrate/img/key-set.png)
+
+The public key set is `{issuer}/jwks` as a resource server reads it, with
+the time its `Cache-Control` lets a resource server keep it. No private
+key is shown. [Dark theme](../integrate/img/key-set-dark.png).
+
 ## The audit trail
 
 ![The audit trail: the events newest first with their time, event, person, app and outcome, filtered by days, event, outcome and app, with the number of events that match](../integrate/img/audit.png)

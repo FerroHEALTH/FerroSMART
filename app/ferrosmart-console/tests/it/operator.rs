@@ -184,7 +184,7 @@ async fn mount_admin(smart: &MockServer) {
         ),
         (
             "/admin/keys",
-            serde_json::json!({ "keys": [
+            serde_json::json!({ "rotation_period": 7_776_000, "retirement": 3960, "keys": [
                 { "state": "active", "jwk": { "kty": "EC", "crv": "P-256", "alg": "ES256", "kid": "k1",
                   "x": "synthetic-x", "y": "synthetic-y" } },
             ]}),

@@ -20,6 +20,7 @@ pub mod picker;
 pub mod policy;
 pub mod registration;
 pub mod settings;
+pub mod trust;
 
 use serde::Serialize;
 use url::Url;
