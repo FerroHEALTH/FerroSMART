@@ -18,7 +18,7 @@ use crate::support::carried;
 const SUBJECT: &str = "synthetic-subject-1";
 
 /// Mounts the apps the App filter offers.
-async fn mount_clients(smart: &MockServer) {
+pub(crate) async fn mount_clients(smart: &MockServer) {
     Mock::given(method("GET"))
         .and(path("/admin/clients"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({

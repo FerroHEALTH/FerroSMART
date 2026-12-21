@@ -38,9 +38,16 @@ function useNav(url: string): NavGroup[] {
                 },
                 {
                     title: t.apps,
-                    href: '/apps',
                     icon: <AppWindowIcon aria-hidden="true" />,
-                    isActive: within(url, '/apps'),
+                    items: [
+                        {
+                            title: t.allApps,
+                            href: '/apps',
+                            isActive: within(url, '/apps') && !within(url, '/apps/register'),
+                        },
+                        { title: t.registerApp, href: '/apps/register', isActive: within(url, '/apps/register') },
+                        { title: t.launches, href: '/launches', isActive: within(url, '/launches') },
+                    ],
                 },
             ],
         },

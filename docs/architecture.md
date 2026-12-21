@@ -2608,7 +2608,9 @@ discovery and token shapes for the two SaaS providers.
   forwarder delivers from to an Audit Record Repository over the ITI-20
   ATX: FHIR Feed; a record the repository refuses is kept and stamped for
   an operator. `GET {issuer}/audit` reads the records by `subject`,
-  `client`, `event`, `outcome`, `since` and `until` as a FHIR `searchset`
+  `client`, `event` (one event, or a comma-separated list any of which
+  matches, as a FHIR search value is an OR of its commas), `outcome`,
+  `since` and `until` as a FHIR `searchset`
   Bundle a page at a time, its `next` link carrying a keyset cursor
   (FHIR R4 Bundle.link), with a bearer token
   FerroSMART issued for its own issuer with `system/AuditEvent.rs`
@@ -3525,7 +3527,7 @@ differently.
 | `GET /admin/subjects`; `GET /admin/subjects/{sub}/grants`; `DELETE .../grants/{grant_id}`, `.../consents/{client_id}`, `.../sessions` | a person's pairwise subject by provider and upstream `sub`, their live grants and remembered consents, and the revocation of one grant, one app's consent and grants, or their upstream sessions with the `online_access` grants in them, each committed with its record naming the admin client, behind the same guard | GDPR Art 7(3); our own design (#831) |
 | `GET /admin/clients/{client_id}/grants` | one app's live grants, newest first, each with the person's subject, and how many consents people remembered for it, for the console's app page, behind the same guard | our own design (#1296) |
 | `GET /admin/clients/{client_id}/keys` | the `kid`, `kty`, `alg` and `use` of each key of an asymmetric client's JWK Set, read when the request is answered through the cache the token endpoint reads it through, held to the client's `Cache-Control` (13.5); a set at a `jwks_uri` that cannot be read answers `502` `jwks_unavailable`, never an empty set, and no record of past reads is kept; behind the same guard | our own design (#1374) |
-| `GET /admin/audit`; `GET /admin/audit/{id}` | the audit records the filters of `GET {issuer}/audit` match, newest first, paged by position with how many match, each with the name of its client while it is registered; and one record with its `AuditEvent` and when the Audit Record Repository took or refused it; every read is itself recorded as `audit-log-used` and a read whose record cannot be kept is refused, behind the same guard | DICOM PS3.15 A.5.3.2; our own design (#1301) |
+| `GET /admin/audit`; `GET /admin/audit/{id}` | the audit records the filters of `GET {issuer}/audit` match, newest first, paged by position with how many match, each with the name of its client while it is registered and the details FerroSMART wrote into it (the string `entity.detail` of its `AuditEvent`), which the console's EHR launches page reads from the `launch-registered`, `launch-redeemed` and `launch-refused` records; and one record with its `AuditEvent` and when the Audit Record Repository took or refused it; every read is itself recorded as `audit-log-used` and a read whose record cannot be kept is refused, behind the same guard | DICOM PS3.15 A.5.3.2; our own design (#1301, #1297) |
 | `/healthz`, `/readyz` | `ferrohealth-health` | the family |
 
 Each FHIR or openEHR server keeps serving its own

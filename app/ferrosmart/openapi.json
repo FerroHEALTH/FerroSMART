@@ -547,7 +547,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "The event, such as `token`, `login` or `grant-revoked`."
+            "description": "The event, such as `token`, `login` or `grant-revoked`, or a comma-separated list of events any of which matches, such as `launch-registered,launch-redeemed`."
           },
           {
             "name": "outcome",
@@ -1778,7 +1778,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "The event, such as `token`, `login` or `grant-revoked`."
+            "description": "The event, such as `token`, `login` or `grant-revoked`, or a comma-separated list of events any of which matches, such as `launch-registered,launch-redeemed`."
           },
           {
             "name": "outcome",
@@ -4244,6 +4244,29 @@
           "client_name": {
             "type": "string",
             "description": "The name the client is registered under, while it is registered."
+          },
+          "details": {
+            "$ref": "#/components/schemas/AuditDetails"
+          }
+        }
+      },
+      "AuditDetails": {
+        "type": "array",
+        "description": "The details FerroSMART wrote into the record, such as the EHR and the app of a launch, in the order written: the `type` and `valueString` of each `AuditEvent.entity.detail` with a string value. Left out when the record has none.",
+        "items": {
+          "type": "object",
+          "required": [
+            "name",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
           }
         }
       },
@@ -4312,6 +4335,9 @@
           "client_name": {
             "type": "string",
             "description": "The name the client is registered under, while it is registered."
+          },
+          "details": {
+            "$ref": "#/components/schemas/AuditDetails"
           },
           "document": {
             "type": "object",

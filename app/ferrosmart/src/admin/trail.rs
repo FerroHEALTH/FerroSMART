@@ -129,6 +129,14 @@ fn entry(entry: &AuditEntry) -> Value {
                 members.insert(String::from(name), Value::from(value.as_str()));
             }
         }
+        if !entry.details.is_empty() {
+            let details: Vec<Value> = entry
+                .details
+                .iter()
+                .map(|(name, value)| json!({ "name": name, "value": value }))
+                .collect();
+            members.insert(String::from("details"), Value::from(details));
+        }
     }
     answer
 }

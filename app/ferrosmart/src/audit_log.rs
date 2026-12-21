@@ -244,15 +244,16 @@ pub fn read_query(query: &str) -> Result<AuditQuery, Unreadable> {
 /// Reads the filters of `params`, which name no parameter but the filters
 /// and `paging`, the one the reader pages with.
 ///
-/// `subject`, `client` and `event` are taken as given, `outcome` as an
+/// `subject` and `client` are taken as given, `event` as one event or a
+/// comma-separated list of events any of which matches, `outcome` as an
 /// `AuditEvent.outcome` code, `since` and `until` as RFC 3339 instants and
 /// `_count` from 1 to [`MAX_COUNT`].
 ///
 /// # Errors
 ///
 /// Returns [`Unreadable`] for an unknown parameter, an instant that is no
-/// RFC 3339 instant, an outcome that is no outcome code or a count outside
-/// its range.
+/// RFC 3339 instant, an outcome that is no outcome code, an event list
+/// with an empty event or a count outside its range.
 pub fn read_filters(params: &crate::form::Params, paging: &str) -> Result<AuditQuery, Unreadable> {
     if params
         .names()
@@ -286,10 +287,19 @@ pub fn read_filters(params: &crate::form::Params, paging: &str) -> Result<AuditQ
     {
         return Err(Unreadable);
     }
+    let event = text("event");
+    // NOTE: FHIR R4 search (search.html): a comma-separated value is an OR of its values,
+    // as `GET {issuer}/audit` reads its parameters; an empty value names no event.
+    if event
+        .as_deref()
+        .is_some_and(|events| events.split(',').any(str::is_empty))
+    {
+        return Err(Unreadable);
+    }
     Ok(AuditQuery {
         subject: text("subject"),
         client: text("client"),
-        event: text("event"),
+        event,
         outcome,
         since: instant("since")?,
         until: instant("until")?,

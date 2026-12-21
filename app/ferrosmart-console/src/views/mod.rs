@@ -11,6 +11,7 @@
 
 pub mod apps;
 pub mod audit;
+pub mod launches;
 pub mod manage;
 pub mod operator;
 pub mod overview;
