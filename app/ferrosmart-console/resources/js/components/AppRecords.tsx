@@ -132,12 +132,14 @@ export function GrantsView({ app, grants, paging }: Readonly<{ app: AppShown; gr
         },
         {
             id: 'person',
+            meta: { phone: 'under' },
             header: p.person,
             enableSorting: false,
             cell: ({ row }) => <code className="text-xs">{row.original.subject}</code>,
         },
         {
             id: 'access',
+            meta: { phone: 'under' },
             header: p.access,
             enableSorting: false,
             cell: ({ row }) =>
@@ -151,12 +153,14 @@ export function GrantsView({ app, grants, paging }: Readonly<{ app: AppShown; gr
         },
         {
             id: 'scopes',
+            meta: { phone: 'hide' },
             header: p.scopeCount,
             enableSorting: false,
             cell: ({ row }) => <span className="tabular-nums">{number(row.original.scopes)}</span>,
         },
         {
             id: 'since',
+            meta: { phone: 'hide' },
             header: p.since,
             enableSorting: false,
             cell: ({ row }) => <span className="whitespace-nowrap">{moment(row.original.since)}</span>,
