@@ -2287,6 +2287,189 @@
           }
         }
       }
+    },
+    "/admin/scopes": {
+      "get": {
+        "operationId": "listScopes",
+        "summary": "Each scope FerroSMART can grant, in plain words, with the roles and clients that admit it.",
+        "description": "The app launch scopes, every scope a role lists and every scope a registered client's ceiling lists. `grants` counts the grants that hold live access with a scope it covers.",
+        "parameters": [
+          {
+            "name": "locale",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The BCP 47 tag of the language the words are in; English when the catalog has none of it."
+          }
+        ],
+        "security": [
+          {
+            "admin": [
+              "system/admin"
+            ]
+          },
+          {
+            "operator": [
+              "user/admin"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The scopes and the languages of the catalog.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scopes"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A parameter is named twice, unknown, or names no configured value.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/admin/roles": {
+      "get": {
+        "operationId": "listRoles",
+        "summary": "Each configured role with its scopes, and the claims each provider reads roles and `fhirUser` from.",
+        "security": [
+          {
+            "admin": [
+              "system/admin"
+            ]
+          },
+          {
+            "operator": [
+              "user/admin"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The roles and the providers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Roles"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A parameter is named twice, unknown, or names no configured value.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/admin/clients/{client_id}/consent": {
+      "parameters": [
+        {
+          "name": "client_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The client's `client_id`."
+        }
+      ],
+      "get": {
+        "operationId": "previewConsent",
+        "summary": "The scopes the consent page offers a person with a role, when the client asks for its whole ceiling in an EHR launch.",
+        "description": "Drawn by the rule the authorization endpoint offers scopes by, with a patient and an encounter in context.",
+        "parameters": [
+          {
+            "name": "role",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "A configured role the person holds."
+          },
+          {
+            "name": "locale",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The BCP 47 tag of the language the words are in; English when the catalog has none of it."
+          }
+        ],
+        "security": [
+          {
+            "admin": [
+              "system/admin"
+            ]
+          },
+          {
+            "operator": [
+              "user/admin"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The scopes offered, in plain words.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A parameter is named twice, unknown, or names no configured value.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5025,6 +5208,204 @@
             "type": "string",
             "format": "date-time",
             "description": "When the Audit Record Repository refused it."
+          }
+        }
+      },
+      "ScopeWords": {
+        "type": "object",
+        "required": [
+          "scope",
+          "fixed",
+          "words",
+          "operations"
+        ],
+        "properties": {
+          "scope": {
+            "type": "string"
+          },
+          "fixed": {
+            "type": "boolean",
+            "description": "Whether the consent page shows the scope without a box to untick."
+          },
+          "words": {
+            "type": "string",
+            "description": "The scope in plain words."
+          },
+          "operations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the scope lets an app do, in plain words."
+          }
+        }
+      },
+      "Scopes": {
+        "type": "object",
+        "required": [
+          "locales",
+          "locale",
+          "scopes"
+        ],
+        "properties": {
+          "locales": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The languages of the catalog."
+          },
+          "locale": {
+            "type": "string",
+            "description": "The language the words are in."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "scope",
+                "fixed",
+                "words",
+                "operations",
+                "roles",
+                "clients",
+                "grants"
+              ],
+              "properties": {
+                "scope": {
+                  "type": "string"
+                },
+                "fixed": {
+                  "type": "boolean",
+                  "description": "Whether the consent page shows the scope without a box to untick."
+                },
+                "words": {
+                  "type": "string",
+                  "description": "The scope in plain words."
+                },
+                "operations": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "What the scope lets an app do, in plain words."
+                },
+                "roles": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The roles whose list admits the scope."
+                },
+                "clients": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The clients whose ceiling admits the scope."
+                },
+                "grants": {
+                  "type": "integer",
+                  "description": "How many grants that hold live access hold a scope it covers."
+                }
+              }
+            }
+          }
+        }
+      },
+      "Roles": {
+        "type": "object",
+        "required": [
+          "roles",
+          "upstreams"
+        ],
+        "properties": {
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "role",
+                "scopes",
+                "people"
+              ],
+              "properties": {
+                "role": {
+                  "type": "string"
+                },
+                "scopes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "people": {
+                  "type": "integer",
+                  "description": "How many people's newest grant carries the role."
+                }
+              }
+            }
+          },
+          "upstreams": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "label",
+                "role_claims",
+                "fhir_user_claim"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "role_claims": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The claims the provider's roles are read from."
+                },
+                "fhir_user_claim": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The claim the provider's `fhirUser` is read from, if any."
+                }
+              }
+            }
+          }
+        }
+      },
+      "ConsentPreview": {
+        "type": "object",
+        "required": [
+          "client_id",
+          "role",
+          "locale",
+          "scopes"
+        ],
+        "properties": {
+          "client_id": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "locale": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScopeWords"
+            }
           }
         }
       }

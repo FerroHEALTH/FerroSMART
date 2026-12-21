@@ -111,7 +111,7 @@ test("an app's redirects and scopes", async ({ page }) => {
     await page.getByRole('link', { name: 'Redirects and launch' }).click();
     await expect(page.getByRole('cell', { name: 'https://ward-board.example.org/callback' })).toBeVisible();
     await capture(page, 'app-redirects');
-    await page.getByRole('link', { name: 'Scopes' }).click();
+    await page.getByRole('main').getByRole('link', { name: 'Scopes' }).click();
     await expect(page.getByRole('cell', { name: 'user/Observation.rs' })).toBeVisible();
     await capture(page, 'app-scopes');
 });
@@ -183,6 +183,30 @@ test('the sessions and tokens', async ({ page }) => {
     await page.getByRole('link', { name: /^Provider sessions/ }).click();
     await expect(page.getByText('Not known yet').filter({ visible: true }).first()).toBeVisible();
     await capture(page, 'sessions-provider');
+});
+
+test('the scopes, a scope and the consent wording', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/scopes');
+    await expect(page.getByRole('heading', { level: 1, name: 'Scopes' })).toBeVisible();
+    await expect(page.getByText('Measurements and test results').filter({ visible: true }).first()).toBeVisible();
+    await capture(page, 'scopes');
+    await page.getByRole('button', { name: 'user/Observation.rs' }).click();
+    await expect(page.getByRole('dialog').getByText('Apps that may ask for it')).toBeVisible();
+    await capture(page, 'scope');
+    await page.keyboard.press('Escape');
+    await page.getByRole('link', { name: 'Preview consent wording' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Consent wording' })).toBeVisible();
+    await expect(page.getByText('Allow Ward Board to use your data?')).toBeVisible();
+    await capture(page, 'scope-preview');
+});
+
+test('the roles', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/roles');
+    await expect(page.getByRole('heading', { level: 1, name: 'Roles' })).toBeVisible();
+    await expect(page.getByText('realm_access.roles')).toBeVisible();
+    await capture(page, 'roles');
 });
 
 test('an audit event', async ({ page }) => {

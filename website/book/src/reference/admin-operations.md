@@ -48,3 +48,6 @@ OpenAPI document at `GET {issuer}/admin/openapi.json` describes them.
 | `GET /admin/sessions` | Each login session at an upstream provider, the one seen last first. | a token of `system/admin`; or a token of `user/admin` | `200`, `400`, `401`, `403` |
 | `GET /admin/audit` | FerroSMART's audit records that match, newest first, a page at a time by position. | a token of `system/admin`; or a token of `user/admin` | `200`, `400`, `401`, `403` |
 | `GET /admin/audit/{id}` | One audit record with its AuditEvent and where the feed took it. | a token of `system/admin`; or a token of `user/admin` | `200`, `401`, `403`, `404` |
+| `GET /admin/scopes` | Each scope FerroSMART can grant, in plain words, with the roles and clients that admit it. | a token of `system/admin`; or a token of `user/admin` | `200`, `400`, `401`, `403` |
+| `GET /admin/roles` | Each configured role with its scopes, and the claims each provider reads roles and `fhirUser` from. | a token of `system/admin`; or a token of `user/admin` | `200`, `400`, `401`, `403` |
+| `GET /admin/clients/{client_id}/consent` | The scopes the consent page offers a person with a role, when the client asks for its whole ceiling in an EHR launch. | a token of `system/admin`; or a token of `user/admin` | `200`, `400`, `401`, `403`, `404` |

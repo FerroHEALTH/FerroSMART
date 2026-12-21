@@ -20,8 +20,6 @@ use fluent_templates::fluent_bundle::FluentValue;
 use fluent_templates::{LanguageIdentifier, Loader as _};
 use serde_json::{Value, json};
 
-use crate::store::Pending;
-
 fluent_templates::static_loader! {
     static CATALOG = {
         locales: "./src/interaction/words",
@@ -52,20 +50,20 @@ pub struct ScopeWords {
     pub operations: Vec<String>,
 }
 
-/// Returns the language `pending`'s `ui_locales` ask for among the
-/// catalog's (OpenID Connect Core 1.0 §3.1.2.1), English when none matches,
-/// and the plain words of each scope of `scopes` in it.
+/// Returns the language the space-separated `ui_locales` ask for among the
+/// catalog's (OpenID Connect Core 1.0 §3.1.2.1), English when none
+/// matches, and the plain words of each scope of `scopes` in it.
 #[must_use]
-pub fn scope_words(pending: &Pending, scopes: &[&str]) -> (String, Vec<ScopeWords>) {
-    let language = negotiated(pending.asking.ui_locales.as_deref().unwrap_or_default());
+pub fn scope_words(ui_locales: &str, scopes: &[&str]) -> (String, Vec<ScopeWords>) {
+    let language = negotiated(ui_locales);
     let words = scopes.iter().map(|scope| read(&language, scope)).collect();
     (language.to_string(), words)
 }
 
-/// Returns the language of `pending` and each of `scopes` in its words, as
-/// a challenge answers them.
-pub(super) fn worded(pending: &Pending, scopes: &[&str]) -> (String, Vec<Value>) {
-    let (locale, words) = scope_words(pending, scopes);
+/// Returns the language `ui_locales` ask for and each of `scopes` in its
+/// words, as a challenge and the admin API answer them.
+pub(crate) fn worded(ui_locales: &str, scopes: &[&str]) -> (String, Vec<Value>) {
+    let (locale, words) = scope_words(ui_locales, scopes);
     let worded = scopes
         .iter()
         .zip(words)

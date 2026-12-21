@@ -471,7 +471,10 @@ async fn challenge(answering: Answering) -> Result<Response, InteractionError> {
             .filter(|scope| kept.split(' ').any(|held| held == *scope))
             .collect()
     });
-    let (locale, scopes) = words::worded(&pending, &offered);
+    let (locale, scopes) = words::worded(
+        pending.asking.ui_locales.as_deref().unwrap_or_default(),
+        &offered,
+    );
     let consent_text = &state.settings().branding.consent_text;
     let mut document = json!({
         "kind": Kind::Consent.as_str(),

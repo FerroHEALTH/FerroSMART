@@ -85,7 +85,9 @@ registers and edits an app through one form over the registration
 endpoint, and disables, enables and issues a new secret to an app there.
 It lists the people FerroSMART holds and their grants, tokens and
 sessions, and revokes a grant, withdraws a consent or ends a person's
-sessions. Its pages for policy are planned.
+sessions. It shows the scopes in the words people see for them, previews
+the consent page for an app and a role, and lists the roles. Its pages
+for identity providers, signing keys and settings are planned.
 
 #### Identity providers
 

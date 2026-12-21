@@ -651,7 +651,76 @@ const registry = [
 ].map((app) => registered(app as Registered));
 
 /** The admin API's answers the overview reads (`docs/architecture.md` 13.27), invented. */
+/** The scopes of the stub, each with its words, invented: [scope, words, operations, roles, apps, live grants]. */
+const policyScopes: [string, string, string[], string[], string[], number][] = [
+    ['openid', 'Who you are', [], [], ['ward-board', 'task-console', 'medication-review'], 1842],
+    ['fhirUser', 'Your role as a care provider', [], [], ['ward-board', 'task-console'], 1630],
+    ['launch', 'The patient open in your EHR', [], [], ['ward-board'], 1204],
+    ['offline_access', 'Keep access after you sign out', [], [], ['ward-board', 'medication-review'], 58],
+    [
+        'user/Observation.rs',
+        'Measurements and test results',
+        ['Read', 'Search'],
+        ['clinician', 'ward-nurse'],
+        ['ward-board'],
+        240,
+    ],
+    ['user/Condition.rs', 'Health problems and diagnoses', ['Read', 'Search'], ['clinician'], ['ward-board'], 198],
+    [
+        'user/MedicationRequest.cruds',
+        'Prescriptions',
+        ['Create', 'Read', 'Change', 'Delete', 'Search'],
+        ['prescriber'],
+        ['medication-review'],
+        41,
+    ],
+    [
+        'user/CarePlan.cruds',
+        'Care plans',
+        ['Create', 'Read', 'Change', 'Delete', 'Search'],
+        ['clinician', 'ward-nurse'],
+        ['ward-board'],
+        96,
+    ],
+    ['patient/*.rs', 'All of your own record', ['Read', 'Search'], [], ['ward-board'], 12],
+];
+
+/** The roles of the stub, invented. */
+const policyRoles = [
+    {
+        role: 'clinician',
+        scopes: ['user/Observation.rs', 'user/Condition.rs', 'user/CarePlan.cruds', 'offline_access'],
+        people: 412,
+    },
+    { role: 'ward-nurse', scopes: ['user/Observation.rs', 'user/CarePlan.cruds'], people: 688 },
+    { role: 'prescriber', scopes: ['user/MedicationRequest.cruds'], people: 157 },
+];
+
+/** A scope of the stub in the words the consent page shows. */
+function policyWords([scope, words, operations]: (typeof policyScopes)[number]) {
+    const fixed = ['openid', 'fhirUser', 'launch', 'offline_access'].includes(scope);
+    return { scope, fixed, words, operations };
+}
+
 const admin: Record<string, () => object> = {
+    scopes: () => ({
+        locales: ['en', 'nl'],
+        locale: 'en',
+        scopes: policyScopes.map((row) => ({ ...policyWords(row), roles: row[3], clients: row[4], grants: row[5] })),
+    }),
+    roles: () => ({
+        roles: policyRoles,
+        upstreams: [
+            {
+                name: 'hospital',
+                label: 'Hospital account',
+                role_claims: ['realm_access.roles'],
+                fhir_user_claim: 'fhir_user',
+            },
+            { name: 'partner', label: 'Partner region login', role_claims: ['roles'], fhir_user_claim: null },
+            { name: 'wallet', label: 'EUDI Wallet', role_claims: [], fhir_user_claim: null },
+        ],
+    }),
     overview: () => ({
         clients: { registered: 24, disabled: 1 },
         people: 1284,
@@ -761,7 +830,18 @@ function operator(
         const known = registry.some((app) => 'client_id' in app && app.client_id === third);
         if (request.headers.authorization !== `Bearer ${OPERATOR}`) json(response, 401, { error: 'invalid_token' });
         else if (!known) json(response, 404, { error: 'not_found' });
-        else if (request.method === 'GET' && fourth === 'grants')
+        else if (request.method === 'GET' && fourth === 'consent') {
+            const held = policyRoles.find((role) => role.role === url.searchParams.get('role'))?.scopes ?? [];
+            const offered = policyScopes.filter(
+                (row) => row[4].includes(third) && (policyWords(row).fixed || held.includes(row[0])),
+            );
+            json(response, 200, {
+                client_id: third,
+                role: url.searchParams.get('role'),
+                locale: 'en',
+                scopes: offered.map(policyWords),
+            });
+        } else if (request.method === 'GET' && fourth === 'grants')
             json(response, 200, {
                 client_id: third,
                 grants: third === 'ward-board' ? wardGrants : [],

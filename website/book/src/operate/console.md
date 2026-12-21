@@ -200,6 +200,43 @@ A provider session holds the online grants made in it; a session no
 login has made known names no person yet.
 [Dark theme](../integrate/img/sessions-provider-dark.png).
 
+## Scopes
+
+![The scopes: each scope with the words people see for it, what it lets an app do, the roles that allow it, how many apps may ask for it and its live grants](../integrate/img/scopes.png)
+
+Scopes, under Policy, lists each scope FerroSMART can grant: the app
+launch scopes, every scope a role lists and every scope an app's ceiling
+lists. Each shows the words the consent page uses for it, in your
+language, what it lets an app do, the roles that allow it and how many
+live grants hold it. Search by scope or words, and narrow to context,
+patient or system scopes.
+[Dark theme](../integrate/img/scopes-dark.png).
+
+![A scope: the words people see, the roles that may get it, its live grants and the apps that may ask for it](../integrate/img/scope.png)
+
+A scope opens its detail: what people see, who may get it and the apps
+whose ceiling lets them ask for it.
+[Dark theme](../integrate/img/scope-dark.png).
+
+![The consent wording: an app, a role and a language chosen, and the consent page's request in those words with where each line comes from](../integrate/img/scope-preview.png)
+
+Preview consent wording shows the consent page as a person with a role
+reads it when an app asks for everything its ceiling lists. FerroSMART
+draws the scopes by the rule its authorization endpoint uses, so the
+preview offers what the page offers. The words live in the server's
+locale files and change with a release.
+[Dark theme](../integrate/img/scope-preview-dark.png).
+
+## Roles
+
+![The roles: each role with how many people hold it and the scopes it grants, and the claim each identity provider carries roles and fhirUser in](../integrate/img/roles.png)
+
+Roles lists each `[[ferrosmart.role]]` of the configuration with the
+scopes it grants and how many people's newest grant carries it. A person
+gets the scopes of all their roles together. Below, each identity
+provider shows the claim its roles and its `fhirUser` are read from.
+[Dark theme](../integrate/img/roles-dark.png).
+
 ## The audit trail
 
 ![The audit trail: the events newest first with their time, event, person, app and outcome, filtered by days, event, outcome and app, with the number of events that match](../integrate/img/audit.png)
