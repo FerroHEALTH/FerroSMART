@@ -199,6 +199,7 @@ and a reused one ends the grant.
 A provider session holds the online grants made in it; a session no
 login has made known names no person yet.
 [Dark theme](../integrate/img/sessions-provider-dark.png).
+
 ## Scopes
 
 ![The scopes: each scope with the words people see for it, what it lets an app do, the roles that allow it, how many apps may ask for it and its live grants](../integrate/img/scopes.png)
