@@ -176,6 +176,32 @@ impl Admin {
         response.json::<T>().await.map_err(AdminError::Decode)
     }
 
+    /// Deletes the client `client_id` at its configuration endpoint
+    /// `{issuer}/register/{client_id}` (RFC 7592 §2.3) as the operator
+    /// holding `token`; FerroSMART revokes every grant and token it held.
+    ///
+    /// # Errors
+    /// Returns [`AdminError::Refused`] for a status other than `204`, and
+    /// [`AdminError::Unreachable`] when FerroSMART does not answer.
+    pub async fn deprovision(
+        &self,
+        token: &AccessToken,
+        client_id: &str,
+    ) -> Result<(), AdminError> {
+        let mut url = self.issuer.clone();
+        if let Ok(mut path) = url.path_segments_mut() {
+            path.pop_if_empty().extend(["register", client_id]);
+        }
+        let response = self
+            .send(self.http.request(http::Method::DELETE, url), token)
+            .await?;
+        let status = response.status();
+        if status != StatusCode::NO_CONTENT {
+            return Err(AdminError::Refused { status });
+        }
+        Ok(())
+    }
+
     /// Sends `method` with the client metadata `document` to
     /// `{issuer}/{segments}`, the registration endpoint or a client's
     /// configuration endpoint (RFC 7591 §3, RFC 7592 §2), as the operator

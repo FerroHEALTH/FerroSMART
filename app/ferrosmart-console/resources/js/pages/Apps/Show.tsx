@@ -164,7 +164,7 @@ export default function AppShow({
     const r = t.registration;
     const { number, moment } = useFormat();
     const view = viewOf(usePage().url);
-    const [asked, setAsked] = useState<'disable' | 'secret' | null>(null);
+    const [asked, setAsked] = useState<'disable' | 'secret' | 'delete' | null>(null);
     const [editing, setEditing] = useState(false);
     const [busy, setBusy] = useState(false);
     const [secret, setSecret] = useState<{ secret: string; issued: 'new' | 'saved' } | null>(null);
@@ -183,6 +183,16 @@ export default function AppShow({
         if ('found' in answer) setSecret({ secret: answer.found.secret, issued: 'new' });
         else toast.error(answer.unanswered === 'refused' ? p.secretRefused : p.secretUnavailable);
     };
+    const remove = async () => {
+        setBusy(true);
+        const answer = await lookup<{ clientId: string }>(`${here}/delete`, {});
+        setBusy(false);
+        setAsked(null);
+        if ('found' in answer) {
+            toast.success(p.deleted(app.name));
+            router.visit('/apps');
+        } else toast.error(answer.unanswered === 'refused' ? p.deleteRefused : p.deleteUnavailable);
+    };
     const saved = (answer: Saved) => {
         setEditing(false);
         toast.success(r.saved);
@@ -195,6 +205,7 @@ export default function AppShow({
         app.disabledAt === null
             ? { id: 'disable', label: p.disable, onSelect: () => setAsked('disable') }
             : { id: 'enable', label: p.enable, onSelect: () => change('enable') },
+        { id: 'delete', label: p.delete, destructive: true, onSelect: () => setAsked('delete') },
     ];
     const summary = [
         a.kinds[app.kind],
@@ -277,6 +288,23 @@ export default function AppShow({
                 description={p.secretLine}
                 confirmLabel={p.secretConfirm}
                 onConfirm={() => void issue()}
+                processing={busy}
+            />
+            <ConfirmDialog
+                open={asked === 'delete'}
+                onOpenChange={(open) => setAsked(open ? 'delete' : null)}
+                title={p.deleteTitle(app.name)}
+                description={p.deleteLine(
+                    app.liveGrants,
+                    p.grants(app.liveGrants, number(app.liveGrants)),
+                    app.remembered,
+                    p.consents(app.remembered, number(app.remembered)),
+                )}
+                confirmLabel={p.deleteConfirm}
+                onConfirm={() => void remove()}
+                destructive
+                typeToConfirm={app.clientId}
+                typeToConfirmLabel={p.deleteType}
                 processing={busy}
             />
             <SecretShown

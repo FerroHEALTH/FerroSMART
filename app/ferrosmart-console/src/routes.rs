@@ -53,6 +53,7 @@ pub fn web(route: &mut Router) {
         route.post("/apps/{client_id}/disable", apps::disable);
         route.post("/apps/{client_id}/enable", apps::enable);
         route.post("/apps/{client_id}/secret", apps::secret);
+        route.post("/apps/{client_id}/delete", apps::delete);
         route.get("/audit", audit::index);
         route.get("/audit/{id}", audit::show);
         route.get("/help", console::help);

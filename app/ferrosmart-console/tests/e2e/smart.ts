@@ -616,6 +616,14 @@ function operator(
         else json(response, 404, { error: 'not_found' });
         return true;
     }
+    if (first === 'register' && second && request.method === 'DELETE') {
+        if (request.headers.authorization !== `Bearer ${OPERATOR}`) json(response, 401, { error: 'invalid_token' });
+        else {
+            response.writeHead(204, { 'cache-control': 'no-store' });
+            response.end();
+        }
+        return true;
+    }
     if (first === 'register' && (request.method === 'POST' || request.method === 'PUT')) {
         let text = '';
         request.on('data', (chunk: Buffer) => (text += chunk.toString()));
