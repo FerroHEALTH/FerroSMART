@@ -2348,7 +2348,7 @@
     "/admin/roles": {
       "get": {
         "operationId": "listRoles",
-        "summary": "Each configured role with its scopes, and the claims each provider reads roles from.",
+        "summary": "Each configured role with its scopes, and the claims each provider reads roles and `fhirUser` from.",
         "security": [
           {
             "admin": [
@@ -5354,7 +5354,8 @@
               "required": [
                 "name",
                 "label",
-                "role_claims"
+                "role_claims",
+                "fhir_user_claim"
               ],
               "properties": {
                 "name": {
@@ -5369,6 +5370,13 @@
                     "type": "string"
                   },
                   "description": "The claims the provider's roles are read from."
+                },
+                "fhir_user_claim": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The claim the provider's `fhirUser` is read from, if any."
                 }
               }
             }

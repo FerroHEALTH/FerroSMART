@@ -107,7 +107,7 @@ pub(super) async fn scopes(
 
 /// `GET /admin/roles`: each configured role with its scopes and how many
 /// people's newest grant carries it, and each provider with the claims it
-/// reads roles from.
+/// reads roles and `fhirUser` from.
 pub(super) async fn roles(
     State(state): State<Arc<AppState>>,
     RawQuery(query): RawQuery,
@@ -134,6 +134,7 @@ pub(super) async fn roles(
                 "name": upstream.name,
                 "label": upstream.label,
                 "role_claims": upstream.role_claims,
+                "fhir_user_claim": upstream.fhir_user_claim,
             })
         })
         .collect();
