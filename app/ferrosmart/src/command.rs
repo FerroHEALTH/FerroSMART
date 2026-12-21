@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ferrohealth_config::loader::Loaded;
+use ferrohealth_config::provenance::Provenance;
 use ferrohealth_server::cli::{Common, ConfigArgs, ConfigCommand};
 use ferrohealth_server::run::{Failure, Run, chain};
 use ferrohealth_telemetry::section::TelemetrySection;
@@ -72,7 +73,8 @@ pub async fn dispatch(cli: Cli) -> Result<ExitCode, Failure> {
         } => config_check(&loaded),
         Common::Serve => {
             let telemetry = loaded.settings().telemetry.clone();
-            Box::pin(serve(settings, telemetry)).await
+            let provenance = loaded.provenance().clone();
+            Box::pin(serve(settings, provenance, telemetry)).await
         }
     }
 }
@@ -229,7 +231,11 @@ async fn healthcheck(settings: &Settings) -> Result<ExitCode, Failure> {
 
 /// Runs `serve`: the subscriber, the state, and the server until `SIGTERM`
 /// or `SIGINT`.
-async fn serve(settings: Settings, section: TelemetrySection) -> Result<ExitCode, Failure> {
+async fn serve(
+    settings: Settings,
+    provenance: Provenance,
+    section: TelemetrySection,
+) -> Result<ExitCode, Failure> {
     let service = Service::new("ferrosmart", env!("CARGO_PKG_VERSION")).export_crate("ferrosmart");
     let log = |error: InitError| Failure::from(error).with_context("cannot start the log");
     let telemetry = Telemetry::new(&section, service).map_err(log)?;
@@ -237,7 +243,7 @@ async fn serve(settings: Settings, section: TelemetrySection) -> Result<ExitCode
         .install(&section, &Console::detect())
         .map_err(log)?;
     ferrohealth_telemetry::panic::install_hook();
-    let served = listen_and_serve(settings).await;
+    let served = listen_and_serve(settings, provenance).await;
     if let Err(error) = telemetry.shutdown() {
         tracing::warn!(error = %chain(&error), "the telemetry did not flush");
     }
@@ -258,7 +264,7 @@ async fn migrated(settings: &Settings, connections: u32) -> Result<Store, Failur
 }
 
 /// Serves the state `settings` describe until `SIGTERM` or `SIGINT`.
-async fn listen_and_serve(settings: Settings) -> Result<ExitCode, Failure> {
+async fn listen_and_serve(settings: Settings, provenance: Provenance) -> Result<ExitCode, Failure> {
     settings.database_transport.warn();
     let listen = settings.server.listen;
     let section = settings.server.clone();
@@ -303,7 +309,7 @@ async fn listen_and_serve(settings: Settings) -> Result<ExitCode, Failure> {
             "a trusted assertion issuer may exchange assertions of professionals"
         );
     }
-    let mut state = AppState::new(settings, store, audit);
+    let mut state = AppState::new(settings, store, audit).with_provenance(provenance);
     if let Some(brands) = brands {
         state = state.with_brands(brands);
     }

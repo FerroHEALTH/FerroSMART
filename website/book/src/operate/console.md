@@ -290,6 +290,17 @@ the outcome or the app. Each read of the trail is itself recorded.
 An event shows the details FerroSMART wrote, never the request itself.
 [Dark theme](../integrate/img/audit-event-dark.png).
 
+## Settings
+
+![Settings: the consent wording, the deployment's name, issuer and login floor, the token lifetimes and the app settings, each with where its value came from](../integrate/img/settings.png)
+
+Settings, at the foot of the sidebar, shows the settings FerroSMART runs
+on, each with a badge that says where its value came from: the
+configuration file, the environment, a `--set` argument or the default
+([Configuration](../configure/configuration.md)). The page answers no
+secret. To change a setting, change the file or the environment and
+restart FerroSMART. [Dark theme](../integrate/img/settings-dark.png).
+
 ## Your account, preferences and help
 
 ![The Profile page: the operator's name and role, when they signed in and when the session ends, the scopes the sign-in holds, and the link to their connected apps](../integrate/img/profile.png)

@@ -211,6 +211,16 @@ test('the roles', async ({ page }) => {
     await capture(page, 'roles');
 });
 
+test('the settings', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/settings');
+    const main = page.getByRole('main');
+    await expect(main.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+    await expect(main.getByText('Acme Hospital')).toBeVisible();
+    await expect(main.getByText('5 min')).toBeVisible();
+    await capture(page, 'settings');
+});
+
 test('the identity providers and one provider', async ({ page }) => {
     await signIn(page);
     await page.goto('/upstreams');

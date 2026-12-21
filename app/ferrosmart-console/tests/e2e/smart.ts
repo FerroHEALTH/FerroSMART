@@ -762,6 +762,33 @@ const admin: Record<string, () => object> = {
             { name: 'wallet', label: 'EUDI Wallet', role_claims: [], fhir_user_claim: null },
         ],
     }),
+    settings: () => ({
+        settings: [
+            { key: 'ferrosmart.name', value: 'Acme Hospital', source: 'file' },
+            { key: 'ferrosmart.issuer', value: 'https://smart.acme.example', source: 'file' },
+            { key: 'ferrosmart.assurance_minimum', value: 'substantial', source: 'default' },
+            { key: 'ferrosmart.require_pushed_authorization_requests', value: false, source: 'default' },
+            { key: 'ferrosmart.access_token_lifetime', value: 300, source: 'default' },
+            { key: 'ferrosmart.online_idle', value: 28_800, source: 'file' },
+            { key: 'ferrosmart.refresh_idle', value: 2_592_000, source: 'default' },
+            { key: 'ferrosmart.picker.recent_retention', value: 7_776_000, source: 'default' },
+            { key: 'ferrosmart.registration.open', value: false, source: 'default' },
+            { key: 'ferrosmart.registration.scope', value: [], source: 'default' },
+            {
+                key: 'ferrosmart.branding.consent_text',
+                value: "We log every access in your record's audit trail.",
+                source: 'file',
+            },
+            { key: 'ferrosmart.branding.smart_style_url', value: '', source: 'default' },
+            {
+                key: 'ferrosmart.interaction.url',
+                value: 'https://console.acme.example/interaction',
+                source: 'environment',
+            },
+            { key: 'ferrosmart.interaction.client_id', value: 'ferrosmart-console', source: 'environment' },
+            { key: 'ferrosmart.audit.feed.url', value: 'https://audit.acme.example/fhir/AuditEvent', source: 'file' },
+        ],
+    }),
     overview: () => ({
         clients: { registered: 24, disabled: 1 },
         people: 1284,

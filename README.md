@@ -89,7 +89,8 @@ sessions. It shows the scopes in the words people see for them, previews
 the consent page for an app and a role, and lists the roles. It shows
 each identity provider with its documents read now, and each signing key
 with where it stands in its rotation beside the public key set as
-served. Its settings page is planned.
+served, and the settings FerroSMART runs on with where each value came
+from.
 
 #### Identity providers
 

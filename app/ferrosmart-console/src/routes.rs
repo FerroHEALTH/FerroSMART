@@ -11,7 +11,7 @@ use laravel::routing::Router;
 
 use crate::http::handlers::{
     apps, audit, auth, console, ended, errors, interaction, launches, manage, overview, people,
-    picker, policy, preferences, registration, sessions, trust,
+    picker, policy, preferences, registration, sessions, settings, trust,
 };
 use crate::http::middleware::signed_in::signed_in;
 use crate::sign_in::{ConsolePages, EXPIRED, SIGN_IN, SIGNED_OUT};
@@ -71,6 +71,7 @@ pub fn web(route: &mut Router) {
         route.get("/keys", trust::index);
         route.get("/keys/set", trust::key_set);
         route.get("/keys/{kid}", trust::show);
+        route.get("/settings", settings::index);
         route.get("/help", console::help);
         route.get("/profile", console::profile);
         route.get("/preferences", preferences::show);

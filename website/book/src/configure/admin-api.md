@@ -70,6 +70,7 @@ it.
 |---|---|
 | `POST /register` | Registers a client (RFC 7591 §3), the admin token as the initial access token; answers `201` |
 | `GET /register/{client_id}` | Reads one client (RFC 7592 §2.1) |
+| `GET /admin/settings` | Lists the settings the deployment runs on, each with where its value came from (the default, the file, the environment or a `--set` argument); it answers no secret |
 | `PUT /register/{client_id}` | Replaces a client with the document sent, which names its `client_id` (RFC 7592 §2.2) |
 | `DELETE /register/{client_id}` | Deletes a client and ends everything it held; answers `204` (RFC 7592 §2.3) |
 | `GET /admin/clients` | Lists every client, disabled ones included, each with how many of its grants hold a live token and when it was registered and last changed |
