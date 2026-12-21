@@ -47,11 +47,13 @@ function Part({ title, children }: Readonly<{ title: string; children: ReactNode
 function Entry({ app, line, badge, menu }: Readonly<{ app: Party; line: string; badge?: ReactNode; menu: ReactNode }>) {
     return (
         <li className="flex items-center gap-3 rounded-md border px-3 py-2">
-            <div className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate font-medium">{appName(app)}</span>
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="font-medium break-words">{appName(app)}</span>
+                    {badge}
+                </span>
                 <span className="text-xs text-muted-foreground">{line}</span>
             </div>
-            {badge}
             {menu}
         </li>
     );
@@ -250,7 +252,7 @@ export function Subject({ sub, onOpen }: Readonly<{ sub: string; onOpen: () => v
             type="button"
             onClick={onOpen}
             title={sub}
-            className="block max-w-36 truncate text-left font-mono text-xs underline-offset-4 hover:underline"
+            className="inline-block max-w-36 truncate align-bottom text-left font-mono text-xs underline-offset-4 hover:underline"
         >
             {sub}
         </button>
