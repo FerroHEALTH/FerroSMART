@@ -1,0 +1,1 @@
+- The console takes `@ferrohealth/ui` 0.25.0, which keeps the current tab of a page in view on a phone.
