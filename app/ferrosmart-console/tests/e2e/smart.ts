@@ -377,6 +377,135 @@ const wardGrants = Array.from({ length: 96 }, (_, index) => ({
     issued_at: new Date(Date.now() - (index + 1) * 2_700_000).toISOString(),
 }));
 
+/** A moment `minutes` before now. */
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+
+/** A moment `minutes` after now. */
+const ahead = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
+
+/** The people FerroSMART holds, invented: pairwise subjects, providers, roles and counts. */
+const people = (
+    [
+        ['u7Q2kXmN4c0pR8sVwz1eLtA5yHbJ3gDfK9oUiE6', 'Hospital account', ['ward-nurse'], 'substantial', 3, 2, 10],
+        ['b81LqZ0wRtY4nM2kXs7pV9cJ5dHgA3fE1uQ6oI8', 'Hospital account', ['clinician', 'prescriber'], 'high', 5, 3, 22],
+        ['Kp3vN7cYe2wQ9mR5tL1xZ8bF4gJ6hD0sA2uE7oI', 'Hospital account', ['clinician'], 'substantial', 2, 1, 64],
+        ['Wz5tH1mQa9eR3kL7nX2cV8bJ4gF6dS0pA1uY5oI', 'EUDI Wallet', ['patient'], 'high', 1, 1, 185],
+        ['Fd9oR2sLx4wQ8mN6tK1zV3bJ7gH5cA0pE2uY9iO', 'Partner region login', ['partner-gp'], 'substantial', 1, 0, 1300],
+        ['Qa6eJ3uVb7wR1mK9tL5xN2cF8gH4dS0pZ3oY6iE', 'Hospital account', ['ward-nurse'], 'substantial', 0, 2, 2900],
+        ['Hn2wX8pKd1qR6mL4tV9zN3cJ7gF5bS0aE2uY8oI', 'Hospital account', ['clinician'], 'substantial', 0, 0, 7300],
+        ['Ls4yT6gMc3wQ1mR8nK5xV2bJ9hF7dA0pE4uZ6oI', 'Partner region login', ['partner-gp'], 'low', 0, 0, 13000],
+    ] as const
+).map(([sub, upstream, roles, acr, grants, consents, minutes]) => ({
+    sub,
+    upstream,
+    roles,
+    acr,
+    grants,
+    consents,
+    authorized_at: ago(minutes),
+}));
+
+/** The subject of the `index`th invented person. */
+const person = (index: number) => people[index]?.sub ?? '';
+
+/** The grants that hold live access, invented, newest first. */
+const liveGrants = (
+    [
+        ['G-81F2', 0, 'ward-board', 'Ward Board', 'online', true, 10],
+        ['G-81E9', 1, 'medication-review', 'Medication Review', 'offline', true, 27],
+        ['G-81D0', 2, 'ward-board', 'Ward Board', 'online', true, 112],
+        ['G-81C4', 3, 'growth-curves', 'Growth Curves', 'online', false, 185],
+        ['G-8190', 5, 'task-console', 'FerroTASK console', 'online', false, 365],
+        ['G-8172', 4, 'ward-board', 'Ward Board', 'online', true, 1300],
+        ['G-7F31', 1, 'task-console', 'FerroTASK console', 'offline', false, 25_000],
+        ['G-7E08', 0, 'medication-review', 'Medication Review', 'offline', true, 25_100],
+    ] as const
+).map(([grant_id, who, client_id, client_name, access, dpop, minutes]) => ({
+    grant_id,
+    sub: person(who),
+    client_id,
+    client_name,
+    scope: 'openid fhirUser launch user/Observation.rs',
+    dpop,
+    access,
+    issued_at: ago(minutes),
+}));
+
+/** The live access tokens, invented, newest first. */
+const accessTokens = liveGrants.slice(0, 7).map((grant, index) => ({
+    jti: `AT-${(0x9f21 - index * 5).toString(16).toUpperCase()}`,
+    sub: grant.sub,
+    client_id: grant.client_id,
+    client_name: grant.client_name,
+    grant_id: grant.grant_id,
+    issued_at: ago(index * 6 + 1),
+    expires_at: ahead(59 - index * 6),
+}));
+
+/** The refresh token chains, invented. */
+const refreshChains = liveGrants
+    .filter((grant) => grant.access !== null)
+    .slice(0, 7)
+    .map((grant, index) => ({
+        grant_id: grant.grant_id,
+        sub: grant.sub,
+        client_id: grant.client_id,
+        client_name: grant.client_name,
+        access: grant.access,
+        used_at: ago(index * 4 + 1),
+        expires_at: grant.access === 'offline' ? ahead(120_000 + index * 1_000) : ahead(480),
+        uses: [6, 41, 4, 9, 120, 88, 12][index] ?? 1,
+    }));
+
+/** The sessions at the identity providers, invented, the one seen last first. */
+const providerSessions = (
+    [
+        [0, 'Hospital account', 'substantial', 1, 3, null],
+        [2, 'Hospital account', 'substantial', 2, 1, null],
+        [3, 'EUDI Wallet', 'high', 6, 1, null],
+        [5, 'Hospital account', 'substantial', 10, 1, null],
+        [null, 'Partner region login', 'low', 12, 0, 12],
+        [4, 'Hospital account', 'substantial', 1300, 0, 1290],
+    ] as const
+).map(([who, upstream, acr, minutes, grants, ended]) => ({
+    ...(who === null ? {} : { sub: person(who) }),
+    upstream,
+    acr,
+    seen_at: ago(minutes),
+    grants,
+    ...(ended === null ? {} : { ended_at: ago(ended) }),
+}));
+
+/** A person's grants and remembered consents, as `GET /admin/subjects/{sub}/grants` writes them. */
+const subjectGrants = (sub: string) => ({
+    subject: sub,
+    grants: liveGrants
+        .filter((grant) => grant.sub === sub)
+        .map((grant) => ({
+            grant_id: grant.grant_id,
+            sub,
+            client_id: grant.client_id,
+            aud: 'https://fhir.example.org',
+            scope: grant.scope,
+            issued_at: grant.issued_at,
+            access: grant.access,
+        })),
+    consents: [
+        {
+            client_id: 'medication-review',
+            aud: 'https://fhir.example.org',
+            scope: 'openid launch user/MedicationRequest.rs',
+            granted_at: ago(25_100),
+        },
+        {
+            client_id: 'task-console',
+            aud: 'https://fhir.example.org',
+            scope: 'openid fhirUser',
+            granted_at: ago(53_000),
+        },
+    ],
+});
+
 /** One record of the trail with its AuditEvent, as `GET /admin/audit/{id}` writes it. */
 function auditRecord(id: string): object | null {
     const entry = auditEvents.find((event) => String(event.id) === id);
@@ -649,6 +778,11 @@ const admin: Record<string, () => object> = {
         ],
     }),
     clients: () => ({ clients: registry }),
+    people: () => ({ total: 1284, people }),
+    grants: () => ({ total: 312, grants: liveGrants }),
+    'access-tokens': () => ({ total: 2940, tokens: accessTokens }),
+    'refresh-tokens': () => ({ total: 371, chains: refreshChains }),
+    sessions: () => ({ total: 204, sessions: providerSessions }),
     audit: () => ({ total: 48920, events: auditEvents }),
     keys: () => ({
         keys: [
@@ -731,6 +865,21 @@ function operator(
             });
         else if (request.method === 'POST' && (fourth === 'disable' || fourth === 'enable'))
             json(response, 200, { client_id: third });
+        else json(response, 404, { error: 'not_found' });
+        return true;
+    }
+    if (first === 'admin' && second === 'subjects' && third && fourth) {
+        const known = people.some((each) => each.sub === decodeURIComponent(third));
+        if (request.headers.authorization !== `Bearer ${OPERATOR}`) json(response, 401, { error: 'invalid_token' });
+        else if (!known) json(response, 404, { error: 'not_found' });
+        else if (request.method === 'GET' && fourth === 'grants')
+            json(response, 200, subjectGrants(decodeURIComponent(third)));
+        else if (request.method === 'DELETE' && fourth === 'grants') {
+            response.writeHead(204, { 'cache-control': 'no-store' });
+            response.end();
+        } else if (request.method === 'DELETE' && fourth === 'consents')
+            json(response, 200, { remembered: 1, grants: 1 });
+        else if (request.method === 'DELETE' && fourth === 'sessions') json(response, 200, { sessions: 1, grants: 2 });
         else json(response, 404, { error: 'not_found' });
         return true;
     }

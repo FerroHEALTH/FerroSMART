@@ -15,6 +15,7 @@ pub mod launches;
 pub mod manage;
 pub mod operator;
 pub mod overview;
+pub mod people;
 pub mod picker;
 pub mod policy;
 pub mod registration;

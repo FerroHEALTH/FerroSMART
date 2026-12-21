@@ -151,6 +151,40 @@ test('the EHR launches', async ({ page }) => {
     await capture(page, 'launches');
 });
 
+test('the people and a person sheet', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/people');
+    await expect(page.getByRole('heading', { level: 1, name: 'People' })).toBeVisible();
+    await expect(page.getByText('1,284 people').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('EUDI Wallet').filter({ visible: true }).first()).toBeVisible();
+    await capture(page, 'people');
+    await page.getByRole('button', { name: /^u7Q2kXmN4c/ }).click();
+    const sheet = page.getByRole('dialog', { name: 'Person' });
+    await expect(sheet.getByText('Remembered consents')).toBeVisible();
+    await expect(sheet.getByText('Ward Board')).toBeVisible();
+    await capture(page, 'person-sheet');
+    await sheet.getByRole('button', { name: 'Actions for Ward Board' }).click();
+    await page.getByRole('menuitem', { name: 'Revoke grant' }).click();
+    await expect(page.getByText('Ward Board can no longer use this grant.', { exact: false })).toBeVisible();
+});
+
+test('the sessions and tokens', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/sessions');
+    await expect(page.getByRole('heading', { level: 1, name: 'Sessions and tokens' })).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'G-81F2' })).toBeVisible();
+    await capture(page, 'sessions');
+    await page.getByRole('link', { name: /^Access tokens/ }).click();
+    await expect(page.getByRole('cell', { name: 'AT-9F21' })).toBeVisible();
+    await capture(page, 'sessions-access');
+    await page.getByRole('link', { name: /^Refresh tokens/ }).click();
+    await expect(page.getByText('Each use returns a new refresh token')).toBeVisible();
+    await capture(page, 'sessions-refresh');
+    await page.getByRole('link', { name: /^Provider sessions/ }).click();
+    await expect(page.getByText('Not known yet').filter({ visible: true }).first()).toBeVisible();
+    await capture(page, 'sessions-provider');
+});
+
 test('the scopes, a scope and the consent wording', async ({ page }) => {
     await signIn(page);
     await page.goto('/scopes');

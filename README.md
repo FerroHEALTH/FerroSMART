@@ -83,7 +83,11 @@ overview of sign-ins, grants, tokens, identity providers and signing keys,
 the audit trail and the registered apps from the admin API (13.27). It
 registers and edits an app through one form over the registration
 endpoint, and disables, enables and issues a new secret to an app there.
-Its pages for people and policy are planned.
+It lists the people FerroSMART holds and their grants, tokens and
+sessions, and revokes a grant, withdraws a consent or ends a person's
+sessions. It shows the scopes in the words people see for them, previews
+the consent page for an app and a role, and lists the roles. Its pages
+for identity providers, signing keys and settings are planned.
 
 #### Identity providers
 

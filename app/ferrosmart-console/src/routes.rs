@@ -10,8 +10,8 @@ use http::Method;
 use laravel::routing::Router;
 
 use crate::http::handlers::{
-    apps, audit, auth, console, ended, errors, interaction, launches, manage, overview, picker,
-    policy, preferences, registration,
+    apps, audit, auth, console, ended, errors, interaction, launches, manage, overview, people,
+    picker, policy, preferences, registration, sessions,
 };
 use crate::http::middleware::signed_in::signed_in;
 use crate::sign_in::{ConsolePages, EXPIRED, SIGN_IN, SIGNED_OUT};
@@ -57,6 +57,12 @@ pub fn web(route: &mut Router) {
         route.get("/audit", audit::index);
         route.get("/audit/{id}", audit::show);
         route.get("/launches", launches::index);
+        route.get("/people", people::index);
+        route.post("/people/person", people::person);
+        route.post("/people/revoke", people::revoke);
+        route.post("/people/withdraw", people::withdraw);
+        route.post("/people/end-sessions", people::end_sessions);
+        route.get("/sessions", sessions::index);
         route.get("/scopes", policy::index);
         route.get("/scopes/preview", policy::preview);
         route.get("/roles", policy::roles);

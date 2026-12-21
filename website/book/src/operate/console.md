@@ -152,6 +152,53 @@ and show the resource server from the View menu. A row opens its event in
 the audit trail.
 [Dark theme](../integrate/img/launches-dark.png).
 
+## People
+
+![People: each person by their pairwise subject with their identity provider, roles, login level, grants, consents and when an app was last authorized for them](../integrate/img/people.png)
+
+People lists everyone an app was authorized for, the one authorized last
+first. FerroSMART keeps no name, so a person shows as their pairwise
+subject, with the identity provider, roles and login level of their
+newest grant. Show the login level and the consents from the View menu.
+[Dark theme](../integrate/img/people-dark.png).
+
+![A person's sheet: the apps with live access and the consents the person remembered, each with its menu, their pairwise ID and End all sessions](../integrate/img/person-sheet.png)
+
+A person opens their sheet: the apps that hold live access for them and
+the consents they remembered. Revoke a grant or withdraw a consent from
+its menu, as the person can on their connected apps page; End all
+sessions ends their sessions at each identity provider with every grant
+made for online access. FerroSMART records each change in the audit
+trail. The person travels in the request's body, never in an address.
+[Dark theme](../integrate/img/person-sheet-dark.png).
+
+## Sessions and tokens
+
+![Sessions and tokens: the live grants with their person, app, access, scopes, time and DPoP binding, and a tab per view with how many each holds](../integrate/img/sessions.png)
+
+Sessions and tokens, under People, shows the grants that hold live
+access, with a tab for the access tokens, the refresh tokens and the
+sessions at the identity providers, each with how many it holds. A
+grant's menu opens its person or revokes it, which ends its access and
+refresh tokens at once.
+[Dark theme](../integrate/img/sessions-dark.png).
+
+![The access tokens: each live token by its ID with its person, app, grant, and when it was issued and expires](../integrate/img/sessions-access.png)
+
+An access token shows by its `jti`, never its value.
+[Dark theme](../integrate/img/sessions-access-dark.png).
+
+![The refresh tokens: each grant's chain with its person, app, kind, last use, end and how many times it was used](../integrate/img/sessions-refresh.png)
+
+A refresh token shows as its grant's chain: each use returns a new token,
+and a reused one ends the grant.
+[Dark theme](../integrate/img/sessions-refresh-dark.png).
+
+![The provider sessions: each session at an identity provider with its person, provider, login level, last seen time, grants and state](../integrate/img/sessions-provider.png)
+
+A provider session holds the online grants made in it; a session no
+login has made known names no person yet.
+[Dark theme](../integrate/img/sessions-provider-dark.png).
 ## Scopes
 
 ![The scopes: each scope with the words people see for it, what it lets an app do, the roles that allow it, how many apps may ask for it and its live grants](../integrate/img/scopes.png)

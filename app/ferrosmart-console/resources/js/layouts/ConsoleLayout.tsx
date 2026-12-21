@@ -3,7 +3,7 @@
 
 import { AppShell, LinkProvider, useSessionWatch, type Crumb, type LinkProps, type NavGroup } from '@ferrohealth/ui';
 import { Link, router, usePage } from '@inertiajs/react';
-import { AppWindowIcon, KeyRoundIcon, LayoutGridIcon, ScrollTextIcon, ShieldCheckIcon } from 'lucide-react';
+import { AppWindowIcon, KeyRoundIcon, LayoutGridIcon, ScrollTextIcon, ShieldCheckIcon, UsersIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { languages, useConsoleMessages } from '@/lang';
@@ -47,6 +47,14 @@ function useNav(url: string): NavGroup[] {
                         },
                         { title: t.registerApp, href: '/apps/register', isActive: within(url, '/apps/register') },
                         { title: t.launches, href: '/launches', isActive: within(url, '/launches') },
+                    ],
+                },
+                {
+                    title: t.people,
+                    icon: <UsersIcon aria-hidden="true" />,
+                    items: [
+                        { title: t.allPeople, href: '/people', isActive: within(url, '/people') },
+                        { title: t.sessions, href: '/sessions', isActive: within(url, '/sessions') },
                     ],
                 },
             ],

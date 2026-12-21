@@ -193,7 +193,7 @@ async fn a_choice_the_preview_does_not_offer_is_refused() {
     for asked in ["app=nobody", "role=surgeon", "language=fr"] {
         let page = console
             .app
-            .get(&format!("/scopes/preview?{asked}"))
+            .get(format!("/scopes/preview?{asked}"))
             .cookie(SESSION_COOKIE, &session)
             .await;
         page.assert_status(StatusCode::UNPROCESSABLE_ENTITY);

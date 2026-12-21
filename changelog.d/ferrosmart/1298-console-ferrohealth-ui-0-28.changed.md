@@ -1,0 +1,1 @@
+- The console takes `@ferrohealth/ui` 0.28.0.
