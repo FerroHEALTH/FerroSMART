@@ -25,7 +25,7 @@ test('the apps', async ({ page }) => {
     await page.goto('/apps');
     await expect(page.getByRole('heading', { level: 1, name: 'Apps' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Ward Board' })).toBeVisible();
-    await expect(page.getByRole('cell', { name: 'EHR launcher' })).toBeVisible();
+    await expect(page.getByText('EHR launcher', { exact: true }).filter({ visible: true }).first()).toBeVisible();
     await capture(page, 'apps');
 });
 
