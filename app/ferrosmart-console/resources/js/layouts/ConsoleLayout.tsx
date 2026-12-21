@@ -3,7 +3,16 @@
 
 import { AppShell, LinkProvider, useSessionWatch, type Crumb, type LinkProps, type NavGroup } from '@ferrohealth/ui';
 import { Link, router, usePage } from '@inertiajs/react';
-import { AppWindowIcon, KeyRoundIcon, LayoutGridIcon, ScrollTextIcon, ShieldCheckIcon, UsersIcon } from 'lucide-react';
+import {
+    AppWindowIcon,
+    KeyRoundIcon,
+    KeySquareIcon,
+    LayoutGridIcon,
+    NetworkIcon,
+    ScrollTextIcon,
+    ShieldCheckIcon,
+    UsersIcon,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { languages, useConsoleMessages } from '@/lang';
@@ -77,6 +86,23 @@ function useNav(url: string): NavGroup[] {
             ],
         },
         {
+            label: t.trust,
+            items: [
+                {
+                    title: t.upstreams,
+                    href: '/upstreams',
+                    icon: <NetworkIcon aria-hidden="true" />,
+                    isActive: within(url, '/upstreams'),
+                },
+                {
+                    title: t.keys,
+                    href: '/keys',
+                    icon: <KeySquareIcon aria-hidden="true" />,
+                    isActive: within(url, '/keys'),
+                },
+            ],
+        },
+        {
             label: t.records,
             items: [
                 {
@@ -111,7 +137,11 @@ export function ConsoleLayout({ crumbs = [], children }: Readonly<{ crumbs?: Cru
                 products={siblings(site?.products ?? [])}
                 organisation={site?.organisation ?? ''}
                 nav={nav}
-                links={{ helpHref: '/help', active: within(page.url, '/help') ? 'help' : undefined }}
+                links={{
+                    settingsHref: '/settings',
+                    helpHref: '/help',
+                    active: within(page.url, '/settings') ? 'settings' : within(page.url, '/help') ? 'help' : undefined,
+                }}
                 account={{
                     viewer: {
                         kind: 'person',

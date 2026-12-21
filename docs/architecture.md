@@ -3530,6 +3530,7 @@ differently.
 | `GET /admin/audit`; `GET /admin/audit/{id}` | the audit records the filters of `GET {issuer}/audit` match, newest first, paged by position with how many match, each with the name of its client while it is registered and the details FerroSMART wrote into it (the string `entity.detail` of its `AuditEvent`), which the console's EHR launches page reads from the `launch-registered`, `launch-redeemed` and `launch-refused` records; and one record with its `AuditEvent` and when the Audit Record Repository took or refused it; every read is itself recorded as `audit-log-used` and a read whose record cannot be kept is refused, behind the same guard | DICOM PS3.15 A.5.3.2; our own design (#1301, #1297) |
 | `GET /admin/people`, `/admin/grants`, `/admin/access-tokens`, `/admin/refresh-tokens`, `/admin/sessions` | across every person, a page at a time by position with how many match: each person by their subject with the provider, roles and login level of their newest grant and their counts of live grants and remembered consents; every live grant; every live access token by its `jti`; each grant's live refresh token chain; each upstream session named by the subject of its first grant. Never a token, a hash, a name or the provider's own subject. The console's People and Sessions and tokens pages read them; behind the same guard | GDPR Art 5(1)(c); our own design (#1387, #1298) |
 | `GET /admin/scopes`, `/admin/roles`, `/admin/clients/{client_id}/consent` | each scope FerroSMART can grant (the app launch scopes, every scope a role lists and every scope a client's ceiling lists) in its plain words in the language `locale` names, with the roles and clients that admit it and how many live grants hold a scope it covers; each configured role with its scopes and how many people's newest grant carries it, and the claims each provider reads roles and `fhirUser` from; the scopes the consent page offers a person holding `role` when the client asks for its whole ceiling in an EHR launch, drawn by the authorization endpoint's own rule. Never a person; behind the same guard | SMART App Launch 2.2.0, Best Practices; our own design (#1400), read by the console's Scopes, Consent wording and Roles pages (#1299) |
+| `GET /admin/settings` | each setting an operator reads to know how the deployment behaves (its name, issuer, login floor, token lifetimes, registration, consent words, interaction UI and audit feed), with where its value came from: the default, the file, the environment or a `--set` argument. No secret: no database URL, key, key file or client secret, and the audit feed URL without its userinfo and query | our own design (#1302), read by the console's Settings page |
 | `/healthz`, `/readyz` | `ferrohealth-health` | the family |
 
 Each FHIR or openEHR server keeps serving its own
@@ -5200,7 +5201,10 @@ change audited.
   honours the revocation when the token expires, at most
   `access_token_lifetime` later (3.2).
 - **The key ring.** `GET /admin/keys` lists the public JWK of each key the
-  replica publishes with its state: `active`, `next` or `retiring` (13.11).
+  replica publishes with its state: `active`, `next` or `retiring` (13.11),
+  with the times of its `signing_key` row, when the active key hands over
+  (`signs_until`, the next key's `signs_from`) and when a retiring key
+  stops being published (`retires_at`), beside the rotation period.
   The private keys stay in the files of `[ferrosmart.keys]`; the API never
   carries private material.
 

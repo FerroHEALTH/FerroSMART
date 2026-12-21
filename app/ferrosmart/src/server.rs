@@ -80,6 +80,8 @@ pub struct AppState {
     brands: Option<crate::brands::Published>,
     /// The OpenAPI document of the administration API, built once.
     openapi: axum::body::Bytes,
+    /// Where each configuration key came from.
+    provenance: ferrohealth_config::provenance::Provenance,
 }
 
 impl AppState {
@@ -103,7 +105,19 @@ impl AppState {
             audit,
             fhir: reqwest::Client::new(),
             brands: None,
+            provenance: ferrohealth_config::provenance::Provenance::default(),
         }
+    }
+
+    /// Returns this state reporting each setting's source from
+    /// `provenance`, the load's record of the layer each key came from.
+    #[must_use]
+    pub fn with_provenance(
+        mut self,
+        provenance: ferrohealth_config::provenance::Provenance,
+    ) -> Self {
+        self.provenance = provenance;
+        self
     }
 
     /// Returns this state serving `brands` at `{issuer}/brands`.
@@ -185,6 +199,12 @@ impl AppState {
     #[must_use]
     pub const fn settings(&self) -> &Settings {
         &self.settings
+    }
+
+    /// Returns where each configuration key came from.
+    #[must_use]
+    pub const fn provenance(&self) -> &ferrohealth_config::provenance::Provenance {
+        &self.provenance
     }
 
     /// Returns the process's phase.

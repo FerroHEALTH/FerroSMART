@@ -16,7 +16,7 @@ test('the overview', async ({ page }) => {
     await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
     await expect(page.getByText('1,842', { exact: true }).filter({ visible: true })).toHaveCount(1);
     await expect(page.getByText(/Partner region login certificate expires in/)).toBeVisible();
-    await expect(page.getByRole('cell', { name: 'rs-2027-02' })).toBeVisible();
+    await expect(page.getByText('vB7nK2cYp0hRUe4M').filter({ visible: true }).first()).toBeVisible();
     await capture(page, 'overview');
 });
 
@@ -205,8 +205,50 @@ test('the roles', async ({ page }) => {
     await signIn(page);
     await page.goto('/roles');
     await expect(page.getByRole('heading', { level: 1, name: 'Roles' })).toBeVisible();
-    await expect(page.getByText('realm_access.roles')).toBeVisible();
+    await expect(
+        page.getByRole('main').getByText('realm_access.roles').filter({ visible: true }).first(),
+    ).toBeVisible();
     await capture(page, 'roles');
+});
+
+test('the settings', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/settings');
+    const main = page.getByRole('main');
+    await expect(main.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+    await expect(main.getByText('Acme Hospital')).toBeVisible();
+    await expect(main.getByText('5 min')).toBeVisible();
+    await capture(page, 'settings');
+});
+
+test('the identity providers and one provider', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/upstreams');
+    const main = page.getByRole('main');
+    await expect(main.getByRole('heading', { level: 1, name: 'Identity providers' })).toBeVisible();
+    await expect(main.getByText(/Partner region login's signing certificate expires on/)).toBeVisible();
+    await capture(page, 'upstreams');
+    await main.getByRole('link', { name: 'Details' }).first().click();
+    await expect(main.getByRole('heading', { level: 1, name: 'Hospital account' })).toBeVisible();
+    await expect(main.getByRole('link', { name: 'ward-board' })).toBeVisible();
+    await capture(page, 'upstream');
+});
+
+test('the signing keys, a key and the public key set', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/keys');
+    const main = page.getByRole('main');
+    await expect(main.getByRole('heading', { level: 1, name: 'Signing keys' })).toBeVisible();
+    await expect(main.getByText(/The next RS256 key takes over on/)).toBeVisible();
+    await capture(page, 'keys');
+    await page.goto('/keys/9pLdx4Qe2mTsZa2W');
+    await expect(main.getByRole('heading', { level: 1, name: '9pLd…Za2W' })).toBeVisible();
+    await expect(main.getByText('RS256, 3072-bit')).toBeVisible();
+    await capture(page, 'key');
+    await page.goto('/keys/set');
+    await expect(main.getByRole('heading', { level: 1, name: 'Public key set' })).toBeVisible();
+    await expect(main.getByText('5 (2 RS256, 2 ML-DSA-65, 1 ES256)')).toBeVisible();
+    await capture(page, 'key-set');
 });
 
 test('an audit event', async ({ page }) => {

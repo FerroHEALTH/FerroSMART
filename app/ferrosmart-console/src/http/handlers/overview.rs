@@ -15,7 +15,8 @@ use laravel::prelude::*;
 
 use crate::admin::{Admin, AdminError};
 use crate::views::operator::SignedIn;
-use crate::views::overview::{Key, Keys, Overview, Part, Provider, Upstreams};
+use crate::views::overview::{Key, Overview, Part, Provider};
+use crate::views::trust::{KeyRing, Upstreams};
 
 /// The overview page.
 ///
@@ -26,7 +27,7 @@ pub async fn show(admin: Inject<Admin>, SignedIn(token): SignedIn) -> laravel::R
     let (overview, upstreams, keys) = tokio::join!(
         admin.call::<Overview>(&token, Method::GET, &["overview"], &[]),
         admin.call::<Upstreams>(&token, Method::GET, &["upstreams"], &[]),
-        admin.call::<Keys>(&token, Method::GET, &["keys"], &[]),
+        admin.call::<KeyRing>(&token, Method::GET, &["keys"], &[]),
     );
     let overview = overview.map_err(|error| refused(&error))?;
     let providers: Part<Provider> = part(upstreams.map(|read| read.upstreams));

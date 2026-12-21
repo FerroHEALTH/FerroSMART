@@ -99,6 +99,8 @@ pub struct Settings {
     pub saml: Option<Arc<crate::upstream::saml::ServiceProviderSettings>>,
     /// The scopes each role may be granted.
     pub roles: BTreeMap<String, Vec<String>>,
+    /// The least level of assurance every person's login reaches.
+    pub assurance_minimum: crate::assurance::Floor,
     /// Whether every authorization request arrives pushed (RFC 9126 §4).
     pub require_pushed_authorization_requests: bool,
     /// The deployment's name.
@@ -318,6 +320,7 @@ impl Config {
             upstreams: upstreams(&section.upstream, &keys, section.assurance_minimum, &issuer)?,
             saml: service_provider(section)?,
             roles: roles(&section.role)?,
+            assurance_minimum: section.assurance_minimum,
             require_pushed_authorization_requests: section.require_pushed_authorization_requests,
             name: section.name.clone(),
             branding: branding(&section.branding)?,

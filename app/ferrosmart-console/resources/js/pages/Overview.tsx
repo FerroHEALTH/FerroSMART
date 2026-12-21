@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
+    AppLink,
     DefinitionList,
     OverviewPage,
     StatusBadge,
@@ -21,15 +22,8 @@ import { Head, setLayoutProps, usePage } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
 
 import { useConsoleMessages } from '@/lang';
+import { WARN_DAYS, daysUntil } from '@/lib/trust';
 import type { Key, Overview as OverviewDocument, Part, Provider, Window } from '@/types/overview';
-
-/** The days before a certificate or a list ends at which the overview names it. */
-const WARN_DAYS = 30;
-
-/** Whole days from `now` until `iso`, at least zero. */
-function daysUntil(iso: string, now: string): number {
-    return Math.max(0, Math.floor((Date.parse(iso) - Date.parse(now)) / 86_400_000));
-}
 
 /** The figures of the overview, a card read on its own, or the line that says it failed. */
 function readPart<T>(part: Part<T>, failed: (status: string) => string, draw: (items: T[]) => ReactNode): ReactNode {
@@ -87,7 +81,7 @@ export default function Overview({
                     meta: o.failingMeta,
                     tone: 'bad',
                     state: o.failingState,
-                    href: '/help',
+                    href: `/upstreams/${encodeURIComponent(provider.name)}`,
                 });
             }
             if (provider.certificates_end && daysUntil(provider.certificates_end, now) <= WARN_DAYS) {
@@ -100,7 +94,7 @@ export default function Overview({
                     meta: o.expiresMeta(format.date(provider.certificates_end)),
                     tone: 'warn',
                     state: o.expiresState,
-                    href: '/help',
+                    href: `/upstreams/${encodeURIComponent(provider.name)}`,
                 });
             }
             if (provider.valid_until && Date.parse(provider.valid_until) < Date.parse(now)) {
@@ -110,7 +104,7 @@ export default function Overview({
                     meta: o.staleMeta(format.date(provider.valid_until)),
                     tone: 'bad',
                     state: o.staleState,
-                    href: '/help',
+                    href: `/upstreams/${encodeURIComponent(provider.name)}`,
                 });
             }
         }
@@ -153,15 +147,21 @@ export default function Overview({
             <TableHeader>
                 <TableRow>
                     <TableHead>{o.algorithm}</TableHead>
-                    <TableHead>{o.keyId}</TableHead>
+                    <TableHead phone="under">{o.keyId}</TableHead>
                     <TableHead className="text-right">{o.state}</TableHead>
                 </TableRow>
             </TableHeader>
             <TableBody>
                 {items.map((key, index) => (
                     <TableRow key={key.kid ?? index}>
-                        <TableCell>{key.alg ?? '-'}</TableCell>
-                        <TableCell className="font-mono text-xs">{key.kid ?? '-'}</TableCell>
+                        <TableCell
+                            under={[{ label: o.keyId, value: <span className="font-mono">{key.kid ?? '-'}</span> }]}
+                        >
+                            {key.alg ?? '-'}
+                        </TableCell>
+                        <TableCell phone="under" className="font-mono text-xs">
+                            {key.kid ? <AppLink href={`/keys/${encodeURIComponent(key.kid)}`}>{key.kid}</AppLink> : '-'}
+                        </TableCell>
                         <TableCell className="text-right">
                             <StatusBadge tone={key.state === 'active' ? 'ok' : 'neutral'}>
                                 {o.keyStates[key.state] ?? key.state}
