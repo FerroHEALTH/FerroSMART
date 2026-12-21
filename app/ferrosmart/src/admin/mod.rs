@@ -21,6 +21,7 @@ pub mod guard;
 pub mod key_set;
 pub mod openapi;
 pub mod overview;
+pub mod people;
 pub mod register;
 pub mod subjects;
 pub mod trail;
@@ -89,6 +90,11 @@ fn table() -> Vec<Operation> {
         Operation::delete(subjects::GRANT_ROUTE, subjects::revoke),
         Operation::delete(subjects::CONSENT_ROUTE, subjects::withdraw),
         Operation::delete(subjects::SESSIONS_ROUTE, subjects::end_sessions),
+        Operation::get(people::PEOPLE_ROUTE, people::people),
+        Operation::get(people::ALL_GRANTS_ROUTE, people::grants),
+        Operation::get(people::ACCESS_TOKENS_ROUTE, people::access_tokens),
+        Operation::get(people::REFRESH_TOKENS_ROUTE, people::refresh_tokens),
+        Operation::get(people::UPSTREAM_SESSIONS_ROUTE, people::sessions),
     ]
 }
 

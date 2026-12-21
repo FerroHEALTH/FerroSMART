@@ -23,6 +23,7 @@ pub mod interaction;
 pub mod launch;
 pub mod logout;
 pub mod overview;
+pub mod people;
 pub mod pushed;
 pub mod recent;
 pub mod signing;

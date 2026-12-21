@@ -284,6 +284,30 @@ the admin client and the person.
   them, as a logout at the provider would. `offline_access` grants stay.
   The answer counts them: `{"sessions": 1, "grants": 1}`.
 
+## Everyone's access
+
+Five reads list what FerroSMART holds across every person, a page at a
+time: `_count` (1 to 100, 25 when left out) rows from position `_offset`,
+with the `total` that match. Each answers subjects, client ids, grant ids,
+`jti`s and times, never a token, a hash, a name or the provider's own
+subject for the person.
+
+- `GET /admin/people`: each person by their FerroSMART `sub`, with the
+  provider, the `roles` and the login level (`acr`) of their newest grant,
+  how many live `grants` and remembered `consents` they hold, and when an
+  app was last authorized for them (`authorized_at`).
+- `GET /admin/grants`: every live grant, newest first, with its person,
+  app, `access`, `scope`, whether its tokens are bound to a DPoP key
+  (`dpop`) and when it was made.
+- `GET /admin/access-tokens`: every live access token by its `jti`, with
+  its person, app, grant, issue and expiry.
+- `GET /admin/refresh-tokens`: each grant whose refresh token is live,
+  with when a token of it was last used, when the live one expires and how
+  many were used (`uses`).
+- `GET /admin/sessions`: each login session at an upstream provider, the
+  one seen last first, with the person of its first grant, the login
+  level of its newest, how many live grants it holds and when it ended.
+
 ## A client's new secret
 
 `POST /admin/clients/{client_id}/secret` issues a confidential symmetric

@@ -23,7 +23,7 @@ const ALICE: &str = "alice";
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-async fn granted(
+pub(crate) async fn granted(
     server: &Server,
     subject: &str,
     access: Access,
