@@ -147,7 +147,7 @@ test('the EHR launches', async ({ page }) => {
     await page.goto('/launches');
     await expect(page.getByRole('heading', { level: 1, name: 'EHR launches' })).toBeVisible();
     await expect(page.getByText('Growth Curves').filter({ visible: true }).first()).toBeVisible();
-    await expect(page.getByText('Refused', { exact: true })).toBeVisible();
+    await expect(page.getByText('Refused', { exact: true }).filter({ visible: true }).first()).toBeVisible();
     await capture(page, 'launches');
 });
 
