@@ -129,7 +129,7 @@ test("an app's keys, grants and activity", async ({ page }) => {
     await capture(page, 'app-grants');
     await page.getByRole('link', { name: 'Activity', exact: true }).click();
     await expect(page.getByRole('link', { name: 'Open in audit trail' })).toBeVisible();
-    await expect(page.getByRole('cell', { name: 'Consent remembered' })).toBeVisible();
+    await expect(page.getByText('Consent remembered').filter({ visible: true }).first()).toBeVisible();
     await capture(page, 'app-activity');
 });
 
@@ -137,7 +137,7 @@ test('the audit trail', async ({ page }) => {
     await signIn(page);
     await page.goto('/audit');
     await expect(page.getByRole('heading', { level: 1, name: 'Audit trail' })).toBeVisible();
-    await expect(page.getByRole('cell', { name: 'Consent remembered' })).toBeVisible();
+    await expect(page.getByText('Consent remembered').filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByText('Ward Board').filter({ visible: true }).first()).toBeVisible();
     await capture(page, 'audit');
 });
@@ -146,7 +146,7 @@ test('the EHR launches', async ({ page }) => {
     await signIn(page);
     await page.goto('/launches');
     await expect(page.getByRole('heading', { level: 1, name: 'EHR launches' })).toBeVisible();
-    await expect(page.getByRole('cell', { name: 'Growth Curves' })).toBeVisible();
+    await expect(page.getByText('Growth Curves').filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByText('Refused', { exact: true })).toBeVisible();
     await capture(page, 'launches');
 });

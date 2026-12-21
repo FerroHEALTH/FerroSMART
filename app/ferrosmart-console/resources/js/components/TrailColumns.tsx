@@ -30,12 +30,14 @@ export function useTrailColumns(): TrailColumns {
         },
         event: {
             id: 'event',
+            meta: { phone: 'under' },
             header: a.event,
             enableSorting: false,
             cell: ({ row }) => eventWords(row.original.event, a),
         },
         who: {
             id: 'who',
+            meta: { phone: 'hide' },
             header: a.who,
             enableSorting: false,
             cell: ({ row }) =>
@@ -47,12 +49,14 @@ export function useTrailColumns(): TrailColumns {
         },
         app: {
             id: 'app',
+            meta: { phone: 'under' },
             header: a.app,
             enableSorting: false,
             cell: ({ row }) => row.original.clientName ?? row.original.clientId ?? '–',
         },
         outcome: {
             id: 'outcome',
+            meta: { phone: 'under' },
             header: a.outcome,
             enableSorting: false,
             cell: ({ row }) => (

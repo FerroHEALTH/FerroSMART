@@ -65,16 +65,30 @@ function useColumns(): DataTableColumn<LaunchRow>[] {
                 </AppLink>
             ),
         },
-        { id: 'ehr', header: l.ehr, enableSorting: false, cell: ({ row }) => <PartyCell party={row.original.ehr} /> },
-        { id: 'app', header: l.app, enableSorting: false, cell: ({ row }) => <PartyCell party={row.original.app} /> },
+        {
+            id: 'ehr',
+            meta: { phone: 'hide' },
+            header: l.ehr,
+            enableSorting: false,
+            cell: ({ row }) => <PartyCell party={row.original.ehr} />,
+        },
+        {
+            id: 'app',
+            meta: { phone: 'under' },
+            header: l.app,
+            enableSorting: false,
+            cell: ({ row }) => <PartyCell party={row.original.app} />,
+        },
         {
             id: 'resource',
+            meta: { phone: 'hide' },
             header: l.resource,
             enableSorting: false,
             cell: ({ row }) => <code className="text-xs">{row.original.resource ?? '–'}</code>,
         },
         {
             id: 'outcome',
+            meta: { phone: 'under' },
             header: l.outcome,
             enableSorting: false,
             cell: ({ row }) => (
