@@ -49,12 +49,6 @@ mod launches;
     clippy::disallowed_types,
     reason = "the stub FerroSMART answers JSON documents written inline, a test's wire seam"
 )]
-mod policy;
-#[cfg(test)]
-#[expect(
-    clippy::disallowed_types,
-    reason = "the stub FerroSMART answers JSON documents written inline, a test's wire seam"
-)]
 mod manage;
 #[cfg(test)]
 #[expect(
@@ -80,6 +74,12 @@ mod picker;
     reason = "the stub FerroSMART answers JSON documents written inline, a test's wire seam"
 )]
 mod plain;
+#[cfg(test)]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the stub FerroSMART answers JSON documents written inline, a test's wire seam"
+)]
+mod policy;
 #[cfg(test)]
 mod privacy;
 #[cfg(test)]
