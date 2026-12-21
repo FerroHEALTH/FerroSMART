@@ -15,5 +15,6 @@ pub mod launches;
 pub mod manage;
 pub mod overview;
 pub mod picker;
+pub mod policy;
 pub mod preferences;
 pub mod registration;

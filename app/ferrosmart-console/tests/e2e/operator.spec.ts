@@ -151,6 +151,30 @@ test('the EHR launches', async ({ page }) => {
     await capture(page, 'launches');
 });
 
+test('the scopes, a scope and the consent wording', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/scopes');
+    await expect(page.getByRole('heading', { level: 1, name: 'Scopes' })).toBeVisible();
+    await expect(page.getByText('Measurements and test results').filter({ visible: true }).first()).toBeVisible();
+    await capture(page, 'scopes');
+    await page.getByRole('button', { name: 'user/Observation.rs' }).click();
+    await expect(page.getByRole('dialog').getByText('Apps that may ask for it')).toBeVisible();
+    await capture(page, 'scope');
+    await page.keyboard.press('Escape');
+    await page.getByRole('link', { name: 'Preview consent wording' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Consent wording' })).toBeVisible();
+    await expect(page.getByText('Allow Ward Board to use your data?')).toBeVisible();
+    await capture(page, 'scope-preview');
+});
+
+test('the roles', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/roles');
+    await expect(page.getByRole('heading', { level: 1, name: 'Roles' })).toBeVisible();
+    await expect(page.getByText('realm_access.roles')).toBeVisible();
+    await capture(page, 'roles');
+});
+
 test('an audit event', async ({ page }) => {
     await signIn(page);
     await page.goto('/audit/5518');
