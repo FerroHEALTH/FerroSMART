@@ -12,6 +12,37 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-21
+
+### Added
+
+- The console's EHR launches page, under Apps: the launches EHRs
+  registered, each use and each refusal, read from the audit trail's
+  launch records with the EHR, the app and the resource server each names,
+  filtered by days and outcome. The admin audit read takes a
+  comma-separated list of events, and each record it lists carries the
+  details FerroSMART wrote into it (#1297).
+- The admin API lists what FerroSMART holds across every person, a page
+  at a time: `GET /admin/people`, `/admin/grants`, `/admin/access-tokens`,
+  `/admin/refresh-tokens` and `/admin/sessions`, never a token, a hash or
+  the provider's own subject for a person (#1387).
+
+### Changed
+
+- The console takes `@ferrohealth/ui` 0.26.0: on a phone the audit trail,
+  an app's Grants and Activity views and the EHR launches write their
+  secondary columns under each row's first cell or leave them out, so the
+  tables no longer scroll sideways (#1388).
+- The console takes `@ferrohealth/ui` 0.27.0: on a phone the primary
+  action bar of a page lies after its last card, and a long word in a page
+  title wraps inside the screen (#1391).
+
+### Fixed
+
+- On a phone the Apps list writes each app's kind and status under its
+  name and leaves out who registered it and its live grants, so the table
+  no longer scrolls sideways (#1396).
+
 ## [0.17.0] - 2026-12-21
 
 The operator console completes the Apps pages: an app's keys, grants and
@@ -1713,7 +1744,8 @@ Shipped with functional changes because: the `url` fix is a lockfile move on `ma
   read its token response (SMART App Launch 2.2.0, Considerations for CORS
   support). Every other origin gets no CORS header (#560).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.17.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.18.0...HEAD
+[0.18.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.17.0...ferrosmart-v0.18.0
 [0.17.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.16.0...ferrosmart-v0.17.0
 [0.16.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.15.0...ferrosmart-v0.16.0
 [0.15.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.14.2...ferrosmart-v0.15.0
