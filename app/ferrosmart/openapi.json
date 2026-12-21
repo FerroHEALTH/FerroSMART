@@ -1750,6 +1750,362 @@
         }
       }
     },
+    "/admin/people": {
+      "get": {
+        "operationId": "listPeople",
+        "summary": "Each person FerroSMART knows by their subject, the one an app was last authorized for first.",
+        "description": "Paged by `_offset` with how many match. No token, hash or claim beyond subjects, client ids, grant ids and `jti`s is answered.",
+        "parameters": [
+          {
+            "name": "_count",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            },
+            "description": "The most people the page holds."
+          },
+          {
+            "name": "_offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000,
+              "default": 0
+            },
+            "description": "How many people the page skips."
+          }
+        ],
+        "security": [
+          {
+            "admin": [
+              "system/admin"
+            ]
+          },
+          {
+            "operator": [
+              "user/admin"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page and how many people there are.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeoplePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A parameter is named twice, unknown, or out of its range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/admin/grants": {
+      "get": {
+        "operationId": "listGrants",
+        "summary": "Every grant that holds live access, newest first.",
+        "description": "Paged by `_offset` with how many match. No token, hash or claim beyond subjects, client ids, grant ids and `jti`s is answered.",
+        "parameters": [
+          {
+            "name": "_count",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            },
+            "description": "The most grants the page holds."
+          },
+          {
+            "name": "_offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000,
+              "default": 0
+            },
+            "description": "How many grants the page skips."
+          }
+        ],
+        "security": [
+          {
+            "admin": [
+              "system/admin"
+            ]
+          },
+          {
+            "operator": [
+              "user/admin"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page and how many grants there are.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrantsPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A parameter is named twice, unknown, or out of its range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/admin/access-tokens": {
+      "get": {
+        "operationId": "listAccessTokens",
+        "summary": "Every live access token by its jti, newest first.",
+        "description": "Paged by `_offset` with how many match. No token, hash or claim beyond subjects, client ids, grant ids and `jti`s is answered.",
+        "parameters": [
+          {
+            "name": "_count",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            },
+            "description": "The most tokens the page holds."
+          },
+          {
+            "name": "_offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000,
+              "default": 0
+            },
+            "description": "How many tokens the page skips."
+          }
+        ],
+        "security": [
+          {
+            "admin": [
+              "system/admin"
+            ]
+          },
+          {
+            "operator": [
+              "user/admin"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page and how many tokens there are.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessTokensPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A parameter is named twice, unknown, or out of its range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/admin/refresh-tokens": {
+      "get": {
+        "operationId": "listRefreshTokens",
+        "summary": "Each grant's live refresh token chain, the grant made last first.",
+        "description": "Paged by `_offset` with how many match. No token, hash or claim beyond subjects, client ids, grant ids and `jti`s is answered.",
+        "parameters": [
+          {
+            "name": "_count",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            },
+            "description": "The most chains the page holds."
+          },
+          {
+            "name": "_offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000,
+              "default": 0
+            },
+            "description": "How many chains the page skips."
+          }
+        ],
+        "security": [
+          {
+            "admin": [
+              "system/admin"
+            ]
+          },
+          {
+            "operator": [
+              "user/admin"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page and how many chains there are.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshTokensPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A parameter is named twice, unknown, or out of its range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/admin/sessions": {
+      "get": {
+        "operationId": "listUpstreamSessions",
+        "summary": "Each login session at an upstream provider, the one seen last first.",
+        "description": "Paged by `_offset` with how many match. No token, hash or claim beyond subjects, client ids, grant ids and `jti`s is answered.",
+        "parameters": [
+          {
+            "name": "_count",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            },
+            "description": "The most sessions the page holds."
+          },
+          {
+            "name": "_offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000,
+              "default": 0
+            },
+            "description": "How many sessions the page skips."
+          }
+        ],
+        "security": [
+          {
+            "admin": [
+              "system/admin"
+            ]
+          },
+          {
+            "operator": [
+              "user/admin"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page and how many sessions there are.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamSessionsPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A parameter is named twice, unknown, or out of its range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+
     "/admin/audit": {
       "get": {
         "operationId": "listAuditRecords",
@@ -4201,6 +4557,323 @@
           }
         }
       },
+      "PeoplePage": {
+        "type": "object",
+        "required": [
+          "total",
+          "people"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many there are."
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Person"
+            }
+          }
+        }
+      },
+      "Person": {
+        "type": "object",
+        "required": [
+          "sub",
+          "roles",
+          "grants",
+          "consents"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "sub": {
+            "type": "string",
+            "description": "The person's FerroSMART subject."
+          },
+          "upstream": {
+            "type": "string",
+            "description": "The provider of their newest grant's login, by its configured name."
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The roles of their newest grant."
+          },
+          "acr": {
+            "type": "string",
+            "enum": [
+              "low",
+              "substantial",
+              "high"
+            ],
+            "description": "The login level."
+          },
+          "grants": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "consents": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "authorized_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "GrantsPage": {
+        "type": "object",
+        "required": [
+          "total",
+          "grants"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many there are."
+          },
+          "grants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GrantRow"
+            }
+          }
+        }
+      },
+      "GrantRow": {
+        "type": "object",
+        "required": [
+          "grant_id",
+          "sub",
+          "client_id",
+          "scope",
+          "dpop",
+          "issued_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "grant_id": {
+            "type": "string"
+          },
+          "sub": {
+            "type": "string"
+          },
+          "client_id": {
+            "type": "string"
+          },
+          "client_name": {
+            "type": "string"
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "online",
+              "offline"
+            ]
+          },
+          "scope": {
+            "type": "string"
+          },
+          "dpop": {
+            "type": "boolean",
+            "description": "Whether its tokens are bound to a DPoP key."
+          },
+          "issued_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AccessTokensPage": {
+        "type": "object",
+        "required": [
+          "total",
+          "tokens"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many there are."
+          },
+          "tokens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessTokenRow"
+            }
+          }
+        }
+      },
+      "AccessTokenRow": {
+        "type": "object",
+        "required": [
+          "jti",
+          "sub",
+          "client_id",
+          "issued_at",
+          "expires_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "jti": {
+            "type": "string"
+          },
+          "sub": {
+            "type": "string"
+          },
+          "client_id": {
+            "type": "string"
+          },
+          "client_name": {
+            "type": "string"
+          },
+          "grant_id": {
+            "type": "string"
+          },
+          "issued_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RefreshTokensPage": {
+        "type": "object",
+        "required": [
+          "total",
+          "chains"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many there are."
+          },
+          "chains": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RefreshChain"
+            }
+          }
+        }
+      },
+      "RefreshChain": {
+        "type": "object",
+        "required": [
+          "grant_id",
+          "sub",
+          "client_id",
+          "expires_at",
+          "uses"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "grant_id": {
+            "type": "string"
+          },
+          "sub": {
+            "type": "string"
+          },
+          "client_id": {
+            "type": "string"
+          },
+          "client_name": {
+            "type": "string"
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "online",
+              "offline"
+            ]
+          },
+          "used_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "uses": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "UpstreamSessionsPage": {
+        "type": "object",
+        "required": [
+          "total",
+          "sessions"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many there are."
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UpstreamSession"
+            }
+          }
+        }
+      },
+      "UpstreamSession": {
+        "type": "object",
+        "required": [
+          "upstream",
+          "seen_at",
+          "grants"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "sub": {
+            "type": "string",
+            "description": "The person, by the subject of the first grant made in it."
+          },
+          "upstream": {
+            "type": "string"
+          },
+          "acr": {
+            "type": "string",
+            "enum": [
+              "low",
+              "substantial",
+              "high"
+            ],
+            "description": "The login level."
+          },
+          "seen_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ended_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "grants": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+
       "AuditEntry": {
         "type": "object",
         "required": [

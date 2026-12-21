@@ -41,5 +41,10 @@ OpenAPI document at `GET {issuer}/admin/openapi.json` describes them.
 | `POST /interaction/challenges/{challenge}/forget` | Forgets the recent patients of the person of a `manage` challenge, recorded as `recent-patients-forgotten`. | a token of `system/interaction` | `200`, `401`, `403`, `404` |
 | `POST /interaction/challenges/{challenge}/done` | Ends a `manage` challenge and its visit before they lapse. | a token of `system/interaction` | `204`, `401`, `403`, `404` |
 | `GET /admin/overview` | What the operator console's overview counts, read from the store. | a token of `system/admin`; or a token of `user/admin` | `200`, `401`, `403` |
+| `GET /admin/people` | Each person FerroSMART knows by their subject, the one an app was last authorized for first. | a token of `system/admin`; or a token of `user/admin` | `200`, `400`, `401`, `403` |
+| `GET /admin/grants` | Every grant that holds live access, newest first. | a token of `system/admin`; or a token of `user/admin` | `200`, `400`, `401`, `403` |
+| `GET /admin/access-tokens` | Every live access token by its jti, newest first. | a token of `system/admin`; or a token of `user/admin` | `200`, `400`, `401`, `403` |
+| `GET /admin/refresh-tokens` | Each grant's live refresh token chain, the grant made last first. | a token of `system/admin`; or a token of `user/admin` | `200`, `400`, `401`, `403` |
+| `GET /admin/sessions` | Each login session at an upstream provider, the one seen last first. | a token of `system/admin`; or a token of `user/admin` | `200`, `400`, `401`, `403` |
 | `GET /admin/audit` | FerroSMART's audit records that match, newest first, a page at a time by position. | a token of `system/admin`; or a token of `user/admin` | `200`, `400`, `401`, `403` |
 | `GET /admin/audit/{id}` | One audit record with its AuditEvent and where the feed took it. | a token of `system/admin`; or a token of `user/admin` | `200`, `401`, `403`, `404` |
