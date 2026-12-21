@@ -257,7 +257,7 @@ pub async fn secret(
     SignedIn(token): SignedIn,
     Params(client_id): Params<String>,
 ) -> Lookup<NewSecret> {
-    match admin
+    let answer = admin
         .call::<IssuedSecret>(
             &token,
             Method::POST,
@@ -265,27 +265,10 @@ pub async fn secret(
             &[],
         )
         .await
-    {
-        Ok(issued) => {
-            tracing::info!(
-                target: "ferrosmart_console::audit",
-                client_id = %client_id,
-                "an app was issued a new client secret"
-            );
-            Lookup::Found(NewSecret {
-                secret: issued.client_secret,
-            })
-        }
-        Err(AdminError::Refused { status })
-            if status == StatusCode::BAD_REQUEST || status == StatusCode::NOT_FOUND =>
-        {
-            Lookup::Unanswered(Unanswered::Refused)
-        }
-        Err(error) => {
-            tracing::warn!(kind = error.kind(), status = %error.status(), "a new client secret could not be issued");
-            Lookup::Unanswered(Unanswered::Unavailable)
-        }
-    }
+        .map(|issued| NewSecret {
+            secret: issued.client_secret,
+        });
+    changed(answer, &client_id, "secret")
 }
 
 /// `POST /apps/{client_id}/delete`: deletes the app (RFC 7592 §2.3).
@@ -298,20 +281,37 @@ pub async fn delete(
     SignedIn(token): SignedIn,
     Params(client_id): Params<String>,
 ) -> Lookup<Deleted> {
-    match admin.deprovision(&token, &client_id).await {
-        Ok(()) => {
+    let answer = admin
+        .deprovision(&token, &client_id)
+        .await
+        .map(|()| Deleted {
+            client_id: client_id.clone(),
+        });
+    changed(answer, &client_id, "delete")
+}
+
+/// The answer to the operator's `change` of the app `client_id`: what
+/// FerroSMART answered, `refused` for a `400` or a `404`, and `unavailable`
+/// for any other failure. The log line names the app and the change, never
+/// what FerroSMART answered.
+fn changed<T>(answer: Result<T, AdminError>, client_id: &str, change: &'static str) -> Lookup<T> {
+    match answer {
+        Ok(value) => {
             tracing::info!(
                 target: "ferrosmart_console::audit",
                 client_id = %client_id,
-                "an app was deleted"
+                change,
+                "an operator changed an app"
             );
-            Lookup::Found(Deleted { client_id })
+            Lookup::Found(value)
         }
-        Err(AdminError::Refused { status }) if status == StatusCode::NOT_FOUND => {
+        Err(AdminError::Refused { status })
+            if status == StatusCode::BAD_REQUEST || status == StatusCode::NOT_FOUND =>
+        {
             Lookup::Unanswered(Unanswered::Refused)
         }
         Err(error) => {
-            tracing::warn!(kind = error.kind(), status = %error.status(), "an app could not be deleted");
+            tracing::warn!(kind = error.kind(), status = %error.status(), change, "an app could not be changed");
             Lookup::Unanswered(Unanswered::Unavailable)
         }
     }
