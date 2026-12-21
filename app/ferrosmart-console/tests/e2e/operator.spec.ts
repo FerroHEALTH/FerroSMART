@@ -205,7 +205,9 @@ test('the roles', async ({ page }) => {
     await signIn(page);
     await page.goto('/roles');
     await expect(page.getByRole('heading', { level: 1, name: 'Roles' })).toBeVisible();
-    await expect(page.getByText('realm_access.roles')).toBeVisible();
+    await expect(
+        page.getByRole('main').getByText('realm_access.roles').filter({ visible: true }).first(),
+    ).toBeVisible();
     await capture(page, 'roles');
 });
 
