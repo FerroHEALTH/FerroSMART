@@ -78,7 +78,7 @@ jobs:
           persist-credentials: false
           # The crate version guard compares the pull request's base and head.
           fetch-depth: 0
-      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
           tool: zizmor@1.33.1,shellcheck@0.12.0
       - name: zizmor audits .github
@@ -330,7 +330,7 @@ jobs:
           components: rustfmt,clippy
           target: wasm32-unknown-unknown
           cache-save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
           tool: cargo-deny@0.22.3
           # The newest cargo-deny the pinned action's manifest lists, installed
@@ -434,7 +434,7 @@ jobs:
       - uses: ./.github/actions/setup-rust
         with:
           cache-save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
           tool: cargo-nextest
       # The Brands Bundle case reads the FHIR packages the SMART package
@@ -719,7 +719,7 @@ jobs:
       - uses: ./.github/actions/setup-rust
         with:
           cache-save-if: false
-      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
           tool: cargo-nextest
       - name: Read the pinned FHIR packages
@@ -753,7 +753,7 @@ jobs:
       - id: pin
         name: Read the cargo-semver-checks pin
         run: echo "version=$(bash scripts/checks/semver.sh --pin)" >> "$GITHUB_OUTPUT"
-      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
           tool: cargo-semver-checks@${{ steps.pin.outputs.version }}
       - run: bash scripts/checks/semver.sh --changed HEAD^1
