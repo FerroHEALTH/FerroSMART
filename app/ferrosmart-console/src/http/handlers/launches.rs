@@ -65,8 +65,9 @@ pub struct Launches {
 ///
 /// # Errors
 /// Fails with `400` for a filter the page does not have, `422` for a day,
-/// a page or a size it does not offer or an event that is no launch event, with FerroSMART's `401` or `403`, and `503` when the
-/// trail cannot be read.
+/// a page or a size it does not offer or an event that is no launch event,
+/// with FerroSMART's `401` or `403`, and `503` when the trail cannot be
+/// read.
 pub async fn index(
     admin: Inject<Admin>,
     site: Inject<Site>,
