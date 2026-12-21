@@ -75,7 +75,7 @@ export default function KeysIndex({ rotation, keys }: Readonly<{ rotation: Rotat
                             <CardDescription>{k.timelineLine}</CardDescription>
                         </CardHeader>
                         <CardContent>
-                            <KeyTimeline keys={keys} now={now} />
+                            <KeyTimeline keys={keys} rotation={rotation} now={now} />
                         </CardContent>
                     </Card>
                     <Card>

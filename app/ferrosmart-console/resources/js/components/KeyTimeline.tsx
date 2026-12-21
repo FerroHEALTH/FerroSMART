@@ -4,24 +4,40 @@
 import { useFormat } from '@ferrohealth/ui';
 
 import { useConsoleMessages } from '@/lang';
-import type { KeyShown } from '@/types/trust';
+import type { KeyShown, Rotation } from '@/types/trust';
 
-/** One stretch of a key's life on the timeline. */
-type Stretch = { phase: 'published' | 'signing' | 'retiring'; from: number; to: number };
+/** One stretch of a key's life on the timeline; `to` is null while the stretch has no planned end. */
+type Stretch = { phase: 'published' | 'signing' | 'retiring'; from: number; to: number | null };
 
-/** The stretches of `key`, each ending where the next begins and the last at its known end or `now`. */
-function stretches(key: KeyShown, now: number): Stretch[] {
+/**
+ * The stretches of `key` by the rotation plan: a next key signs from its hand-over for one period,
+ * and an active key retires at its hand-over for the retirement. A key with no next key signs on.
+ */
+function stretches(key: KeyShown, rotation: Rotation, now: number): Stretch[] {
     const at = (iso: string | null) => (iso ? Date.parse(iso) : null);
+    const period = rotation.period * 1000;
+    const retirement = rotation.retirement * 1000;
     const published = at(key.publishedAt) ?? now;
-    const active = at(key.activeAt);
-    const retiring = at(key.retiringAt);
-    const end = at(key.retiresAt) ?? at(key.signsUntil) ?? now;
-    const signsFrom = at(key.signsFrom);
-    const out: Stretch[] = [];
-    out.push({ phase: 'published', from: published, to: active ?? signsFrom ?? end });
-    if (active !== null) out.push({ phase: 'signing', from: active, to: retiring ?? at(key.signsUntil) ?? now });
-    if (retiring !== null) out.push({ phase: 'retiring', from: retiring, to: end });
-    return out.filter((stretch) => stretch.to > stretch.from);
+    if (key.state === 'next') {
+        const from = at(key.signsFrom);
+        if (from === null) return [{ phase: 'published', from: published, to: null }];
+        return [
+            { phase: 'published', from: published, to: from },
+            { phase: 'signing', from, to: from + period },
+        ];
+    }
+    if (key.state === 'retiring') {
+        const retiring = at(key.retiringAt) ?? now;
+        return [{ phase: 'retiring', from: retiring, to: at(key.retiresAt) ?? retiring + retirement }];
+    }
+    const active = at(key.activeAt) ?? published;
+    const until = at(key.signsUntil);
+    const out: Stretch[] = [
+        { phase: 'published', from: published, to: active },
+        { phase: 'signing', from: active, to: until },
+    ];
+    if (until !== null) out.push({ phase: 'retiring', from: until, to: until + retirement });
+    return out;
 }
 
 const tone: Record<Stretch['phase'], string> = {
@@ -31,21 +47,27 @@ const tone: Record<Stretch['phase'], string> = {
 };
 
 /** The keys over time: when each is published, signs and retires, with a text line for each stretch. */
-export function KeyTimeline({ keys, now }: Readonly<{ keys: KeyShown[]; now: string }>) {
+export function KeyTimeline({ keys, rotation, now }: Readonly<{ keys: KeyShown[]; rotation: Rotation; now: string }>) {
     const k = useConsoleMessages().keys;
     const { date } = useFormat();
     const today = Date.parse(now);
-    const rows = keys.map((key) => ({ key, stretches: stretches(key, today) }));
+    const rows = keys.map((key) => ({ key, stretches: stretches(key, rotation, today) }));
     const all = rows.flatMap((row) => row.stretches);
     if (all.length === 0) return null;
     const start = Math.min(...all.map((stretch) => stretch.from), today);
-    const end = Math.max(...all.map((stretch) => stretch.to), today);
+    const end = Math.max(...all.map((stretch) => stretch.to ?? stretch.from), today);
     const width = Math.max(end - start, 1);
     const left = (at: number) => `${((at - start) / width) * 100}%`;
     const phases: Record<Stretch['phase'], string> = {
         published: k.published,
         signing: k.signing,
         retiring: k.retiring,
+    };
+    const spoken = (part: Stretch) => {
+        const from = date(new Date(part.from).toISOString());
+        return part.to === null
+            ? k.spanOn(phases[part.phase], from)
+            : k.span(phases[part.phase], from, date(new Date(part.to).toISOString()));
     };
     return (
         <div className="grid gap-3">
@@ -70,7 +92,7 @@ export function KeyTimeline({ keys, now }: Readonly<{ keys: KeyShown[]; now: str
                                     className={`absolute inset-y-0 rounded-sm ${tone[part.phase]}`}
                                     style={{
                                         left: left(part.from),
-                                        width: `calc(${left(part.to)} - ${left(part.from)})`,
+                                        width: `calc(${left(part.to ?? end)} - ${left(part.from)})`,
                                     }}
                                 />
                             ))}
@@ -80,17 +102,7 @@ export function KeyTimeline({ keys, now }: Readonly<{ keys: KeyShown[]; now: str
                                 aria-hidden="true"
                             />
                         </span>
-                        <span className="sr-only">
-                            {parts
-                                .map((part) =>
-                                    k.span(
-                                        phases[part.phase],
-                                        date(new Date(part.from).toISOString()),
-                                        date(new Date(part.to).toISOString()),
-                                    ),
-                                )
-                                .join('; ')}
-                        </span>
+                        <span className="sr-only">{parts.map(spoken).join('; ')}</span>
                     </li>
                 ))}
             </ul>

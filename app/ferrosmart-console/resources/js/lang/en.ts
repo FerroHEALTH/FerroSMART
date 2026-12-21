@@ -909,6 +909,7 @@ export const en = {
         until: 'Until',
         states: { active: 'Active', next: 'Next', retiring: 'Retiring' } as Record<string, string>,
         span: (key: string, from: string, to: string) => `${key}: from ${from} to ${to}`,
+        spanOn: (key: string, from: string) => `${key}: from ${from}, with no planned end`,
         none: 'No signing key is published',
     },
     key: {

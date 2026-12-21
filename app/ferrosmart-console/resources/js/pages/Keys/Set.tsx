@@ -119,7 +119,9 @@ export default function KeySet({
                     </Table>
                 </CardContent>
             </Card>
-            <JsonBlock label={s.served} text={json} maxHeight="28rem" />
+            <div className="[contain:inline-size]">
+                <JsonBlock label={s.served} text={json} maxHeight="28rem" />
+            </div>
         </>
     );
 }

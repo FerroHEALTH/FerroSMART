@@ -915,6 +915,7 @@ export const nl: ConsoleMessages = {
         until: 'Tot',
         states: { active: 'Actief', next: 'Volgende', retiring: 'Vervalt' } as Record<string, string>,
         span: (key: string, from: string, to: string) => `${key}: van ${from} tot ${to}`,
+        spanOn: (key: string, from: string) => `${key}: vanaf ${from}, zonder gepland einde`,
         none: 'Er is geen ondertekeningssleutel gepubliceerd',
     },
     key: {
