@@ -12,6 +12,27 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-21
+
+### Added
+
+- The console shows each identity provider with its documents read now,
+  its apps and the claims it carries roles in, and each signing key with
+  when it was published, signs and hands over, beside the public key set
+  as FerroSMART serves it (#1300).
+- `GET /admin/keys` says when each key was published, began and stopped
+  signing, when the active key hands over to the next and when a retiring
+  key stops being published, beside the rotation period (#1300).
+- The console's Settings page shows the settings FerroSMART runs on: its
+  login floor, token lifetimes, registration, consent words, sign-in pages
+  and audit feed, each with where its value came from. `GET
+  /admin/settings` answers them, with no secret (#1302).
+
+### Changed
+
+- The console takes `@ferrohealth/ui` 0.29.0: its plain tables fit a
+  phone, writing their secondary columns under each row's first cell (#1300).
+
 ## [0.19.0] - 2026-12-21
 
 ### Added
@@ -1772,7 +1793,8 @@ Shipped with functional changes because: the `url` fix is a lockfile move on `ma
   read its token response (SMART App Launch 2.2.0, Considerations for CORS
   support). Every other origin gets no CORS header (#560).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.19.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.20.0...HEAD
+[0.20.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.19.0...ferrosmart-v0.20.0
 [0.19.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.18.0...ferrosmart-v0.19.0
 [0.18.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.17.0...ferrosmart-v0.18.0
 [0.17.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.16.0...ferrosmart-v0.17.0
