@@ -27,7 +27,7 @@ use crate::store::admin::{Listed, Registered};
 /// A client as an administrator sends it: a JSON object alone, never the
 /// positional array serde would also read a struct from.
 ///
-/// `POST /admin/clients` and `PUT /admin/clients/{client_id}` take it, and
+/// `POST /register` and `PUT /register/{client_id}` take it, and
 /// `ferrosmart client apply` reads it from a file.
 #[derive(Debug, Clone, Default)]
 pub struct ClientDocument(Fields);

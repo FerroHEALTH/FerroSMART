@@ -590,6 +590,34 @@ function operator(
         else json(response, 404, { error: 'not_found' });
         return true;
     }
+    if (first === 'register' && (request.method === 'POST' || request.method === 'PUT')) {
+        let text = '';
+        request.on('data', (chunk: Buffer) => (text += chunk.toString()));
+        request.on('end', () => {
+            const document = JSON.parse(text) as {
+                client_id?: string;
+                redirect_uris?: string[];
+                token_endpoint_auth_method?: string;
+            };
+            if (request.headers.authorization !== `Bearer ${OPERATOR}`) {
+                json(response, 401, { error: 'invalid_token' });
+            } else if ((document.redirect_uris ?? []).some((uri) => uri.startsWith('http:'))) {
+                json(response, 400, {
+                    error: 'invalid_redirect_uri',
+                    error_description: 'a redirect URI uses http, which only a loopback address may',
+                });
+            } else {
+                json(response, request.method === 'POST' ? 201 : 200, {
+                    ...document,
+                    client_id: second ?? document.client_id ?? 'synthetic-new-app',
+                    ...(document.token_endpoint_auth_method === 'client_secret_basic'
+                        ? { client_secret: 'synthetic-registered-secret', client_secret_expires_at: 0 }
+                        : {}),
+                });
+            }
+        });
+        return true;
+    }
     if (request.method === 'GET' && first === 'admin' && second === 'audit' && third) {
         const record = request.headers.authorization === `Bearer ${OPERATOR}` ? auditRecord(third) : null;
         if (record) json(response, 200, record);

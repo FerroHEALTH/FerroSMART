@@ -47,6 +47,27 @@ pub enum RegisteredBy {
     Itself,
 }
 
+/// The addresses a registration names, read as `GET /admin/clients` writes
+/// them and shown under the pages' own names.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all(serialize = "camelCase"))]
+pub struct Addresses {
+    /// Its redirect URIs.
+    pub redirect_uris: Vec<String>,
+    /// Its launch URL.
+    pub launch_uri: Option<String>,
+    /// The URIs a sign-out may send the browser back to.
+    pub post_logout_redirect_uris: Vec<String>,
+    /// Its logo.
+    pub logo_uri: Option<String>,
+    /// Its privacy policy.
+    pub policy_uri: Option<String>,
+    /// Its terms of service.
+    pub tos_uri: Option<String>,
+    /// The resource servers its tokens may name.
+    pub resources: Vec<String>,
+}
+
 /// One client of the registry as written, with what the pages read of it.
 #[expect(
     clippy::struct_excessive_bools,
@@ -64,12 +85,9 @@ pub struct Listed {
     pub jwks_uri: Option<String>,
     /// Its JWK Set by value.
     pub jwks: Option<Value>,
-    /// Its redirect URIs.
-    pub redirect_uris: Vec<String>,
-    /// Its launch URL.
-    pub launch_uri: Option<String>,
-    /// The resource servers its tokens may name.
-    pub resources: Vec<String>,
+    /// The addresses its registration names.
+    #[serde(flatten)]
+    pub addresses: Addresses,
     /// The providers its people log in at, every one when empty.
     pub upstreams: Vec<String>,
     /// Its scope ceiling, space-separated.
@@ -220,16 +238,15 @@ pub struct AppShown {
     pub grant_types: Vec<String>,
     /// Where its public keys are.
     pub key_set: KeySet,
-    /// Its redirect URIs.
-    pub redirect_uris: Vec<String>,
-    /// Its launch URL.
-    pub launch_uri: Option<String>,
-    /// The resource servers its tokens may name.
-    pub resources: Vec<String>,
+    /// The addresses its registration names.
+    #[serde(flatten)]
+    pub addresses: Addresses,
     /// The providers its people log in at, every one when empty.
     pub upstreams: Vec<String>,
     /// Its scope ceiling.
     pub scopes: Vec<String>,
+    /// Whether the app is the controller's own.
+    pub first_party: bool,
     /// Whether it starts an authorization request only by pushing it.
     pub pushed: bool,
     /// Whether its tokens are bound to a `DPoP` key.
@@ -273,9 +290,7 @@ impl AppShown {
             auth_method: client.token_endpoint_auth_method,
             grant_types: client.grant_types,
             key_set,
-            redirect_uris: client.redirect_uris,
-            launch_uri: client.launch_uri,
-            resources: client.resources,
+            addresses: client.addresses,
             upstreams: client.upstreams,
             scopes: client
                 .scope
@@ -283,6 +298,7 @@ impl AppShown {
                 .filter(|scope| !scope.is_empty())
                 .map(str::to_owned)
                 .collect(),
+            first_party: client.first_party,
             pushed: client.require_pushed_authorization_requests,
             dpop: client.dpop_bound_access_tokens,
             mtls: client.tls_client_certificate_bound_access_tokens,
@@ -330,9 +346,15 @@ mod tests {
             token_endpoint_auth_method: String::from(method),
             jwks_uri: None,
             jwks: None,
-            redirect_uris: Vec::new(),
-            launch_uri: None,
-            resources: Vec::new(),
+            addresses: Addresses {
+                redirect_uris: Vec::new(),
+                launch_uri: None,
+                post_logout_redirect_uris: Vec::new(),
+                logo_uri: None,
+                policy_uri: None,
+                tos_uri: None,
+                resources: Vec::new(),
+            },
             upstreams: Vec::new(),
             scope: String::from(scope),
             grant_types: grants.iter().map(|grant| String::from(*grant)).collect(),

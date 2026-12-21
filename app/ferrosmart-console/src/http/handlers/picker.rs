@@ -114,18 +114,22 @@ struct Problem {
     error: Unanswered,
 }
 
+impl IntoResponse for Unanswered {
+    fn into_response(self) -> Response {
+        let status = match self {
+            Self::Refused => StatusCode::BAD_REQUEST,
+            Self::Ended => StatusCode::NOT_FOUND,
+            Self::Unavailable => StatusCode::BAD_GATEWAY,
+        };
+        (status, Json(Problem { error: self })).into_response()
+    }
+}
+
 impl<T: Serialize> IntoResponse for Lookup<T> {
     fn into_response(self) -> Response {
         match self {
             Self::Found(found) => Json(found).into_response(),
-            Self::Unanswered(why) => {
-                let status = match why {
-                    Unanswered::Refused => StatusCode::BAD_REQUEST,
-                    Unanswered::Ended => StatusCode::NOT_FOUND,
-                    Unanswered::Unavailable => StatusCode::BAD_GATEWAY,
-                };
-                (status, Json(Problem { error: why })).into_response()
-            }
+            Self::Unanswered(why) => why.into_response(),
         }
     }
 }

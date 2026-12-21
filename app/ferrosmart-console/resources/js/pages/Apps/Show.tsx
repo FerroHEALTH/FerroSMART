@@ -8,28 +8,29 @@ import {
     CardHeader,
     CardTitle,
     ConfirmDialog,
-    CopyButton,
     DefinitionList,
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
     PageHeader,
     PageTabs,
+    Sheet,
+    SheetContent,
+    SheetDescription,
+    SheetHeader,
+    SheetTitle,
     StatusBadge,
     toast,
     useFormat,
     type Definition,
     type MenuAction,
 } from '@ferrohealth/ui';
-import { Head, router, setLayoutProps } from '@inertiajs/react';
+import { Head, router, setLayoutProps, usePage } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
 
+import { AppForm } from '@/components/AppForm';
+import { RedirectsView, ScopesView } from '@/components/AppViews';
+import { SecretShown } from '@/components/SecretShown';
 import { useConsoleMessages } from '@/lang';
 import { lookup } from '@/lib/lookup';
-import type { AppShown } from '@/types/apps';
+import type { AppShown, Provider, Saved } from '@/types/apps';
 
 /** A value drawn in monospace, as an address or an id is. */
 function Mono({ children }: Readonly<{ children: ReactNode }>) {
@@ -94,38 +95,60 @@ function useFacts(app: AppShown): Definition[] {
     ];
 }
 
-/** The new secret, shown once in a dialog with its copy button. */
-function SecretShown({ secret, onDone }: Readonly<{ secret: string | null; onDone: () => void }>) {
+/** The views of an app's page, chosen by the address's `view`. */
+type View = 'overview' | 'redirects' | 'scopes';
+
+/** The view the address `url` names; the Overview when it names none. */
+function viewOf(url: string): View {
+    const view = new URLSearchParams(url.split('?')[1] ?? '').get('view');
+    return view === 'redirects' || view === 'scopes' ? view : 'overview';
+}
+
+/** The Overview: the registration's facts beside its scope ceiling. */
+function Overview({ app }: Readonly<{ app: AppShown }>) {
     const p = useConsoleMessages().app;
+    const facts = useFacts(app);
     return (
-        <Dialog open={secret !== null} onOpenChange={(open) => (open ? undefined : onDone())}>
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle>{p.secretShown}</DialogTitle>
-                    <DialogDescription>{p.secretShownLine}</DialogDescription>
-                </DialogHeader>
-                <Mono>{secret}</Mono>
-                <DialogFooter>
-                    {secret ? <CopyButton text={secret} label={p.copySecret} /> : null}
-                    <Button type="button" onClick={onDone}>
-                        {p.done}
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
+        <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
+            <Card>
+                <CardContent>
+                    <DefinitionList items={facts} />
+                </CardContent>
+            </Card>
+            <Card>
+                <CardHeader>
+                    <CardTitle>{p.scopeCeiling}</CardTitle>
+                </CardHeader>
+                <CardContent>
+                    {app.scopes.length > 0 ? (
+                        <ul className="flex flex-col gap-1">
+                            {app.scopes.map((scope) => (
+                                <li key={scope}>
+                                    <Mono>{scope}</Mono>
+                                </li>
+                            ))}
+                        </ul>
+                    ) : (
+                        <p className="text-muted-foreground">{p.noScopes}</p>
+                    )}
+                </CardContent>
+            </Card>
+        </div>
     );
 }
 
-/** One app's page: its header, its views and its Overview. */
-export default function AppShow({ app }: Readonly<{ app: AppShown }>) {
+/** One app's page: its header, its views and the sheet that edits its registration. */
+export default function AppShow({ app, providers }: Readonly<{ app: AppShown; providers: Provider[] }>) {
     const t = useConsoleMessages();
     const a = t.apps;
     const p = t.app;
+    const r = t.registration;
     const { number, moment } = useFormat();
-    const facts = useFacts(app);
+    const view = viewOf(usePage().url);
     const [asked, setAsked] = useState<'disable' | 'secret' | null>(null);
+    const [editing, setEditing] = useState(false);
     const [busy, setBusy] = useState(false);
-    const [secret, setSecret] = useState<string | null>(null);
+    const [secret, setSecret] = useState<{ secret: string; issued: 'new' | 'saved' } | null>(null);
     const here = `/apps/${encodeURIComponent(app.clientId)}`;
     setLayoutProps({ crumbs: [{ title: t.nav.apps, href: '/apps' }, { title: app.name }] });
     const change = (to: 'disable' | 'enable') => {
@@ -138,8 +161,14 @@ export default function AppShow({ app }: Readonly<{ app: AppShown }>) {
         const answer = await lookup<{ secret: string }>(`${here}/secret`, {});
         setBusy(false);
         setAsked(null);
-        if ('found' in answer) setSecret(answer.found.secret);
+        if ('found' in answer) setSecret({ secret: answer.found.secret, issued: 'new' });
         else toast.error(answer.unanswered === 'refused' ? p.secretRefused : p.secretUnavailable);
+    };
+    const saved = (answer: Saved) => {
+        setEditing(false);
+        toast.success(r.saved);
+        if (answer.secret) setSecret({ secret: answer.secret, issued: 'saved' });
+        router.reload();
     };
     const more: MenuAction[] = [
         { id: 'audit', label: p.auditTrail, href: `/audit?client=${encodeURIComponent(app.clientId)}` },
@@ -153,10 +182,24 @@ export default function AppShow({ app }: Readonly<{ app: AppShown }>) {
         p.grants(app.liveGrants, number(app.liveGrants)),
         p.consents(app.remembered, number(app.remembered)),
     ].join(' · ');
+    const tabs = [
+        { title: p.overview, href: here, isActive: view === 'overview' },
+        { title: p.redirectsView, href: `${here}?view=redirects`, isActive: view === 'redirects' },
+        { title: p.scopesView, href: `${here}?view=scopes`, isActive: view === 'scopes' },
+    ];
     return (
         <>
             <Head title={app.name} />
-            <PageHeader title={app.name} description={summary} more={more}>
+            <PageHeader
+                title={app.name}
+                description={summary}
+                secondary={
+                    <Button type="button" variant="outline" onClick={() => setEditing(true)}>
+                        {p.edit}
+                    </Button>
+                }
+                more={more}
+            >
                 <span className="flex flex-wrap items-center gap-2">
                     {app.disabledAt === null ? (
                         <StatusBadge tone="ok">{a.enabled}</StatusBadge>
@@ -165,32 +208,26 @@ export default function AppShow({ app }: Readonly<{ app: AppShown }>) {
                     )}
                 </span>
             </PageHeader>
-            <PageTabs label={p.views} tabs={[{ title: p.overview, href: here, isActive: true }]} />
-            <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
-                <Card>
-                    <CardContent>
-                        <DefinitionList items={facts} />
-                    </CardContent>
-                </Card>
-                <Card>
-                    <CardHeader>
-                        <CardTitle>{p.scopeCeiling}</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        {app.scopes.length > 0 ? (
-                            <ul className="flex flex-col gap-1">
-                                {app.scopes.map((scope) => (
-                                    <li key={scope}>
-                                        <Mono>{scope}</Mono>
-                                    </li>
-                                ))}
-                            </ul>
-                        ) : (
-                            <p className="text-muted-foreground">{p.noScopes}</p>
-                        )}
-                    </CardContent>
-                </Card>
-            </div>
+            <PageTabs label={p.views} tabs={tabs} />
+            {view === 'redirects' ? <RedirectsView app={app} /> : null}
+            {view === 'scopes' ? <ScopesView app={app} /> : null}
+            {view === 'overview' ? <Overview app={app} /> : null}
+            <Sheet open={editing} onOpenChange={setEditing}>
+                <SheetContent size="lg" className="overflow-y-auto">
+                    <SheetHeader>
+                        <SheetTitle>{r.editTitle(app.name)}</SheetTitle>
+                        <SheetDescription>{r.editLine}</SheetDescription>
+                    </SheetHeader>
+                    <div className="px-4 pb-4">
+                        <AppForm
+                            form={{ registers: false, app }}
+                            providers={providers}
+                            onSaved={saved}
+                            onCancel={() => setEditing(false)}
+                        />
+                    </div>
+                </SheetContent>
+            </Sheet>
             <ConfirmDialog
                 open={asked === 'disable'}
                 onOpenChange={(open) => setAsked(open ? 'disable' : null)}
@@ -210,7 +247,12 @@ export default function AppShow({ app }: Readonly<{ app: AppShown }>) {
                 onConfirm={() => void issue()}
                 processing={busy}
             />
-            <SecretShown secret={secret} onDone={() => setSecret(null)} />
+            <SecretShown
+                secret={secret?.secret ?? null}
+                title={secret?.issued === 'saved' ? r.secretShown : p.secretShown}
+                line={secret?.issued === 'saved' ? r.secretShownLine : p.secretShownLine}
+                onDone={() => setSecret(null)}
+            />
         </>
     );
 }

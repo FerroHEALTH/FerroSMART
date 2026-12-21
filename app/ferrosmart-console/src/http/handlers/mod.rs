@@ -15,3 +15,4 @@ pub mod manage;
 pub mod overview;
 pub mod picker;
 pub mod preferences;
+pub mod registration;

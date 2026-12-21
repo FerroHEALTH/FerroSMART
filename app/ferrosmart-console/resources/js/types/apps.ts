@@ -40,9 +40,14 @@ export type AppShown = {
     keySet: KeySet;
     redirectUris: string[];
     launchUri: string | null;
+    postLogoutRedirectUris: string[];
+    logoUri: string | null;
+    policyUri: string | null;
+    tosUri: string | null;
     resources: string[];
     upstreams: string[];
     scopes: string[];
+    firstParty: boolean;
     pushed: boolean;
     dpop: boolean;
     mtls: boolean;
@@ -50,3 +55,21 @@ export type AppShown = {
     registeredAt: string;
     changedAt: string;
 };
+
+/** What the operator registers (`views::registration::Shape`). */
+export type RegistrationShape = 'confidential' | 'public' | 'backendService' | 'ehrLauncher';
+
+/** How a confidential app authenticates (`views::registration::Authentication`). */
+export type RegistrationAuthentication = 'private_key_jwt' | 'client_secret_basic';
+
+/** A provider the form offers (`views::registration::Provider`). */
+export type Provider = { name: string; label: string };
+
+/** The form field a refusal names (`views::registration::Field`). */
+export type RefusedField = 'clientId' | 'redirectUris' | 'launchUri';
+
+/** A refusal as the form shows it (`views::registration::Problem`). */
+export type Problem = { error: string; description: string | null; field: RefusedField | null };
+
+/** A saved registration (`views::registration::Saved`). */
+export type Saved = { clientId: string; secret: string | null };

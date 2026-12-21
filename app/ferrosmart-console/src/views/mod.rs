@@ -15,6 +15,7 @@ pub mod manage;
 pub mod operator;
 pub mod overview;
 pub mod picker;
+pub mod registration;
 
 use serde::Serialize;
 use url::Url;

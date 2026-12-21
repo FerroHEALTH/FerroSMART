@@ -50,6 +50,56 @@ test('a new client secret is shown once', async ({ page }) => {
     await expect(page.getByText('synthetic-new-secret')).toHaveCount(0);
 });
 
+test('register an app', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/apps');
+    await page.getByRole('link', { name: 'Register app' }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Register app' })).toBeVisible();
+    await capture(page, 'app-register');
+    await page.getByLabel('Name', { exact: true }).fill('Synthetic Board');
+    await page.getByLabel('Redirect addresses').fill('http://board.example.org/callback');
+    await page.getByRole('button', { name: 'Register app' }).click();
+    await expect(page.getByText('a redirect URI uses http, which only a loopback address may')).toBeVisible();
+    await page.getByLabel('Redirect addresses').fill('https://board.example.org/callback');
+    await page.getByText('Client secret (client_secret_basic)').click();
+    await page.getByRole('button', { name: 'Register app' }).click();
+    await expect(page.getByRole('dialog', { name: "The app's client secret" })).toBeVisible();
+    await expect(page.getByText('synthetic-registered-secret')).toBeVisible();
+    await page.getByRole('button', { name: 'Done' }).click();
+    await expect(page.getByText('synthetic-registered-secret')).toHaveCount(0);
+});
+
+test('a form that names no app is refused on its field', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/apps/register');
+    await page.getByLabel('Launch address').fill('not an address');
+    await page.getByRole('button', { name: 'Register app' }).click();
+    await expect(page.getByText('2 fields need a change before the app can be saved.')).toBeVisible();
+    await expect(page.getByText('Enter a name.')).toBeVisible();
+});
+
+test('edit an app', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/apps/ward-board');
+    await page.getByRole('button', { name: 'Edit registration' }).click();
+    await expect(page.getByRole('dialog', { name: 'Edit Ward Board' })).toBeVisible();
+    await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Ward Board');
+    await capture(page, 'app-edit');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByText('The registration is saved.')).toBeVisible();
+});
+
+test("an app's redirects and scopes", async ({ page }) => {
+    await signIn(page);
+    await page.goto('/apps/ward-board');
+    await page.getByRole('link', { name: 'Redirects and launch' }).click();
+    await expect(page.getByRole('cell', { name: 'https://ward-board.example.org/callback' })).toBeVisible();
+    await capture(page, 'app-redirects');
+    await page.getByRole('link', { name: 'Scopes' }).click();
+    await expect(page.getByRole('cell', { name: 'user/Observation.rs' })).toBeVisible();
+    await capture(page, 'app-scopes');
+});
+
 test('the audit trail', async ({ page }) => {
     await signIn(page);
     await page.goto('/audit');
