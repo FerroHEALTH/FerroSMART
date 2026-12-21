@@ -2,22 +2,20 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
-    AppLink,
     DataTable,
     DataTableDateRange,
     DataTableFacet,
     EmptyState,
     PageHeader,
-    StatusBadge,
     useFormat,
-    type DataTableColumn,
     type DayRange,
 } from '@ferrohealth/ui';
 import { Head, router, setLayoutProps } from '@inertiajs/react';
 import { ScrollTextIcon } from 'lucide-react';
 
+import { useTrailColumns } from '@/components/TrailColumns';
 import { useConsoleMessages } from '@/lang';
-import { eventWords, outcomeTone } from '@/lib/audit';
+import { eventWords } from '@/lib/audit';
 import type { AppChoice, AuditEntry, Filters, Trail } from '@/types/audit';
 
 /** The outcomes the Outcome filter offers. */
@@ -33,60 +31,6 @@ function query(filters: Filters): Record<string, string> {
         ...(filters.page > 1 ? { page: String(filters.page) } : {}),
         ...(filters.size === 25 ? {} : { size: String(filters.size) }),
     };
-}
-
-/** The trail's columns: time, event, who, app and outcome. */
-function useColumns(): DataTableColumn<AuditEntry>[] {
-    const a = useConsoleMessages().audit;
-    const { moment } = useFormat();
-    return [
-        {
-            id: 'time',
-            header: a.time,
-            enableSorting: false,
-            cell: ({ row }) => (
-                <AppLink
-                    href={`/audit/${row.original.id}`}
-                    className="whitespace-nowrap tabular-nums underline-offset-4 hover:underline"
-                >
-                    {moment(row.original.recordedAt)}
-                </AppLink>
-            ),
-        },
-        {
-            id: 'event',
-            header: a.event,
-            enableSorting: false,
-            cell: ({ row }) => eventWords(row.original.event, a),
-        },
-        {
-            id: 'who',
-            header: a.who,
-            enableSorting: false,
-            cell: ({ row }) =>
-                row.original.subject ? (
-                    <code className="text-xs">{row.original.subject}</code>
-                ) : (
-                    <span className="text-muted-foreground">{a.system}</span>
-                ),
-        },
-        {
-            id: 'app',
-            header: a.app,
-            enableSorting: false,
-            cell: ({ row }) => row.original.clientName ?? row.original.clientId ?? '–',
-        },
-        {
-            id: 'outcome',
-            header: a.outcome,
-            enableSorting: false,
-            cell: ({ row }) => (
-                <StatusBadge tone={outcomeTone(row.original.outcome)}>
-                    {a.outcomes[row.original.outcome] ?? row.original.outcome}
-                </StatusBadge>
-            ),
-        },
-    ];
 }
 
 /** The range and the facets above the trail. */
@@ -146,7 +90,8 @@ export default function AuditIndex({
     const t = useConsoleMessages();
     const a = t.audit;
     const { number } = useFormat();
-    const columns = useColumns();
+    const { time, event, who, app, outcome } = useTrailColumns();
+    const columns = [time, event, who, app, outcome];
     setLayoutProps({ crumbs: [{ title: t.nav.audit }] });
     const visit = (next: Partial<Filters>) => {
         router.get('/audit', query({ ...filters, ...next }), { preserveState: true });

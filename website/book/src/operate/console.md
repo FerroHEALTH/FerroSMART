@@ -94,6 +94,25 @@ Scopes lists the app's scope ceiling: the most it can get. A person's
 roles and the consent page narrow it.
 [Dark theme](../integrate/img/app-scopes-dark.png).
 
+![The Keys view of an app: each key of its key set with its key ID, type, algorithm and use, and a link that opens the key set](../integrate/img/app-keys.png)
+
+Keys lists the public keys the app signs its client assertions with, as
+FerroSMART reads its key set now, through the cache the token endpoint
+uses. An app whose key set cannot be read shows that, never an empty
+list. The view shows only for an app that registers a key set.
+[Dark theme](../integrate/img/app-keys-dark.png).
+
+![The Grants view of an app: its live grants a page at a time, each with its ID, the person's subject, its access, how many scopes it holds and since when](../integrate/img/app-grants.png)
+
+Grants lists the app's live grants, newest first, a page at a time.
+[Dark theme](../integrate/img/app-grants-dark.png).
+
+![The Activity view of an app: the audit trail's records of the app, newest first, with a link that opens the full audit trail filtered to the app](../integrate/img/app-activity.png)
+
+Activity lists the audit trail's records of the app, newest first. Open
+in audit trail shows them with the trail's filters.
+[Dark theme](../integrate/img/app-activity-dark.png).
+
 ![The form that registers an app: its kind, name, client ID and links, its addresses, its scope ceiling, resource servers and identity providers, and its security switches](../integrate/img/app-register.png)
 
 Register app, on the Apps list, opens one form for a new app. It sends

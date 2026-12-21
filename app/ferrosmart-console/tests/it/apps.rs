@@ -8,7 +8,7 @@
 
 use http::StatusCode;
 use laravel::testing::MakesHttpRequests as _;
-use wiremock::matchers::{header, method, path};
+use wiremock::matchers::{header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use crate::operator::{OPERATOR, SESSION_COOKIE, operator_console, signed_in};
@@ -339,4 +339,228 @@ async fn a_new_secret_ferrosmart_refuses_is_answered_as_refused_or_unavailable()
         answer.assert_status(answered);
         answer.assert_json_path("error", error);
     }
+}
+
+/// Mounts `ward-board`'s grants: `count` live grants, newest first, and
+/// 212 remembered consents.
+async fn mount_grants(smart: &MockServer, count: usize) {
+    let grants: Vec<serde_json::Value> = (0..count)
+        .map(|index| {
+            serde_json::json!({
+                "grant_id": format!("G-{index:04}"), "sub": format!("synthetic-subject-{index}"),
+                "client_id": "ward-board", "aud": "https://fhir.example.org",
+                "scope": "openid launch user/Observation.rs", "access": "online",
+                "issued_at": "2026-12-02T09:00:00Z",
+            })
+        })
+        .collect();
+    Mock::given(method("GET"))
+        .and(path("/admin/clients/ward-board/grants"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "client_id": "ward-board", "grants": grants, "remembered": 212,
+        })))
+        .mount(smart)
+        .await;
+}
+
+#[tokio::test]
+async fn the_keys_view_lists_each_key_ferrosmart_reads_and_never_its_material() {
+    let (console, provider) = operator_console().await;
+    let (_answers, session) = signed_in(&console, &provider, "openid user/admin").await;
+    mount_registry(&console.smart).await;
+    mount_grants(&console.smart, 0).await;
+    Mock::given(method("GET"))
+        .and(path("/admin/clients/ward-board/keys"))
+        .and(header(
+            "authorization",
+            format!("Bearer {OPERATOR}").as_str(),
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "client_id": "ward-board", "source": "jwks",
+            "keys": [{ "kid": "wb-2026-10", "kty": "EC", "alg": "ES384", "use": "sig" }],
+        })))
+        .expect(1)
+        .mount(&console.smart)
+        .await;
+    let page = console
+        .app
+        .get("/apps/ward-board?view=keys")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .component("Apps/Show")
+        .equals("keys.state", "listed")
+        .equals("keys.keys.0.kid", "wb-2026-10")
+        .equals("keys.keys.0.kty", "EC")
+        .equals("keys.keys.0.alg", "ES384")
+        .equals("keys.keys.0.use", "sig");
+    assert!(!carried(&page).contains("synthetic-x"), "no key material");
+    console.smart.verify().await;
+}
+
+#[tokio::test]
+async fn a_key_set_ferrosmart_cannot_read_is_shown_unreadable_never_empty() {
+    let (console, provider) = operator_console().await;
+    let (_answers, session) = signed_in(&console, &provider, "openid user/admin").await;
+    mount_registry(&console.smart).await;
+    mount_grants(&console.smart, 0).await;
+    Mock::given(method("GET"))
+        .and(path("/admin/clients/ward-board/keys"))
+        .respond_with(ResponseTemplate::new(502).set_body_json(serde_json::json!({
+            "error": "jwks_unavailable", "error_description": "the JWK Set URL answered 503 Service Unavailable",
+        })))
+        .mount(&console.smart)
+        .await;
+    let page = console
+        .app
+        .get("/apps/ward-board?view=keys")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .component("Apps/Show")
+        .equals("keys.state", "unreadable");
+}
+
+#[tokio::test]
+async fn a_refusal_of_the_key_set_read_draws_its_status() {
+    let (console, provider) = operator_console().await;
+    let (_answers, session) = signed_in(&console, &provider, "openid user/admin").await;
+    mount_registry(&console.smart).await;
+    mount_grants(&console.smart, 0).await;
+    Mock::given(method("GET"))
+        .and(path("/admin/clients/ward-board/keys"))
+        .respond_with(ResponseTemplate::new(403))
+        .mount(&console.smart)
+        .await;
+    let page = console
+        .app
+        .get("/apps/ward-board?view=keys")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_status(StatusCode::FORBIDDEN);
+    page.assert_inertia().component("Error");
+}
+
+#[tokio::test]
+async fn an_app_with_no_key_set_reads_no_keys() {
+    let (console, provider) = operator_console().await;
+    let (_answers, session) = signed_in(&console, &provider, "openid user/admin").await;
+    mount_registry(&console.smart).await;
+    Mock::given(method("GET"))
+        .and(path("/admin/clients/quality-batch/grants"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "client_id": "quality-batch", "grants": [], "remembered": 0,
+        })))
+        .mount(&console.smart)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/admin/clients/quality-batch/keys"))
+        .respond_with(ResponseTemplate::new(404))
+        .expect(0)
+        .mount(&console.smart)
+        .await;
+    let page = console
+        .app
+        .get("/apps/quality-batch?view=keys")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .component("Apps/Show")
+        .equals("app.keySet.at", "none")
+        .equals("keys", serde_json::Value::Null);
+    console.smart.verify().await;
+}
+
+#[tokio::test]
+async fn the_grants_view_pages_the_app_s_live_grants() {
+    let (console, provider) = operator_console().await;
+    let (_answers, session) = signed_in(&console, &provider, "openid user/admin").await;
+    mount_registry(&console.smart).await;
+    mount_grants(&console.smart, 30).await;
+    let page = console
+        .app
+        .get("/apps/ward-board?view=grants&page=2")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .component("Apps/Show")
+        .equals("grants.total", 30)
+        .equals("grants.rows.0.grantId", "G-0025")
+        .equals("grants.rows.0.subject", "synthetic-subject-25")
+        .equals("grants.rows.0.access", "online")
+        .equals("grants.rows.0.scopes", 3)
+        .equals("grants.rows.4.grantId", "G-0029")
+        .equals("paging.page", 2);
+}
+
+#[tokio::test]
+async fn a_grants_page_the_view_does_not_offer_is_refused() {
+    let (console, provider) = operator_console().await;
+    let (_answers, session) = signed_in(&console, &provider, "openid user/admin").await;
+    mount_registry(&console.smart).await;
+    mount_grants(&console.smart, 0).await;
+    let page = console
+        .app
+        .get("/apps/ward-board?view=grants&page=0")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_status(StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
+async fn the_activity_view_reads_the_trail_of_the_app_alone() {
+    let (console, provider) = operator_console().await;
+    let (_answers, session) = signed_in(&console, &provider, "openid user/admin").await;
+    mount_registry(&console.smart).await;
+    mount_grants(&console.smart, 0).await;
+    Mock::given(method("GET"))
+        .and(path("/admin/audit"))
+        .and(query_param("client", "ward-board"))
+        .and(query_param("_count", "25"))
+        .and(query_param("_offset", "0"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "total": 1,
+            "events": [{
+                "id": 5521, "recorded_at": "2026-12-02T09:00:00Z", "event": "token", "outcome": "0",
+                "subject": "synthetic-subject-sam", "client_id": "ward-board", "client_name": "Ward Board",
+            }],
+        })))
+        .expect(1)
+        .mount(&console.smart)
+        .await;
+    let page = console
+        .app
+        .get("/apps/ward-board?view=activity")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .component("Apps/Show")
+        .equals("activity.total", 1)
+        .equals("activity.rows.0.id", 5521)
+        .equals("activity.rows.0.event", "token");
+    console.smart.verify().await;
+}
+
+#[tokio::test]
+async fn a_refusal_of_the_activity_read_draws_its_status() {
+    let (console, provider) = operator_console().await;
+    let (_answers, session) = signed_in(&console, &provider, "openid user/admin").await;
+    mount_registry(&console.smart).await;
+    mount_grants(&console.smart, 0).await;
+    Mock::given(method("GET"))
+        .and(path("/admin/audit"))
+        .respond_with(ResponseTemplate::new(500))
+        .mount(&console.smart)
+        .await;
+    let page = console
+        .app
+        .get("/apps/ward-board?view=activity")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_status(StatusCode::SERVICE_UNAVAILABLE);
 }

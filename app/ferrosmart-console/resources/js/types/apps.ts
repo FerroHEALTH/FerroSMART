@@ -73,3 +73,21 @@ export type Problem = { error: string; description: string | null; field: Refuse
 
 /** A saved registration (`views::registration::Saved`). */
 export type Saved = { clientId: string; secret: string | null };
+
+/** One public key of an app, never its key material (`views::apps::PublicKey`). */
+export type PublicKey = { kid: string | null; kty: string; alg: string | null; use: string | null };
+
+/** What the Keys view shows (`views::apps::KeysShown`). */
+export type KeysShown = { state: 'listed'; keys: PublicKey[] } | { state: 'unreadable' };
+
+/** One row of the Grants view (`views::apps::GrantRow`). */
+export type GrantRow = {
+    grantId: string;
+    subject: string;
+    access: 'offline' | 'online' | null;
+    scopes: number;
+    since: string;
+};
+
+/** A page of the Grants view and how many live grants the app holds (`handlers::apps::Grants`). */
+export type Grants = { total: number; rows: GrantRow[] };

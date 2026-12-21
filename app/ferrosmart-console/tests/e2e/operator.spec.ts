@@ -100,6 +100,23 @@ test("an app's redirects and scopes", async ({ page }) => {
     await capture(page, 'app-scopes');
 });
 
+test("an app's keys, grants and activity", async ({ page }) => {
+    await signIn(page);
+    await page.goto('/apps/ward-board');
+    await page.getByRole('link', { name: 'Keys', exact: true }).click();
+    await expect(page.getByRole('cell', { name: 'wb-2026-10' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Open key set' })).toBeVisible();
+    await capture(page, 'app-keys');
+    await page.getByRole('link', { name: /^Grants/ }).click();
+    await expect(page.getByText('96 live grants').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'G-81F2' })).toBeVisible();
+    await capture(page, 'app-grants');
+    await page.getByRole('link', { name: 'Activity', exact: true }).click();
+    await expect(page.getByRole('link', { name: 'Open in audit trail' })).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'Consent remembered' })).toBeVisible();
+    await capture(page, 'app-activity');
+});
+
 test('the audit trail', async ({ page }) => {
     await signIn(page);
     await page.goto('/audit');

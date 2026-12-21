@@ -202,12 +202,97 @@ pub enum KeySet {
     None,
 }
 
-/// The `GET /admin/clients/{client_id}/grants` members the app's page
-/// reads: how many consents people remembered for it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub struct Remembered {
+/// `GET /admin/clients/{client_id}/grants` as written: the app's live
+/// grants, newest first, and how many consents people remembered for it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct ClientGrants {
+    /// The live grants.
+    pub grants: Vec<LiveGrant>,
     /// How many consents people remembered for the app.
     pub remembered: u64,
+}
+
+/// One live grant as `GET /admin/clients/{client_id}/grants` writes it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct LiveGrant {
+    /// The grant's id.
+    pub grant_id: String,
+    /// The person, by their FerroSMART subject.
+    pub sub: String,
+    /// The scopes granted, space-separated.
+    pub scope: String,
+    /// Whether the grant holds offline or online access, when it holds a
+    /// refresh token.
+    pub access: Option<String>,
+    /// When it was granted.
+    pub issued_at: String,
+}
+
+/// One row of an app's Grants view.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GrantRow {
+    /// The grant's id.
+    pub grant_id: String,
+    /// The person, by their FerroSMART subject.
+    pub subject: String,
+    /// `offline` or `online`, when the grant holds a refresh token.
+    pub access: Option<String>,
+    /// How many scopes it holds.
+    pub scopes: usize,
+    /// When it was granted.
+    pub since: String,
+}
+
+impl From<LiveGrant> for GrantRow {
+    fn from(grant: LiveGrant) -> Self {
+        Self {
+            scopes: grant
+                .scope
+                .split(' ')
+                .filter(|scope| !scope.is_empty())
+                .count(),
+            grant_id: grant.grant_id,
+            subject: grant.sub,
+            access: grant.access,
+            since: grant.issued_at,
+        }
+    }
+}
+
+/// `GET /admin/clients/{client_id}/keys` as written.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct ClientKeySet {
+    /// The keys, in the set's order.
+    pub keys: Vec<PublicKey>,
+}
+
+/// One public key of an app as the admin API writes it and the Keys view
+/// shows it: never its key material.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct PublicKey {
+    /// Its id.
+    pub kid: Option<String>,
+    /// Its type.
+    pub kty: String,
+    /// The algorithm it is for.
+    pub alg: Option<String>,
+    /// Its use.
+    #[serde(rename = "use")]
+    pub usage: Option<String>,
+}
+
+/// What an app's Keys view shows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum KeysShown {
+    /// The keys FerroSMART read from the app's key set.
+    Listed {
+        /// The keys.
+        keys: Vec<PublicKey>,
+    },
+    /// FerroSMART could not read the app's key set.
+    Unreadable,
 }
 
 /// An app's page: its header and its Overview.
@@ -266,7 +351,7 @@ impl AppShown {
     /// The page of `client`, for which people remembered `remembered`
     /// consents.
     #[must_use]
-    pub fn new(client: Listed, remembered: Remembered) -> Self {
+    pub fn new(client: Listed, remembered: u64) -> Self {
         let kind = Kind::of(&client);
         let key_set = match (client.jwks_uri, &client.jwks) {
             (Some(url), _) => KeySet::Url { url },
@@ -285,7 +370,7 @@ impl AppShown {
             kind,
             registered_by: client.registered_by,
             live_grants: client.live_grants,
-            remembered: remembered.remembered,
+            remembered,
             disabled_at: client.disabled_at,
             auth_method: client.token_endpoint_auth_method,
             grant_types: client.grant_types,
@@ -384,6 +469,34 @@ mod tests {
         assert_eq!(Kind::Public, Kind::of(&public));
         let confidential = client("openid", &code, "client_secret_basic", false);
         assert_eq!(Kind::Confidential, Kind::of(&confidential));
+    }
+
+    #[test]
+    fn a_grant_row_counts_the_scopes_its_grant_holds() {
+        let grant = LiveGrant {
+            grant_id: String::from("G-0001"),
+            sub: String::from("synthetic-subject"),
+            scope: String::from("openid  launch user/Observation.rs"),
+            access: Some(String::from("offline")),
+            issued_at: String::from("2026-12-02T09:00:00Z"),
+        };
+        let row = GrantRow::from(grant);
+        assert_eq!(3, row.scopes);
+        assert_eq!("synthetic-subject", row.subject);
+        assert_eq!("2026-12-02T09:00:00Z", row.since);
+    }
+
+    #[test]
+    fn a_public_key_keeps_the_jwk_name_of_its_use() {
+        let key: PublicKey =
+            serde_json::from_str(r#"{"kid":"one","kty":"EC","alg":"ES384","use":"sig"}"#)
+                .expect("a key");
+        assert_eq!(Some("sig"), key.usage.as_deref());
+        let shown = serde_json::to_string(&key).expect("serialises");
+        assert_eq!(
+            r#"{"kid":"one","kty":"EC","alg":"ES384","use":"sig"}"#,
+            shown
+        );
     }
 
     #[test]
