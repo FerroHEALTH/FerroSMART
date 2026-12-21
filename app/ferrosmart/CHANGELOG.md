@@ -12,6 +12,45 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-21
+
+The operator console gains the audit trail and the Apps pages: the list,
+an app's page, and one form that registers and edits an app.
+
+### Added
+
+- `GET /admin/audit` answers the audit records that match the filters of
+  `GET /audit`, newest first, paged by position with how many match, each
+  with its app's name; `GET /admin/audit/{id}` answers one record with its
+  `AuditEvent` and whether the Audit Record Repository took or refused it.
+  Every read is itself recorded as DICOM Audit Log Used. The console's
+  Audit trail page lists the records, filtered by days, event, outcome and
+  app, and an event's page shows what happened, where the request came from
+  and where the record went (#1301).
+- `GET /admin/clients` lists each client with `live_grants`, how many of
+  its grants still hold a live token, and `registered_at` and `changed_at`.
+  The console's Apps page lists the registered apps with their kind, who
+  registered them, their live grants and their status, and an app's page
+  shows its registration and scope ceiling. An operator disables or enables
+  an app there, and issues an app that authenticates with a client secret
+  a new one, shown once (#1372).
+- The console registers an app and edits one through one form over the
+  registration endpoint (RFC 7591, RFC 7592). The form shows FerroSMART's
+  refusal on the field it names, keeps every member it does not show, and
+  shows an issued client secret once. An app's page gains the Redirects
+  and launch and the Scopes views (#1373).
+
+### Changed
+
+- The console takes `@ferrohealth/ui` 0.24.0, which writes English dates
+  day-month-year ("30 Dec 2026", "Today 13:58"), puts the overview chart's
+  period toggle under its title on a phone, and lets a table show an
+  optional column from the start (#1301, #1372).
+- `GET {issuer}/audit` records each read as DICOM Audit Log Used before it
+  answers, naming the reading client and the filters it asked for, as the
+  admin reads of the audit trail do; a read whose record cannot be kept
+  answers `500` and no record (#1376).
+
 ## [0.15.0] - 2026-12-20
 
 ### Added
@@ -1649,7 +1688,8 @@ Shipped with functional changes because: the `url` fix is a lockfile move on `ma
   read its token response (SMART App Launch 2.2.0, Considerations for CORS
   support). Every other origin gets no CORS header (#560).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.15.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.16.0...HEAD
+[0.16.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.15.0...ferrosmart-v0.16.0
 [0.15.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.14.2...ferrosmart-v0.15.0
 [0.14.2]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.14.1...ferrosmart-v0.14.2
 [0.14.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.14.0...ferrosmart-v0.14.1
