@@ -24,6 +24,7 @@ pub mod overview;
 pub mod people;
 pub mod policy;
 pub mod register;
+pub mod settings;
 pub mod subjects;
 pub mod trail;
 pub mod upstreams;
@@ -99,6 +100,7 @@ fn table() -> Vec<Operation> {
         Operation::get(policy::SCOPES_ROUTE, policy::scopes),
         Operation::get(policy::ROLES_ROUTE, policy::roles),
         Operation::get(policy::CONSENT_ROUTE, policy::consent),
+        Operation::get(settings::SETTINGS_ROUTE, settings::settings),
     ]
 }
 

@@ -2391,6 +2391,42 @@
         }
       }
     },
+    "/admin/settings": {
+      "get": {
+        "operationId": "listSettings",
+        "summary": "Each setting the deployment runs on, with where its value came from; no secret is answered.",
+        "security": [
+          {
+            "admin": [
+              "system/admin"
+            ]
+          },
+          {
+            "operator": [
+              "user/admin"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
     "/admin/clients/{client_id}/consent": {
       "parameters": [
         {
@@ -5308,6 +5344,68 @@
                 "grants": {
                   "type": "integer",
                   "description": "How many grants that hold live access hold a scope it covers."
+                }
+              }
+            }
+          }
+        }
+      },
+      "Settings": {
+        "type": "object",
+        "required": [
+          "settings"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "settings": {
+            "type": "array",
+            "description": "Each setting, in a fixed order. A duration is in seconds; the audit feed URL has no userinfo, query or fragment.",
+            "items": {
+              "type": "object",
+              "required": [
+                "key",
+                "value",
+                "source"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "description": "The dotted configuration key, such as `ferrosmart.access_token_lifetime`."
+                },
+                "value": {
+                  "description": "The value the deployment runs on: text, a number of seconds, a boolean, a list of scopes, or null when the setting is unset.",
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "default",
+                    "file",
+                    "environment",
+                    "set"
+                  ],
+                  "description": "Where the value came from: the default, the configuration file, an environment variable or a `--set` argument."
                 }
               }
             }

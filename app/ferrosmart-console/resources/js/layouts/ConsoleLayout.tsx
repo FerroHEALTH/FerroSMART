@@ -111,7 +111,11 @@ export function ConsoleLayout({ crumbs = [], children }: Readonly<{ crumbs?: Cru
                 products={siblings(site?.products ?? [])}
                 organisation={site?.organisation ?? ''}
                 nav={nav}
-                links={{ helpHref: '/help', active: within(page.url, '/help') ? 'help' : undefined }}
+                links={{
+                    settingsHref: '/settings',
+                    helpHref: '/help',
+                    active: within(page.url, '/settings') ? 'settings' : within(page.url, '/help') ? 'help' : undefined,
+                }}
                 account={{
                     viewer: {
                         kind: 'person',
