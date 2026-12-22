@@ -36,7 +36,7 @@ function App({ row }: Readonly<{ row: { clientId: string; clientName: string | n
     return row.clientName ?? <code className="text-xs">{row.clientId}</code>;
 }
 
-/** A moment, kept on one line. */
+/** A moment. */
 function When({ at }: Readonly<{ at: string | null }>) {
     const { moment } = useFormat();
     return at ? <span>{moment(at)}</span> : <Missing />;
@@ -98,6 +98,22 @@ function View<T extends object>({
     );
 }
 
+/** The columns of a moment, a count or a badge, which keep to one line. */
+const SHORT: ReadonlySet<string> = new Set([
+    'access',
+    'scopes',
+    'since',
+    'issued',
+    'expires',
+    'kind',
+    'used',
+    'ends',
+    'uses',
+    'seen',
+    'grants',
+    'state',
+]);
+
 /** A column of `T` with no sorting. */
 function column<T extends object>(
     id: string,
@@ -109,7 +125,7 @@ function column<T extends object>(
         id,
         header,
         enableSorting: false,
-        ...(phone ? { meta: { phone } } : {}),
+        meta: { oneLine: SHORT.has(id), ...(phone ? { phone } : {}) },
         cell: ({ row }) => cell(row.original),
     };
 }

@@ -19,6 +19,7 @@ export function useTrailColumns(): TrailColumns {
             id: 'time',
             header: a.time,
             enableSorting: false,
+            meta: { oneLine: true },
             cell: ({ row }) => (
                 <AppLink
                     href={`/audit/${row.original.id}`}
@@ -56,7 +57,7 @@ export function useTrailColumns(): TrailColumns {
         },
         outcome: {
             id: 'outcome',
-            meta: { phone: 'under' },
+            meta: { oneLine: true, phone: 'under' },
             header: a.outcome,
             enableSorting: false,
             cell: ({ row }) => (

@@ -158,7 +158,7 @@ export default function ScopesIndex({
         },
         {
             id: 'access',
-            meta: { oneLine: true, phone: 'hide' },
+            meta: { phone: 'hide' },
             header: s.access,
             enableSorting: false,
             cell: ({ row }) =>

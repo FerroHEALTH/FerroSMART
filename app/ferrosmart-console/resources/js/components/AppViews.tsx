@@ -33,7 +33,7 @@ function Column({ head, values, none }: Readonly<{ head: string; values: readonl
                 {values.map((value) => (
                     <TableRow key={value}>
                         <TableCell>
-                            <code className="text-xs break-all">{value}</code>
+                            <code className="text-xs">{value}</code>
                         </TableCell>
                     </TableRow>
                 ))}
