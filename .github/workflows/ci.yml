@@ -112,6 +112,11 @@ jobs:
       - name: The lane reach rule sends each change to the lanes it reaches
         if: ${{ !cancelled() }}
         run: bash scripts/ci/lanes-reach.sh --self-test
+      - name: The lane selection classifies console, docs, server, mixed and CI changes against the workspace graph
+        if: ${{ !cancelled() }}
+        env:
+          RUSTUP_TOOLCHAIN: stable
+        run: bash scripts/checks/affected.sh --self-test
       - name: The Node major check reads the major the row records and the major node prints
         if: ${{ !cancelled() }}
         run: bash scripts/ci/node-major.sh --self-test
@@ -314,8 +319,58 @@ jobs:
           bash scripts/checks/site-links.sh
 
   # ---- Rust ------------------------------------------------------------------
+  # What the change reaches (scripts/checks/affected.sh, #1410): a pull
+  # request from its base, a merge group from the group's base, so a group of
+  # several pull requests runs the union; a push to main and a dispatch reach
+  # everything. Each Rust lane runs when its inputs are reached, over the
+  # members it reaches. The toolchain is the runner's stable one: cargo
+  # metadata --no-deps reads the manifests and builds nothing.
+  detect:
+    name: detect
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      build-args: ${{ steps.affected.outputs.build_args }}
+      test-args: ${{ steps.affected.outputs.test_args }}
+      doc-args: ${{ steps.affected.outputs.doc_args }}
+      rust: ${{ steps.affected.outputs.rust }}
+      tests: ${{ steps.affected.outputs.tests }}
+      server: ${{ steps.affected.outputs.server }}
+      console: ${{ steps.affected.outputs.console }}
+      library: ${{ steps.affected.outputs.library }}
+      dependencies: ${{ steps.affected.outputs.dependencies }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The first parent of a pull request's merge commit is its base.
+          fetch-depth: 2
+      - id: affected
+        env:
+          EVENT: ${{ github.event_name }}
+          GROUP_BASE: ${{ github.event.merge_group.base_sha }}
+          RUSTUP_TOOLCHAIN: stable
+        run: |
+          set -euo pipefail
+          case "$EVENT" in
+            pull_request)
+              bash scripts/checks/affected.sh --base HEAD^1 --head HEAD | tee -a "$GITHUB_OUTPUT"
+              ;;
+            merge_group)
+              git fetch --no-tags --depth=1 origin "$GROUP_BASE"
+              bash scripts/checks/affected.sh --base "$GROUP_BASE" --head HEAD | tee -a "$GITHUB_OUTPUT"
+              ;;
+            *)
+              bash scripts/checks/affected.sh --all | tee -a "$GITHUB_OUTPUT"
+              ;;
+          esac
+
   lint:
     name: lint
+    needs: detect
+    if: needs.detect.outputs.rust == 'true' || needs.detect.outputs.dependencies == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -340,7 +395,7 @@ jobs:
           # README, "Supported tools").
           fallback: none
       - name: rustfmt
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && needs.detect.outputs.rust == 'true' }}
         run: cargo fmt --all --check
       # The core compiles without a framework, and the layer and the
       # extractor behind the `axum` feature, so both are linted; so is the
@@ -351,30 +406,38 @@ jobs:
       # NOTE: owner decision 2026-12-09 (#1183), superseding the 2026-11-25
       # skip: clippy runs in a merge group, as two PRs green alone can fail it.
       - name: clippy
-        if: ${{ !cancelled() }}
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+        if: ${{ !cancelled() && needs.detect.outputs.rust == 'true' }}
+        env:
+          PACKAGES: ${{ needs.detect.outputs.build-args }}
+        run: |
+          read -ra packages <<< "$PACKAGES"
+          cargo clippy "${packages[@]}" --all-targets --locked -- -D warnings
       - name: clippy with every feature
-        if: ${{ !cancelled() }}
-        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+        if: ${{ !cancelled() && needs.detect.outputs.rust == 'true' }}
+        env:
+          PACKAGES: ${{ needs.detect.outputs.build-args }}
+        run: |
+          read -ra packages <<< "$PACKAGES"
+          cargo clippy "${packages[@]}" --all-targets --all-features --locked -- -D warnings
       - name: clippy with axum and openehr alone
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && needs.detect.outputs.library == 'true' }}
         run: cargo clippy --workspace --all-targets --no-default-features --features axum,openehr --locked -- -D warnings
       - name: clippy with axum
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && needs.detect.outputs.library == 'true' }}
         run: cargo clippy --workspace --all-targets --features axum --locked -- -D warnings
       - name: clippy with openehr-scopes alone
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && needs.detect.outputs.library == 'true' }}
         run: cargo clippy -p ferrohealth-smart --all-targets --no-default-features --features openehr-scopes --locked -- -D warnings
       - name: clippy with openehr-scopes for wasm32
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && needs.detect.outputs.library == 'true' }}
         run: cargo clippy -p ferrohealth-smart --no-default-features --features openehr-scopes --target wasm32-unknown-unknown --locked -- -D warnings
       # The JWS algorithm set builds alone for a crate of settings or wire
       # types, and links serde and nothing else (#1254).
       - name: clippy with jws-algorithm alone
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && needs.detect.outputs.library == 'true' }}
         run: cargo clippy -p ferrohealth-smart --all-targets --no-default-features --features jws-algorithm --locked -- -D warnings
       - name: jws-algorithm links serde alone
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && needs.detect.outputs.library == 'true' }}
         run: |
           set -euo pipefail
           linked="$(cargo tree -p ferrohealth-smart --no-default-features --features jws-algorithm --edges normal,build --depth 1 --prefix none --format '{p}' --locked | awk '{ print $1 }' | sort -u | tr '\n' ' ')"
@@ -383,28 +446,30 @@ jobs:
             exit 1
           fi
       - name: rustdoc with every feature
-        if: ${{ !cancelled() && github.event_name != 'merge_group' }}
+        if: ${{ !cancelled() && github.event_name != 'merge_group' && needs.detect.outputs.rust == 'true' }}
         run: cargo doc --locked --workspace --all-features --no-deps --document-private-items
       # docs.rs builds all features, a product's `cargo doc` the features it
       # takes: each set documents without a broken link (#135).
       - name: rustdoc with the default features
-        if: ${{ !cancelled() && github.event_name != 'merge_group' }}
+        if: ${{ !cancelled() && github.event_name != 'merge_group' && needs.detect.outputs.rust == 'true' }}
         run: cargo doc --locked --workspace --no-deps --document-private-items
       - name: rustdoc with no feature
-        if: ${{ !cancelled() && github.event_name != 'merge_group' }}
+        if: ${{ !cancelled() && github.event_name != 'merge_group' && needs.detect.outputs.rust == 'true' }}
         run: cargo doc --locked --workspace --no-default-features --no-deps --document-private-items
       - name: cargo-deny
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && needs.detect.outputs.dependencies == 'true' }}
         run: cargo deny check
       # An `ignore` entry that outlived its finding: cargo-deny reports it as a
       # warning, so the step above stays green on one; this promotes it to an
       # error. Here because cargo-deny and the toolchain are installed.
       - name: No exception for an advisory that no longer fires
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && needs.detect.outputs.dependencies == 'true' }}
         run: bash scripts/checks/advisory-exceptions.sh
 
   test:
     name: nextest (core and axum)
+    needs: detect
+    if: needs.detect.outputs.tests == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 50
     permissions:
@@ -451,21 +516,38 @@ jobs:
       - name: Fetch and verify the FHIR packages
         run: bash scripts/vendor/fhir-packages.sh
       - if: github.event_name != 'merge_group'
-        run: cargo nextest run --workspace --locked
+        env:
+          PACKAGES: ${{ needs.detect.outputs.test-args }}
+        run: |
+          read -ra packages <<< "$PACKAGES"
+          cargo nextest run "${packages[@]}" --locked
       - if: github.event_name != 'merge_group'
-        run: cargo nextest run --workspace --all-features --locked
-      - if: github.event_name != 'merge_group'
+        env:
+          PACKAGES: ${{ needs.detect.outputs.test-args }}
+        run: |
+          read -ra packages <<< "$PACKAGES"
+          cargo nextest run "${packages[@]}" --all-features --locked
+      # The library crates' axum and openehr features, across the workspace.
+      - if: github.event_name != 'merge_group' && needs.detect.outputs.library == 'true'
         run: cargo nextest run --workspace --no-default-features --features axum,openehr --locked
-      - if: github.event_name != 'merge_group'
-        run: cargo test --doc --workspace --all-features --locked
+      # The doctests of the reached members with a library target, when any.
+      - if: github.event_name != 'merge_group' && needs.detect.outputs.doc-args != ''
+        env:
+          PACKAGES: ${{ needs.detect.outputs.doc-args }}
+        run: |
+          read -ra packages <<< "$PACKAGES"
+          cargo test --doc "${packages[@]}" --all-features --locked
       # The merge group's smoke set: the pull request ran every suite, so the
       # queue compiles every test target with every feature and runs only the
       # unit tests.
       - if: github.event_name == 'merge_group'
+        env:
+          PACKAGES: ${{ needs.detect.outputs.test-args }}
         run: |
           set -euo pipefail
-          cargo nextest run --workspace --all-features --no-run --locked
-          cargo nextest run --workspace --lib --bins --all-features --locked --no-tests=pass
+          read -ra packages <<< "$PACKAGES"
+          cargo nextest run "${packages[@]}" --all-features --no-run --locked
+          cargo nextest run "${packages[@]}" --lib --bins --all-features --locked --no-tests=pass
 
   # ---- The end-to-end lanes -------------------------------------------------
   # Each lane runs on a runner of its own from one build of what it runs, so
@@ -717,7 +799,8 @@ jobs:
   # job above runs them on 19, the default. The image docs/VERSIONS.md pins.
   store-pg18:
     name: store (PostgreSQL 18)
-    if: github.event_name != 'merge_group'
+    needs: detect
+    if: github.event_name != 'merge_group' && needs.detect.outputs.server == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 50
     permissions:
@@ -963,9 +1046,13 @@ jobs:
   # uploaded as `console-screens`, and every decision once more with script off.
   # Browsers run here only, never on a developer machine. No specification
   # governs the lane: our own design, as FerroFED and FerroPIX run it.
+  # The console runs in the merge group too: a lane that runs only on the
+  # pull request lets its head enter the queue before that lane passes
+  # (FerroHEALTH/FerroEHR#7938).
   console:
     name: console
-    if: github.event_name != 'merge_group'
+    needs: detect
+    if: needs.detect.outputs.console == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -1018,6 +1105,7 @@ jobs:
   conclusion:
     name: conclusion
     needs:
+      - detect
       - guards
       - lint
       - test
