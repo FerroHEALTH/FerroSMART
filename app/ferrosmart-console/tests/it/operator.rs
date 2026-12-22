@@ -449,3 +449,31 @@ async fn an_oidc_section_for_another_issuer_or_without_the_admin_scope_is_refuse
         );
     }
 }
+
+#[tokio::test]
+async fn a_refused_form_goes_back_to_the_page_the_script_names() {
+    let (console, provider) = operator_console().await;
+    let (_answers, session) = signed_in(&console, &provider, "openid user/admin").await;
+    // Another tab of the same session is the last page the session saw.
+    console
+        .app
+        .get("/help")
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_ok();
+    let answer = console
+        .app
+        .put("/preferences")
+        .header("sec-fetch-site", "same-origin")
+        .header("x-inertia", "true")
+        .header("console-page", "/preferences")
+        .cookie(SESSION_COOKIE, &session)
+        .form([
+            ("language", "en"),
+            ("density", "invented"),
+            ("dateFormat", "medium"),
+            ("singleKeyShortcuts", "true"),
+        ])
+        .await;
+    answer.assert_redirect_to("/preferences");
+}

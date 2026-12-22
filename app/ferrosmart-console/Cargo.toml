@@ -40,7 +40,7 @@ axum.workspace = true
 ferrohealth-config.workspace = true
 # The family TLS provider, X25519MLKEM768 first, installed as the process
 # default every client of the console is built over.
-ferrohealth-server.workspace = true
+ferrohealth-server = { workspace = true, features = ["console"] }
 rustls.workspace = true
 http.workspace = true
 # The time zone a site names, checked against the bundled IANA database,
