@@ -27,7 +27,7 @@ async function lengthen(page: Page) {
                 [name, id].forEach((long, index) => {
                     const cells = [...(table.tBodies[0]?.rows[index]?.cells ?? [])];
                     const lead = cells.find(
-                        (cell) => getComputedStyle(cell).whiteSpace !== 'nowrap' && cell.innerText.trim(),
+                        (cell) => !cell.classList.contains('whitespace-nowrap') && cell.innerText.trim(),
                     );
                     if (!lead) return;
                     const texts = document.createTreeWalker(lead, NodeFilter.SHOW_TEXT);
