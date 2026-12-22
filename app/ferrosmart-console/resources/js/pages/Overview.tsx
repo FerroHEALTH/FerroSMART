@@ -162,7 +162,7 @@ export default function Overview({
                         <TableCell phone="under" className="font-mono text-xs">
                             {key.kid ? <AppLink href={`/keys/${encodeURIComponent(key.kid)}`}>{key.kid}</AppLink> : '-'}
                         </TableCell>
-                        <TableCell className="text-right">
+                        <TableCell oneLine className="text-right">
                             <StatusBadge tone={key.state === 'active' ? 'ok' : 'neutral'}>
                                 {o.keyStates[key.state] ?? key.state}
                             </StatusBadge>

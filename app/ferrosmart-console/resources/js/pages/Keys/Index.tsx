@@ -111,7 +111,7 @@ export default function KeysIndex({ rotation, keys }: Readonly<{ rotation: Rotat
                                                     )}
                                                 </TableCell>
                                                 <TableCell phone="under">{key.alg ?? '-'}</TableCell>
-                                                <TableCell>
+                                                <TableCell oneLine>
                                                     <StatusBadge tone={key.state === 'active' ? 'ok' : 'neutral'}>
                                                         {k.states[key.state] ?? key.state}
                                                     </StatusBadge>

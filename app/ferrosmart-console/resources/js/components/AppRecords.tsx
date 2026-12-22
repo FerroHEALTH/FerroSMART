@@ -144,7 +144,7 @@ export function GrantsView({ app, grants, paging }: Readonly<{ app: AppShown; gr
         },
         {
             id: 'access',
-            meta: { phone: 'under' },
+            meta: { oneLine: true, phone: 'under' },
             header: p.access,
             enableSorting: false,
             cell: ({ row }) =>
@@ -158,17 +158,17 @@ export function GrantsView({ app, grants, paging }: Readonly<{ app: AppShown; gr
         },
         {
             id: 'scopes',
-            meta: { phone: 'hide' },
+            meta: { oneLine: true, phone: 'hide' },
             header: p.scopeCount,
             enableSorting: false,
             cell: ({ row }) => <span className="tabular-nums">{number(row.original.scopes)}</span>,
         },
         {
             id: 'since',
-            meta: { phone: 'hide' },
+            meta: { oneLine: true, phone: 'hide' },
             header: p.since,
             enableSorting: false,
-            cell: ({ row }) => <span className="whitespace-nowrap">{moment(row.original.since)}</span>,
+            cell: ({ row }) => moment(row.original.since),
         },
     ];
     return (
