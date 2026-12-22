@@ -10,8 +10,8 @@
 #   2. `lint` runs rustfmt, clippy over every feature set, rustdoc over
 #      every feature set and cargo-deny over one build cache.
 #   3. `nextest (core and axum)` runs the tests and the doctests.
-#   4. The lanes: `lanes reach` names the end-to-end lanes a change reaches
-#      (scripts/ci/lanes-reach.sh), `lanes build` builds what they run once,
+#   4. The lanes: `detect` names the end-to-end lanes a change reaches
+#      (scripts/checks/affected.sh), `lanes build` builds what they run once,
 #      and `lane (...)` runs each on its own runner: the standalone launches
 #      through Keycloak and ZITADEL and the third-party FHIR server, the
 #      OpenID Foundation suite, its OpenID4VP verifier plans and the Inferno
@@ -21,10 +21,15 @@
 #      binaries and runs a standalone launch, consented on the console,
 #      through `compose.yaml` with `compose.keycloak.yaml`,
 #      then brings up ZITADEL through `compose.zitadel.yaml` and checks its
-#      database sessions are TLS 1.3, where a change reaches the image or the
-#      quickstart.
+#      database sessions are TLS 1.3, where a change reaches a member the
+#      quickstart builds or starts.
 #   7. `perf` runs the performance gate (perf.yml) where a change reaches the
-#      server or the gate.
+#      server it measures.
+#
+# `detect` reads the selection from scripts/checks/affected.sh: each lane,
+# the quickstart and the gate run when the change reaches the code of a
+# member their steps and scripts build, start or read, and a change to CI,
+# the lockfile, the toolchain or a shared script runs everything.
 #
 # Every job starts at once and pays one runner queue wait: the hosted runner
 # pool is shared across the organisation, so each job pays the wait for a
@@ -37,8 +42,10 @@
 # A merge group runs the light set: the guards without the publish dry run,
 # rustfmt, clippy, cargo-deny and the advisory-exception check, and every test
 # target compiled with every feature and the unit tests run. The pull request
-# ran the full suite on the same change, so rustdoc, the other test runs, the
-# lanes, cargo-semver-checks and the quickstart do not run there.
+# ran the full suite on the same change, so rustdoc, the other test runs and
+# cargo-semver-checks do not run there. The end-to-end lanes, the quickstart
+# and the performance gate run there as on the pull request, over the union
+# the group reaches.
 #
 # The vendored-specification guard runs in specs.yml beside this workflow.
 # The `conclusion` job is the single required status check on main.
@@ -109,9 +116,6 @@ jobs:
       - name: The apt install reads the Ubuntu sources under any name, writes one where a runner has none, and refuses without a keyring or a release
         if: ${{ !cancelled() }}
         run: bash scripts/ci/apt-install.sh --self-test
-      - name: The lane reach rule sends each change to the lanes it reaches
-        if: ${{ !cancelled() }}
-        run: bash scripts/ci/lanes-reach.sh --self-test
       - name: The lane selection classifies console, docs, server, mixed and CI changes against the workspace graph
         if: ${{ !cancelled() }}
         env:
@@ -213,9 +217,6 @@ jobs:
       - name: The performance gate reads its pin, resolves its base and writes its codes
         if: ${{ !cancelled() }}
         run: bash scripts/perf/gate.sh --self-test
-      - name: The lock check of the lane gates refuses what it claims to
-        if: ${{ !cancelled() }}
-        run: bash scripts/checks/lock-reaches.sh --self-test
       - name: The release window guard refuses what it claims to
         if: ${{ !cancelled() }}
         run: bash scripts/checks/release-window.sh --self-test
@@ -341,6 +342,9 @@ jobs:
       console: ${{ steps.affected.outputs.console }}
       library: ${{ steps.affected.outputs.library }}
       dependencies: ${{ steps.affected.outputs.dependencies }}
+      lanes: ${{ steps.affected.outputs.lanes }}
+      quickstart: ${{ steps.affected.outputs.quickstart }}
+      perf: ${{ steps.affected.outputs.perf }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -552,36 +556,16 @@ jobs:
   # ---- The end-to-end lanes -------------------------------------------------
   # Each lane runs on a runner of its own from one build of what it runs, so
   # no lane shares a job's budget with the suites or with another lane, and
-  # no lane leaves a party on a port the next one binds. A merge group runs
-  # no lane.
-  lanes-reach:
-    name: lanes reach
-    if: github.event_name != 'merge_group'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    outputs:
-      lanes: ${{ steps.reach.outputs.lanes }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - id: reach
-        env:
-          EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-        run: echo "lanes=$(scripts/ci/lanes-reach.sh "$EVENT" "$BASE" "$HEAD")" >> "$GITHUB_OUTPUT"
-
+  # no lane leaves a party on a port the next one binds. `detect` names the
+  # lanes a change reaches: those whose scripts start, build or read a member
+  # the change reaches. They run in the merge group as on the pull request.
   # The binaries every lane runs, with the console's pages and SSR bundle
   # (scripts/idp/console.sh), built once and handed to the lanes as a tar
   # file, which keeps their mode.
   lanes-build:
     name: lanes build
-    needs: lanes-reach
-    if: needs.lanes-reach.outputs.lanes != '[]'
+    needs: detect
+    if: needs.detect.outputs.lanes != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -612,7 +596,7 @@ jobs:
 
   lanes:
     name: lane (${{ matrix.lane }})
-    needs: [lanes-reach, lanes-build]
+    needs: [detect, lanes-build]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -622,7 +606,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: ${{ fromJSON(needs.lanes-reach.outputs.lanes) }}
+        lane: ${{ fromJSON(needs.detect.outputs.lanes) }}
     # The PostgreSQL every lane's parties keep their state in, the image
     # docs/VERSIONS.md pins.
     services:
@@ -873,7 +857,8 @@ jobs:
   # gated tier is skipped; it fails when a needed job failed or was cancelled.
   quickstart:
     name: quickstart
-    if: github.event_name != 'merge_group'
+    needs: detect
+    if: needs.detect.outputs.quickstart == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
@@ -882,79 +867,42 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
-      - id: reach
-        name: Does the change reach the image or the quickstart
-        env:
-          EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          if [ "$EVENT" != pull_request ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          run=false
-          while IFS= read -r path; do
-            case "$path" in
-              app/ferrosmart/* | app/ferrosmart-console/* | crates/ferrohealth-smart/src/* | \
-                docker/ferrosmart/* | docker/ferrosmart-console/* | .dockerignore | \
-                compose.yaml | compose.keycloak.yaml | compose.zitadel.yaml | docker/quickstart/* | \
-                scripts/idp/* | scripts/ci/* | .github/workflows/ci.yml | docs/VERSIONS.md)
-                echo "reaches the quickstart: $path"
-                run=true
-                ;;
-              *) ;;
-            esac
-          done < <(git diff --name-only "$BASE...$HEAD")
-          if [ "$run" = false ] && bash scripts/checks/lock-reaches.sh "$BASE" "$HEAD"; then
-            run=true
-          fi
-          echo "run=$run" >> "$GITHUB_OUTPUT"
       # The console image base runs the Node.js major docs/VERSIONS.md records
       # (#1366): a digest bump that moves `latest` to a new major fails here.
-      - if: steps.reach.outputs.run == 'true'
-        name: The console image base runs the recorded Node.js major
+      - name: The console image base runs the recorded Node.js major
         run: bash scripts/ci/node-major.sh
-      - if: steps.reach.outputs.run == 'true'
-        uses: ./.github/actions/setup-rust
+      - uses: ./.github/actions/setup-rust
         with:
           target: x86_64-unknown-linux-musl
           cache-save-if: ${{ github.ref == 'refs/heads/main' }}
       # musl needs its C toolchain for the link step and for aws-lc-sys, as in
       # the release build (release-ferrosmart-build.yml); the script restores
       # an empty Ubuntu apt source first (#1204).
-      - if: steps.reach.outputs.run == 'true'
-        name: Install the musl toolchain
+      - name: Install the musl toolchain
         run: bash scripts/ci/apt-install.sh musl-tools
       # The console's pages, built as the release lane builds them
       # (release-ferrosmart-build.yml), which its image serves from public/.
-      - if: steps.reach.outputs.run == 'true'
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: app/ferrosmart-console/.node-version
           package-manager-cache: false
-      - if: steps.reach.outputs.run == 'true'
-        name: Build the console's pages
+      - name: Build the console's pages
         working-directory: app/ferrosmart-console
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npm run build:ssr
-      - if: steps.reach.outputs.run == 'true'
-        name: Build the static binaries the images copy
+      - name: Build the static binaries the images copy
         run: cargo build -p ferrosmart -p ferrosmart-console --locked --target x86_64-unknown-linux-musl
       # The quickstart end to end (#519): the images built from those binaries,
       # compose.yaml with compose.keycloak.yaml on it, and a standalone launch
       # through them, consented on the console (scripts/idp/compose-launch.sh).
-      - if: steps.reach.outputs.run == 'true'
-        name: A standalone launch through the quickstart
+      - name: A standalone launch through the quickstart
         env:
           LANE_DIR: ${{ runner.temp }}/compose-launch
           FERROSMART_BINARY: target/x86_64-unknown-linux-musl/debug/ferrosmart
           FERROSMART_CONSOLE_BINARY: target/x86_64-unknown-linux-musl/debug/ferrosmart-console
         run: scripts/idp/compose-launch.sh
-      - if: failure() && steps.reach.outputs.run == 'true'
+      - if: failure()
         name: Keep the quickstart's logs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -966,12 +914,11 @@ jobs:
       # its database over the compose network on TLS 1.3, reached under the
       # DSN's sslmode=verify-full, then refused under a foreign CA (#1131)
       # (scripts/idp/compose-zitadel-tls.sh).
-      - if: steps.reach.outputs.run == 'true'
-        name: ZITADEL reaches its database over verified TLS 1.3
+      - name: ZITADEL reaches its database over verified TLS 1.3
         env:
           LANE_DIR: ${{ runner.temp }}/compose-zitadel-tls
         run: scripts/idp/compose-zitadel-tls.sh
-      - if: failure() && steps.reach.outputs.run == 'true'
+      - if: failure()
         name: Keep the ZITADEL example's logs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -979,66 +926,20 @@ jobs:
           path: ${{ runner.temp }}/compose-zitadel-tls/*.log
           if-no-files-found: ignore
 
-  # Whether the change reaches what FerroSMART's performance gate measures
-  # (#1012): every push and dispatch, and a pull request or merge group that
-  # changes the server, the library it links or what the gate reads.
-  perf-reach:
-    name: perf reach
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    outputs:
-      run: ${{ steps.reach.outputs.run }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - id: reach
-        env:
-          EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
-          HEAD: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
-        run: |
-          set -euo pipefail
-          if [ "$EVENT" != pull_request ] && [ "$EVENT" != merge_group ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          run=false
-          while IFS= read -r path; do
-            case "$path" in
-              app/ferrosmart/* | crates/ferrohealth-smart/src/* | perf/* | scripts/perf/* | rust-toolchain.toml | \
-                docs/VERSIONS.md | .github/workflows/ci.yml | .github/workflows/perf.yml | .github/actions/perf-attempt/* | \
-                .github/actions/setup-rust/*)
-                echo "reaches the performance gate: $path"
-                run=true
-                ;;
-              *) ;;
-            esac
-          done < <(git diff --name-only "$BASE...$HEAD")
-          if [ "$run" = false ] && bash scripts/checks/lock-reaches.sh "$BASE" "$HEAD"; then
-            run=true
-          fi
-          echo "run=$run" >> "$GITHUB_OUTPUT"
-
   # The performance gate (#1012): ferrohealth-perf's A/B mode, the release
   # build judged against the build of its base on the same runner, in
   # perf.yml, which the release lane calls on the release commit too. The
-  # base is the pull request's base or the commit before a push; a dispatch
-  # takes the previous release. A merge group builds nothing for it and its
-  # verdict passes with a summary saying why.
+  # base is the pull request's base, the merge group's, or the commit before
+  # a push; a dispatch takes the previous release.
   perf:
     name: perf
-    needs: perf-reach
-    if: needs.perf-reach.outputs.run == 'true'
+    needs: detect
+    if: needs.detect.outputs.perf == 'true'
     permissions:
       contents: read
     uses: ./.github/workflows/perf.yml
     with:
       base: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
-      skip: ${{ github.event_name == 'merge_group' }}
 
   # The console (`app/ferrosmart-console`): the Node lane over its pages, then
   # the Playwright screens with axe over the stub FerroSMART of
@@ -1113,9 +1014,7 @@ jobs:
       - store-pg18
       - semver
       - quickstart
-      - perf-reach
       - perf
-      - lanes-reach
       - lanes-build
       - lanes
     if: always()

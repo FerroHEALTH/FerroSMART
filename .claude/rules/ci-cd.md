@@ -33,8 +33,8 @@ Actions Security Cheat Sheet, SLSA v1.0, OpenSSF Scorecard, and Sigstore.
   ferrohealth-smart --dry-run --locked`; the crate-version guard and
   `dependency-review-action` on pull requests; the end-to-end lanes (the
   Keycloak, ZITADEL and third-party FHIR launches, the OpenID Foundation
-  suite, its OpenID4VP verifier plans and the Inferno kit) on a pull request that reaches them
-  (`scripts/ci/lanes-reach.sh`) and on every push to `main`, which saves the
+  suite, its OpenID4VP verifier plans and the Inferno kit) on a change that reaches them
+  (`scripts/checks/affected.sh`) and on every push to `main`, which saves the
   build cache the pull request runs restore). The `conclusion` job is the
   single required status check on `main`.
 
@@ -47,7 +47,7 @@ Actions Security Cheat Sheet, SLSA v1.0, OpenSSF Scorecard, and Sigstore.
   about 11 runner-minutes of work (#392). Add a step to one of the four
   before adding a job, and give a guard step `if: ${{ !cancelled() }}` so a
   run still reports every finding. The lanes are the exception (#1339): they
-  outgrew the nextest job's 50 minutes, so `lanes reach` names the lanes a
+  outgrew the nextest job's 50 minutes, so `detect` names the lanes a
   change reaches, `lanes build` builds what they run once, and each lane runs
   in a `lane (...)` job of its own beside the suites.
 
@@ -70,22 +70,30 @@ Actions Security Cheat Sheet, SLSA v1.0, OpenSSF Scorecard, and Sigstore.
   cargo-deny and the advisory check when a Cargo manifest or the lockfile
   changed; nextest and the doctests over the members whose tests are
   reached; the store lane when `ferrosmart`'s tests are; `console` when the
-  console is. A lane skipped this way is a pass to `conclusion`, and a
+  console is. Each end-to-end lane, the quickstart and the performance gate
+  run when the change reaches the code of a member their steps and the
+  scripts those steps run build (`-p NAME`), start (`target/PROFILE/NAME`)
+  or read (a path under the member): every lane and the quickstart start
+  the console for the consent, so a console change reaches them, and the
+  gate builds only `ferrosmart`. A job that names no member fails
+  `detect`. A lane skipped this way is a pass to `conclusion`, and a
   failed or cancelled one fails it.
 
   A merge-group run is light (owner, 2026-11-25), since the pull request
   ran the full suite on the same change: the guards without the publish dry
   run, rustfmt, clippy, cargo-deny and the advisory-exception check without
   rustdoc, and every test target compiled with every feature with only the
-  unit tests (`--lib --bins`) run and no lane, since two pull requests that
-  each passed alone can break a test binary together. Each runs when the
+  unit tests (`--lib --bins`) run, since two pull requests that each passed
+  alone can break a test binary together. Each runs when the
   group reaches it, measured from the group's base, so a group runs the
   union of its pull requests. The console with its screens runs there too,
   because a lane that runs only on the pull request lets its head enter the
   queue before that lane passes (FerroHEALTH/FerroEHR#7938). Clippy runs there for
   the same reason (owner decision 2026-12-09, #1183, after two pull requests
   that each passed clippy put a lint failure on FerroEHR's `main`).
-  `cargo-semver-checks` and `quickstart` do not run there.
+  The end-to-end lanes, the quickstart and the performance gate run there
+  as on the pull request, for the same reason. `cargo-semver-checks` does
+  not run there.
   `conclusion` reads a skipped job as a pass.
 - `.github/workflows/ratchet-tighten.yml`: once a day on `main`, runs
   `scripts/checks/duplication.sh --update` and, when the count fell, pushes
