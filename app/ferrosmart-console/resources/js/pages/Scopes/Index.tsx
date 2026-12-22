@@ -158,7 +158,7 @@ export default function ScopesIndex({
         },
         {
             id: 'access',
-            meta: { phone: 'hide' },
+            meta: { oneLine: true, phone: 'hide' },
             header: s.access,
             enableSorting: false,
             cell: ({ row }) =>
@@ -178,14 +178,14 @@ export default function ScopesIndex({
         },
         {
             id: 'apps',
-            meta: { phone: 'hide' },
+            meta: { oneLine: true, phone: 'hide' },
             header: s.apps,
             enableSorting: false,
             cell: ({ row }) => <span className="tabular-nums">{number(row.original.clients.length)}</span>,
         },
         {
             id: 'grants',
-            meta: { phone: 'hide' },
+            meta: { oneLine: true, phone: 'hide' },
             header: s.grants,
             enableSorting: false,
             cell: ({ row }) => <span className="tabular-nums">{number(row.original.grants)}</span>,

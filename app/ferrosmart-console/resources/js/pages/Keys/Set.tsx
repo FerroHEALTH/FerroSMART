@@ -102,7 +102,7 @@ export default function KeySet({
                                         </TableCell>
                                         <TableCell phone="under">{key.alg ?? '-'}</TableCell>
                                         <TableCell phone="hide">{key.use ?? '-'}</TableCell>
-                                        <TableCell>
+                                        <TableCell oneLine>
                                             {ring ? (
                                                 <StatusBadge tone={ring.state === 'active' ? 'ok' : 'neutral'}>
                                                     {t.keys.states[ring.state] ?? ring.state}

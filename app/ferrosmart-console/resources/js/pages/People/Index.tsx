@@ -49,29 +49,25 @@ export default function PeopleIndex({ people, paging }: Readonly<{ people: Shown
         },
         {
             id: 'grants',
-            meta: { phone: 'hide' },
+            meta: { oneLine: true, phone: 'hide' },
             header: l.grants,
             enableSorting: false,
             cell: ({ row }) => <span className="tabular-nums">{number(row.original.grants)}</span>,
         },
         {
             id: 'consents',
-            meta: { phone: 'hide' },
+            meta: { oneLine: true, phone: 'hide' },
             header: l.consents,
             enableSorting: false,
             cell: ({ row }) => <span className="tabular-nums">{number(row.original.consents)}</span>,
         },
         {
             id: 'authorized',
-            meta: { phone: 'under' },
+            meta: { oneLine: true, phone: 'under' },
             header: l.lastSignIn,
             enableSorting: false,
             cell: ({ row }) =>
-                row.original.authorizedAt ? (
-                    <span className="whitespace-nowrap">{moment(row.original.authorizedAt)}</span>
-                ) : (
-                    <Missing />
-                ),
+                row.original.authorizedAt ? <span>{moment(row.original.authorizedAt)}</span> : <Missing />,
         },
     ];
     return (

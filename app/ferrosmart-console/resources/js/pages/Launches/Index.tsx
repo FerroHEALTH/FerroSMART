@@ -56,6 +56,7 @@ function useColumns(): DataTableColumn<LaunchRow>[] {
             id: 'time',
             header: l.time,
             enableSorting: false,
+            meta: { oneLine: true },
             cell: ({ row }) => (
                 <AppLink
                     href={`/audit/${row.original.id}`}
@@ -94,9 +95,7 @@ function useColumns(): DataTableColumn<LaunchRow>[] {
             cell: ({ row }) => (
                 <div className="flex items-center gap-2">
                     <StatusBadge tone={TONES[row.original.step]}>{l.steps[row.original.step]}</StatusBadge>
-                    {row.original.reason ? (
-                        <span className="whitespace-nowrap text-muted-foreground">{row.original.reason}</span>
-                    ) : null}
+                    {row.original.reason ? <span className="text-muted-foreground">{row.original.reason}</span> : null}
                 </div>
             ),
         },

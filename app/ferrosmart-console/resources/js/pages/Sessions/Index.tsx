@@ -39,7 +39,7 @@ function App({ row }: Readonly<{ row: { clientId: string; clientName: string | n
 /** A moment, kept on one line. */
 function When({ at }: Readonly<{ at: string | null }>) {
     const { moment } = useFormat();
-    return at ? <span className="whitespace-nowrap">{moment(at)}</span> : <Missing />;
+    return at ? <span>{moment(at)}</span> : <Missing />;
 }
 
 /** Online or offline access, as a badge. */

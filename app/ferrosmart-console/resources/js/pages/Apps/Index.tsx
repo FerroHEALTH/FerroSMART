@@ -59,14 +59,14 @@ function useColumns(): DataTableColumn<AppRow>[] {
         },
         {
             id: 'liveGrants',
-            meta: { phone: 'hide' },
+            meta: { oneLine: true, phone: 'hide' },
             header: a.liveGrants,
             enableSorting: false,
             cell: ({ row }) => <span className="tabular-nums">{number(row.original.liveGrants)}</span>,
         },
         {
             id: 'status',
-            meta: { phone: 'under' },
+            meta: { oneLine: true, phone: 'under' },
             header: a.status,
             enableSorting: false,
             enableHiding: false,

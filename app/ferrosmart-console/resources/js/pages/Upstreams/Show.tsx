@@ -115,7 +115,7 @@ export default function UpstreamShow({ provider }: Readonly<{ provider: Provider
                                             </TableCell>
                                             <TableCell phone="under">{read}</TableCell>
                                             <TableCell phone="under">{until ?? '-'}</TableCell>
-                                            <TableCell className="text-right">
+                                            <TableCell oneLine className="text-right">
                                                 <StatusBadge tone={document.ok ? 'ok' : 'bad'}>
                                                     {document.ok ? p.valid : p.failed}
                                                 </StatusBadge>
