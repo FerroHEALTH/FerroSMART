@@ -12,6 +12,24 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-22
+
+### Changed
+
+- FerroSMART builds on rustls 0.23.49 (#1411). A rustls server from that
+  release picks the key exchange group by its own rank, whatever order the
+  client lists: a post-quantum group first, then P-384, then X25519 and
+  P-256. FerroSMART's listeners agree on X25519MLKEM768 with every client
+  that offers it. Its clients still offer X25519MLKEM768 first, then X25519,
+  P-256 and P-384, and agree on X25519MLKEM768 with every peer that supports
+  it. With a classical peer the group is the peer's choice, P-384 from a
+  rustls peer that supports it. `docs/post-quantum.md` states both.
+
+### Fixed
+
+- A form the console refuses goes back to its own page, also with a second tab open. The console answers `Referrer-Policy: no-referrer`, so its script names the page a visit leaves in the `Console-Page` header (`withConsolePage` of `@ferrohealth/ui` 0.34.6), and `ferrohealth-server` 0.17.2 reads it. The console went back to the last page its session saw in any tab (#1417).
+- The operator console is built on `@ferrohealth/ui` 0.34.5, so its tables hold real data: a long name wraps, a date, a count or a badge stays on one line, and the header row stays in view while the page scrolls. A table wider than its place scrolls with its first column in view (#1418).
+
 ## [0.20.0] - 2026-12-21
 
 ### Added
@@ -1793,7 +1811,8 @@ Shipped with functional changes because: the `url` fix is a lockfile move on `ma
   read its token response (SMART App Launch 2.2.0, Considerations for CORS
   support). Every other origin gets no CORS header (#560).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.20.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.21.0...HEAD
+[0.21.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.20.0...ferrosmart-v0.21.0
 [0.20.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.19.0...ferrosmart-v0.20.0
 [0.19.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.18.0...ferrosmart-v0.19.0
 [0.18.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.17.0...ferrosmart-v0.18.0
