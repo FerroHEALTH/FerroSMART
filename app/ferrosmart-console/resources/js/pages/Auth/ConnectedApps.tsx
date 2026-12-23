@@ -104,7 +104,7 @@ export default function ConnectedApps({ apps }: Readonly<{ apps: ConnectedAppsPr
                                     role="listitem"
                                     variant="outline"
                                     size="sm"
-                                    className="flex-nowrap items-start"
+                                    className="items-start sm:flex-nowrap"
                                 >
                                     <ItemMedia>
                                         <Avatar className="size-8 rounded-lg">
@@ -113,7 +113,7 @@ export default function ConnectedApps({ apps }: Readonly<{ apps: ConnectedAppsPr
                                             </AvatarFallback>
                                         </Avatar>
                                     </ItemMedia>
-                                    <ItemContent className="min-w-0">
+                                    <ItemContent className="min-w-0 max-sm:basis-2/3">
                                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                                             <ItemTitle className="line-clamp-none">{app.name}</ItemTitle>
                                             <StatusBadge tone={app.access ? 'ok' : 'neutral'}>
@@ -130,7 +130,7 @@ export default function ConnectedApps({ apps }: Readonly<{ apps: ConnectedAppsPr
                                             <Confirmation challenge={apps.challenge} app={app} />
                                         ) : null}
                                     </ItemContent>
-                                    <ItemActions className="shrink-0">
+                                    <ItemActions className="shrink-0 max-sm:w-full max-sm:ps-11">
                                         <form action="/interaction/disconnect" method="post">
                                             <CsrfField />
                                             <input type="hidden" name="challenge" value={apps.challenge} />
