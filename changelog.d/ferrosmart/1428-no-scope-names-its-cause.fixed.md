@@ -1,1 +1,0 @@
-- When no role would grant what an app asks for, the page says that this server does not give the app that access. It had told the person they need a role that does not exist.
