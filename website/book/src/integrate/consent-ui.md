@@ -157,7 +157,7 @@ to your UI from its picker step with a challenge that adds:
   "patient": null,
   "purpose": null,
   "purposes": [],
-  "patients": { "recent": [], "assigned": [] }
+  "patients": { "recent": [], "assigned": [], "assigned_more": false }
 }
 ```
 
@@ -171,11 +171,15 @@ to your UI from its picker step with a challenge that adds:
 - Search with `GET {issuer}/interaction/challenges/<c>/patients?name=&identifier=`.
   At an openEHR server without a FHIR pairing, send `identifier` alone,
   the patient's subject id; it finds at most one EHR.
+- A search answers at most 20 `patients`, with `more` set when the server
+  holds others. Say so and ask for a narrower search; never show 20 as the
+  number found. `assigned_more` says the same of the assigned patients.
 - Where `purposes` lists more than one purpose of use, send `purpose` with
   the first search. FerroSMART keeps it for the request, and an accept
   naming another is refused.
 - List a patient's encounters with
-  `GET {issuer}/interaction/challenges/<c>/patients/<id>/encounters`.
+  `GET {issuer}/interaction/challenges/<c>/patients/<id>/encounters`:
+  the 20 latest `encounters`, with `more` set when there are older ones.
 - Accept with the choices:
 
   ```json
