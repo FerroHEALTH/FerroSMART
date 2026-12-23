@@ -29,6 +29,18 @@ const encounters = [
     { id: 'enc-2', kind: 'Outpatient visit', start: '2026-11-02T10:30:00Z', status: 'finished' },
 ];
 
+/** The 20 patients a search for `Many` shows, one with a name as long as real records have shown. */
+const many = Array.from({ length: 20 }, (_, index) => ({
+    id: `pat-many-${index}`,
+    name:
+        index === 1
+            ? 'Wilhelmina Theodora van Voorbeeld-Verzonnen tot Nergenshuizen en Elders, also Mina Voorbeeld'
+            : `Robin Many-${index + 1}`,
+    birth_date: `19${40 + index}-05-${10 + index}`,
+    gender: index % 2 === 0 ? 'female' : 'male',
+    identifier: `MRN-500-${100 + index}`,
+}));
+
 const app = {
     client_id: 'ward-board',
     client_name: 'Ward Board',
@@ -164,7 +176,7 @@ const challenges: Record<string, object> = {
             { code: 'ETREAT', display: 'Emergency treatment' },
             { code: 'COC', display: 'Care coordination' },
         ],
-        patients: { recent: patients.slice(0, 3), assigned: patients.slice(1) },
+        patients: { recent: patients.slice(0, 3), assigned: patients.slice(1), assigned_more: true },
         search_by: ['name', 'identifier'],
     },
     stepup: {
@@ -1096,9 +1108,12 @@ const server = createServer((request, response) => {
         } else if (request.method === 'POST' && (parts[3] === 'disconnect' || parts[3] === 'forget')) {
             json(response, 200, document);
         } else if (request.method === 'GET' && parts[3] === 'patients' && parts.length === 4) {
-            json(response, 200, { patients });
+            const name = new URL(request.url ?? '/', BASE).searchParams.get('name');
+            if (name === 'Broken') json(response, 502, { error: 'server_error' });
+            else if (name === 'Many') json(response, 200, { patients: many, more: true });
+            else json(response, 200, { patients, more: false });
         } else if (request.method === 'GET' && parts[3] === 'patients' && parts[5] === 'encounters') {
-            json(response, 200, { encounters });
+            json(response, 200, { encounters, more: true });
         } else if (request.method === 'POST' && parts.length === 4) {
             let text = '';
             request.on('data', (chunk: Buffer) => (text += chunk.toString()));

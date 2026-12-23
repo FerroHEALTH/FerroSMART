@@ -123,9 +123,13 @@ export const en = {
         assigned: 'Assigned to you',
         recentLine: 'Patients you chose lately',
         assignedLine: 'Patients on your care team',
+        assignedMore: (count: number) =>
+            `More patients are assigned to you than the ${count} shown here. Use Search to find the others.`,
         name: 'Name',
         identifier: 'Identifier',
         found: (count: number) => (count === 1 ? '1 patient found' : `${count} patients found`),
+        foundMore: (count: number) =>
+            `More patients match than the ${count} shown here. Search by more of the name, or by identifier.`,
         noneFound: 'No patient you may see matches this search.',
         patients: 'Patients found',
         identifierOf: (patient: string) => `Identifier of ${patient}`,
@@ -141,6 +145,7 @@ export const en = {
         encounterTitle: 'Choose an encounter',
         encounterLine: (app: string) => `${app} works with one encounter of this patient.`,
         encounters: 'Encounters',
+        encountersMore: (count: number) => `Only the ${count} latest encounters are shown.`,
         noEncounters: 'This patient has no encounter you may see.',
         withoutEncounter: 'Continue without an encounter',
         started: (date: string) => `started ${date}`,

@@ -125,9 +125,13 @@ export const nl: ConsoleMessages = {
         assigned: 'Aan u toegewezen',
         recentLine: 'Patiënten die u onlangs koos',
         assignedLine: 'Patiënten in uw behandelteam',
+        assignedMore: (count) =>
+            `Er zijn meer patiënten aan u toegewezen dan de ${count} hier. Gebruik Zoeken om de anderen te vinden.`,
         name: 'Naam',
         identifier: 'Identificatie',
         found: (count) => (count === 1 ? '1 patiënt gevonden' : `${count} patiënten gevonden`),
+        foundMore: (count) =>
+            `Er passen meer patiënten bij deze zoekvraag dan de ${count} hier. Zoek op meer van de naam, of op identificatie.`,
         noneFound: 'Geen patiënt die u mag zien past bij deze zoekvraag.',
         patients: 'Gevonden patiënten',
         identifierOf: (patient) => `Identificatie van ${patient}`,
@@ -143,6 +147,7 @@ export const nl: ConsoleMessages = {
         encounterTitle: 'Kies een contact',
         encounterLine: (app) => `${app} werkt met één contact van deze patiënt.`,
         encounters: 'Contacten',
+        encountersMore: (count) => `Alleen de ${count} laatste contacten worden getoond.`,
         noEncounters: 'Deze patiënt heeft geen contact dat u mag zien.',
         withoutEncounter: 'Doorgaan zonder contact',
         started: (date) => `begonnen ${date}`,

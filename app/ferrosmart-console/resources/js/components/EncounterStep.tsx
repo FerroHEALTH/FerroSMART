@@ -33,22 +33,25 @@ export function EncounterStep({
     const t = useConsoleMessages().picker;
     const format = useFormat();
     const [found, setFound] = useState<EncounterShown[] | null>(null);
+    const [more, setMore] = useState(false);
     const [problem, setProblem] = useState<Exclude<Unanswered, 'ended'> | null>(null);
     useEffect(() => {
         let live = true;
-        void lookup<{ encounters: EncounterShown[] }>('/interaction/encounters', { challenge, patient }).then(
-            (answer) => {
-                if (!live) return;
-                if ('found' in answer) {
-                    setFound(answer.found.encounters);
-                } else if (answer.unanswered === 'ended') {
-                    router.reload();
-                } else {
-                    setProblem(answer.unanswered);
-                    setFound([]);
-                }
-            },
-        );
+        void lookup<{ encounters: EncounterShown[]; more: boolean }>('/interaction/encounters', {
+            challenge,
+            patient,
+        }).then((answer) => {
+            if (!live) return;
+            if ('found' in answer) {
+                setFound(answer.found.encounters);
+                setMore(answer.found.more);
+            } else if (answer.unanswered === 'ended') {
+                router.reload();
+            } else {
+                setProblem(answer.unanswered);
+                setFound([]);
+            }
+        });
         return () => {
             live = false;
         };
@@ -86,6 +89,9 @@ export function EncounterStep({
             ) : problem ? null : (
                 <p className="text-sm text-muted-foreground">{t.noEncounters}</p>
             )}
+            {more && found && found.length > 0 ? (
+                <p className="text-sm text-muted-foreground">{t.encountersMore(found.length)}</p>
+            ) : null}
             <div className="sticky bottom-0 -mx-6 flex flex-col-reverse gap-3 border-t bg-card px-6 pt-4 sm:static sm:mx-0 sm:flex-row sm:justify-end sm:border-0 sm:px-0 sm:pt-0">
                 <Button type="button" variant="outline" onClick={() => onContinue('')}>
                     {t.withoutEncounter}

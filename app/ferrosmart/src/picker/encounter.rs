@@ -27,7 +27,9 @@ use serde_json::Value;
 use url::Url;
 
 use super::send::as_person;
-use super::{Access, Ask, PickerError, Reach, entries, fhir_request, is_fhir_id};
+use super::{
+    ASKED_COUNT, Access, Ask, Listed, PickerError, Reach, entries, fhir_request, is_fhir_id,
+};
 use crate::server::AppState;
 use crate::store::Pending;
 
@@ -38,9 +40,6 @@ pub const ENCOUNTER_SCOPE: &str = "user/Encounter.rs";
 
 /// The value of the form's `step` that names the encounter step.
 pub const STEP: &str = "encounter";
-
-/// The most encounters one search shows.
-pub const MAX_RESULTS: usize = 20;
 
 /// An encounter the search returned, as the page shows it: the id and the
 /// display fields alone.
@@ -70,7 +69,8 @@ pub fn wanted(state: &AppState, pending: &Pending) -> bool {
             .any(|scope| scope == "launch/encounter")
 }
 
-/// Searches the encounters of `patient` the person of `pending` may see.
+/// Searches the encounters of `patient` the person of `pending` may see, the
+/// latest first.
 ///
 /// # Errors
 /// Returns the [`PickerError`] of a search that failed or answered no
@@ -80,15 +80,18 @@ pub(crate) async fn search(
     pending: &Pending,
     from: IpAddr,
     patient: &str,
-) -> Result<Vec<FoundEncounter>, PickerError> {
+) -> Result<Listed<FoundEncounter>, PickerError> {
     let mut url = encounter_url(&pending.audience, None).map_err(PickerError::Url)?;
+    // NOTE: FHIR R4 search, "Sorting": `_sort=-date` answers the latest `Encounter.period` first,
+    // so what a cut leaves out is older than what it shows.
     url.query_pairs_mut()
         .append_pair("patient", patient)
-        .append_pair("_count", &MAX_RESULTS.to_string());
+        .append_pair("_sort", "-date")
+        .append_pair("_count", &ASKED_COUNT.to_string());
     let ask = encounter_ask(&url, &pending.audience, patient, Action::Query);
     match as_person(state, pending, from, &ask).await? {
         bundle @ Value::Object(_) if bundle.get("resourceType") == Some(&Value::from("Bundle")) => {
-            Ok(encounters(&bundle, patient))
+            Ok(Listed::of(&bundle, encounters(&bundle, patient)))
         }
         _ => Err(PickerError::Unreadable),
     }
@@ -172,7 +175,7 @@ fn encounter_ask<'a>(url: &'a Url, audience: &'a str, patient: &'a str, action: 
 }
 
 /// Returns the encounters of `patient` in the search Bundle `bundle`, the
-/// latest start first, at most [`MAX_RESULTS`], with their display fields.
+/// latest start first, with their display fields.
 /// An entry of another patient is left out.
 fn encounters(bundle: &Value, patient: &str) -> Vec<FoundEncounter> {
     let mut found: Vec<FoundEncounter> = entries(bundle, "Encounter")
@@ -195,7 +198,6 @@ fn encounters(bundle: &Value, patient: &str) -> Vec<FoundEncounter> {
         .collect();
     // NOTE: our own order, the start as the server wrote it, the latest first.
     found.sort_by(|one, other| other.start.cmp(&one.start));
-    found.truncate(MAX_RESULTS);
     found
 }
 
