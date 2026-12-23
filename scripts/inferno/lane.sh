@@ -255,6 +255,7 @@ run() {
     -e KC_TRUSTSTORE_PATHS=/opt/keycloak/lane-ca.pem \
     -e FERROSMART_KEYCLOAK_JWKS_URL=https://smart.localhost:8443/upstream-jwks \
     -e FERROSMART_KEYCLOAK_REDIRECT_URI=https://smart.localhost:8443/callback \
+    -e FERROSMART_KEYCLOAK_LOGOUT_URI=https://smart.localhost:8443/logout/return \
     -e "FERROSMART_KEYCLOAK_USER_PASSWORD=$password" \
     -e "FERROSMART_KEYCLOAK_FHIR_USER=$practitioner" \
     "$(pinned_image 'Keycloak test image')" start-dev --import-realm > /dev/null

@@ -368,6 +368,7 @@ start_provider() {
     -e KC_TRUSTSTORE_PATHS=/opt/keycloak/lane-ca.pem \
     -e "FERROSMART_KEYCLOAK_JWKS_URL=$issuer/upstream-jwks" \
     -e "FERROSMART_KEYCLOAK_REDIRECT_URI=$issuer/callback" \
+    -e "FERROSMART_KEYCLOAK_LOGOUT_URI=$issuer/logout/return" \
     -e "FERROSMART_KEYCLOAK_USER_PASSWORD=$password" \
     -e "FERROSMART_KEYCLOAK_FHIR_USER=$issuer/fhir/Practitioner/example" \
     "$(pinned_image 'Keycloak test image')" start-dev --import-realm > /dev/null

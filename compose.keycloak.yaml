@@ -64,6 +64,7 @@ services:
     environment:
       KC_HTTP_PORT: "8180"
       FERROSMART_KEYCLOAK_REDIRECT_URI: ${FERROSMART_ISSUER:-http://localhost:8080}/callback
+      FERROSMART_KEYCLOAK_LOGOUT_URI: ${FERROSMART_ISSUER:-http://localhost:8080}/logout/return
       FERROSMART_KEYCLOAK_JWKS_URL: ${FERROSMART_ISSUER:-http://localhost:8080}/upstream-jwks
       FERROSMART_KEYCLOAK_FHIR_USER: ${FERROSMART_KEYCLOAK_FHIR_USER:-http://localhost:8090/fhir/Practitioner/example}
     secrets:
