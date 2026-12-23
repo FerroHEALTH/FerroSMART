@@ -5,7 +5,8 @@
 //! choices (`docs/architecture.md` §13.34).
 //!
 //! Each runs at the resource server as the person, with the access record
-//! the built-in picker writes, and answers the display fields alone (SMART
+//! the built-in picker writes, and answers the display fields alone, with
+//! `more` when the server holds more than the answer shows (SMART
 //! App Launch 2.2.0, Obtain authorization code, the patient selection
 //! widget). No specification governs the endpoints: our own design.
 
@@ -53,7 +54,7 @@ pub async fn patients(
     let asked = (named("name"), named("identifier"), named("purpose"));
     let found = choice::patients(&state, &held.pending, from, asked).await?;
     Ok(crate::admin::no_store(
-        Json(json!({ "patients": found })).into_response(),
+        Json(json!({ "patients": found.shown, "more": found.more })).into_response(),
     ))
 }
 
@@ -71,6 +72,6 @@ pub async fn encounters(
     super::consent_only(&held)?;
     let found = choice::encounters(&state, &held.pending, from, &patient).await?;
     Ok(crate::admin::no_store(
-        Json(json!({ "encounters": found })).into_response(),
+        Json(json!({ "encounters": found.shown, "more": found.more })).into_response(),
     ))
 }

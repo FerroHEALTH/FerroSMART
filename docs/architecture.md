@@ -6034,10 +6034,14 @@ sequenceDiagram
   searches as the person at the FHIR server (the paired one for a paired
   openEHR base); at an openEHR base without a pairing it takes
   `identifier` alone as the subject id and finds at most one EHR, and
-  `name` is refused. At a base that lists more than one purpose of use,
+  `name` is refused. A search shows at most 20 patients and says `more`
+  when the server holds others, by asking for one more than it shows and
+  by the `next` link of FHIR R4 paging; `assigned_more` says it of the
+  assigned patients. At a base that lists more than one purpose of use,
   `purpose` is required before the first search and kept for the request;
   an accept naming another is refused. `GET .../patients/{id}/encounters`
-  lists that patient's encounters at a FHIR server, another patient's left
+  lists that patient's 20 latest encounters at a FHIR server
+  (`_sort=-date`), with `more` for older ones, another patient's left
   out. `accept` carries `patient`, `encounter` and `purpose`: FerroSMART
   reads the patient again as the person (the person's own record through
   its Backend Services client, 13.33), checks the encounter is that

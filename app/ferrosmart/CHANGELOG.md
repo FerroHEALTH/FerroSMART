@@ -12,6 +12,12 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.21.1] - 2026-12-23
+
+### Fixed
+
+- The consent page says when an app registered itself: that its name, logo and links are its own, and that no administrator has checked them. The page had not shown this since the console replaced FerroSMART's own pages. The sign-in chooser says as well that no administrator has checked such an app (#1424).
+
 ## [0.21.0] - 2026-12-22
 
 ### Changed
@@ -1811,7 +1817,8 @@ Shipped with functional changes because: the `url` fix is a lockfile move on `ma
   read its token response (SMART App Launch 2.2.0, Considerations for CORS
   support). Every other origin gets no CORS header (#560).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.21.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.21.1...HEAD
+[0.21.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.21.0...ferrosmart-v0.21.1
 [0.21.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.20.0...ferrosmart-v0.21.0
 [0.20.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.19.0...ferrosmart-v0.20.0
 [0.19.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.18.0...ferrosmart-v0.19.0

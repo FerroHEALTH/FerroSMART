@@ -3,7 +3,7 @@
 [package]
 name = "ferrosmart-console"
 description = "The FerroSMART console: the pages of an authorization, a Laravel for Rust app with Inertia and React over FerroSMART's interaction API"
-version = "0.21.0"
+version = "0.21.1"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

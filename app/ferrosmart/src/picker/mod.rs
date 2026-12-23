@@ -76,8 +76,12 @@ pub const PICKER_SCOPE: &str = "user/Patient.rs";
 /// No specification governs the value: our own design.
 pub const TOKEN_SECONDS: u64 = 30;
 
-/// The most patients one search shows.
+/// The most patients, or encounters, one search shows.
 pub const MAX_RESULTS: usize = 20;
+
+/// The `_count` a search asks for: one more than it shows, so a search with
+/// more is told from one that ends there (FHIR R4 search, Page Count).
+const ASKED_COUNT: usize = MAX_RESULTS + 1;
 
 /// How long one search or read may take.
 const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
@@ -278,6 +282,44 @@ pub struct Found {
     pub identifier: Option<String>,
 }
 
+/// The resources a search shows, and whether the server holds more.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listed<T> {
+    /// The resources shown, at most [`MAX_RESULTS`].
+    pub shown: Vec<T>,
+    /// Whether the search has more than those.
+    pub more: bool,
+}
+
+impl<T> Default for Listed<T> {
+    fn default() -> Self {
+        Self {
+            shown: Vec::new(),
+            more: false,
+        }
+    }
+}
+
+impl<T> Listed<T> {
+    /// Returns the first [`MAX_RESULTS`] of `found`, read from the search
+    /// Bundle `bundle`.
+    fn of(bundle: &Value, mut found: Vec<T>) -> Self {
+        // NOTE: FHIR R4 http.html, "Paging": a page that others follow links the `next` one. A
+        // server that pages nothing links none, so the search asks for one more than it shows.
+        let next = bundle
+            .get("link")
+            .and_then(Value::as_array)
+            .is_some_and(|links| {
+                links
+                    .iter()
+                    .any(|link| link.get("relation").and_then(Value::as_str) == Some("next"))
+            });
+        let more = next || found.len() > MAX_RESULTS;
+        found.truncate(MAX_RESULTS);
+        Self { shown: found, more }
+    }
+}
+
 /// Why the picker could not answer.
 #[derive(Debug, thiserror::Error)]
 pub enum PickerError {
@@ -340,7 +382,7 @@ pub async fn picker_get(State(state): State<Arc<AppState>>, headers: HeaderMap) 
 
 /// Searches `Patient` at the FHIR base `base` by `name` and `identifier` as
 /// the person of `pending`, and returns the patients found, at most
-/// [`MAX_RESULTS`].
+/// [`MAX_RESULTS`], and whether there are more.
 ///
 /// # Errors
 /// Returns the [`PickerError`] of a search that failed or answered no
@@ -351,7 +393,7 @@ pub(crate) async fn search(
     from: IpAddr,
     base: &str,
     (name, identifier): (Option<&str>, Option<&str>),
-) -> Result<Vec<Found>, PickerError> {
+) -> Result<Listed<Found>, PickerError> {
     let mut url = patient_url(base, None).map_err(PickerError::Url)?;
     {
         let mut pairs = url.query_pairs_mut();
@@ -361,12 +403,12 @@ pub(crate) async fn search(
         if let Some(identifier) = identifier {
             pairs.append_pair("identifier", identifier);
         }
-        pairs.append_pair("_count", &MAX_RESULTS.to_string());
+        pairs.append_pair("_count", &ASKED_COUNT.to_string());
     }
     let ask = fhir_ask(&url, base, Action::Query, PICKER_SCOPE);
     match send::as_person(state, pending, from, &ask).await? {
         bundle @ Value::Object(_) if bundle.get("resourceType") == Some(&Value::from("Bundle")) => {
-            Ok(patients(&bundle))
+            Ok(Listed::of(&bundle, patients(&bundle)))
         }
         _ => Err(PickerError::Unreadable),
     }
@@ -614,8 +656,8 @@ fn entries<'a>(bundle: &'a Value, kind: &'a str) -> impl Iterator<Item = &'a Val
         .filter(move |resource| resource.get("resourceType").and_then(Value::as_str) == Some(kind))
 }
 
-/// Returns the patients of the search Bundle `bundle`, at most
-/// [`MAX_RESULTS`], with their display fields.
+/// Returns the patients of the search Bundle `bundle` with their display
+/// fields.
 fn patients(bundle: &Value) -> Vec<Found> {
     entries(bundle, "Patient")
         .filter_map(|resource| {
@@ -631,7 +673,6 @@ fn patients(bundle: &Value) -> Vec<Found> {
                     .map(str::to_owned),
             })
         })
-        .take(MAX_RESULTS)
         .collect()
 }
 

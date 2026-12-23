@@ -88,6 +88,8 @@ export type Picker = {
     searchBy: ('name' | 'identifier')[];
     recent: PatientShown[];
     assigned: PatientShown[];
+    /** Whether more patients are assigned to the person than `assigned` holds. */
+    assignedMore: boolean;
     patient: string | null;
 };
 

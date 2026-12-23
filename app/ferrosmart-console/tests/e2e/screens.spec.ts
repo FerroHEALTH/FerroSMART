@@ -211,6 +211,22 @@ test('the launch picker asks the purpose before a search', async ({ page }) => {
     await capture(page, 'picker');
 });
 
+test('a search with more patients than it shows says so, and a failed one shows none', async ({ page }) => {
+    await page.goto(challenge('picker'));
+    await page.getByRole('combobox', { name: 'Purpose of use' }).click();
+    await page.getByRole('option', { name: 'Treatment', exact: true }).click();
+    await page.getByLabel('Name').fill('Many');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(page.getByText('More patients match than the 20 shown here.')).toBeVisible();
+    await expect(page.getByText('20 patients found')).toHaveCount(0);
+    await capture(page, 'picker-more');
+    await page.getByLabel('Name').fill('Broken');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(page.getByText('The search could not run.')).toBeVisible();
+    await expect(page.getByRole('radio')).toHaveCount(0);
+    await expect(page.getByText('More patients match')).toHaveCount(0);
+});
+
 test('the launch picker lists the patients chosen lately', async ({ page }) => {
     await page.goto(challenge('picker'));
     await page.getByRole('tab', { name: 'Chosen lately' }).click();
@@ -222,6 +238,7 @@ test('the launch picker lists the patients assigned to the person', async ({ pag
     await page.goto(challenge('picker'));
     await page.getByRole('tab', { name: 'Assigned to you' }).click();
     await page.getByRole('radio', { name: /Robin Sample/ }).check();
+    await expect(page.getByText('More patients are assigned to you than the 3 shown here.')).toBeVisible();
     await capture(page, 'picker-assigned');
 });
 
@@ -241,6 +258,7 @@ test('the picker walks the patient, the encounter and the decision, and Allow go
     await page.getByRole('button', { name: 'Continue with Jordan Sample' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Choose an encounter' })).toBeVisible();
     await page.getByRole('radio', { name: /Inpatient stay/ }).check();
+    await expect(page.getByText('Only the 2 latest encounters are shown.')).toBeVisible();
     await capture(page, 'picker-encounter');
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Allow Ward Board to use your data?' })).toBeVisible();

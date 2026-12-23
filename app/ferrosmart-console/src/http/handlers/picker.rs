@@ -67,6 +67,8 @@ pub struct RevealInput {
 pub struct Patients {
     /// The patients, as the picker names them.
     patients: Vec<PatientShown>,
+    /// Whether the search has more than these.
+    more: bool,
 }
 
 /// The encounters of a patient.
@@ -74,6 +76,8 @@ pub struct Patients {
 pub struct Encounters {
     /// The encounters, the latest start first.
     encounters: Vec<EncounterShown>,
+    /// Whether the patient has older ones.
+    more: bool,
 }
 
 /// A revealed identifier.
@@ -191,10 +195,14 @@ pub async fn patients(
         Err(error) => return Ok(error.into()),
     };
     let patients = found
+        .patients
         .iter()
         .map(|patient| PatientShown::new(&challenge, patient))
         .collect::<laravel::Result<_>>()?;
-    Ok(Lookup::Found(Patients { patients }))
+    Ok(Lookup::Found(Patients {
+        patients,
+        more: found.more,
+    }))
 }
 
 /// `POST /interaction/encounters`: the encounters of the chosen patient the
@@ -211,7 +219,12 @@ pub async fn encounters(
     };
     match interaction.encounters(&challenge, &input.patient).await {
         Ok(found) => Lookup::Found(Encounters {
-            encounters: found.into_iter().map(EncounterShown::from).collect(),
+            encounters: found
+                .encounters
+                .into_iter()
+                .map(EncounterShown::from)
+                .collect(),
+            more: found.more,
         }),
         Err(error) => error.into(),
     }
