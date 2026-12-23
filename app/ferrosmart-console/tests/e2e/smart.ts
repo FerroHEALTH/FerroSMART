@@ -12,6 +12,8 @@
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { createServer } from 'node:http';
 
+import { serves } from '../served/served.ts';
+
 /** Where FerroSMART listens; the console's `[ferrosmart]` names the same address. */
 const BASE = 'http://127.0.0.1:18080';
 
@@ -1171,6 +1173,11 @@ const server = createServer((request, response) => {
         const asked = url.searchParams.get('operator') ?? '';
         nextOperator = asked in OPERATORS ? (asked as keyof typeof OPERATORS) : 'usual';
         json(response, 200, { operator: nextOperator });
+        return;
+    }
+    if (!serves(request.method ?? 'GET', url.pathname)) {
+        console.error(`FerroSMART serves no ${request.method} ${url.pathname}`);
+        json(response, 500, { error: 'no_such_route' });
         return;
     }
     if (otherOperator(request, response, url)) return;

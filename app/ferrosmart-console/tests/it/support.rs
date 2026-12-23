@@ -86,6 +86,7 @@ impl Console {
         issuer: String,
         tail: &str,
     ) -> Result<Self, Box<dyn Error>> {
+        crate::served::guard(&smart).await?;
         Mock::given(method("POST"))
             .and(path("/token"))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
