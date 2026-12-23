@@ -49,9 +49,11 @@ tag="compose-launch"
 compose=(docker compose -f "$root/compose.yaml" -f "$root/compose.keycloak.yaml")
 export FERROSMART_VERSION=$tag
 
+old_volumes=()
 cleanup() {
   "${compose[@]}" logs --no-color > "$LANE_DIR/compose.log" 2>&1 || true
   "${compose[@]}" down --volumes --remove-orphans > /dev/null 2>&1 || true
+  [[ "${#old_volumes[@]}" -eq 0 ]] || docker volume rm "${old_volumes[@]}" > /dev/null 2>&1 || true
   rm -rf "$root/secrets" "$root/dist" "$root/config"
 }
 trap cleanup EXIT
@@ -244,11 +246,24 @@ YAML
 export FERROSMART_ISSUER=https://localhost/smart FERROSMART_CONSOLE_URL=https://localhost
 compose+=(-f "$root/compose.caddy.yaml" -f "$LANE_DIR/keycloak-behind-caddy.yaml")
 console_client "$FERROSMART_CONSOLE_URL"
+# The volumes an overlay up to 0.23.0 leaves behind, which belong to root.
+caddy_image=$("${compose[@]}" config --format json | jq -r '.services.caddy.image')
+for old in ferrosmart_caddy-data ferrosmart_caddy-roots; do
+  docker volume create "$old" > /dev/null
+  old_volumes+=("$old")
+  docker run --rm --user 0:0 --network none -v "$old:/data" --entrypoint sh "$caddy_image" \
+    -c 'mkdir -p /data/caddy && chown -R 0:0 /data && chmod -R 0700 /data/caddy' ||
+    fail "the volume $old of an older overlay could not be made"
+  docker run --rm --user 65532:65532 --network none -v "$old:/data" --entrypoint sh "$caddy_image" \
+    -c 'test ! -w /data/caddy' || fail "an ordinary user can write the volume $old of an older overlay"
+done
 "${compose[@]}" up --detach --pull missing --quiet-pull > "$LANE_DIR/up-caddy.log" 2>&1 ||
   fail "the quickstart did not come up behind Caddy ($LANE_DIR/up-caddy.log)"
 "${compose[@]}" cp caddy:/data/caddy/pki/authorities/local/root.crt "$LANE_DIR/caddy-root.crt" \
   > /dev/null 2>&1 || fail "Caddy made no CA for localhost"
 export CURL_CA_BUNDLE="$LANE_DIR/caddy-root.crt"
+[[ "$("${compose[@]}" exec -T caddy id -u)" = 65532 ]] || fail "Caddy does not run as an ordinary user"
+echo "compose-launch: Caddy starts as an ordinary user beside the root-owned volumes of an older overlay"
 for url in "$FERROSMART_ISSUER/.well-known/smart-configuration" "$FERROSMART_CONSOLE_URL/up" \
   https://localhost/.well-known/oauth-authorization-server/smart; do
   ready=false
