@@ -21,6 +21,7 @@
 
 - [Run the image](install/image.md)
 - [Deploy for production](operate/deploy.md)
+- [Serve it over HTTPS](operate/proxy.md)
 - [Upgrade FerroSMART](operate/upgrades.md)
 - [Log in at OpenID Connect providers](install/upstream.md)
 - [Log in at a SAML 2.0 provider](install/saml.md)

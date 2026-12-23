@@ -107,8 +107,8 @@
 # of the host firewall's own chains, so a port on 0.0.0.0 is reachable from
 # the network even when the firewall says otherwise
 # (https://docs.docker.com/engine/network/packet-filtering-firewalls/).
-# To serve another machine, put a reverse proxy that terminates TLS in front
-# and set FERROSMART_ISSUER and FERROSMART_CONSOLE_URL to its https URLs.
+# To serve another machine, run compose.caddy.yaml on this file: Caddy ends
+# TLS and is then the only service with a published port.
 #
 # DATABASE TLS. FerroSMART reaches PostgreSQL over TLS 1.3 and verifies its
 # certificate and host name (sslmode=verify-full), under a development CA

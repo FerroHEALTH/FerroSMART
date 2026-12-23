@@ -52,7 +52,7 @@ base does not.
 |---|---|
 | Entrypoint | `/usr/local/bin/ferrosmart-console` (the SSR server: `/usr/bin/node /app/bootstrap/ssr/app.js`) |
 | Working directory | `/app` |
-| Listener | `0.0.0.0:3000` (`SERVER_HOST`, `SERVER_PORT`), plain HTTP; the SSR server `127.0.0.1:13714` |
+| Listener | `0.0.0.0:3000` (`SERVER_HOST`, `SERVER_PORT`), plain HTTP for [a proxy in front](../operate/proxy.md); the SSR server `127.0.0.1:13714` |
 | User | `65532:65532` |
 | Health check | `ferrosmart-console healthcheck` (`GET /up` on loopback) every 30 seconds, 15 seconds to start; turn it off for the SSR server |
 

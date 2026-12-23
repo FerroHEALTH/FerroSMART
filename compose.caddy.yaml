@@ -78,9 +78,10 @@ services:
     command:
       - |
         root=/data/caddy/pki/authorities/local/root.crt
-        cat /etc/ssl/certs/ca-certificates.crt > /roots/roots.pem
-        if [ -f "$$root" ]; then cat "$$root" >> /roots/roots.pem; fi
-        chmod 0444 /roots/roots.pem
+        cat /etc/ssl/certs/ca-certificates.crt > /roots/next.pem
+        if [ -f "$$root" ]; then cat "$$root" >> /roots/next.pem; fi
+        chmod 0444 /roots/next.pem
+        mv -f /roots/next.pem /roots/roots.pem
     volumes:
       - caddy-data:/data:ro
       - caddy-roots:/roots
