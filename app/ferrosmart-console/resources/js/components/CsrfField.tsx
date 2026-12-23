@@ -5,7 +5,7 @@ import { usePage } from '@inertiajs/react';
 
 /**
  * The session's CSRF token in a form's `_token` field, so the server-rendered form posts without
- * script as it does with it (laravel-rust 0.4 `csrf.md`, Forms).
+ * script as it does with it (laravel-rust 0.5 `csrf.md`, Forms).
  */
 export function CsrfField() {
     const { csrfToken } = usePage().props;

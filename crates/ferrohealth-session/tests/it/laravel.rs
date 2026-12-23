@@ -261,7 +261,7 @@ async fn the_web_groups_forgery_check_covers_the_sign_out() {
         .await;
     let session = back.cookie(SESSION_COOKIE).expect("a session cookie");
 
-    // NOTE: laravel-rust 0.4 csrf.md, "How Laravel protects your application": a request
+    // NOTE: laravel-rust 0.5 csrf.md, "How Laravel protects your application": a request
     // another site sends with no token is refused before the sign-out runs.
     app.post(LOGOUT)
         .cookie(SESSION_COOKIE, &session)

@@ -55,13 +55,13 @@ impl inertia::Middleware for HandleInertiaRequests {
             notice => request.session().ok().and_then(|session| session.get::<String>(NOTICE)),
             requestId => request.id().map(str::to_owned),
             at => jiff::Timestamp::now().to_string(),
-            // NOTE: laravel-rust 0.4 csrf.md, "Forms": a form posted without script carries the
+            // NOTE: laravel-rust 0.5 csrf.md, "Forms": a form posted without script carries the
             // token in `_token`; a request outside the `web` group has no session, so no token.
             csrfToken => laravel::session::csrf_token().ok(),
         }))
     }
 
-    // NOTE: laravel-rust 0.4 inertia.md, "History encryption": a page's props reach the
+    // NOTE: laravel-rust 0.5 inertia.md, "History encryption": a page's props reach the
     // browser's history encrypted, so a challenge is not read back from it, and a sign-out
     // clears the key.
     fn configure(&self, config: inertia::Config) -> inertia::Config {

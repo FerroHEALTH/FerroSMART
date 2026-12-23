@@ -80,6 +80,12 @@ otherwise (`[telemetry] format`), at the level `[telemetry] filter` or
 `sub`, and carries no token, code, secret, assertion or claim beyond
 those.
 
+The console logs to standard output too, at the level `LOG_LEVEL` or
+`RUST_LOG` sets (`info` by default). `LOG_FORMAT` is `json` in the image and
+`text` elsewhere. It writes one line for each request, with the method, the
+route's template, the status, the duration and the request's id, and no line
+names a path or a query. The console exports no traces and no metrics.
+
 ## The limits
 
 `[server]` bounds every request: its time, the size of its body, the

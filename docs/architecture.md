@@ -6058,7 +6058,7 @@ sequenceDiagram
   (owner decisions on #827).
 - **The console's pages without script** (#1341). FerroSMART's own UI,
   `app/ferrosmart-console`, renders every page on the server with Inertia
-  SSR (laravel-rust 0.4 `inertia.md`, Server-side rendering): the console
+  SSR (laravel-rust 0.5 `inertia.md`, Server-side rendering): the console
   sends each page to the SSR server, `node bootstrap/ssr/app.js` on
   `127.0.0.1:13714` beside it, and the browser receives the complete
   HTML, which React then takes over. Each decision form carries its own

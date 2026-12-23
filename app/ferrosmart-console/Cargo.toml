@@ -25,8 +25,8 @@ path = "src/main.rs"
 # server (`ferrosmart`).
 [dependencies]
 # The console app: routing, the web group's cookies and forgery check,
-# Inertia with history encryption, the CSP nonce and the request log.
-laravel-rust = { version = "=0.4.0", features = ["opentelemetry"] }
+# Inertia with history encryption and the CSP nonce.
+laravel-rust = "=0.5.0"
 # The console's own client credentials grant, signed with private_key_jwt,
 # and the family TLS reader the operator's sign-in reaches FerroSMART over.
 ferrohealth-smart = { workspace = true, features = ["fetch", "server-tls"] }
@@ -41,6 +41,8 @@ ferrohealth-config.workspace = true
 # The family TLS provider, X25519MLKEM768 first, installed as the process
 # default every client of the console is built over.
 ferrohealth-server = { workspace = true, features = ["console"] }
+# The log's section, which `src/log.rs` fills from the LOG_* variables.
+ferrohealth-telemetry.workspace = true
 rustls.workspace = true
 http.workspace = true
 # The time zone a site names, checked against the bundled IANA database,
@@ -62,6 +64,8 @@ aws-lc-rs.workspace = true
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros"] }
 rcgen.workspace = true
 tempfile.workspace = true
+# The subscriber the log's case writes through.
+tracing-subscriber.workspace = true
 wiremock.workspace = true
 
 [lints]

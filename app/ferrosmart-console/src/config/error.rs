@@ -63,6 +63,13 @@ pub enum Error {
     /// The runtime the metadata is read on could not start.
     #[error("the start-up runtime could not be built")]
     Runtime(#[source] std::io::Error),
+    /// The framework refused the app or its `APP_*`, `SERVER_*` or `LOG_*`
+    /// variables.
+    #[error("the console could not be built: {0}")]
+    App(#[source] Box<laravel::foundation::StartupError>),
+    /// The log could not start.
+    #[error("the console has no log")]
+    Log(#[source] crate::log::LogError),
     /// The client of the admin API could not be built.
     #[error("the client of FerroSMART's admin API could not be built")]
     Admin(#[source] reqwest::Error),

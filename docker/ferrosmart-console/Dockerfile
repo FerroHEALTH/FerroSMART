@@ -47,8 +47,8 @@ WORKDIR /app
 # FERROSMART_CONSOLE_CONFIG names, with FERROSMART_CONSOLE__<SECTION>__<KEY>
 # overrides, and every secret is read from the file its `_file` sibling names.
 # INERTIA_SSR=true sends each page to the SSR server; a page it cannot
-# render falls back to the browser.
-ENV APP_ENV=production APP_DEBUG=false INERTIA_SSR=true SERVER_HOST=0.0.0.0 SERVER_PORT=3000
+# render falls back to the browser. LOG_FORMAT=json writes one object per line.
+ENV APP_ENV=production APP_DEBUG=false LOG_FORMAT=json INERTIA_SSR=true SERVER_HOST=0.0.0.0 SERVER_PORT=3000
 EXPOSE 3000/tcp
 
 # Numeric on purpose: the kubelet cannot resolve a user name against an image

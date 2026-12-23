@@ -60,7 +60,6 @@ export default defineConfig({
                 SERVER_HOST: '127.0.0.1',
                 SERVER_PORT: '8000',
                 INERTIA_SSR: 'true',
-                OTEL_SDK_DISABLED: 'true',
                 FERROSMART_CONSOLE_CONFIG: 'tests/e2e/console.toml',
             },
         },

@@ -229,7 +229,7 @@ async fn pass_on(
         Choice::Login { .. } | Choice::Accept | Choice::Reject => "choiceRefused",
     };
     match interaction.choose(&challenge, choice).await {
-        // NOTE: laravel-rust 0.4 inertia.md, "Redirects": an Inertia visit follows a
+        // NOTE: laravel-rust 0.5 inertia.md, "Redirects": an Inertia visit follows a
         // redirect to another origin only as a location visit.
         Ok(Next::Away(next)) => Ok(Outcome::Away(inertia::location(next.as_str())?)),
         Ok(Next::Wallet) => {

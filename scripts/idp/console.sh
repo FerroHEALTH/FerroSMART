@@ -92,7 +92,7 @@ console_start() {
     cd "$console" || exit
     APP_ENV=production APP_DEBUG=false INERTIA_SSR=true APP_URL="$console_url" \
       APP_KEY="base64:$(openssl rand -base64 32)" \
-      SERVER_HOST=127.0.0.1 SERVER_PORT="$console_port" OTEL_SDK_DISABLED=true \
+      SERVER_HOST=127.0.0.1 SERVER_PORT="$console_port" \
       FERROSMART_CONSOLE__FERROSMART__ISSUER="$issuer" \
       FERROSMART_CONSOLE__FERROSMART__OAUTH__TOKEN_ENDPOINT="$issuer/token" \
       FERROSMART_CONSOLE__FERROSMART__OAUTH__CLIENT_ID=ferrosmart-console \

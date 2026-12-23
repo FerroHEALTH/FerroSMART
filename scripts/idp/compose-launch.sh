@@ -209,3 +209,13 @@ signed_in=$(LAUNCH_USER=operator LAUNCH_PASSWORD=$(cat "$root/secrets/keycloak_u
 jq -e '.status == 200 and .page.component == "Overview"' <<< "$signed_in" > /dev/null ||
   fail "the operator did not read the overview: $(jq -c '{status, component: .page.component}' <<< "$signed_in")"
 echo "compose-launch: the operator signs in to the quickstart's console and reads the overview"
+
+# The console's own log runs in place of the framework's, whose request line
+# names the path and is written under `laravel::request` (#1441). The callback
+# the operator just took carries a code in its query, which no line names.
+"${compose[@]}" logs --no-color --no-log-prefix ferrosmart-console > "$LANE_DIR/console.log" 2>&1
+grep -F '"target":"ferrosmart_console::request"' "$LANE_DIR/console.log" |
+  grep -qF '"route":"/auth/callback"' || fail "the console logged no line for the callback ($LANE_DIR/console.log)"
+! grep -qE 'laravel::request|[?&](code|state)=' "$LANE_DIR/console.log" ||
+  fail "the console's log names a request's query or path ($LANE_DIR/console.log)"
+echo "compose-launch: the console logs route templates, and no path or query"
