@@ -12,6 +12,26 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-23
+
+### Changed
+
+- Caddy runs as an ordinary user without a capability in the HTTPS overlay
+  (#1454). Its certificates live in a new volume, `caddy-state`, because the
+  old one belongs to root. At the first start Caddy obtains them again; on
+  localhost its CA is a new one, so export and trust its certificate again.
+  Nothing reads the old volumes any more. One holds the private keys of the
+  old certificates, so remove both once the new start works:
+  `docker volume rm ferrosmart_caddy-data ferrosmart_caddy-roots`.
+- The console's pages load only the components they draw (#1456). The first visit
+  to the sign-in page loads 315 kB instead of 493 kB (zstd).
+
+### Fixed
+
+- After a logout Keycloak sends the person back, in the Keycloak example and the
+  quickstart (#1452). The example realm registered no post-logout address for
+  FerroSMART, so the way back was refused there.
+
 ## [0.23.0] - 2026-12-23
 
 ### Added
@@ -1882,7 +1902,8 @@ Shipped with functional changes because: the `url` fix is a lockfile move on `ma
   read its token response (SMART App Launch 2.2.0, Considerations for CORS
   support). Every other origin gets no CORS header (#560).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.23.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.24.0...HEAD
+[0.24.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.23.0...ferrosmart-v0.24.0
 [0.23.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.22.0...ferrosmart-v0.23.0
 [0.22.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.21.1...ferrosmart-v0.22.0
 [0.21.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.21.0...ferrosmart-v0.21.1
