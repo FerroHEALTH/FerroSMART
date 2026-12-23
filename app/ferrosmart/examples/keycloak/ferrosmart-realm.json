@@ -55,6 +55,7 @@
       "redirectUris": ["${FERROSMART_KEYCLOAK_REDIRECT_URI}"],
       "attributes": {
         "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "${FERROSMART_KEYCLOAK_LOGOUT_URI}",
         "use.jwks.url": "true",
         "jwks.url": "${FERROSMART_KEYCLOAK_JWKS_URL}",
         "token.endpoint.auth.signing.alg": "RS256"

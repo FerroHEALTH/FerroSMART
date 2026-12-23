@@ -209,10 +209,10 @@ echo "compose-launch: the quickstart image granted '$scope' with fhirUser $fhir_
 # NOTE: compose.keycloak.yaml, the operator signs in to the console at
 # http://localhost:8081 and reads its overview (docs/architecture.md §13.27).
 signed_in=$(LAUNCH_USER=operator LAUNCH_PASSWORD=$(cat "$root/secrets/keycloak_user_password") \
-  "$root/scripts/idp/operator-sign-in.sh" keycloak http://localhost:8081)
+  "$root/scripts/idp/operator-sign-in.sh" keycloak http://localhost:8081 --sign-out)
 jq -e '.status == 200 and .page.component == "Overview"' <<< "$signed_in" > /dev/null ||
   fail "the operator did not read the overview: $(jq -c '{status, component: .page.component}' <<< "$signed_in")"
-echo "compose-launch: the operator signs in to the quickstart's console and reads the overview"
+echo "compose-launch: the operator signs in to the quickstart's console, reads the overview and signs out"
 
 # The console's own log runs in place of the framework's, whose request line
 # names the path and is written under `laravel::request` (#1441). The callback
@@ -273,10 +273,10 @@ done
   > "$LANE_DIR/apply-console-caddy.log" 2>&1 ||
   fail "the console's client was not applied behind Caddy ($LANE_DIR/apply-console-caddy.log)"
 signed_in=$(LAUNCH_USER=operator LAUNCH_PASSWORD=$(cat "$root/secrets/keycloak_user_password") \
-  "$root/scripts/idp/operator-sign-in.sh" keycloak "$FERROSMART_CONSOLE_URL")
+  "$root/scripts/idp/operator-sign-in.sh" keycloak "$FERROSMART_CONSOLE_URL" --sign-out)
 jq -e '.status == 200 and .page.component == "Overview"' <<< "$signed_in" > /dev/null ||
   fail "the operator did not read the overview behind Caddy: $(jq -c '{status, component: .page.component}' <<< "$signed_in")"
 "${compose[@]}" logs --no-color --no-log-prefix caddy > "$LANE_DIR/caddy.log" 2>&1
 ! grep -qE '[?&](code|state)=|"uri"' "$LANE_DIR/caddy.log" ||
   fail "Caddy's log names a request's address ($LANE_DIR/caddy.log)"
-echo "compose-launch: behind Caddy the operator signs in over HTTPS, and no plain port is open"
+echo "compose-launch: behind Caddy the operator signs in and out over HTTPS, and no plain port is open"

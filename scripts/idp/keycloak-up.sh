@@ -40,6 +40,7 @@ docker run -d --name "$name" --network host \
   -e KC_HTTP_PORT=8180 -e KC_HTTP_HOST=127.0.0.1 \
   -e FERROSMART_KEYCLOAK_JWKS_URL=http://localhost:8080/upstream-jwks \
   -e FERROSMART_KEYCLOAK_REDIRECT_URI=http://localhost:8080/callback \
+  -e FERROSMART_KEYCLOAK_LOGOUT_URI=http://localhost:8080/logout/return \
   -e "FERROSMART_KEYCLOAK_USER_PASSWORD=$password" \
   -e "FERROSMART_KEYCLOAK_FHIR_USER=$fhir_user" \
   "$image" start-dev --import-realm > /dev/null
