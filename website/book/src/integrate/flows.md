@@ -55,7 +55,7 @@ what FerroSMART weighs at each step.
    exchanges the token onward finds the person's own grant. The chosen patient is read again as them before
    it enters the context. When the app also asks for `launch/encounter` at
    a FHIR server, the picker then lists that patient's encounters
-   (`GET [base]/Encounter?patient=…`, as the person, with the scope
+   (`GET [base]/Encounter?patient=…&_sort=-date`, the latest 20 as the person, with the scope
    `user/Encounter.rs`); the person chooses one or goes on without, and
    the chosen encounter is read again and must belong to the patient.
    Before a search, the picker offers the patients the person chose at
@@ -85,17 +85,22 @@ The console draws each step's screen ([Run your own consent UI](consent-ui.md)).
 The patient picker, with a search and its results.
 [Dark theme](img/picker-dark.png).
 
+![A search with more matches than the picker shows: the line above the list says that more patients match than the 20 shown and asks for more of the name or an identifier](img/picker-more.png)
+
+A search with more patients than the picker shows. It shows 20.
+[Dark theme](img/picker-more-dark.png).
+
 ![The patient picker's Chosen lately tab: the three patients the person chose at this server lately, each with their birth date and sex and a masked identifier](img/picker-recent.png)
 
 The patients the person chose lately.
 [Dark theme](img/picker-recent-dark.png).
 
-![The patient picker's Assigned to you tab: the three patients on the person's care team, each with their birth date and sex and a masked identifier](img/picker-assigned.png)
+![The patient picker's Assigned to you tab: the three patients on the person's care team, each with their birth date and sex and a masked identifier, under a line that says more are assigned](img/picker-assigned.png)
 
 The patients assigned to the person.
 [Dark theme](img/picker-assigned-dark.png).
 
-![Step 2 of 3, Choose an encounter: the chosen patient with a Change link, two encounters with their start time and status, Continue without an encounter and Continue](img/picker-encounter.png)
+![Step 2 of 3, Choose an encounter: the chosen patient with a Change link, two encounters with their start time and status, a line that says only the latest are shown, Continue without an encounter and Continue](img/picker-encounter.png)
 
 The encounters of the chosen patient.
 [Dark theme](img/picker-encounter-dark.png).

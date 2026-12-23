@@ -30,7 +30,9 @@ use serde_json::{Value, json};
 use super::openehr::{self, FoundEhr};
 use super::paired::{self, Unread};
 use super::purpose::{self, Undecided};
-use super::{Found, PickerError, encounter, is_fhir_id, openehr_namespace, shortcuts, waits};
+use super::{
+    Found, Listed, PickerError, encounter, is_fhir_id, openehr_namespace, shortcuts, waits,
+};
 use crate::launch::context::Context;
 use crate::server::AppState;
 use crate::store::{Pending, StoreError};
@@ -187,13 +189,18 @@ async fn offered(state: &AppState, pending: &Pending, from: IpAddr) -> Result<Va
     let pairing = state.settings().pairings.get(&pending.audience);
     if let (None, Some(namespace)) = (pairing, openehr_namespace(state, &pending.audience)) {
         let recent = shortcuts::openehr(state, pending, from, namespace).await?;
-        return Ok(json!({ "recent": recent.iter().map(ehr).collect::<Vec<_>>(), "assigned": [] }));
+        return Ok(json!({
+            "recent": recent.iter().map(ehr).collect::<Vec<_>>(),
+            "assigned": [],
+            "assigned_more": false,
+        }));
     }
     let base = pairing.map_or(pending.audience.as_str(), |pairing| &pairing.fhir_base);
     let offered = shortcuts::fhir(state, pending, from, base).await?;
     Ok(json!({
         "recent": offered.recent.iter().map(patient).collect::<Vec<_>>(),
-        "assigned": offered.assigned.iter().map(patient).collect::<Vec<_>>(),
+        "assigned": offered.assigned.shown.iter().map(patient).collect::<Vec<_>>(),
+        "assigned_more": offered.assigned.more,
     }))
 }
 
@@ -221,7 +228,8 @@ fn ehr(found: &FoundEhr) -> Value {
     })
 }
 
-/// Returns the patients a search of `pending` finds as the person.
+/// Returns the patients a search of `pending` finds as the person, and
+/// whether it has more.
 ///
 /// It searches by `name` or `identifier` at a FHIR server, or by
 /// `identifier` as the subject id at an openEHR server without a pairing,
@@ -237,7 +245,7 @@ pub async fn patients(
     pending: &Pending,
     from: IpAddr,
     (name, identifier, purpose): (Option<&str>, Option<&str>, Option<&str>),
-) -> Result<Vec<Value>, ChoiceError> {
+) -> Result<Listed<Value>, ChoiceError> {
     if !needs(state, pending).patient {
         return Err(ChoiceError::Invalid("the request needs no patient"));
     }
@@ -263,11 +271,17 @@ pub async fn patients(
     if let (Some(namespace), Some(subject_id)) = (namespace, identifier) {
         let found =
             openehr::by_subject(state, &kept, from, namespace, (subject_id, declared)).await?;
-        return Ok(found.iter().map(ehr).collect());
+        return Ok(Listed {
+            shown: found.iter().map(ehr).collect(),
+            more: false,
+        });
     }
     let base = pairing.map_or(kept.audience.as_str(), |pairing| &pairing.fhir_base);
     let found = super::search(state, &kept, from, base, (name, identifier)).await?;
-    Ok(found.iter().map(patient).collect())
+    Ok(Listed {
+        shown: found.shown.iter().map(patient).collect(),
+        more: found.more,
+    })
 }
 
 /// Returns the purpose `sent` decided for `pending`, refusing one sent to a
@@ -285,7 +299,8 @@ async fn decided<'s>(
     Ok(purpose::decide(state, pending, sent).await?)
 }
 
-/// Returns the encounters of `patient` the person of `pending` may see.
+/// Returns the latest encounters of `patient` the person of `pending` may
+/// see, and whether there are more.
 ///
 /// # Errors
 /// Returns [`ChoiceError::Invalid`] when the request needs no encounter or
@@ -296,7 +311,7 @@ pub async fn encounters(
     pending: &Pending,
     from: IpAddr,
     patient_id: &str,
-) -> Result<Vec<Value>, ChoiceError> {
+) -> Result<Listed<Value>, ChoiceError> {
     if !needs(state, pending).encounter || !is_fhir_id(patient_id) {
         return Err(ChoiceError::Invalid(
             "the request needs no encounter of this patient",
@@ -310,17 +325,21 @@ pub async fn encounters(
         return Err(ChoiceError::Invalid("the request is for another patient"));
     }
     let found = encounter::search(state, pending, from, patient_id).await?;
-    Ok(found
-        .iter()
-        .map(|found| {
-            json!({
-                "id": found.id,
-                "kind": found.kind,
-                "start": found.start,
-                "status": found.status,
+    Ok(Listed {
+        shown: found
+            .shown
+            .iter()
+            .map(|found| {
+                json!({
+                    "id": found.id,
+                    "kind": found.kind,
+                    "start": found.start,
+                    "status": found.status,
+                })
             })
-        })
-        .collect())
+            .collect(),
+        more: found.more,
+    })
 }
 
 /// The choices an accept carries.

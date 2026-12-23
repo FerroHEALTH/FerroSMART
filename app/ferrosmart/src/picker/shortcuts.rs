@@ -22,7 +22,7 @@ use url::Url;
 
 use super::openehr::{self, FoundEhr};
 use super::send::{Person, as_person};
-use super::{Access, Ask, Found, PickerError, fhir_ask, fhir_request};
+use super::{Access, Ask, Found, Listed, PickerError, fhir_ask, fhir_request};
 use crate::authorize::consent;
 use crate::config::Assigned;
 use crate::server::AppState;
@@ -34,7 +34,7 @@ pub struct Shortcuts {
     /// The patients the person chose here lately, the latest first.
     pub recent: Vec<Found>,
     /// The patients assigned to the person.
-    pub assigned: Vec<Found>,
+    pub assigned: Listed<Found>,
 }
 
 /// Returns the shortcuts of `pending` at the FHIR server `base`: the
@@ -73,7 +73,7 @@ pub(super) async fn fhir(
         )?;
         recent
             .iter()
-            .filter_map(|id| read.iter().find(|found| &found.id == id).cloned())
+            .filter_map(|id| read.shown.iter().find(|found| &found.id == id).cloned())
             .collect()
     };
     let assigned = match (
@@ -83,7 +83,7 @@ pub(super) async fn fhir(
         (Some(search), Some(reference)) => {
             assigned(state, pending, from, base, (*search, reference)).await?
         }
-        _ => Vec::new(),
+        _ => Listed::default(),
     };
     Ok(Shortcuts { recent, assigned })
 }
@@ -170,14 +170,15 @@ fn participant<'p>(base: &str, pending: &'p Pending) -> Option<&'p str> {
 }
 
 /// Runs the assigned-patient search `search` for `reference` at `base` as
-/// the person, and returns the patients it includes.
+/// the person, and returns the patients it includes and whether there are
+/// more.
 async fn assigned(
     state: &AppState,
     pending: &Pending,
     from: IpAddr,
     base: &str,
     (search, reference): (Assigned, &str),
-) -> Result<Vec<Found>, PickerError> {
+) -> Result<Listed<Found>, PickerError> {
     // NOTE: FHIR R4 CareTeam and Encounter search parameters `participant` and
     // `status`, and search §3.1.1.5.4 `_include` of the `patient` reference.
     let (resource, status, include, scope) = match search {
@@ -195,7 +196,7 @@ async fn assigned(
         .append_pair("participant", reference)
         .append_pair("status", status)
         .append_pair("_include", include)
-        .append_pair("_count", &super::MAX_RESULTS.to_string());
+        .append_pair("_count", &super::ASKED_COUNT.to_string());
     let asked = &url;
     let ask = Ask {
         url: asked,
@@ -224,9 +225,9 @@ const CARE_TEAM_SCOPE: &str = "user/CareTeam.rs user/Patient.rs";
 const ENCOUNTER_SCOPE: &str = "user/Encounter.rs user/Patient.rs";
 
 /// Returns the patients of the search Bundle `answer`.
-fn searched(answer: &Value) -> Result<Vec<Found>, PickerError> {
+fn searched(answer: &Value) -> Result<Listed<Found>, PickerError> {
     if answer.get("resourceType").and_then(Value::as_str) != Some("Bundle") {
         return Err(PickerError::Unreadable);
     }
-    Ok(super::patients(answer))
+    Ok(Listed::of(answer, super::patients(answer)))
 }

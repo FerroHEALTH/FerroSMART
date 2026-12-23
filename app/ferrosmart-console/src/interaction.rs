@@ -336,6 +336,8 @@ pub struct Shortcuts {
     pub recent: Vec<Patient>,
     /// The patients assigned to the person.
     pub assigned: Vec<Patient>,
+    /// Whether more patients are assigned to the person.
+    pub assigned_more: bool,
 }
 
 /// An encounter of a patient. Its members are clinical data, so its
@@ -381,14 +383,22 @@ pub struct Search<'a> {
     pub purpose: Option<&'a str>,
 }
 
+/// The patients a search found.
 #[derive(Debug, Deserialize)]
-struct Patients {
-    patients: Vec<Patient>,
+pub struct Patients {
+    /// The patients shown.
+    pub patients: Vec<Patient>,
+    /// Whether the search has more.
+    pub more: bool,
 }
 
+/// The latest encounters of a patient.
 #[derive(Debug, Deserialize)]
-struct Encounters {
-    encounters: Vec<Encounter>,
+pub struct Encounters {
+    /// The encounters shown.
+    pub encounters: Vec<Encounter>,
+    /// Whether the patient has more.
+    pub more: bool,
 }
 
 /// A consent (13.34, The decision).
@@ -761,7 +771,7 @@ impl Interaction {
         &self,
         challenge: &Challenge,
         search: Search<'_>,
-    ) -> Result<Vec<Patient>, InteractionError> {
+    ) -> Result<Patients, InteractionError> {
         let mut url = self.url(challenge, Some("patients"));
         {
             let mut query = url.query_pairs_mut();
@@ -775,7 +785,7 @@ impl Interaction {
                 }
             }
         }
-        Ok(self.read::<Patients>(url).await?.patients)
+        self.read(url).await
     }
 
     /// Searches the encounters of `patient` the person may see for
@@ -787,12 +797,12 @@ impl Interaction {
         &self,
         challenge: &Challenge,
         patient: &str,
-    ) -> Result<Vec<Encounter>, InteractionError> {
+    ) -> Result<Encounters, InteractionError> {
         let mut url = self.url(challenge, Some("patients"));
         if let Ok(mut segments) = url.path_segments_mut() {
             segments.extend([patient, "encounters"]);
         }
-        Ok(self.read::<Encounters>(url).await?.encounters)
+        self.read(url).await
     }
 
     /// Reads the document at `url` under the console's token.
