@@ -255,8 +255,10 @@ differences:
      the eight tarballs at every severity, unfixed findings included, and
      `scripts/checks/vex-coverage.sh` refuses the release while a finding
      has no OpenVEX judgement under `security/vex/` (Regulation (EU)
-     2024/2847 Annex I Part I(2)(a)). The record and the raw reports are
-     attached to the draft.
+     2024/2847 Annex I Part I(2)(a)). `scripts/release/trivy-db.sh`
+     downloads the vulnerability database first and refuses one made more
+     than 24 hours ago; the record carries its date. The record and the raw
+     reports are attached to the draft.
   6. `scan-and-tag` and `scan-and-tag-console` (`release-ferrosmart-scan.yml`,
      once per image): the gate of
      `trivy.yaml`, fixable HIGH and CRITICAL findings on both platforms, and

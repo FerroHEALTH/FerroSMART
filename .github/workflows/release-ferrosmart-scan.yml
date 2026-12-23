@@ -60,6 +60,9 @@ jobs:
       - name: Install Trivy from its GitHub release, checked by sha256
         run: bash scripts/release/install-trivy.sh "$TRIVY_VERSION" "$RUNNER_TEMP/trivy-bin"
 
+      - name: Download the vulnerability database and refuse an old one
+        run: bash scripts/release/trivy-db.sh "$RUNNER_TEMP/trivy-db.json"
+
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -69,6 +72,7 @@ jobs:
       # The index holds two platforms and trivy reads one per invocation.
       - name: Scan the image on both platforms
         env:
+          TRIVY_SKIP_DB_UPDATE: "true"
           DIGEST: ${{ inputs.digest }}
         run: |
           set -euo pipefail
