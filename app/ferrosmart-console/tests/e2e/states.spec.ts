@@ -39,9 +39,8 @@ test('an operator without the scope reads that FerroSMART refused', async ({ pag
     await signIn(page, 'refused');
     await page.goto('/apps');
     await expect(page.getByText(/^Error 403/)).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Register app', exact: true }).filter({ visible: true })).toHaveCount(
-        0,
-    );
+    // The sidebar keeps its own link to the page.
+    await expect(page.getByRole('main').getByRole('link', { name: 'Register app' })).toHaveCount(0);
     await captureState(page, 'refused');
 });
 

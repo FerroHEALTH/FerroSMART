@@ -18,7 +18,7 @@ use http::Method;
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use serde::Serialize;
-use serde::de::IgnoredAny;
+use serde::de::{DeserializeOwned, IgnoredAny};
 
 use crate::admin::{Admin, AdminError};
 use crate::http::handlers::audit::Trail;
@@ -29,15 +29,15 @@ use crate::http::handlers::registration::providers;
 use crate::http::paging::Paging;
 use crate::preferences::Locale;
 use crate::views::apps::{
-    AppRow, AppShown, ClientGrants, ClientKeySet, GrantRow, IssuedSecret, KeySet, KeysShown, Kind,
-    Narrowed, NewSecret, RegisteredBy, Registry,
+    AppRow, AppShown, ClientGrants, ClientKeySet, GrantRow, IssuedSecret, KeySet, KeysShown,
+    Narrowed, NewSecret, Registry,
 };
 use crate::views::audit::AuditPage;
 use crate::views::operator::SignedIn;
 use crate::views::policy::{Catalog, CeilingRow, ScopeRow};
 
 /// Whether an app is enabled, as the list's address names it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, Serialize, Enum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Status {
     /// It is enabled.
@@ -73,31 +73,40 @@ pub struct AppsQuery {
     /// The text the name or the client id holds.
     search: Option<String>,
     /// The kind.
-    kind: Option<Kind>,
+    kind: Option<String>,
     /// Whether the app is enabled.
-    status: Option<Status>,
+    status: Option<String>,
     /// Who registered it.
-    by: Option<RegisteredBy>,
+    by: Option<String>,
     /// The page, from 1.
     page: Option<String>,
     /// The rows a page holds.
     size: Option<String>,
 }
 
+/// The filter `given` names, refused with `422` when the list does not offer it.
+// NOTE: laravel-rust 0.5 requests.md, "Query string input": the framework drops an optional value that
+// does not parse, and the page would then show every app under an address that names a filter.
+fn offered<T: DeserializeOwned>(given: Option<String>) -> laravel::Result<Option<T>> {
+    given
+        .map(|name| serde_json::from_value(name.into()).ok().or_abort(422))
+        .transpose()
+}
+
 impl AppsQuery {
     /// The page the query names and what it narrows the list to.
     ///
     /// # Errors
-    /// Fails with `422` for a page or a size the list does not offer.
+    /// Fails with `422` for a filter, a page or a size the list does not offer.
     pub fn read(self) -> laravel::Result<(Paging, Narrowed)> {
         let narrowed = Narrowed {
             search: self
                 .search
                 .map(|text| text.trim().to_owned())
                 .filter(|text| !text.is_empty()),
-            kind: self.kind,
-            disabled: self.status.map(|status| status == Status::Disabled),
-            by: self.by,
+            kind: offered(self.kind)?,
+            disabled: offered(self.status)?.map(|status: Status| status == Status::Disabled),
+            by: offered(self.by)?,
         };
         Ok((Paging::read(self.page, self.size)?, narrowed))
     }

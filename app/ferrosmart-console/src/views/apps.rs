@@ -16,7 +16,6 @@
     reason = "a registered JWK Set is a JSON document whose members take any JSON type"
 )]
 
-use laravel::prelude::Enum;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -38,7 +37,7 @@ pub struct Registry {
 }
 
 /// Who registered an app.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, Enum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum RegisteredBy {
     /// An administrator.
@@ -116,7 +115,7 @@ pub struct Listed {
 }
 
 /// What an app is, as the pages name it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, Enum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Kind {
     /// An EHR that launches apps.

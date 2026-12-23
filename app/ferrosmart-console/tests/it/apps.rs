@@ -163,16 +163,14 @@ async fn the_list_is_searched_and_filtered_over_every_app() {
             shown.equals(&format!("apps.rows.{row}.clientId"), *client_id);
         }
     }
-    let unknown = console
-        .app
-        .get("/apps?kind=invented")
-        .cookie(SESSION_COOKIE, &session)
-        .await;
-    assert!(
-        unknown.status().is_client_error(),
-        "a kind the list does not offer is refused: {}",
-        unknown.status()
-    );
+    for unknown in ["kind=invented", "status=invented", "by=invented"] {
+        let page = console
+            .app
+            .get(format!("/apps?{unknown}"))
+            .cookie(SESSION_COOKIE, &session)
+            .await;
+        page.assert_status(StatusCode::UNPROCESSABLE_ENTITY);
+    }
 }
 
 #[tokio::test]
