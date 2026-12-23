@@ -13,6 +13,9 @@
 	}
 	servers {
 		protocols h1 h2
+		# The console calls FerroSMART through this proxy and names the person's
+		# address; nothing else reaches it from 127.0.0.1.
+		trusted_proxies static 127.0.0.1/32
 	}
 }
 
@@ -22,8 +25,8 @@
 	@public not host localhost
 	header @public Strict-Transport-Security "max-age=31536000"
 
-	# reverse_proxy replaces the X-Forwarded-* headers a client sends with
-	# its own, and both servers believe them from 127.0.0.1 alone.
+	# reverse_proxy replaces the X-Forwarded-* headers of any other sender
+	# with its own, and both servers believe them from 127.0.0.1 alone.
 	@ferrosmart path /smart /smart/* /.well-known/oauth-authorization-server/smart
 	handle @ferrosmart {
 		reverse_proxy 127.0.0.1:8080

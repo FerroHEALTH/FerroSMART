@@ -19,6 +19,7 @@ use laravel::inertia;
 use laravel::prelude::*;
 
 use crate::admin::Admin;
+use crate::caller::keep_address;
 use crate::config::error::Error;
 use crate::config::{Config, Server, Site};
 use crate::http::middleware::content_security_policy::ContentSecurityPolicy;
@@ -144,7 +145,7 @@ pub fn configure(
                 middleware.append(policy.for_debug(config.app.debug));
                 middleware.append(privacy_headers);
                 middleware.web(move |web| {
-                    web.append(request_line);
+                    web.append(request_line).append(keep_address);
                     // A refused form goes back to its own page: `no-referrer` leaves the browser without a
                     // `Referer`, and the last page the session saw can be a page of another tab.
                     web.append(layer(from_fn(console_page::referer)))
