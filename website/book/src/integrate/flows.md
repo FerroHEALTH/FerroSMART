@@ -143,6 +143,11 @@ A sign-in that lapsed.
 A person no role grants a scope the app asked for.
 [Dark theme](img/no-access-dark.png).
 
+![The page titled "Ward Board asks for access this server does not give it": no role would change that, ask the supplier or the administrator, and Return to Ward Board](img/no-access-app.png)
+
+An app whose registration does not allow what it asks, whatever the role.
+[Dark theme](img/no-access-app-dark.png).
+
 ![The page titled "This page does not exist", with a reference and time to give the service desk](img/not-found.png)
 
 An address the console does not know.
