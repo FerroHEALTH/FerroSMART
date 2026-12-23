@@ -152,8 +152,12 @@ test("an app's redirects and scopes", async ({ page }) => {
     await expect(page.getByRole('cell', { name: 'https://ward-board.example.org/callback' })).toBeVisible();
     await capture(page, 'app-redirects');
     await page.getByRole('main').getByRole('link', { name: 'Scopes' }).click();
-    await expect(page.getByRole('cell', { name: 'user/Observation.rs' })).toBeVisible();
+    await expect(page.getByRole('row').filter({ hasText: 'user/Observation.rs' })).toContainText(
+        'Measurements and test results',
+    );
     await capture(page, 'app-scopes');
+    await page.getByRole('button', { name: 'Edit: Scope ceiling' }).click();
+    await expect(page.getByRole('dialog', { name: 'Edit Ward Board' })).toBeVisible();
 });
 
 test("an app's keys, grants and activity", async ({ page }) => {

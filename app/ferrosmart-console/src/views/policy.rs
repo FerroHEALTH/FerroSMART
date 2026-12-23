@@ -38,6 +38,16 @@ pub struct ScopeRow {
     pub grants: u64,
 }
 
+/// One scope of an app's ceiling.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CeilingRow {
+    /// The scope, as the registration names it.
+    pub scope: String,
+    /// What FerroSMART's list says of it; none for a scope the list does not
+    /// hold.
+    pub row: Option<ScopeRow>,
+}
+
 /// `GET /admin/scopes`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Catalog {

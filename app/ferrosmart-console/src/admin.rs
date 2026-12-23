@@ -19,6 +19,8 @@ use http::StatusCode;
 use serde::de::DeserializeOwned;
 use url::Url;
 
+use crate::caller::on_behalf;
+
 /// The operator's access token for the admin API. Its `Debug` names no
 /// part of it.
 #[derive(Clone)]
@@ -307,7 +309,7 @@ impl Admin {
         request: reqwest::RequestBuilder,
         token: &AccessToken,
     ) -> Result<reqwest::Response, AdminError> {
-        request
+        on_behalf(request)
             .bearer_auth(token.0.expose())
             .header(http::header::ACCEPT, "application/json")
             .send()

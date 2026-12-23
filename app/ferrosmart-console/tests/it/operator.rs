@@ -525,3 +525,49 @@ async fn the_forwarded_headers_of_any_other_sender_are_ignored() {
         "the console takes the request as it came, over http"
     );
 }
+
+/// The addresses the calls to the admin API name, for a page asked from
+/// `peer` with `forwarded` as its `X-Forwarded-For`.
+async fn addresses_named(peer: [u8; 4], forwarded: &str) -> Vec<String> {
+    let (console, provider) =
+        operator_console_with("[server]\ntrusted_proxies = [\"10.0.0.0/8\"]\n").await;
+    let (_answers, session) = signed_in(&console, &provider, "openid user/admin").await;
+    crate::apps::mount_registry(&console.smart).await;
+    console
+        .app
+        .get("/apps")
+        .with_ip(peer)
+        .header("x-forwarded-for", forwarded)
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_ok();
+    console
+        .smart
+        .received_requests()
+        .await
+        .expect("the requests are recorded")
+        .iter()
+        .filter(|call| call.url.path().starts_with("/admin/"))
+        .map(|call| {
+            let named = call.headers.get("x-forwarded-for").expect("an address");
+            named.to_str().expect("ASCII").to_owned()
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_call_to_ferrosmart_names_the_address_a_trusted_proxy_reports() {
+    assert_eq!(
+        vec!["203.0.113.7"],
+        addresses_named([10, 0, 0, 5], "203.0.113.7").await
+    );
+}
+
+// NOTE: RFC 7239 §8.1: an address anybody can write says nothing about where they are.
+#[tokio::test]
+async fn an_address_any_other_sender_writes_is_not_passed_on() {
+    assert_eq!(
+        vec!["192.0.2.9"],
+        addresses_named([192, 0, 2, 9], "203.0.113.7").await
+    );
+}

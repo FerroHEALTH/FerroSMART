@@ -3,6 +3,7 @@
 
 import {
     AppLink,
+    buttonVariants,
     DefinitionList,
     OverviewPage,
     StatusBadge,
@@ -18,7 +19,7 @@ import {
     type OverviewStats,
     type Stat,
 } from '@ferrohealth/ui';
-import { Head, setLayoutProps, usePage } from '@inertiajs/react';
+import { Head, Link, setLayoutProps, usePage } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
 
 import { useConsoleMessages } from '@/lang';
@@ -178,7 +179,11 @@ export default function Overview({
             <Head title={t.nav.overview} />
             <OverviewPage
                 description={o.line(n(overview.clients.registered), n(overview.people))}
-                primary={null}
+                primary={
+                    <Link href="/apps/register" className={buttonVariants()}>
+                        {t.nav.registerApp}
+                    </Link>
+                }
                 stats={stats}
                 attention={{ items: attention, empty: o.nothing }}
                 charts={[
@@ -199,8 +204,12 @@ export default function Overview({
                     },
                 ]}
                 details={{
-                    status: { title: o.providers, children: providerCard },
-                    table: { title: o.keys, children: keyCard },
+                    status: {
+                        title: o.providers,
+                        link: { label: o.viewAll, href: '/upstreams' },
+                        children: providerCard,
+                    },
+                    table: { title: o.keys, link: { label: o.viewAll, href: '/keys' }, children: keyCard },
                 }}
             />
         </>

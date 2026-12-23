@@ -20,6 +20,7 @@ pub async fn help(admin: Inject<Admin>) -> Response {
         "Help",
         props! {
             version => env!("CARGO_PKG_VERSION"),
+            notes => crate::about::NOTES,
             issuer => admin.issuer().as_str().trim_end_matches('/'),
         },
     )

@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
+    Button,
     Card,
+    CardAction,
     CardContent,
     CardDescription,
     CardHeader,
@@ -17,7 +19,7 @@ import {
 } from '@ferrohealth/ui';
 
 import { useConsoleMessages } from '@/lang';
-import type { AppShown } from '@/types/apps';
+import type { AppShown, CeilingRow } from '@/types/apps';
 
 /** A table of one column of values, each in monospace, or `none` when there are none. */
 function Column({ head, values, none }: Readonly<{ head: string; values: readonly string[]; none: string }>) {
@@ -42,8 +44,20 @@ function Column({ head, values, none }: Readonly<{ head: string; values: readonl
     );
 }
 
+/** The button of a card that opens the app's registration for a change. */
+function EditAction({ onEdit, of }: Readonly<{ onEdit: () => void; of: string }>) {
+    const p = useConsoleMessages().app;
+    return (
+        <CardAction>
+            <Button type="button" variant="outline" size="sm" onClick={onEdit} aria-label={`${p.editCard}: ${of}`}>
+                {p.editCard}
+            </Button>
+        </CardAction>
+    );
+}
+
 /** The app's Redirects and launch view: where its codes go, where it starts and where a sign-out ends. */
-export function RedirectsView({ app }: Readonly<{ app: AppShown }>) {
+export function RedirectsView({ app, onEdit }: Readonly<{ app: AppShown; onEdit: () => void }>) {
     const t = useConsoleMessages();
     const p = t.app;
     return (
@@ -52,6 +66,7 @@ export function RedirectsView({ app }: Readonly<{ app: AppShown }>) {
                 <CardHeader>
                     <CardTitle>{t.registration.redirects}</CardTitle>
                     <CardDescription>{p.redirectsLine}</CardDescription>
+                    <EditAction onEdit={onEdit} of={t.registration.redirects} />
                 </CardHeader>
                 <CardContent>
                     <Column head={p.address} values={app.redirectUris} none={p.none} />
@@ -97,17 +112,55 @@ export function RedirectsView({ app }: Readonly<{ app: AppShown }>) {
     );
 }
 
-/** The app's Scopes view: its scope ceiling, one scope to a row. */
-export function ScopesView({ app }: Readonly<{ app: AppShown }>) {
-    const p = useConsoleMessages().app;
+/** The app's Scopes view: its scope ceiling in the words people see, the roles that allow each and its use. */
+export function ScopesView({ scopes, onEdit }: Readonly<{ scopes: CeilingRow[]; onEdit: () => void }>) {
+    const t = useConsoleMessages();
+    const p = t.app;
+    const s = t.scopes;
+    const roles = (row: CeilingRow['row']) => {
+        if (!row) return '–';
+        if (row.roles.length > 0) return row.roles.join(', ');
+        return row.fixed ? s.everyone : s.noRole;
+    };
     return (
         <Card>
             <CardHeader>
                 <CardTitle>{p.scopeCeiling}</CardTitle>
                 <CardDescription>{p.scopesLine}</CardDescription>
+                <EditAction onEdit={onEdit} of={p.scopeCeiling} />
             </CardHeader>
             <CardContent>
-                <Column head={p.scope} values={app.scopes} none={p.noScopes} />
+                {scopes.length === 0 ? (
+                    <p className="text-muted-foreground">{p.noScopes}</p>
+                ) : (
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead>{p.scope}</TableHead>
+                                <TableHead phone="under">{s.shown}</TableHead>
+                                <TableHead phone="hide">{s.roles}</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {scopes.map(({ scope, row }) => (
+                                <TableRow key={scope}>
+                                    <TableCell
+                                        under={[
+                                            { label: s.shown, value: row?.words ?? '–' },
+                                            { label: s.roles, value: roles(row) },
+                                        ]}
+                                    >
+                                        <code className="text-xs">{scope}</code>
+                                    </TableCell>
+                                    <TableCell phone="under">{row?.words ?? '–'}</TableCell>
+                                    <TableCell phone="hide" className="text-muted-foreground">
+                                        {roles(row)}
+                                    </TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                )}
             </CardContent>
         </Card>
     );

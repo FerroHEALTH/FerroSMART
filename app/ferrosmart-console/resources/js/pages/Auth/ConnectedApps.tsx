@@ -104,7 +104,7 @@ export default function ConnectedApps({ apps }: Readonly<{ apps: ConnectedAppsPr
                                     role="listitem"
                                     variant="outline"
                                     size="sm"
-                                    className="flex-nowrap items-start"
+                                    className="items-start sm:flex-nowrap"
                                 >
                                     <ItemMedia>
                                         <Avatar className="size-8 rounded-lg">
@@ -113,21 +113,25 @@ export default function ConnectedApps({ apps }: Readonly<{ apps: ConnectedAppsPr
                                             </AvatarFallback>
                                         </Avatar>
                                     </ItemMedia>
-                                    <ItemContent className="min-w-0">
-                                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                    <ItemContent className="min-w-0 max-sm:contents">
+                                        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 max-sm:flex-1">
                                             <ItemTitle className="line-clamp-none">{app.name}</ItemTitle>
                                             <StatusBadge tone={app.access ? 'ok' : 'neutral'}>
                                                 {app.access ? t.connected : t.remembered}
                                             </StatusBadge>
                                         </div>
                                         {app.scopes.length > 0 ? (
-                                            <ItemDescription className="line-clamp-none">
+                                            <ItemDescription className="line-clamp-none max-sm:order-1 max-sm:basis-full">
                                                 {app.scopes.map((scope) => scope.words).join(', ')}
                                             </ItemDescription>
                                         ) : null}
-                                        <ItemDescription className="line-clamp-none">{note(app)}</ItemDescription>
+                                        <ItemDescription className="line-clamp-none max-sm:order-1 max-sm:basis-full">
+                                            {note(app)}
+                                        </ItemDescription>
                                         {apps.confirming === app.clientId ? (
-                                            <Confirmation challenge={apps.challenge} app={app} />
+                                            <div className="max-sm:order-1 max-sm:basis-full">
+                                                <Confirmation challenge={apps.challenge} app={app} />
+                                            </div>
                                         ) : null}
                                     </ItemContent>
                                     <ItemActions className="shrink-0">

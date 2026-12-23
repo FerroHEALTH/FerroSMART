@@ -6,10 +6,12 @@
 # governs this: our own design.
 #
 # A screen is the name of a `capture(page, '<name>')` call under
-# app/ferrosmart-console/tests/e2e/. For each one the book's image folder
-# website/book/src/integrate/img/ holds `<name>.png` (light) and
-# `<name>-dark.png` (dark), and a page under website/book/src/ shows the
-# light image with alt text and links the dark one as `[Dark theme](...)`.
+# app/ferrosmart-console/tests/e2e/. A state of a screen, such as an empty
+# list, goes through `captureState` and is for the review alone. For each
+# screen the book's image folder website/book/src/integrate/img/ holds
+# `<name>.png` (light) and `<name>-dark.png` (dark), and a page under
+# website/book/src/ shows the light image with alt text and links the dark
+# one as `[Dark theme](...)`.
 # A file of the folder no screen names is refused, so a renamed or removed
 # screen leaves no stale image. scripts/site/screens.sh copies the images
 # from a CI run.

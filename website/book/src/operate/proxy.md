@@ -49,7 +49,8 @@ What the overlay sets:
   port. FerroSMART and the console listen on `127.0.0.1` inside Caddy's
   network namespace.
 - **Forwarded headers.** Caddy replaces the `X-Forwarded-*` headers a
-  client sends with its own. FerroSMART and the console believe them from
+  client sends with its own. The console alone may name another address, the
+  person's, when it calls FerroSMART. FerroSMART and the console believe them from
   `127.0.0.1` alone.
 - **Cookies.** The console's cookies are `Secure` and carry the `__Host-`
   prefix.
@@ -85,6 +86,12 @@ trusted_proxies = ["10.0.0.5"]
 trusted_proxies = ["10.0.0.5"]
 forwarded_header = "x-forwarded-for"
 ```
+
+FerroSMART's audit record names the address a call came from. The console
+calls FerroSMART from its own machine, so it passes the person's address on
+in `X-Forwarded-For`. Name the console's address in FerroSMART's list as
+well when the two run on different machines. The record then holds what the
+console states, and without the entry it holds the console's own address.
 
 Both lists are empty by default, and a forwarded header from any other
 address is ignored. Without the console's entry the console takes every

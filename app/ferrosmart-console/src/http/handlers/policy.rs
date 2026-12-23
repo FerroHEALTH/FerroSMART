@@ -24,7 +24,15 @@ use crate::views::operator::SignedIn;
 use crate::views::policy::{Catalog, ConsentPreview, Roles};
 
 /// Reads `GET /admin/scopes` in the language tagged `locale`.
-async fn scopes_in(admin: &Admin, token: &AccessToken, locale: &str) -> laravel::Result<Catalog> {
+///
+/// # Errors
+/// Fails with FerroSMART's `401` or `403`, and `503` when the scopes
+/// cannot be read.
+pub async fn scopes_in(
+    admin: &Admin,
+    token: &AccessToken,
+    locale: &str,
+) -> laravel::Result<Catalog> {
     admin
         .call::<Catalog>(token, Method::GET, &["scopes"], &[("locale", locale)])
         .await

@@ -30,3 +30,12 @@ export async function capture(page: Page, name: string, { fullPage = true }: { f
     const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
     expect(axe.violations, `axe on ${name}`).toEqual([]);
 }
+
+/**
+ * Saves a state of a page beside its usual one, such as an empty list, as
+ * `screens/<project>/state-<name>.png`, held to WCAG as `capture` holds a screen. It is for the
+ * review alone: the book shows the screens (`scripts/checks/book-screens.sh`).
+ */
+export async function captureState(page: Page, name: string) {
+    await capture(page, `state-${name}`);
+}

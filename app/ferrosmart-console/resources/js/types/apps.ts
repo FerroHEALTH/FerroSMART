@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
+import type { ScopeRow } from '@/types/policy';
+
 /** What an app is (`views::apps::Kind`). */
 export type AppKind = 'ehrLauncher' | 'backendService' | 'firstParty' | 'public' | 'confidential';
 
@@ -17,8 +19,19 @@ export type AppRow = {
     disabled: boolean;
 };
 
-/** A page of the list and how many apps are registered (`handlers::apps::Apps`). */
-export type Apps = { total: number; rows: AppRow[] };
+/** A page of the list, how many apps match and how many are registered (`handlers::apps::Apps`). */
+export type Apps = { total: number; registered: number; rows: AppRow[] };
+
+/** What the list is narrowed to (`views::apps::Narrowed`). */
+export type Narrowed = {
+    search: string | null;
+    kind: AppKind | null;
+    disabled: boolean | null;
+    by: RegisteredBy | null;
+};
+
+/** One scope of an app's ceiling, with what FerroSMART's list says of it (`views::policy::CeilingRow`). */
+export type CeilingRow = { scope: string; row: ScopeRow | null };
 
 /** The list's page (`handlers::apps::Paging`). */
 export type Paging = { page: number; size: 25 | 50 | 100 };

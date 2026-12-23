@@ -20,6 +20,8 @@ use http::StatusCode;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+use crate::caller::on_behalf;
+
 /// A challenge FerroSMART handed the browser: 256 random bits, kept by
 /// FerroSMART as their SHA-256, standing for a pending interaction.
 ///
@@ -810,8 +812,7 @@ impl Interaction {
         let response = self
             .tokens
             .call(|authorization| {
-                self.http
-                    .get(url.clone())
+                on_behalf(self.http.get(url.clone()))
                     .header(http::header::AUTHORIZATION, authorization)
                     .send()
             })
@@ -833,9 +834,7 @@ impl Interaction {
         let response = self
             .tokens
             .call(|authorization| {
-                let request = self
-                    .http
-                    .post(url.clone())
+                let request = on_behalf(self.http.post(url.clone()))
                     .header(http::header::AUTHORIZATION, authorization);
                 match body {
                     Some(body) => request.json(body),

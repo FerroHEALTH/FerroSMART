@@ -13,8 +13,17 @@ import packageJson from '../../../package.json';
 /** The book every guide links into. */
 const BOOK = 'https://ferrosmart.eu/docs/';
 
+/** A release note as plain text: a Markdown link keeps its text, and code and bold lose their marks. */
+function plainNote(note: string): string {
+    return note.replaceAll(/\[([^\]]+)\]\([^)]+\)/g, '$1').replaceAll(/`|\*\*/g, '');
+}
+
 /** The book, the shortcuts, what is new, the diagnostic and About, read from this build. */
-export default function Help({ version, issuer }: Readonly<{ version: string; issuer: string }>) {
+export default function Help({
+    version,
+    notes,
+    issuer,
+}: Readonly<{ version: string; notes: string[]; issuer: string }>) {
     const t = useConsoleMessages();
     const h = t.help;
     const { requestId } = usePage().props;
@@ -78,7 +87,11 @@ export default function Help({ version, issuer }: Readonly<{ version: string; is
                     { id: 'operate', title: h.guides.operate, href: `${BOOK}operate/operations.html` },
                 ]}
                 shortcuts={everyShortcut(t.shortcuts)}
-                release={{ version, notes: [h.noNotes], allHref: `${BOOK}changelog.html` }}
+                release={{
+                    version,
+                    notes: notes.length > 0 ? notes.map(plainNote) : [h.noNotes],
+                    allHref: `${BOOK}changelog.html`,
+                }}
                 diagnostic={{
                     text,
                     requestIds,
