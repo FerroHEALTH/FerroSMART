@@ -12,6 +12,7 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use crate::apps::{mount_providers, mount_registry};
 use crate::operator::{OPERATOR, SESSION_COOKIE, operator_console, signed_in};
+use crate::support::{listed, refusal};
 
 /// The secret FerroSMART answers once, invented.
 const SECRET: &str = "synthetic-registered-secret-0123456789";
@@ -138,6 +139,10 @@ async fn a_refused_registration_is_answered_on_the_field_it_names() {
         (409, "launch_uri_taken", serde_json::json!("launchUri")),
         (400, "invalid_client_metadata", serde_json::Value::Null),
     ] {
+        assert!(
+            listed(status, error),
+            "FerroSMART answers no {status} {error}"
+        );
         let (console, provider) = operator_console().await;
         let (_answers, session) = signed_in(&console, &provider, "openid user/admin").await;
         let words = format!("synthetic words for {error}");
@@ -165,17 +170,29 @@ async fn a_refused_registration_is_answered_on_the_field_it_names() {
 
 #[tokio::test]
 async fn a_registration_ferrosmart_does_not_take_is_refused_or_unavailable() {
-    for (status, answered, error) in [
-        (403, StatusCode::BAD_REQUEST, "refused"),
-        (400, StatusCode::BAD_GATEWAY, "unavailable"),
-        (500, StatusCode::BAD_GATEWAY, "unavailable"),
+    for (refused, answered, error) in [
+        (
+            refusal(403, "insufficient_scope"),
+            StatusCode::BAD_REQUEST,
+            "refused",
+        ),
+        (
+            ResponseTemplate::new(400),
+            StatusCode::BAD_GATEWAY,
+            "unavailable",
+        ),
+        (
+            refusal(500, "server_error"),
+            StatusCode::BAD_GATEWAY,
+            "unavailable",
+        ),
     ] {
         let (console, provider) = operator_console().await;
         let (_answers, session) = signed_in(&console, &provider, "openid user/admin").await;
         // NOTE: a 400 with no RFC 7591 error body is FerroSMART's fault, not the form's.
         Mock::given(method("POST"))
             .and(path("/register"))
-            .respond_with(ResponseTemplate::new(status))
+            .respond_with(refused)
             .mount(&console.smart)
             .await;
         let answer = console

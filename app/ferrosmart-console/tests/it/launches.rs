@@ -12,7 +12,7 @@ use wiremock::{Mock, ResponseTemplate};
 
 use crate::audit::mount_clients;
 use crate::operator::{OPERATOR, SESSION_COOKIE, operator_console, signed_in};
-use crate::support::carried;
+use crate::support::{carried, refusal};
 
 #[tokio::test]
 async fn the_page_reads_the_launch_events_and_names_each_client() {
@@ -160,7 +160,7 @@ async fn a_refusal_of_the_trail_draws_the_forbidden_page() {
     let (_answers, session) = signed_in(&console, &provider, "openid").await;
     Mock::given(method("GET"))
         .and(path("/admin/audit"))
-        .respond_with(ResponseTemplate::new(403))
+        .respond_with(refusal(403, "insufficient_scope"))
         .mount(&console.smart)
         .await;
     let page = console

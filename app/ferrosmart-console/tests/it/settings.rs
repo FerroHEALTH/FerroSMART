@@ -11,7 +11,7 @@ use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::operator::{OPERATOR, SESSION_COOKIE, operator_console, signed_in};
-use crate::support::carried;
+use crate::support::{carried, refusal};
 
 #[tokio::test]
 async fn the_settings_page_shows_each_setting_and_its_source() {
@@ -61,7 +61,7 @@ async fn a_refusal_of_the_settings_read_draws_the_forbidden_page() {
     let (_answers, session) = signed_in(&console, &provider, "openid").await;
     Mock::given(method("GET"))
         .and(path("/admin/settings"))
-        .respond_with(ResponseTemplate::new(403))
+        .respond_with(refusal(403, "insufficient_scope"))
         .mount(&console.smart)
         .await;
     let answer = console
@@ -79,7 +79,7 @@ async fn an_unreadable_settings_answer_draws_the_unavailable_page() {
     let (_answers, session) = signed_in(&console, &provider, "openid user/admin").await;
     Mock::given(method("GET"))
         .and(path("/admin/settings"))
-        .respond_with(ResponseTemplate::new(500))
+        .respond_with(refusal(500, "server_error"))
         .mount(&console.smart)
         .await;
     let answer = console

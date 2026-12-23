@@ -85,6 +85,21 @@ test('register an app', async ({ page }) => {
     await expect(page.getByText('synthetic-registered-secret')).toHaveCount(0);
 });
 
+test('a launch address another app registers is refused on its field', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/apps/register');
+    await page.getByLabel('Name', { exact: true }).fill('Ward Board, second site');
+    await page.getByLabel('Redirect addresses').fill('https://board.example.org/callback');
+    await page.getByLabel('Launch address').fill('https://ward-board.example.org/launch');
+    await page.getByRole('button', { name: 'Register app' }).click();
+    await expect(page.getByText('1 field needs a change before the app can be saved.')).toBeVisible();
+    await expect(page.getByLabel('Launch address')).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.getByLabel('Launch address')).toBeFocused();
+    await expect(page.getByLabel('Launch address')).toBeInViewport();
+    await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Ward Board, second site');
+    await capture(page, 'app-register-refused');
+});
+
 test('a form that names no app is refused on its field', async ({ page }) => {
     await signIn(page);
     await page.goto('/apps/register');
@@ -92,6 +107,7 @@ test('a form that names no app is refused on its field', async ({ page }) => {
     await page.getByRole('button', { name: 'Register app' }).click();
     await expect(page.getByText('2 fields need a change before the app can be saved.')).toBeVisible();
     await expect(page.getByText('Enter a name.')).toBeVisible();
+    await expect(page.getByLabel('Name', { exact: true })).toBeFocused();
 });
 
 test('edit an app', async ({ page }) => {
@@ -126,6 +142,7 @@ test('an emptied key set address is refused on its field', async ({ page }) => {
     await page.getByRole('button', { name: 'Save changes' }).click();
     await expect(page.getByText('1 field needs a change before the app can be saved.')).toBeVisible();
     await expect(page.getByLabel('Key set address')).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.getByLabel('Key set address')).toBeFocused();
 });
 
 test("an app's redirects and scopes", async ({ page }) => {

@@ -18,7 +18,7 @@ use laravel::testing::{MakesHttpRequests as _, TestResponse};
 use wiremock::matchers::{body_string_contains, header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use crate::support::{Console, carried};
+use crate::support::{Console, carried, refusal};
 
 /// The operator's access token FerroSMART issues at the sign-in.
 pub(crate) const OPERATOR: &str = "synthetic-operator-access-token";
@@ -290,9 +290,7 @@ async fn a_refusal_of_the_counts_draws_the_forbidden_page_and_a_failed_card_its_
     let (_answers, session) = signed_in(&console, &provider, "openid").await;
     Mock::given(method("GET"))
         .and(path("/admin/overview"))
-        .respond_with(ResponseTemplate::new(403).set_body_json(serde_json::json!({
-            "error": "insufficient_scope"
-        })))
+        .respond_with(refusal(403, "insufficient_scope"))
         .mount(&console.smart)
         .await;
     let page = console.app.get("/").cookie(SESSION_COOKIE, &session).await;
@@ -322,7 +320,7 @@ async fn an_unreadable_card_is_drawn_as_its_failure_beside_the_counts() {
         .await;
     Mock::given(method("GET"))
         .and(path("/admin/upstreams"))
-        .respond_with(ResponseTemplate::new(500))
+        .respond_with(refusal(500, "server_error"))
         .mount(&console.smart)
         .await;
     let page = console.app.get("/").cookie(SESSION_COOKIE, &session).await;

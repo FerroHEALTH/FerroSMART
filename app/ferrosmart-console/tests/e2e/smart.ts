@@ -961,9 +961,15 @@ function operator(
                 client_secret: 'synthetic-new-secret',
                 client_secret_expires_at: 0,
             });
-        else if (request.method === 'POST' && (fourth === 'disable' || fourth === 'enable'))
-            json(response, 200, { client_id: third });
-        else json(response, 404, { error: 'not_found' });
+        else if (request.method === 'POST' && (fourth === 'disable' || fourth === 'enable')) {
+            const off = registry.some((app) => 'client_id' in app && app.client_id === third && 'disabled_at' in app);
+            if (off === (fourth === 'disable'))
+                json(response, 409, {
+                    error: 'unchanged',
+                    error_description: off ? 'the client is disabled already' : 'the client is not disabled',
+                });
+            else json(response, 200, { client_id: third });
+        } else json(response, 404, { error: 'not_found' });
         return true;
     }
     if (first === 'admin' && second === 'subjects' && third && fourth) {
@@ -995,6 +1001,7 @@ function operator(
         request.on('end', () => {
             const document = JSON.parse(text) as {
                 client_id?: string;
+                launch_uri?: string;
                 redirect_uris?: string[];
                 jwks_uri?: string;
                 jwks?: object;
@@ -1006,6 +1013,18 @@ function operator(
                 json(response, 400, {
                     error: 'invalid_redirect_uri',
                     error_description: 'a redirect URI uses http, which only a loopback address may',
+                });
+            } else if (request.method === 'POST' && document.client_id === 'ward-board') {
+                json(response, 409, {
+                    error: 'client_exists',
+                    error_description: 'a client is registered as `ward-board` already',
+                    member: 'client_id',
+                });
+            } else if (request.method === 'POST' && document.launch_uri === 'https://ward-board.example.org/launch') {
+                json(response, 409, {
+                    error: 'launch_uri_taken',
+                    error_description: 'another client registers the launch URL',
+                    member: 'launch_uri',
                 });
             } else if (
                 request.method === 'PUT' &&
@@ -1032,8 +1051,9 @@ function operator(
         return true;
     }
     if (request.method === 'GET' && first === 'admin' && second === 'audit' && third) {
-        const record = request.headers.authorization === `Bearer ${OPERATOR}` ? auditRecord(third) : null;
-        if (record) json(response, 200, record);
+        const record = auditRecord(third);
+        if (request.headers.authorization !== `Bearer ${OPERATOR}`) json(response, 401, { error: 'invalid_token' });
+        else if (record) json(response, 200, record);
         else json(response, 404, { error: 'not_found' });
         return true;
     }

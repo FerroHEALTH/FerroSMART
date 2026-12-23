@@ -19,7 +19,7 @@ import {
     Textarea,
 } from '@ferrohealth/ui';
 import { XIcon } from 'lucide-react';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 
 import { useConsoleMessages } from '@/lang';
 import { submit } from '@/lib/lookup';
@@ -144,7 +144,7 @@ function TextField({
             <FieldLabel htmlFor={id}>{label}</FieldLabel>
             {children}
             {line ? <FieldDescription>{line}</FieldDescription> : null}
-            {error ? <FieldError>{error}</FieldError> : null}
+            {error ? <FieldError id={`${id}-refused`}>{error}</FieldError> : null}
         </Field>
     );
 }
@@ -225,6 +225,14 @@ export function AppForm({
     const [refused, setRefused] = useState<Partial<Record<FieldName, string>>>({});
     const [banner, setBanner] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
+    // The answers that saved nothing: each takes the person to the field it is about, or to its line.
+    const [refusals, setRefusals] = useState(0);
+    const drawn = useRef<HTMLFormElement>(null);
+    useEffect(() => {
+        if (refusals === 0) return;
+        const field = drawn.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+        (field ?? drawn.current?.querySelector<HTMLElement>('[data-refusal]'))?.focus();
+    }, [refusals]);
     const set = <K extends FieldName>(field: K, value: Values[K]) => setValues((held) => ({ ...held, [field]: value }));
     const choosesMethod = form.registers
         ? values.shape === 'confidential'
@@ -244,6 +252,7 @@ export function AppForm({
         const count = Object.keys(checked).length;
         if (count > 0) {
             setBanner(r.fix(count));
+            setRefusals((before) => before + 1);
             return;
         }
         setBanner(null);
@@ -272,7 +281,9 @@ export function AppForm({
         setBusy(false);
         if ('saved' in answer) {
             onSaved(answer.saved);
-        } else if ('refused' in answer) {
+            return;
+        }
+        if ('refused' in answer) {
             const words = answer.refused.description ?? r.refused;
             if (answer.refused.field) {
                 setRefused({ [answer.refused.field]: words });
@@ -283,6 +294,7 @@ export function AppForm({
         } else {
             setBanner(answer.unanswered === 'refused' ? r.refused : r.unavailable);
         }
+        setRefusals((before) => before + 1);
     };
     const text = (field: FieldName, id: string, label: string, line?: string) => (
         <TextField id={id} label={label} line={line} error={refused[field]}>
@@ -292,6 +304,7 @@ export function AppForm({
                 value={values[field] as string}
                 disabled={itself && assigned.includes(field)}
                 aria-invalid={refused[field] ? true : undefined}
+                aria-describedby={refused[field] ? `${id}-refused` : undefined}
                 onChange={(event) => set(field, event.target.value)}
             />
         </TextField>
@@ -305,14 +318,15 @@ export function AppForm({
                 value={values[field] as string}
                 disabled={itself && assigned.includes(field)}
                 aria-invalid={refused[field] ? true : undefined}
+                aria-describedby={refused[field] ? `${id}-refused` : undefined}
                 onChange={(event) => set(field, event.target.value)}
             />
         </TextField>
     );
     return (
-        <form onSubmit={(event) => void send(event)} noValidate className="flex flex-col gap-6">
+        <form ref={drawn} onSubmit={(event) => void send(event)} noValidate className="flex flex-col gap-6">
             {banner ? (
-                <Alert variant="destructive">
+                <Alert variant="destructive" data-refusal tabIndex={-1} className="scroll-mt-20">
                     <AlertDescription>{banner}</AlertDescription>
                 </Alert>
             ) : null}

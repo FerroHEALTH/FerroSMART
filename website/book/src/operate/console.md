@@ -131,6 +131,12 @@ empty and FerroSMART names the app. When FerroSMART issues a client
 secret, the form shows it once.
 [Dark theme](../integrate/img/app-register-dark.png).
 
+![The Register app form after a refusal: a line at the top says how many fields need a change, and the launch address carries FerroSMART's reason](../integrate/img/app-register-refused.png)
+
+A refused form keeps what you filled in. Here another app registers the
+same launch address already.
+[Dark theme](../integrate/img/app-register-refused-dark.png).
+
 ![The Edit registration sheet over an app's page, with the same form filled in](../integrate/img/app-edit.png)
 
 Edit registration, on an app's page, opens the same form in a sheet.

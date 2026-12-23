@@ -115,19 +115,24 @@ disabled client.
 
 | Status | `error` | When |
 |---|---|---|
+| `401` | `invalid_token` | The request carries no live access token of FerroSMART (RFC 6750 §3.1) |
+| `403` | `insufficient_scope` | The token does not hold the scope the route needs (RFC 6750 §3.1) |
 | `415` | `invalid_request` | The body is not `application/json` |
 | `413` | `invalid_request` | The body is over 64 KiB |
 | `400` | `invalid_request` | The body is not JSON, or names another `client_id` than the path |
 | `422` | `invalid_request` | The JSON is not a client document object, or holds a member the document does not have |
 | `400` | `invalid_redirect_uri` | A redirect URI is not an absolute URL without a fragment (RFC 7591 §3.2.2) |
 | `400` | `invalid_client_metadata` | Any other rule of the registry is broken, or the client names an identity provider that is not configured (RFC 7591 §3.2.2) |
-| `404` | `not_found` | No client is registered under the id |
+| `404` | `not_found` | Nothing is held under the id: no client, grant, audit record or provider |
 | `409` | `client_exists` | A client is registered under the id already |
 | `409` | `launch_uri_taken` | Another client registers the launch URL |
 | `409` | `unchanged` | The client is in that state already: disabled or enabled |
+| `500` | `server_error` | FerroSMART could not make or record the change; the answer names no cause |
+| `502` | `jwks_unavailable` | The client's key set could not be read |
+| `503` | `temporarily_unavailable` | The access token could not be checked |
 
-A refusal with a status below 500 carries an `error_description` that names
-the rule broken, and `member`, the metadata member it is about, when it is
+A refusal other than `401`, `403`, `500` and `503` carries an
+`error_description` that names the rule broken, and `member`, the metadata member it is about, when it is
 one (RFC 7591 §3.2.2).
 
 ## Apps that register themselves
