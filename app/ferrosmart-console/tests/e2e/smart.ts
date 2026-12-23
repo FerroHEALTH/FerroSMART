@@ -278,6 +278,7 @@ const challenges: Record<string, object> = {
     },
 };
 
+challenges.notallowed = { ...challenges.noscope, roles: [] };
 challenges.selflogin = { ...challenges.login, client: selfRegistered };
 // NOTE: docs/architecture.md 13.6 item 14, no remembered consent for an app that registered itself.
 challenges.selfconsent = { ...challenges.consent, client: selfRegistered, remember_allowed: false };

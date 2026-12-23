@@ -18,18 +18,18 @@ export function FaultCard({
     back,
 }: Readonly<{ fault: Fault; app?: App; roles?: string[]; back?: string | null }>) {
     const t = useConsoleMessages();
-    const words = t.refused.faults[fault];
+    const noScope = fault === 'no_scope';
+    // With no role to ask for, the app's own registration does not allow what it asks.
+    const needsRole = noScope && roles.length > 0;
+    const words = noScope && !needsRole ? t.refused.notAllowed : t.refused.faults[fault];
     const name = app?.name ?? t.product;
     const title = words.title(name);
-    const noScope = fault === 'no_scope';
     return (
-        <AuthLayout {...useAuthFrame()} hint={noScope ? t.refused.rolesHint : t.refused.nothingShared}>
+        <AuthLayout {...useAuthFrame()} hint={needsRole ? t.refused.rolesHint : t.refused.nothingShared}>
             <Head title={title} />
             <AuthHeading icon={<ShieldAlertIcon aria-hidden />} title={title} line={words.line} />
-            {noScope && roles.length > 0 ? (
-                <p className="text-center text-sm">{t.refused.roles(roles.join(', '))}</p>
-            ) : null}
-            {!noScope ? (
+            {needsRole ? <p className="text-center text-sm">{t.refused.roles(roles.join(', '))}</p> : null}
+            {!needsRole ? (
                 <details className="rounded-md border p-3 text-sm">
                     <summary className="cursor-pointer font-medium">{t.refused.details}</summary>
                     <p className="mt-2 font-mono text-xs break-all">

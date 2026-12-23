@@ -212,6 +212,10 @@ export const nl: ConsoleMessages = {
         details: 'Details voor de leverancier',
         roles: (roles) => `Een rol die dat wel geeft: ${roles}.`,
         rolesHint: 'Uw rollen komen uit de inlog van uw organisatie.',
+        notAllowed: {
+            title: (app) => `${app} vraagt toegang die deze server niet aan de app geeft`,
+            line: 'Een andere rol verandert dat niet. Vraag het de leverancier van de app of de beheerder van deze server.',
+        },
         faults: {
             unknown_client: {
                 title: () => 'Deze app is hier niet geregistreerd',

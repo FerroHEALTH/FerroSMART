@@ -210,6 +210,10 @@ export const en = {
         details: 'Details for the supplier',
         roles: (roles: string) => `A role that would: ${roles}.`,
         rolesHint: "Your roles come from your organisation's sign-in.",
+        notAllowed: {
+            title: (app) => `${app} asks for access this server does not give it`,
+            line: 'No role would change that. Ask the supplier of the app, or the administrator of this server.',
+        } satisfies FaultWords as FaultWords,
         faults: {
             unknown_client: {
                 title: () => 'This app is not registered here',

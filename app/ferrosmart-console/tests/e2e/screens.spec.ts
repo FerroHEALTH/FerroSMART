@@ -55,7 +55,21 @@ test('the logout confirmation', async ({ page }) => {
 test('the no-access page', async ({ page }) => {
     await page.goto(challenge('noscope'));
     await expect(page.getByRole('link', { name: 'Return to Ward Board' })).toBeVisible();
+    await expect(
+        page.getByRole('heading', { level: 1, name: 'Ward Board needs a role you do not have' }),
+    ).toBeVisible();
+    await expect(page.getByText('A role that would: ward-nurse, clinician.')).toBeVisible();
     await capture(page, 'no-access');
+});
+
+test('the no-access page of an app this server does not allow what it asks', async ({ page }) => {
+    await page.goto(challenge('notallowed'));
+    await expect(
+        page.getByRole('heading', { level: 1, name: 'Ward Board asks for access this server does not give it' }),
+    ).toBeVisible();
+    await expect(page.getByText('a role you do not have')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Return to Ward Board' })).toBeVisible();
+    await capture(page, 'no-access-app');
 });
 
 test('the error page of an unregistered redirect', async ({ page }) => {
