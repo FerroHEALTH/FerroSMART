@@ -125,7 +125,9 @@ export default function ConnectedApps({ apps }: Readonly<{ apps: ConnectedAppsPr
                                                 {app.scopes.map((scope) => scope.words).join(', ')}
                                             </ItemDescription>
                                         ) : null}
-                                        <ItemDescription className="line-clamp-none max-sm:order-1 max-sm:basis-full">{note(app)}</ItemDescription>
+                                        <ItemDescription className="line-clamp-none max-sm:order-1 max-sm:basis-full">
+                                            {note(app)}
+                                        </ItemDescription>
                                         {apps.confirming === app.clientId ? (
                                             <div className="max-sm:order-1 max-sm:basis-full">
                                                 <Confirmation challenge={apps.challenge} app={app} />
