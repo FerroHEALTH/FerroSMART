@@ -1751,7 +1751,7 @@ dependencies = [
 
 [[package]]
 name = "ferrosmart"
-version = "0.21.1"
+version = "0.22.0"
 dependencies = [
  "arc-swap",
  "argon2",
@@ -1802,7 +1802,7 @@ dependencies = [
 
 [[package]]
 name = "ferrosmart-console"
-version = "0.21.1"
+version = "0.22.0"
 dependencies = [
  "aws-lc-rs",
  "axum",

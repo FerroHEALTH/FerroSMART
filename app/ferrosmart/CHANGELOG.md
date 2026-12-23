@@ -12,6 +12,28 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-23
+
+**Tell the clinicians who use the patient picker:** a search shows at most 20
+patients. From 0.14.0 to 0.21.1 the page then said "20 patients found", so a
+patient who was not listed could still be there. The encounters of a patient
+were cut at 20 without a word since 0.1.0, and the patients assigned to a
+person since 0.4.0. This release says when there are more. If you run your own
+consent UI, show the new `more` and `assigned_more` of the interaction API
+([Run your own consent UI](https://ferrosmart.eu/docs/integrate/consent-ui.html)).
+
+### Changed
+
+- The release's vulnerability scan says which database it read. It downloads the database from `ghcr.io/aquasecurity/trivy-db:2` first, prints when it was made and refuses one of more than 24 hours old, and the vulnerability record carries the date in `vulnerability_database`. The scan that gates the image tags and the weekly scan of the published images do the same (#1433).
+
+### Fixed
+
+- The patient picker says when a search, the patients assigned to the person or a patient's encounters have more than it shows, and asks for a narrower search. It named the 20 it shows as everything that was found. The interaction API answers `more` with the patients and the encounters of a challenge and `assigned_more` with its assigned patients, encounters are asked latest first (`_sort=-date`), and a failed search no longer leaves the result of the one before it on the page (#1425).
+- The console's app form takes every redirect and sign-out address FerroSMART takes, a native app's own scheme such as `com.example.app:/callback` (RFC 8252 §7.1) included, and shows FerroSMART's refusal of any other on its field (#1426).
+- An app that registered itself can be saved in the console. `PUT /register/{client_id}` takes `resources`, `launch_uri`, `upstreams` and `first_party` when they repeat the value it holds (RFC 7592 §2.2) and refuses a changed one, and an administrator can still save such an app after open registration is closed, within the scopes it holds. The form says which fields of such an app cannot be changed (#1427).
+- When no role would grant what an app asks for, the page says that this server does not give the app that access. It had told the person they need a role that does not exist (#1428).
+- An emptied key set address is sent as a removal, and FerroSMART's refusal shows on the field when the app needs a key set. The form had kept the old address and said it was saved. A refused registration names the metadata member it is about as `member` (#1429).
+
 ## [0.21.1] - 2026-12-23
 
 ### Fixed
@@ -1817,7 +1839,8 @@ Shipped with functional changes because: the `url` fix is a lockfile move on `ma
   read its token response (SMART App Launch 2.2.0, Considerations for CORS
   support). Every other origin gets no CORS header (#560).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.21.1...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.22.0...HEAD
+[0.22.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.21.1...ferrosmart-v0.22.0
 [0.21.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.21.0...ferrosmart-v0.21.1
 [0.21.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.20.0...ferrosmart-v0.21.0
 [0.20.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.19.0...ferrosmart-v0.20.0

@@ -1,1 +1,0 @@
-- The console's app form takes every redirect and sign-out address FerroSMART takes, a native app's own scheme such as `com.example.app:/callback` (RFC 8252 §7.1) included, and shows FerroSMART's refusal of any other on its field.
