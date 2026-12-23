@@ -268,3 +268,66 @@ async fn a_refused_edit_is_answered_with_ferrosmart_s_words() {
     answer.assert_json_path("error", "invalid_client_metadata");
     answer.assert_json_path("description", "synthetic words");
 }
+
+#[tokio::test]
+async fn an_app_with_its_own_scheme_is_registered() {
+    let (console, provider) = operator_console().await;
+    let (_answers, session) = signed_in(&console, &provider, "openid user/admin").await;
+    // NOTE: RFC 8252 §7.1, a native app's private-use URI scheme redirect.
+    let addresses = serde_json::json!(["com.example.app:/callback"]);
+    Mock::given(method("POST"))
+        .and(path("/register"))
+        .and(body_partial_json(serde_json::json!({
+            "redirect_uris": addresses, "post_logout_redirect_uris": addresses,
+        })))
+        .respond_with(
+            ResponseTemplate::new(201)
+                .set_body_json(serde_json::json!({ "client_id": "synthetic-board" })),
+        )
+        .expect(1)
+        .mount(&console.smart)
+        .await;
+    let mut form = form();
+    form["redirect_uris"] = addresses.clone();
+    form["post_logout_redirect_uris"] = addresses.clone();
+    let answer = console
+        .app
+        .post("/apps")
+        .header("sec-fetch-site", "same-origin")
+        .cookie(SESSION_COOKIE, &session)
+        .json(form)
+        .await;
+    answer.assert_ok();
+}
+
+#[tokio::test]
+async fn an_emptied_key_set_address_is_refused_on_its_field() {
+    let (console, provider) = operator_console().await;
+    let (_answers, session) = signed_in(&console, &provider, "openid user/admin").await;
+    mount_registry(&console.smart).await;
+    Mock::given(method("PUT"))
+        .and(path("/register/acme-ehr"))
+        .and(|request: &wiremock::Request| {
+            request
+                .body_json::<serde_json::Map<String, serde_json::Value>>()
+                .is_ok_and(|document| !document.contains_key("jwks_uri"))
+        })
+        .respond_with(ResponseTemplate::new(400).set_body_json(serde_json::json!({
+            "error": "invalid_client_metadata",
+            "error_description": "synthetic words",
+            "member": "jwks_uri",
+        })))
+        .expect(1)
+        .mount(&console.smart)
+        .await;
+    let answer = console
+        .app
+        .post("/apps/acme-ehr")
+        .header("sec-fetch-site", "same-origin")
+        .cookie(SESSION_COOKIE, &session)
+        .json(serde_json::json!({ "name": "Acme EHR", "jwks_uri": "", "scopes": ["system/launch.c"] }))
+        .await;
+    answer.assert_status(StatusCode::UNPROCESSABLE_ENTITY);
+    answer.assert_json_path("field", "jwksUri");
+    answer.assert_json_path("description", "synthetic words");
+}
