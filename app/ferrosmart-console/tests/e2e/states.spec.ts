@@ -76,7 +76,7 @@ test('a page that takes long to load is drawn as loading', async ({ page }) => {
         await held;
         await route.continue();
     });
-    await page.getByRole('link', { name: 'All signing keys' }).click();
+    await page.getByRole('main').locator('a[href="/keys"]').first().click();
     await expect(page.locator('output[aria-busy="true"]')).toBeVisible();
     // The held request keeps the network busy, so the page is photographed without waiting for it.
     await page.screenshot({

@@ -35,18 +35,6 @@ function readPart<T>(part: Part<T>, failed: (status: string) => string, draw: (i
     );
 }
 
-/** A card of the overview with the way to its page under it. */
-function Leading({ href, words, card }: Readonly<{ href: string; words: string; card: ReactNode }>) {
-    return (
-        <div className="flex flex-col items-start gap-3">
-            <div className="w-full">{card}</div>
-            <AppLink href={href} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-                {words}
-            </AppLink>
-        </div>
-    );
-}
-
 /**
  * The overview of FerroSMART: who signs in, what is granted and refused, the identity providers
  * that need attention, the tokens issued and the signing keys.
@@ -218,9 +206,10 @@ export default function Overview({
                 details={{
                     status: {
                         title: o.providers,
-                        children: <Leading href="/upstreams" words={o.allProviders} card={providerCard} />,
+                        link: { label: o.viewAll, href: '/upstreams' },
+                        children: providerCard,
                     },
-                    table: { title: o.keys, children: <Leading href="/keys" words={o.allKeys} card={keyCard} /> },
+                    table: { title: o.keys, link: { label: o.viewAll, href: '/keys' }, children: keyCard },
                 }}
             />
         </>
