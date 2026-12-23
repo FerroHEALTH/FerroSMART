@@ -4,7 +4,8 @@
 # Takes the book's screens from the `console-screens` artifact of a CI run
 # (#1338): each desktop capture becomes website/book/src/integrate/img/<name>.png
 # and each desktop-dark capture <name>-dark.png, and an image the run did
-# not capture is deleted. The README's picture reads two of these images,
+# not capture is deleted. A state of a page, `state-<name>.png`, is for
+# the review alone and stays out. The README's picture reads two of these images,
 # so it moves with them. No browser runs here: CI's `console` job takes the
 # screens. No specification governs this: our own design.
 #
@@ -40,7 +41,11 @@ trap 'rm -rf "$work"' EXIT
 gh run download "$run" --name console-screens --dir "$work"
 
 shopt -s nullglob
-light=("$work"/screens/desktop/*.png)
+light=()
+for file in "$work"/screens/desktop/*.png; do
+  # A state of a page is captured for the review alone (`captureState`).
+  [[ "$(basename "$file")" == state-* ]] || light+=("$file")
+done
 if ((${#light[@]} == 0)); then
   echo "screens: run $run holds no desktop screen" >&2
   exit 1

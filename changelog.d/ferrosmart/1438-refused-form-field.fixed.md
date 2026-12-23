@@ -1,1 +1,0 @@
-- A refused app form takes you to the field that needs a change. It had stayed at the save button, below the field and the reason (#1438).
