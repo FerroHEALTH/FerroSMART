@@ -38,7 +38,7 @@ fn picking() -> serde_json::Value {
         { "code": "TREAT", "display": "Treatment" },
         { "code": "ETREAT", "display": "Emergency treatment" },
     ]);
-    document["patients"] = serde_json::json!({ "recent": [patient()], "assigned": [] });
+    document["patients"] = serde_json::json!({ "recent": [patient()], "assigned": [patient()], "assigned_more": true });
     document["search_by"] = serde_json::json!(["name", "identifier"]);
     document
 }
@@ -79,7 +79,8 @@ async fn a_consent_that_needs_context_draws_the_picker_with_the_identifier_maske
         .equals("consent.picker.recent.0.name", "Jordan Sample")
         .equals("consent.picker.recent.0.birthDate", "1958-03-12")
         .equals("consent.picker.recent.0.sex", "female")
-        .equals("consent.picker.recent.0.identifier.last", "118");
+        .equals("consent.picker.recent.0.identifier.last", "118")
+        .equals("consent.picker.assignedMore", true);
     assert!(
         !page.text().contains(IDENTIFIER),
         "the identifier reached the page in full"
@@ -107,7 +108,7 @@ async fn a_search_passes_its_name_and_purpose_and_answers_the_patients_masked() 
         .and(query_param("purpose", "TREAT"))
         .respond_with(
             ResponseTemplate::new(200)
-                .set_body_json(serde_json::json!({ "patients": [patient()] })),
+                .set_body_json(serde_json::json!({ "patients": [patient()], "more": true })),
         )
         .mount(&console.smart)
         .await;
@@ -116,7 +117,8 @@ async fn a_search_passes_its_name_and_purpose_and_answers_the_patients_masked() 
     answer.assert_header("cache-control", "no-store");
     answer
         .assert_json_path("patients.0.id", "pat-synthetic-1")
-        .assert_json_path("patients.0.identifier.last", "118");
+        .assert_json_path("patients.0.identifier.last", "118")
+        .assert_json_path("more", true);
     assert!(
         !answer.text().contains(IDENTIFIER),
         "the identifier reached the browser in full"
@@ -153,6 +155,7 @@ async fn the_encounters_of_the_chosen_patient_are_listed() {
             "encounters": [
                 { "id": "enc-synthetic-1", "kind": "Inpatient", "start": "2026-12-18T08:00:00Z", "status": "in-progress" },
             ],
+            "more": true,
         })))
         .mount(&console.smart)
         .await;
@@ -165,7 +168,8 @@ async fn the_encounters_of_the_chosen_patient_are_listed() {
     answer.assert_ok();
     answer
         .assert_json_path("encounters.0.id", "enc-synthetic-1")
-        .assert_json_path("encounters.0.kind", "Inpatient");
+        .assert_json_path("encounters.0.kind", "Inpatient")
+        .assert_json_path("more", true);
 }
 
 #[tokio::test]
@@ -198,7 +202,7 @@ async fn sealed(console: &Console) -> String {
         .and(path(patients_route()))
         .respond_with(
             ResponseTemplate::new(200)
-                .set_body_json(serde_json::json!({ "patients": [patient()] })),
+                .set_body_json(serde_json::json!({ "patients": [patient()], "more": false })),
         )
         .mount(&console.smart)
         .await;

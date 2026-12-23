@@ -56,7 +56,7 @@ export function PatientStep({
     const t = useConsoleMessages().picker;
     const [name, setName] = useState('');
     const [identifier, setIdentifier] = useState('');
-    const [found, setFound] = useState<PatientShown[] | null>(null);
+    const [found, setFound] = useState<{ patients: PatientShown[]; more: boolean } | null>(null);
     const [searching, setSearching] = useState(false);
     const [problem, setProblem] = useState<Exclude<Unanswered, 'ended'> | null>(null);
     const choosesPurpose = picker.purposes.length > 0;
@@ -69,13 +69,15 @@ export function PatientStep({
         if (name.trim()) body.name = name.trim();
         if (identifier.trim()) body.identifier = identifier.trim();
         if (purpose) body.purpose = purpose;
-        const answer = await lookup<{ patients: PatientShown[] }>('/interaction/patients', body);
+        const answer = await lookup<{ patients: PatientShown[]; more: boolean }>('/interaction/patients', body);
         setSearching(false);
         if ('found' in answer) {
-            setFound(answer.found.patients);
+            setFound(answer.found);
         } else if (answer.unanswered === 'ended') {
             router.reload();
         } else {
+            // A search that failed found nothing: the result of the one before it goes.
+            setFound(null);
             setProblem(answer.unanswered);
         }
     };
@@ -170,9 +172,13 @@ export function PatientStep({
                     {found === null ? null : (
                         <div className="flex flex-col gap-2">
                             <p className="text-sm text-muted-foreground" role="status">
-                                {found.length > 0 ? t.found(found.length) : t.noneFound}
+                                {found.more
+                                    ? t.foundMore(found.patients.length)
+                                    : found.patients.length > 0
+                                      ? t.found(found.patients.length)
+                                      : t.noneFound}
                             </p>
-                            {found.length > 0 ? choices(found, t.patients) : null}
+                            {found.patients.length > 0 ? choices(found.patients, t.patients) : null}
                         </div>
                     )}
                 </TabsContent>
@@ -182,6 +188,9 @@ export function PatientStep({
                 </TabsContent>
                 <TabsContent value="assigned" className="flex flex-col gap-2">
                     <p className="text-sm text-muted-foreground">{t.assignedLine}</p>
+                    {picker.assignedMore ? (
+                        <p className="text-sm text-muted-foreground">{t.assignedMore(picker.assigned.length)}</p>
+                    ) : null}
                     {choices(picker.assigned, t.assigned)}
                 </TabsContent>
             </Tabs>

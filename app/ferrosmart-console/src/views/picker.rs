@@ -36,6 +36,8 @@ pub struct Picker {
     pub recent: Vec<PatientShown>,
     /// The patients assigned to the person.
     pub assigned: Vec<PatientShown>,
+    /// Whether more patients are assigned to the person than those.
+    pub assigned_more: bool,
     /// The patient already in context, whose encounter is still needed.
     pub patient: Option<String>,
 }
@@ -90,6 +92,10 @@ impl Picker {
             search_by: document.search_by.clone(),
             recent,
             assigned,
+            assigned_more: document
+                .patients
+                .as_ref()
+                .is_some_and(|shortcuts| shortcuts.assigned_more),
             patient: document.patient.as_ref().map(|patient| patient.0.clone()),
         }))
     }
