@@ -1,0 +1,6 @@
+# The routes FerroSMART serves beside its OpenAPI document, one to a line: the method, the path and
+# why the document leaves it out. The test servers answer nothing else.
+GET /.well-known/oauth-authorization-server the OAuth 2.0 surface, described by its metadata (RFC 8414)
+GET /authorize the OAuth 2.0 surface
+POST /token the OAuth 2.0 surface
+GET /jwks the OAuth 2.0 surface
