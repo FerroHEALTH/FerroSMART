@@ -1,0 +1,1 @@
+- The consent page says when an app registered itself: that its name, logo and links are its own, and that no administrator has checked them. The page had not shown this since the console replaced FerroSMART's own pages. The sign-in chooser says as well that no administrator has checked such an app.

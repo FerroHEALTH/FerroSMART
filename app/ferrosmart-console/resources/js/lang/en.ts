@@ -21,7 +21,7 @@ export const en = {
         hint: 'You sign in at your own organisation. This server never sees your password.',
         logged: 'Every sign-in is logged.',
         registeredBy: (app: string, organisation: string) => `${app} is registered by ${organisation}.`,
-        registeredBySelf: (app: string) => `${app} registered itself.`,
+        registeredBySelf: (app: string) => `${app} registered itself. No administrator has checked it.`,
     },
     wallet: {
         title: 'Sign in with your EUDI Wallet',
@@ -50,6 +50,8 @@ export const en = {
     consent: {
         title: (app: string) => `Allow ${app} to use your data?`,
         signedInAs: (person: string) => `Signed in as ${person}`,
+        registeredItself: (app: string) => `${app} registered itself with this server.`,
+        registeredItselfLine: 'Its name, logo and links are its own. No administrator has checked them.',
         fhirUserUnknown: (app: string) =>
             `${app} asks who you are as a FHIR resource, and your account is linked to no single record here, so it is not told. Ask the administrator of your account to link it.`,
         access: 'Access to your data',

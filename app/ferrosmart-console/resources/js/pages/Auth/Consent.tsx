@@ -15,6 +15,7 @@ import {
     FieldLegend,
     FieldSet,
     AuthLayout,
+    NoticeBand,
     Stepper,
     Switch,
     type Step,
@@ -217,6 +218,9 @@ function Decision({
                 </div>
             </div>
             <Notice />
+            {app.registeredByAdmin ? null : (
+                <NoticeBand lead={t.registeredItself(app.name)}>{t.registeredItselfLine}</NoticeBand>
+            )}
             {banner}
             {consent.fhirUserUnknown ? (
                 <p className="text-sm text-muted-foreground">{t.fhirUserUnknown(app.name)}</p>

@@ -16,6 +16,12 @@ test('the sign-in chooser', async ({ page }) => {
     await capture(page, 'sign-in');
 });
 
+test('the sign-in chooser says that an app registered itself and was not checked', async ({ page }) => {
+    await page.goto(challenge('selflogin'));
+    await expect(page.getByText(/registered itself\. No administrator has checked it\./)).toBeVisible();
+    await capture(page, 'sign-in-self-registered');
+});
+
 test('a chosen account goes back to FerroSMART', async ({ page }) => {
     await page.goto(challenge('login'));
     await page.getByRole('radio', { name: /EUDI Wallet/ }).check();
@@ -103,7 +109,30 @@ test('the consent page', async ({ page }) => {
     await page.goto(challenge('consent'));
     await expect(page.getByRole('heading', { level: 1, name: 'Allow Ward Board to use your data?' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Allow', exact: true })).toBeVisible();
+    await expect(page.locator('[data-slot="notice-band"]')).toHaveCount(0);
     await capture(page, 'consent');
+});
+
+test('the consent page says above the scopes that an app registered itself', async ({ page }) => {
+    await page.goto(challenge('selfconsent'));
+    const notice = page.locator('[data-slot="notice-band"]');
+    await expect(notice).toContainText('registered itself with this server');
+    await expect(notice).toContainText('No administrator has checked them.');
+    const [note, scopes] = [await notice.boundingBox(), await page.getByRole('checkbox').first().boundingBox()];
+    expect((note?.y ?? 0) + (note?.height ?? 0)).toBeLessThanOrEqual(scopes?.y ?? 0);
+    await capture(page, 'consent-self-registered');
+});
+
+test('the decision after a chosen patient says that an app registered itself', async ({ page }) => {
+    await page.goto(challenge('selfpicker'));
+    await page.getByRole('combobox', { name: 'Purpose of use' }).click();
+    await page.getByRole('option', { name: 'Treatment', exact: true }).click();
+    await page.getByRole('tab', { name: 'Chosen lately' }).click();
+    await page.getByRole('radio', { name: /Jordan Sample/ }).check();
+    await page.getByRole('button', { name: 'Continue with Jordan Sample' }).click();
+    await page.getByRole('button', { name: 'Continue without an encounter' }).click();
+    await expect(page.locator('[data-slot="notice-band"]')).toContainText('No administrator has checked them.');
+    await capture(page, 'picker-consent-self-registered');
 });
 
 test('an unticked scope is counted on Allow, and Allow goes back to FerroSMART', async ({ page }) => {

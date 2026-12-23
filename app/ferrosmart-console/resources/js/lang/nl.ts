@@ -20,7 +20,7 @@ export const nl: ConsoleMessages = {
         hint: 'U logt in bij uw eigen organisatie. Deze server ziet uw wachtwoord nooit.',
         logged: 'Elke inlog wordt vastgelegd.',
         registeredBy: (app, organisation) => `${app} is geregistreerd door ${organisation}.`,
-        registeredBySelf: (app) => `${app} heeft zichzelf geregistreerd.`,
+        registeredBySelf: (app) => `${app} heeft zichzelf geregistreerd. Geen beheerder heeft de app gecontroleerd.`,
     },
     wallet: {
         title: 'Inloggen met uw EUDI Wallet',
@@ -50,6 +50,9 @@ export const nl: ConsoleMessages = {
     consent: {
         title: (app) => `${app} toegang geven tot uw gegevens?`,
         signedInAs: (person) => `Ingelogd als ${person}`,
+        registeredItself: (app) => `${app} heeft zichzelf bij deze server geregistreerd.`,
+        registeredItselfLine:
+            'De naam, het logo en de links komen van de app zelf. Geen beheerder heeft ze gecontroleerd.',
         fhirUserUnknown: (app) =>
             `${app} vraagt wie u bent als FHIR-resource, en uw account is hier aan geen enkel dossier gekoppeld, dus dat wordt niet doorgegeven. Vraag de beheerder van uw account het te koppelen.`,
         access: 'Toegang tot uw gegevens',
