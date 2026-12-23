@@ -21,7 +21,7 @@ pub async fn sign_in(request: Request) -> laravel::Result<Response> {
     if matches!(request.extension::<Held>(), Some(Held::SignedIn(_))) {
         return Ok(Redirect::to("/").status(303).into_response());
     }
-    // NOTE: laravel-rust 0.4 inertia.md, "External redirects": an Inertia visit takes a
+    // NOTE: laravel-rust 0.5 inertia.md, "External redirects": an Inertia visit takes a
     // 409 with X-Inertia-Location and loads the page whole, as the authorization request needs.
     Ok(inertia::location(LOGIN)?.into_response())
 }
@@ -30,7 +30,7 @@ pub async fn sign_in(request: Request) -> laravel::Result<Response> {
 /// on. It clears the encrypted history, so the back button shows no page
 /// of the session.
 pub async fn expired() -> Response {
-    // NOTE: laravel-rust 0.4 inertia.md, "History encryption": clearing the history
+    // NOTE: laravel-rust 0.5 inertia.md, "History encryption": clearing the history
     // rotates its key, so no page of the ended session decrypts again.
     inertia::render("Auth/SessionExpired", props! {})
         .clear_history()

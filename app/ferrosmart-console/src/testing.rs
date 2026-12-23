@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! The console app as its tests build it: the files under this crate, no
-//! SSR, no span export and Laravel's session in memory.
+//! SSR and Laravel's session in memory.
 
 use laravel::foundation::ApplicationBuilder;
 
@@ -20,7 +20,6 @@ pub fn configure(site: Site, issuer: &url::Url, services: Services) -> Applicati
             ("APP_URL", "https://console.example.org"),
             ("CACHE_STORE", "memory"),
             ("INERTIA_SSR", "false"),
-            ("OTEL_SDK_DISABLED", "true"),
             ("SESSION_DRIVER", "memory"),
         ])
 }

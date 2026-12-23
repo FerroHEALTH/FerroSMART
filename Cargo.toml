@@ -76,8 +76,8 @@ fhir-types = { version = "0.10.0", default-features = false, features = ["r4"] }
 cookie = { version = "0.18.3", default-features = false }
 # The Laravel for Rust console ferrohealth-session's tests mount the
 # sign-in in, a dev-dependency only. Verified against crates.io on
-# 2026-12-18.
-laravel-rust = { version = "=0.4.0", default-features = false, features = ["inertia"] }
+# 2026-12-23.
+laravel-rust = { version = "=0.5.0", default-features = false, features = ["inertia"] }
 # The framework integrations, each behind its feature.
 tower = { version = "0.5.3", default-features = false }
 axum = { version = "0.8.9", default-features = false }
