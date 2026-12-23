@@ -86,16 +86,42 @@ impl ClientDocument {
         Ok((Self(fields), secret))
     }
 
-    /// Returns the first member an app may not set for itself: the ones
-    /// FerroSMART keeps for an administrator (`docs/architecture.md` §13.27).
+    /// Returns the first member the document sets that an app may not set for
+    /// itself: the ones FerroSMART keeps for an administrator
+    /// (`docs/architecture.md` §13.27).
+    ///
+    /// A member that repeats the value `stored` holds sets nothing: RFC 7592
+    /// §2.2 has a client send back all the metadata it was given.
     #[must_use]
-    pub fn administrators_only(&self) -> Option<&'static str> {
+    pub fn administrators_only(&self, stored: Option<&Client>) -> Option<&'static str> {
         let fields = &self.0;
+        let sets =
+            |named: &[String], held: Option<&[String]>| !named.is_empty() && held != Some(named);
         [
-            ("resources", !fields.resources.is_empty()),
-            ("launch_uri", !fields.launch_uri.is_empty()),
-            ("upstreams", !fields.upstreams.is_empty()),
-            ("first_party", fields.first_party),
+            (
+                "resources",
+                sets(
+                    &fields.resources,
+                    stored.map(|client| client.resources.as_slice()),
+                ),
+            ),
+            (
+                "launch_uri",
+                !fields.launch_uri.is_empty()
+                    && stored.and_then(|client| client.launch_uri.as_ref())
+                        != Some(&fields.launch_uri),
+            ),
+            (
+                "upstreams",
+                sets(
+                    &fields.upstreams,
+                    stored.map(|client| client.upstreams.as_slice()),
+                ),
+            ),
+            (
+                "first_party",
+                fields.first_party && !stored.is_some_and(Client::first_party),
+            ),
         ]
         .into_iter()
         .find_map(|(member, set)| set.then_some(member))

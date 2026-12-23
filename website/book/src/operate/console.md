@@ -139,6 +139,14 @@ the form does not show. A change applies to the next authorization
 request; live grants keep their scopes.
 [Dark theme](../integrate/img/app-edit-dark.png).
 
+![The Edit registration sheet of an app that registered itself: a note names the fields that cannot be changed, above its name, its links and its redirect addresses, one of them in the scheme of a native app](../integrate/img/app-edit-self-registered.png)
+
+An app that registered itself keeps its launch address, resource servers,
+identity providers and first-party mark, and its scopes stay within what
+such an app may hold. You can still save it after open registration is
+closed.
+[Dark theme](../integrate/img/app-edit-self-registered-dark.png).
+
 ## EHR launches
 
 ![The EHR launches: the launch records newest first with their time, EHR, app and outcome, a refusal with the rule it broke, filtered by days and outcome](../integrate/img/launches.png)

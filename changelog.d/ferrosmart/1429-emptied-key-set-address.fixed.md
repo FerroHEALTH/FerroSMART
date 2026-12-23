@@ -1,0 +1,1 @@
+- An emptied key set address is sent as a removal, and FerroSMART's refusal shows on the field when the app needs a key set. The form had kept the old address and said it was saved. A refused registration names the metadata member it is about as `member`.

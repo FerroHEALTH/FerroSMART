@@ -105,6 +105,29 @@ test('edit an app', async ({ page }) => {
     await expect(page.getByText('The registration is saved.')).toBeVisible();
 });
 
+test('an app that registered itself, with a redirect of its own scheme, is saved untouched', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/apps/growth-curves');
+    await page.getByRole('button', { name: 'Edit registration' }).click();
+    await expect(page.getByText('This app registered itself.')).toBeVisible();
+    await expect(page.getByLabel('Launch address')).toBeDisabled();
+    await expect(page.getByLabel('Resource servers')).toBeDisabled();
+    await expect(page.getByLabel('Redirect addresses')).toHaveValue(/com\.example\.app:\/callback/);
+    await capture(page, 'app-edit-self-registered');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByText('The registration is saved.')).toBeVisible();
+});
+
+test('an emptied key set address is refused on its field', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/apps/ward-board');
+    await page.getByRole('button', { name: 'Edit registration' }).click();
+    await page.getByLabel('Key set address').fill('');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByText('1 field needs a change before the app can be saved.')).toBeVisible();
+    await expect(page.getByLabel('Key set address')).toHaveAttribute('aria-invalid', 'true');
+});
+
 test("an app's redirects and scopes", async ({ page }) => {
     await signIn(page);
     await page.goto('/apps/ward-board');
