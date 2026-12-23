@@ -3,7 +3,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { capture } from './capture';
+import { captureState } from './capture';
 
 // The states of an operator's page beside its usual one: nothing to list, a refused operator, a
 // FerroSMART that does not answer, a list no row matches and a page that loads.
@@ -17,11 +17,11 @@ async function signIn(page: Page, operator: 'usual' | 'empty' | 'refused' | 'sil
 test('an unused server says what comes first', async ({ page }) => {
     await signIn(page, 'empty');
     await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
-    await capture(page, 'empty-overview');
+    await captureState(page, 'empty-overview');
     await page.goto('/apps');
     await expect(page.getByText('No apps yet').first()).toBeVisible();
     await expect(page.getByText('No app matches these filters')).toHaveCount(0);
-    await capture(page, 'empty-apps');
+    await captureState(page, 'empty-apps');
     for (const [address, heading, name] of [
         ['/people', 'People', 'empty-people'],
         ['/sessions', 'Sessions and tokens', 'empty-sessions'],
@@ -31,7 +31,7 @@ test('an unused server says what comes first', async ({ page }) => {
     ] as const) {
         await page.goto(address);
         await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
-        await capture(page, name);
+        await captureState(page, name);
     }
 });
 
@@ -42,14 +42,14 @@ test('an operator without the scope reads that FerroSMART refused', async ({ pag
     await expect(page.getByRole('link', { name: 'Register app', exact: true }).filter({ visible: true })).toHaveCount(
         0,
     );
-    await capture(page, 'refused');
+    await captureState(page, 'refused');
 });
 
 test('a FerroSMART that does not answer is said to be unreachable', async ({ page }) => {
     await signIn(page, 'silent');
     await page.goto('/apps');
     await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
-    await capture(page, 'unavailable');
+    await captureState(page, 'unavailable');
 });
 
 test('the apps are searched and filtered', async ({ page }) => {
@@ -64,7 +64,7 @@ test('the apps are searched and filtered', async ({ page }) => {
     await expect(page.getByRole('link', { name: 'Ward Board' })).toBeVisible();
     await page.goto('/apps?search=nothing-like-it');
     await expect(page.getByText('No app matches these filters').first()).toBeVisible();
-    await capture(page, 'apps-no-match');
+    await captureState(page, 'apps-no-match');
 });
 
 test('a page that takes long to load is drawn as loading', async ({ page }) => {
@@ -80,7 +80,7 @@ test('a page that takes long to load is drawn as loading', async ({ page }) => {
     await expect(page.locator('output[aria-busy="true"]')).toBeVisible();
     // The held request keeps the network busy, so the page is photographed without waiting for it.
     await page.screenshot({
-        path: `screens/${test.info().project.name}/loading.png`,
+        path: `screens/${test.info().project.name}/state-loading.png`,
         animations: 'disabled',
     });
     release();

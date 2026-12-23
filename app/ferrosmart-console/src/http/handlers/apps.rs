@@ -37,7 +37,7 @@ use crate::views::operator::SignedIn;
 use crate::views::policy::{Catalog, CeilingRow, ScopeRow};
 
 /// Whether an app is enabled, as the list's address names it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, Serialize, Enum)]
 #[serde(rename_all = "lowercase")]
 pub enum Status {
     /// It is enabled.
