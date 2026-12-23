@@ -605,7 +605,9 @@ function registered(app: Registered): object {
         client_name: app.name,
         token_endpoint_auth_method: app.method,
         ...(app.method === 'private_key_jwt' ? { jwks_uri: `https://${app.id}.example.org/jwks.json` } : {}),
-        redirect_uris: app.grants.includes('authorization_code') ? [`https://${app.id}.example.org/callback`] : [],
+        redirect_uris: app.grants.includes('authorization_code')
+            ? [`https://${app.id}.example.org/callback`, ...(app.by === 'self' ? ['com.example.app:/callback'] : [])]
+            : [],
         post_logout_redirect_uris: [],
         ...(full ? { launch_uri: 'https://ward-board.example.org/launch' } : {}),
         upstreams: full ? ['hospital', 'wallet'] : [],
@@ -669,7 +671,7 @@ const registry = [
     },
     {
         id: 'growth-curves',
-        name: 'Growth Curves',
+        name: 'Growth Curves, an app for the growth of children by Example Hospital Official Patient Portal',
         method: 'none',
         scope: 'openid launch/patient patient/Observation.rs',
         grants: code,
@@ -981,6 +983,8 @@ function operator(
             const document = JSON.parse(text) as {
                 client_id?: string;
                 redirect_uris?: string[];
+                jwks_uri?: string;
+                jwks?: object;
                 token_endpoint_auth_method?: string;
             };
             if (request.headers.authorization !== `Bearer ${OPERATOR}`) {
@@ -989,6 +993,18 @@ function operator(
                 json(response, 400, {
                     error: 'invalid_redirect_uri',
                     error_description: 'a redirect URI uses http, which only a loopback address may',
+                });
+            } else if (
+                request.method === 'PUT' &&
+                document.token_endpoint_auth_method === 'private_key_jwt' &&
+                !document.jwks_uri &&
+                !document.jwks
+            ) {
+                json(response, 400, {
+                    error: 'invalid_client_metadata',
+                    error_description:
+                        'a confidential asymmetric client registers exactly one of `jwks_uri` and a JWK Set by value',
+                    member: 'jwks_uri',
                 });
             } else {
                 json(response, request.method === 'POST' ? 201 : 200, {

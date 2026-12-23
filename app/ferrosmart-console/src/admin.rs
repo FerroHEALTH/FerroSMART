@@ -46,6 +46,8 @@ pub struct Refusal {
     pub error: String,
     /// What the error is, in words.
     pub error_description: Option<String>,
+    /// The client metadata member it is about, when it is one.
+    pub member: Option<String>,
 }
 
 /// Why a read of the admin API failed. It names no token and no body.

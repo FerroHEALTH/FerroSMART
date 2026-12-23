@@ -162,12 +162,24 @@ impl Server {
     /// its own connection pool and application state, over the same
     /// database, as `docs/architecture.md` §13.9 runs replicas.
     pub(crate) async fn replica(&self) -> Self {
-        let store = Store::connect(&self.settings.database_url, 2)
+        self.replica_on(self.settings.clone()).await
+    }
+
+    /// Starts a replica whose configuration lets no app register itself.
+    pub(crate) async fn closed_replica(&self) -> Self {
+        let mut settings = self.settings.clone();
+        settings.registration = None;
+        self.replica_on(settings).await
+    }
+
+    /// Starts a second replica on `settings` over the same database.
+    async fn replica_on(&self, settings: Settings) -> Self {
+        let store = Store::connect(&settings.database_url, 2)
             .await
             .expect("connects");
-        let audit = audit(&self.settings);
+        let audit = audit(&settings);
         let app = router(Arc::new(AppState::new(
-            self.settings.clone(),
+            settings.clone(),
             store.clone(),
             audit,
         )));
@@ -176,7 +188,7 @@ impl Server {
             client_key: self.client_key.clone(),
             signing_key: self.signing_key.clone(),
             keys: Arc::clone(&self.keys),
-            settings: self.settings.clone(),
+            settings,
             database: None,
             store,
         }

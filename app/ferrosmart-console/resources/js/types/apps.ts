@@ -66,7 +66,16 @@ export type RegistrationAuthentication = 'private_key_jwt' | 'client_secret_basi
 export type Provider = { name: string; label: string };
 
 /** The form field a refusal names (`views::registration::Field`). */
-export type RefusedField = 'clientId' | 'redirectUris' | 'launchUri';
+export type RefusedField =
+    | 'clientId'
+    | 'redirectUris'
+    | 'postLogoutRedirectUris'
+    | 'launchUri'
+    | 'jwksUri'
+    | 'logoUri'
+    | 'policyUri'
+    | 'tosUri'
+    | 'resources';
 
 /** A refusal as the form shows it (`views::registration::Problem`). */
 export type Problem = { error: string; description: string | null; field: RefusedField | null };

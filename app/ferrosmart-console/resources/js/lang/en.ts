@@ -619,6 +619,7 @@ export const en = {
         save: 'Save changes',
         cancel: 'Cancel',
         required: 'Enter a name.',
+        itself: 'This app registered itself. Its launch address, resource servers, identity providers and first-party mark cannot be changed, and its scopes stay within what such an app may hold.',
         notAddress: 'Enter a full address, such as https://app.example.org.',
         fix: (count: number) =>
             count === 1

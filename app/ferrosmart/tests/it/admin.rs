@@ -277,6 +277,18 @@ async fn a_registration_breaking_a_rule_is_refused_with_its_error_code() {
         "invalid_client_metadata",
         refused(&answer, StatusCode::BAD_REQUEST)
     );
+    // NOTE: RFC 7591 §3.2.2, other members MAY be included: the member refused.
+    let mut keyless = staff_app(false);
+    keyless["client_id"] = json!("keyless");
+    keyless["token_endpoint_auth_method"] = json!("private_key_jwt");
+    let answer = server
+        .call(Method::POST, "/register", Some(&keyless), Some(&token))
+        .await;
+    assert_eq!(
+        "invalid_client_metadata",
+        refused(&answer, StatusCode::BAD_REQUEST)
+    );
+    assert_eq!(json!("jwks_uri"), answer.2["member"]);
     let mut unknown = staff_app(false);
     unknown["client_id"] = json!("unknown");
     unknown["upstreams"] = json!(["nowhere"]);

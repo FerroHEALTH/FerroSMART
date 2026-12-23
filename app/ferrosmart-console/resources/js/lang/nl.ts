@@ -624,6 +624,7 @@ export const nl: ConsoleMessages = {
         save: 'Wijzigingen opslaan',
         cancel: 'Annuleren',
         required: 'Vul een naam in.',
+        itself: 'Deze app heeft zichzelf geregistreerd. Het startadres, de resourceservers, de identiteitsproviders en de markering als eigen app liggen vast, en de scopes blijven binnen wat zo een app mag hebben.',
         notAddress: 'Vul een volledig adres in, zoals https://app.example.org.',
         fix: (count: number) =>
             count === 1

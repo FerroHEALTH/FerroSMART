@@ -5149,7 +5149,11 @@ change audited.
   {issuer}/register/{client_id}` take the client's registration access token
   or an administrator's token (`rfc7592 §2`): a `PUT` names the client and,
   when it carries `client_secret`, the secret the client holds; an app that
-  registered itself keeps its ceiling; `DELETE` revokes everything the
+  registered itself keeps its ceiling, a member only an administrator sets
+  is refused when it differs from the value held and taken when it repeats
+  it (`rfc7592 §2.2`), and once the registration is closed an
+  administrator alone changes it, within the scopes it holds; a refusal
+  names the metadata member it is about as `member` (`rfc7591 §3.2.2`); `DELETE` revokes everything the
   client held and deletes it (`204`). An unknown client or a token that does
   not hold is `401 invalid_token` (`rfc7592 §2.1`).
 - **The admin routes.** `GET /admin/clients` lists every client, disabled
