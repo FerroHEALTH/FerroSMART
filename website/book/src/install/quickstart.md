@@ -154,9 +154,8 @@ serves the console over TLS and keeps its cookies `Secure`.
 
 - **The ports bind loopback.** A published port on `0.0.0.0` is reachable
   from the network even when the host firewall says otherwise, so the file
-  binds `127.0.0.1`. To serve other machines, put a reverse proxy that
-  terminates TLS in front and set `FERROSMART_ISSUER` and
-  `FERROSMART_CONSOLE_URL` to its `https` URLs.
+  binds `127.0.0.1`. To serve other machines, run the
+  [Caddy overlay](../operate/proxy.md).
 - **A read-only root.** Every piece of state is in PostgreSQL or, for the
   console, in sealed cookies, and every secret is read once at start, so
   both containers' filesystems are read-only.

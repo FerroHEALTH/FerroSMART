@@ -122,10 +122,15 @@ fn query(url: &str) -> BTreeMap<String, String> {
 
 /// A console that signs its operator in at its `wiremock` FerroSMART.
 pub(crate) async fn operator_console() -> (Console, Provider) {
+    operator_console_with("").await
+}
+
+/// The console of [`operator_console`], its file closing with `tail`.
+async fn operator_console_with(tail: &str) -> (Console, Provider) {
     let smart = MockServer::start().await;
     let provider = Provider::mount(&smart).await;
     let issuer = smart.uri();
-    let section = sign_in_section(&issuer);
+    let section = format!("{}{tail}", sign_in_section(&issuer));
     let console = Console::over(smart, issuer, &section)
         .await
         .expect("the console starts");
@@ -474,4 +479,49 @@ async fn a_refused_form_goes_back_to_the_page_the_script_names() {
         ])
         .await;
     answer.assert_redirect_to("/preferences");
+}
+
+/// Where a refused form lands: sent from `peer` over plain `http` with the
+/// headers of a proxy that ends TLS, to a console that trusts `10.0.0.0/8`.
+async fn refused_form_from(peer: [u8; 4]) -> String {
+    let (console, provider) =
+        operator_console_with("[server]\ntrusted_proxies = [\"10.0.0.0/8\"]\n").await;
+    let (_answers, session) = signed_in(&console, &provider, "openid user/admin").await;
+    let answer = console
+        .app
+        .put("http://console.example.org/preferences")
+        .with_ip(peer)
+        .header("x-forwarded-proto", "https")
+        .header("x-forwarded-for", "203.0.113.7")
+        .header("sec-fetch-site", "same-origin")
+        .header("x-inertia", "true")
+        .header("referer", "https://console.example.org/preferences")
+        .cookie(SESSION_COOKIE, &session)
+        .form([
+            ("language", "en"),
+            ("density", "invented"),
+            ("dateFormat", "medium"),
+            ("singleKeyShortcuts", "true"),
+        ])
+        .await;
+    answer.assert_status(StatusCode::SEE_OTHER);
+    answer.header("location").expect("a location").to_owned()
+}
+
+#[tokio::test]
+async fn a_refused_form_behind_a_trusted_proxy_goes_back_to_its_page_over_https() {
+    assert_eq!(
+        refused_form_from([10, 0, 0, 5]).await,
+        "https://console.example.org/preferences"
+    );
+}
+
+// NOTE: RFC 7239 §8.1: a forwarded header anybody can send says nothing about the browser.
+#[tokio::test]
+async fn the_forwarded_headers_of_any_other_sender_are_ignored() {
+    assert_eq!(
+        refused_form_from([192, 0, 2, 9]).await,
+        "http://console.example.org/",
+        "the console takes the request as it came, over http"
+    );
 }

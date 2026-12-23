@@ -189,11 +189,11 @@ jobs:
           esac
       # The quickstart rides along: it pulls the image this tag publishes, so
       # a downloader never clones the repository.
-      - name: Attach the quickstart compose file
+      - name: Attach the quickstart and its Caddy overlay
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.plan.outputs.tag }}
-        run: gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber compose.yaml
+        run: gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber compose.yaml compose.caddy.yaml Caddyfile
 
   build-binaries:
     name: binaries (${{ matrix.package }}, ${{ matrix.target }})
@@ -414,7 +414,7 @@ jobs:
                 || missing="$missing ${package}-${VERSION}-${target}${suffix}"
             done
           done < <(printf '%s' "$BUILDS" | jq -r '.include[] | [.package, .target] | @tsv')
-          for asset in compose.yaml "ferrosmart-${VERSION}-vulnerability-record.json" "ferrosmart-${VERSION}-trivy-reports.tar.gz"; do
+          for asset in compose.yaml compose.caddy.yaml Caddyfile "ferrosmart-${VERSION}-vulnerability-record.json" "ferrosmart-${VERSION}-trivy-reports.tar.gz"; do
             printf '%s\n' "$assets" | grep -Fxq "$asset" || missing="$missing $asset"
           done
           if [ -n "$missing" ]; then

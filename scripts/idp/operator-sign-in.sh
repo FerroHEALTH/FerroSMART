@@ -13,6 +13,7 @@
 #
 #   scripts/idp/operator-sign-in.sh LOGIN <console_url>
 #
+# CURL_CA_BUNDLE names a private root.
 # LOGIN names how the provider's login is answered (scripts/idp/authorize.sh).
 # The person is read from LAUNCH_USER and LAUNCH_PASSWORD. It needs bash,
 # curl, sed and jq.
@@ -45,7 +46,7 @@ redirect() {
 location=$(redirect "$console/sign-in")
 [[ "$location" = "$console/login" ]] || fail "the sign-in page sent the browser to $location"
 location=$(redirect "$location")
-case "$location" in "$console"*) fail "the login did not leave the console: $location" ;; *) ;; esac
+case "$location" in */authorize\?*) ;; *) fail "the login did not go on to FerroSMART: $location" ;; esac
 
 # 2. The person's part, which ends in the redirect back to the console.
 location=$("$(dirname "$0")/authorize.sh" "$login" "$location")

@@ -402,6 +402,10 @@ grep -qF "@$want" compose.yaml ||
 want="$(pin_digest "Keycloak test image")"
 grep -qF "@$want" compose.keycloak.yaml ||
   fail "compose.keycloak.yaml does not run the Keycloak image $want"
+want="$(pin_digest "Caddy image")"
+[[ -n "$want" ]] || fail "docs/VERSIONS.md pins no Caddy image digest"
+[[ "$(grep -cF "@$want" compose.caddy.yaml)" = "$(grep -c 'image: caddy:' compose.caddy.yaml)" ]] ||
+  fail "compose.caddy.yaml does not run the Caddy image $want"
 for item in "ZITADEL image" "ZITADEL Login image" "curl image" "Rust build image" "PostgreSQL test image"; do
   want="$(pin_digest "$item")"
   [[ -n "$want" ]] || fail "docs/VERSIONS.md pins no digest for the $item"

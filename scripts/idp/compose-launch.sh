@@ -101,7 +101,9 @@ chmod 0644 "$root/secrets/database_url" "$root/secrets/signing_key.pem" \
 mkdir -p "$root/config"
 b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
 point() { openssl pkey -in "$root/secrets/console_key.pem" -pubout -outform DER | tail -c 64; }
-cat > "$root/config/console.json" << JSON
+# console_client CONSOLE_URL: writes the client of a console at that address.
+console_client() {
+  cat > "$root/config/console.json" << JSON
 {
   "client_id": "ferrosmart-console",
   "client_name": "FerroSMART console",
@@ -110,10 +112,12 @@ cat > "$root/config/console.json" << JSON
     "x": "$(point | head -c 32 | b64url)", "y": "$(point | tail -c 32 | b64url)" }] },
   "scope": "openid user/admin system/interaction",
   "grant_types": ["client_credentials", "authorization_code"],
-  "redirect_uris": ["${FERROSMART_CONSOLE_URL:-http://localhost:8081}/auth/callback"],
-  "post_logout_redirect_uris": ["${FERROSMART_CONSOLE_URL:-http://localhost:8081}/signed-out"]
+  "redirect_uris": ["$1/auth/callback"],
+  "post_logout_redirect_uris": ["$1/signed-out"]
 }
 JSON
+}
+console_client http://localhost:8081
 
 "${compose[@]}" up --detach --pull missing --quiet-pull > "$LANE_DIR/up.log" 2>&1 ||
   fail "the quickstart did not come up ($LANE_DIR/up.log)"
@@ -220,3 +224,59 @@ logged=$(jq -rR 'fromjson? | select(.target == "ferrosmart_console::request" and
 ! grep -qE 'laravel::request|[?&](code|state)=' "$LANE_DIR/console.log" ||
   fail "the console's log names a request's query or path ($LANE_DIR/console.log)"
 echo "compose-launch: the console logs route templates, and no path or query"
+
+# The same quickstart behind Caddy (compose.caddy.yaml), on localhost with
+# Caddy's own CA: the operator signs in over HTTPS, and no port but Caddy's
+# and the test provider's is open. The provider shares Caddy's namespace for
+# this run and reads FerroSMART's keys there, since it does not know the CA.
+"${compose[@]}" down --volumes --remove-orphans > "$LANE_DIR/down.log" 2>&1
+cat > "$LANE_DIR/keycloak-behind-caddy.yaml" << 'YAML'
+services:
+  caddy:
+    ports:
+      - "127.0.0.1:8180:8180"
+  keycloak:
+    network_mode: service:caddy
+    ports: !reset []
+    environment:
+      FERROSMART_KEYCLOAK_JWKS_URL: http://localhost:8080/smart/upstream-jwks
+YAML
+export FERROSMART_ISSUER=https://localhost/smart FERROSMART_CONSOLE_URL=https://localhost
+compose+=(-f "$root/compose.caddy.yaml" -f "$LANE_DIR/keycloak-behind-caddy.yaml")
+console_client "$FERROSMART_CONSOLE_URL"
+"${compose[@]}" up --detach --pull missing --quiet-pull > "$LANE_DIR/up-caddy.log" 2>&1 ||
+  fail "the quickstart did not come up behind Caddy ($LANE_DIR/up-caddy.log)"
+"${compose[@]}" cp caddy:/data/caddy/pki/authorities/local/root.crt "$LANE_DIR/caddy-root.crt" \
+  > /dev/null 2>&1 || fail "Caddy made no CA for localhost"
+export CURL_CA_BUNDLE="$LANE_DIR/caddy-root.crt"
+for url in "$FERROSMART_ISSUER/.well-known/smart-configuration" "$FERROSMART_CONSOLE_URL/up" \
+  https://localhost/.well-known/oauth-authorization-server/smart; do
+  ready=false
+  for _ in $(seq 1 90); do
+    if curl -fsS -o /dev/null "$url" 2> /dev/null; then
+      ready=true
+      break
+    fi
+    sleep 2
+  done
+  [[ "$ready" = true ]] || fail "$url did not answer behind Caddy ($LANE_DIR/compose.log)"
+done
+for closed in 8080 8081 13714 5432; do
+  status=0
+  curl -s -o /dev/null --max-time 5 "http://localhost:$closed/" || status=$?
+  # NOTE: curl's manual, EXIT CODES: 7, "Failed to connect to host".
+  [[ "$status" -eq 7 ]] || fail "port $closed is open beside Caddy (curl exit $status)"
+done
+[[ "$(curl -sS -o /dev/null -w '%{redirect_url}' http://localhost/sign-in)" = https://localhost/sign-in ]] ||
+  fail "Caddy does not send http to https"
+"${compose[@]}" run --rm ferrosmart client apply /etc/ferrosmart/console.json \
+  > "$LANE_DIR/apply-console-caddy.log" 2>&1 ||
+  fail "the console's client was not applied behind Caddy ($LANE_DIR/apply-console-caddy.log)"
+signed_in=$(LAUNCH_USER=operator LAUNCH_PASSWORD=$(cat "$root/secrets/keycloak_user_password") \
+  "$root/scripts/idp/operator-sign-in.sh" keycloak "$FERROSMART_CONSOLE_URL")
+jq -e '.status == 200 and .page.component == "Overview"' <<< "$signed_in" > /dev/null ||
+  fail "the operator did not read the overview behind Caddy: $(jq -c '{status, component: .page.component}' <<< "$signed_in")"
+"${compose[@]}" logs --no-color --no-log-prefix caddy > "$LANE_DIR/caddy.log" 2>&1
+! grep -qE '[?&](code|state)=|"uri"' "$LANE_DIR/caddy.log" ||
+  fail "Caddy's log names a request's address ($LANE_DIR/caddy.log)"
+echo "compose-launch: behind Caddy the operator signs in over HTTPS, and no plain port is open"

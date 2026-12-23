@@ -3,7 +3,8 @@
 
 //! The console's own file.
 //!
-//! It holds `[site]`, what the pages name, `[ferrosmart]`, the authorization
+//! It holds `[server]`, the proxies in front of the console, `[site]`, what
+//! the pages name, `[ferrosmart]`, the authorization
 //! server whose interaction UI the console is, and `ferrohealth-session`'s
 //! `[oidc]` and `[session]`, the operator's sign-in at that same server
 //! (`docs/architecture.md` 13.27).
@@ -16,6 +17,9 @@
 //! our own design.
 //!
 //! ```toml
+//! [server]
+//! trusted_proxies = ["10.0.0.5"]
+//!
 //! [site]
 //! organisation = "Acme Hospital"
 //! time_zone = "Europe/Amsterdam"
@@ -52,6 +56,7 @@ use std::time::Duration;
 
 use ferrohealth_config::loader::Loader;
 use ferrohealth_config::units::Duration as Span;
+use ferrohealth_server::client_address::TrustedProxy;
 use ferrohealth_session::config::client::OidcSettings;
 use ferrohealth_session::config::oidc::OidcSection;
 use ferrohealth_session::config::session::{SessionSection, SessionSettings};
@@ -78,6 +83,8 @@ pub const ADMIN_SCOPE: &str = "user/admin";
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
+    /// `[server]`: the proxies in front of the console.
+    pub server: Server,
     /// `[site]`: the organisation and its time zone.
     pub site: Site,
     /// `[ferrosmart]`: the authorization server and the console's client.
@@ -88,6 +95,16 @@ pub struct Config {
     pub oidc: Option<OidcSection>,
     /// `[session]`: the store and the lifetimes of an operator's session.
     pub session: SessionSection,
+}
+
+/// `[server]`, what the console knows of the proxy that ends its TLS.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Server {
+    /// The proxies whose `X-Forwarded-*` headers are believed, each an
+    /// address or a CIDR block. Empty, the headers of every request are
+    /// ignored.
+    pub trusted_proxies: Vec<TrustedProxy>,
 }
 
 /// `[site]`, which every page shows. It holds no secret and no identity,
@@ -151,6 +168,8 @@ impl Default for Ferrosmart {
 /// The checked settings the console runs on.
 #[derive(Debug, Clone)]
 pub struct Settings {
+    /// The proxies in front of the console.
+    pub server: Server,
     /// What the pages name.
     pub site: Site,
     /// FerroSMART's issuer, with a closing slash.
@@ -237,6 +256,7 @@ impl Config {
             .map(|oidc| operator_sign_in(oidc, &issuer))
             .transpose()?;
         Ok(Settings {
+            server: self.server.clone(),
             site: self.site.clone(),
             issuer,
             timeout: self.ferrosmart.timeout.get(),
