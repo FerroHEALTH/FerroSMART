@@ -58,8 +58,9 @@ location=$(redirect "$console/sign-in")
 location=$(redirect "$location")
 case "$location" in */authorize\?*) ;; *) fail "the login did not go on to FerroSMART: $location" ;; esac
 
-# 2. The person's part, which ends in the redirect back to the console.
-location=$("$(dirname "$0")/authorize.sh" "$login" "$location")
+# 2. The person's part, which ends in the redirect back to the console. It is
+#    the same browser, so the provider knows the person again at the logout.
+location=$(LAUNCH_COOKIES="$jar" "$(dirname "$0")/authorize.sh" "$login" "$location")
 case "$location" in "$console/auth/callback?"*) ;; *) fail "FerroSMART did not return to the console: $location" ;; esac
 
 # 3. The callback redeems the code and starts the session.

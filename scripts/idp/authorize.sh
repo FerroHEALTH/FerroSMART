@@ -20,7 +20,8 @@
 # in ZITADEL_LOGIN_PAT_FILE at ZITADEL_API. The person is
 # read from LAUNCH_USER and LAUNCH_PASSWORD. FerroSMART's issuer is the
 # authorization URL up to `/authorize`. It needs bash, curl, grep, sed and jq;
-# CURL_CA_BUNDLE names a private root.
+# CURL_CA_BUNDLE names a private root. LAUNCH_COOKIES names the cookie file of
+# the browser the caller drives, and without it the driver uses one of its own.
 set -euo pipefail
 
 [[ "$#" -ge 2 ]] || {
@@ -31,8 +32,11 @@ login=$1 url=$2 follow=${3:-}
 : "${LAUNCH_USER:?the person to log in as}" "${LAUNCH_PASSWORD:?their password}"
 issuer=${url%%/authorize*}
 
-jar="$(mktemp)"
-trap 'rm -f "$jar"' EXIT
+jar=${LAUNCH_COOKIES:-}
+if [[ -z "$jar" ]]; then
+  jar="$(mktemp)"
+  trap 'rm -f "$jar"' EXIT
+fi
 
 fail() {
   echo "authorize: $*" >&2
