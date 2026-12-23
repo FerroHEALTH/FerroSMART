@@ -12,7 +12,7 @@ use wiremock::matchers::{header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use crate::operator::{OPERATOR, SESSION_COOKIE, operator_console, signed_in};
-use crate::support::carried;
+use crate::support::{carried, refusal};
 
 /// The person the rows name, invented.
 const SUBJECT: &str = "synthetic-subject-7";
@@ -199,7 +199,7 @@ async fn a_refusal_of_a_list_draws_the_forbidden_page() {
     for list in ["grants", "access-tokens", "refresh-tokens", "sessions"] {
         Mock::given(method("GET"))
             .and(path(format!("/admin/{list}")))
-            .respond_with(ResponseTemplate::new(403))
+            .respond_with(refusal(403, "insufficient_scope"))
             .mount(&console.smart)
             .await;
     }

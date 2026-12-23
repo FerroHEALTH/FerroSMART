@@ -11,7 +11,7 @@ use wiremock::matchers::{header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use crate::operator::{OPERATOR, SESSION_COOKIE, operator_console, signed_in};
-use crate::support::carried;
+use crate::support::{carried, refusal};
 
 /// The test console reads days in UTC, its site's default time zone.
 /// The subject the trail names, invented.
@@ -116,7 +116,7 @@ async fn a_refusal_of_the_trail_draws_the_forbidden_page() {
     let (_answers, session) = signed_in(&console, &provider, "openid").await;
     Mock::given(method("GET"))
         .and(path("/admin/audit"))
-        .respond_with(ResponseTemplate::new(403))
+        .respond_with(refusal(403, "insufficient_scope"))
         .mount(&console.smart)
         .await;
     let page = console
@@ -182,7 +182,7 @@ async fn an_event_ferrosmart_does_not_hold_is_not_found() {
     let (_answers, session) = signed_in(&console, &provider, "openid user/admin").await;
     Mock::given(method("GET"))
         .and(path("/admin/audit/8"))
-        .respond_with(ResponseTemplate::new(404))
+        .respond_with(refusal(404, "not_found"))
         .mount(&console.smart)
         .await;
     for address in ["/audit/8", "/audit/not-an-id"] {

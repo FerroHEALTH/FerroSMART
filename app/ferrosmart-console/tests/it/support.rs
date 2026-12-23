@@ -16,6 +16,41 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 /// The synthetic access token FerroSMART issues the console's client.
 pub(crate) const ACCESS: &str = "synthetic-console-access-token";
 
+/// The page that lists every refusal of FerroSMART's admin API.
+const REFUSALS: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../website/book/src/configure/admin-api.md"
+));
+
+/// Whether FerroSMART's admin API answers `status` with the code `error`,
+/// as its list of refusals says.
+pub(crate) fn listed(status: u16, error: &str) -> bool {
+    REFUSALS.contains(&format!("| `{status}` | `{error}` |"))
+}
+
+/// The refusal `status` of FerroSMART's admin API with the code `error`, as
+/// the server writes it.
+///
+/// # Panics
+/// Panics for a pair the server does not answer.
+pub(crate) fn refusal(status: u16, error: &str) -> ResponseTemplate {
+    assert!(
+        listed(status, error),
+        "FerroSMART answers no {status} {error}"
+    );
+    ResponseTemplate::new(status)
+        .set_body_json(serde_json::json!({ "error": error }))
+        .insert_header("cache-control", "no-store")
+}
+
+#[test]
+fn an_invented_refusal_is_not_listed() {
+    assert!(listed(403, "insufficient_scope"));
+    assert!(listed(409, "launch_uri_taken"));
+    assert!(!listed(403, "forbidden"));
+    assert!(!listed(400, "launch_uri_taken"));
+}
+
 /// A challenge of the shape FerroSMART draws, invented for the tests.
 pub(crate) const CHALLENGE: &str = "synthetic-challenge-0123456789abcdefghijklmnop";
 

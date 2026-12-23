@@ -13,7 +13,7 @@ use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use crate::operator::{OPERATOR, SESSION_COOKIE, operator_console, signed_in};
-use crate::support::carried;
+use crate::support::{carried, refusal};
 
 /// A failure text FerroSMART reports that no page may show.
 const FAILURE: &str = "synthetic failure text";
@@ -237,7 +237,7 @@ async fn a_refusal_of_a_trust_read_draws_its_status() {
     for route in ["/admin/upstreams", "/admin/roles", "/admin/keys"] {
         Mock::given(method("GET"))
             .and(path(route))
-            .respond_with(ResponseTemplate::new(403))
+            .respond_with(refusal(403, "insufficient_scope"))
             .mount(&console.smart)
             .await;
     }

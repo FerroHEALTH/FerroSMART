@@ -13,7 +13,7 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use crate::audit::mount_clients;
 use crate::operator::{OPERATOR, SESSION_COOKIE, operator_console, signed_in};
-use crate::support::carried;
+use crate::support::{carried, refusal};
 
 /// Answers `GET /admin/scopes` in `locale` for the operator.
 async fn mount_scopes(smart: &MockServer, locale: &str) {
@@ -213,7 +213,7 @@ async fn a_refusal_of_the_policy_reads_draws_the_forbidden_page() {
     for route in ["/admin/scopes", "/admin/roles", "/admin/clients"] {
         Mock::given(method("GET"))
             .and(path(route))
-            .respond_with(ResponseTemplate::new(403))
+            .respond_with(refusal(403, "insufficient_scope"))
             .mount(&console.smart)
             .await;
     }

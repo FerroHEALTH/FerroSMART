@@ -13,7 +13,7 @@ use wiremock::{Mock, ResponseTemplate};
 
 use crate::audit::mount_clients;
 use crate::operator::{OPERATOR, SESSION_COOKIE, operator_console, signed_in};
-use crate::support::carried;
+use crate::support::{carried, refusal};
 
 /// The person the cases look at, invented.
 const SUBJECT: &str = "synthetic-subject-7";
@@ -82,7 +82,7 @@ async fn a_refusal_of_the_people_draws_the_forbidden_page() {
     let (_answers, session) = signed_in(&console, &provider, "openid").await;
     Mock::given(method("GET"))
         .and(path("/admin/people"))
-        .respond_with(ResponseTemplate::new(403))
+        .respond_with(refusal(403, "insufficient_scope"))
         .mount(&console.smart)
         .await;
     let page = console
@@ -336,7 +336,7 @@ async fn an_end_of_sessions_ferrosmart_cannot_make_is_answered_as_unavailable() 
     let (_answers, session) = signed_in(&console, &provider, "openid user/admin").await;
     Mock::given(method("DELETE"))
         .and(path(format!("/admin/subjects/{SUBJECT}/sessions")))
-        .respond_with(ResponseTemplate::new(500))
+        .respond_with(refusal(500, "server_error"))
         .mount(&console.smart)
         .await;
     let answer = console

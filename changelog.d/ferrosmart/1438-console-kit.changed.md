@@ -1,0 +1,1 @@
+- The console is on `@ferrohealth/ui` 0.34.9: a card's title is a heading for a screen reader, the group of the sidebar that holds the page opens on every visit, and a long title of a side sheet no longer runs under its close button. The book's list of the admin API's refusals names the ones of the access token, of a failed change and of an unreadable key set (#1438).

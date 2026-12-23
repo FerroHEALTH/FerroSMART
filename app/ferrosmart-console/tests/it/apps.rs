@@ -12,7 +12,7 @@ use wiremock::matchers::{header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use crate::operator::{OPERATOR, SESSION_COOKIE, operator_console, signed_in};
-use crate::support::carried;
+use crate::support::{carried, refusal};
 
 /// The secret FerroSMART answers once, invented.
 const SECRET: &str = "synthetic-client-secret-0123456789";
@@ -149,7 +149,7 @@ async fn a_refusal_of_the_registry_draws_the_forbidden_page() {
     let (_answers, session) = signed_in(&console, &provider, "openid").await;
     Mock::given(method("GET"))
         .and(path("/admin/clients"))
-        .respond_with(ResponseTemplate::new(403))
+        .respond_with(refusal(403, "insufficient_scope"))
         .mount(&console.smart)
         .await;
     let page = console
@@ -215,7 +215,7 @@ async fn an_app_ferrosmart_does_not_hold_is_not_found() {
     mount_registry(&console.smart).await;
     Mock::given(method("GET"))
         .and(path("/admin/clients/no-such-app/grants"))
-        .respond_with(ResponseTemplate::new(404))
+        .respond_with(refusal(404, "not_found"))
         .mount(&console.smart)
         .await;
     let page = console
@@ -226,20 +226,15 @@ async fn an_app_ferrosmart_does_not_hold_is_not_found() {
     page.assert_status(StatusCode::NOT_FOUND);
 }
 
-/// Mounts FerroSMART's answer `status` to `change` of `ward-board`,
-/// expected once.
-async fn mount_change(smart: &MockServer, change: &str, status: u16) {
+/// Mounts FerroSMART's `answer` to `change` of `ward-board`, expected once.
+async fn mount_change(smart: &MockServer, change: &str, answer: ResponseTemplate) {
     Mock::given(method("POST"))
         .and(path(format!("/admin/clients/ward-board/{change}")))
         .and(header(
             "authorization",
             format!("Bearer {OPERATOR}").as_str(),
         ))
-        .respond_with(
-            ResponseTemplate::new(status).set_body_json(serde_json::json!({
-                "client_id": "ward-board",
-            })),
-        )
+        .respond_with(answer)
         .expect(1)
         .mount(smart)
         .await;
@@ -247,10 +242,17 @@ async fn mount_change(smart: &MockServer, change: &str, status: u16) {
 
 #[tokio::test]
 async fn disable_and_enable_go_back_to_the_app_s_page_also_when_made_already() {
-    for (change, status) in [("disable", 200), ("enable", 200), ("disable", 409)] {
+    let made = || {
+        ResponseTemplate::new(200).set_body_json(serde_json::json!({ "client_id": "ward-board" }))
+    };
+    for (change, answer) in [
+        ("disable", made()),
+        ("enable", made()),
+        ("disable", refusal(409, "unchanged")),
+    ] {
         let (console, provider) = operator_console().await;
         let (_answers, session) = signed_in(&console, &provider, "openid user/admin").await;
-        mount_change(&console.smart, change, status).await;
+        mount_change(&console.smart, change, answer).await;
         let answer = console
             .app
             .post(format!("/apps/ward-board/{change}"))
@@ -265,14 +267,17 @@ async fn disable_and_enable_go_back_to_the_app_s_page_also_when_made_already() {
 
 #[tokio::test]
 async fn a_change_ferrosmart_refuses_draws_its_status() {
-    for (status, answered) in [
-        (404, StatusCode::NOT_FOUND),
-        (403, StatusCode::FORBIDDEN),
-        (500, StatusCode::SERVICE_UNAVAILABLE),
+    for (refused, answered) in [
+        (refusal(404, "not_found"), StatusCode::NOT_FOUND),
+        (refusal(403, "insufficient_scope"), StatusCode::FORBIDDEN),
+        (
+            refusal(500, "server_error"),
+            StatusCode::SERVICE_UNAVAILABLE,
+        ),
     ] {
         let (console, provider) = operator_console().await;
         let (_answers, session) = signed_in(&console, &provider, "openid user/admin").await;
-        mount_change(&console.smart, "disable", status).await;
+        mount_change(&console.smart, "disable", refused).await;
         let answer = console
             .app
             .post("/apps/ward-board/disable")
@@ -407,9 +412,7 @@ async fn a_key_set_ferrosmart_cannot_read_is_shown_unreadable_never_empty() {
     mount_grants(&console.smart, 0).await;
     Mock::given(method("GET"))
         .and(path("/admin/clients/ward-board/keys"))
-        .respond_with(ResponseTemplate::new(502).set_body_json(serde_json::json!({
-            "error": "jwks_unavailable", "error_description": "the JWK Set URL answered 503 Service Unavailable",
-        })))
+        .respond_with(refusal(502, "jwks_unavailable"))
         .mount(&console.smart)
         .await;
     let page = console
@@ -431,7 +434,7 @@ async fn a_refusal_of_the_key_set_read_draws_its_status() {
     mount_grants(&console.smart, 0).await;
     Mock::given(method("GET"))
         .and(path("/admin/clients/ward-board/keys"))
-        .respond_with(ResponseTemplate::new(403))
+        .respond_with(refusal(403, "insufficient_scope"))
         .mount(&console.smart)
         .await;
     let page = console
@@ -457,7 +460,7 @@ async fn an_app_with_no_key_set_reads_no_keys() {
         .await;
     Mock::given(method("GET"))
         .and(path("/admin/clients/quality-batch/keys"))
-        .respond_with(ResponseTemplate::new(404))
+        .respond_with(refusal(404, "not_found"))
         .expect(0)
         .mount(&console.smart)
         .await;
@@ -554,7 +557,7 @@ async fn a_refusal_of_the_activity_read_draws_its_status() {
     mount_grants(&console.smart, 0).await;
     Mock::given(method("GET"))
         .and(path("/admin/audit"))
-        .respond_with(ResponseTemplate::new(500))
+        .respond_with(refusal(500, "server_error"))
         .mount(&console.smart)
         .await;
     let page = console
