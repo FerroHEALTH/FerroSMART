@@ -66,7 +66,7 @@ The command menu, opened with Ctrl K or ⌘ K.
 
 ## Apps
 
-![The Apps list: each registered app with its name and client ID, its kind, who registered it, its live grants and whether it is enabled](../integrate/img/apps.png)
+![The Apps list: each registered app with its name and client ID, its kind, who registered it, its live grants and whether it is enabled, with a search and filters on kind, status and who registered it](../integrate/img/apps.png)
 
 Apps lists every registered app by name: apps, EHR launchers and backend
 services, disabled ones included. The View menu hides or shows the
@@ -97,7 +97,7 @@ code, where an EHR launches it and where a sign-out may send the browser
 back to.
 [Dark theme](../integrate/img/app-redirects-dark.png).
 
-![The Scopes view of an app: its scope ceiling, one scope to a row](../integrate/img/app-scopes.png)
+![The Scopes view of an app: its scope ceiling, one scope to a row, with the words people see for it and the roles that allow it](../integrate/img/app-scopes.png)
 
 Scopes lists the app's scope ceiling: the most it can get. A person's
 roles and the consent page narrow it.
@@ -168,7 +168,7 @@ the audit trail.
 
 ## People
 
-![People: each person by their pairwise subject with their identity provider, roles, login level, grants, consents and when an app was last authorized for them](../integrate/img/people.png)
+![People: each person by their pairwise subject with their identity provider, roles, grants and when an app was last authorized for them](../integrate/img/people.png)
 
 People lists everyone an app was authorized for, the one authorized last
 first. FerroSMART keeps no name, so a person shows as their pairwise

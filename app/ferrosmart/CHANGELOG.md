@@ -12,6 +12,49 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-23
+
+### Added
+
+- A Caddy overlay of the quickstart, `compose.caddy.yaml` with its
+  `Caddyfile`, serves FerroSMART and its console over HTTPS on one host
+  name. Caddy is then the only service with a published port (#1442).
+
+### Changed
+
+- The console is on `@ferrohealth/ui` 0.34.10: a card's title is a heading for a screen reader, the group of the sidebar that holds the page opens on every visit, and a long title of a side sheet no longer runs under its close button. On a phone no line under a row ends in a separator, and an empty select keeps its contrast under the pointer. The book's list of the admin API's refusals names the ones of the access token, of a failed change and of an unreadable key set (#1438).
+- **Breaking:** the console logs through the same log as FerroSMART. A line
+  names the template of a route and no longer the path, and the log goes to
+  standard output, as JSON in the image. `LOG_CHANNEL` and the framework's
+  other channels are no longer read, and the `OTEL_*` variables no longer
+  export traces, whose spans named the path. `LOG_LEVEL`, `RUST_LOG` and
+  `LOG_FORMAT` keep their meaning (#1441).
+- The console runs on laravel-rust 0.5.0 (#1441).
+- The operator console shows more of what FerroSMART knows (#1446). The Apps
+  list has a search and filters on kind, status and who registered the app.
+  An app's Scopes tab names each scope in the words people see, with the
+  roles that allow it. The Overview leads to registering an app and to every
+  identity provider and signing key. "What's new" in Help lists the changes
+  of the release, where it said they are in the changelog. A page that takes
+  longer than half a second to load is drawn as loading.
+
+### Fixed
+
+- A refused app form takes you to the field that needs a change. It had stayed at the save button, below the field and the reason (#1438).
+- Behind a proxy that ends TLS, a refused form in the console goes back to
+  its own page over `https`. Name the proxy in the console's new
+  `[server] trusted_proxies`. It is empty by default, and a forwarded header
+  from any other address is ignored (#1442).
+- The audit record of a call the console makes for a person can name the
+  person's address, where it always named the console's (#1444). The console
+  passes the address on in `X-Forwarded-For`. List the console in
+  FerroSMART's `[server] trusted_proxies`, with
+  `forwarded_header = "x-forwarded-for"`, for FerroSMART to believe it.
+- The console's error pages name the time in the reader's own format, where
+  they printed it with nanoseconds (#1446).
+- The console's error line in the log carries the `request_id` of the request
+  that failed (#1448).
+
 ## [0.22.0] - 2026-12-23
 
 **Tell the clinicians who use the patient picker:** a search shows at most 20
@@ -1839,7 +1882,8 @@ Shipped with functional changes because: the `url` fix is a lockfile move on `ma
   read its token response (SMART App Launch 2.2.0, Considerations for CORS
   support). Every other origin gets no CORS header (#560).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.22.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.23.0...HEAD
+[0.23.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.22.0...ferrosmart-v0.23.0
 [0.22.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.21.1...ferrosmart-v0.22.0
 [0.21.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.21.0...ferrosmart-v0.21.1
 [0.21.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.20.0...ferrosmart-v0.21.0
