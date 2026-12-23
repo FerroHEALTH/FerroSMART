@@ -27,7 +27,7 @@ use crate::http::middleware::handle_inertia_requests::{HandleInertiaRequests, NO
 use crate::http::middleware::privacy_headers::privacy_headers;
 use crate::http::middleware::see_other::see_other;
 use crate::interaction::Interaction;
-use crate::log::{self, request_line};
+use crate::log::{self, error_line, keep_request_id, request_line};
 use crate::routes;
 use crate::sign_in::{self, ConsolePages};
 
@@ -127,6 +127,7 @@ pub fn configure(
             head.defaults(Head::new().title_template("%s - FerroSMART"));
         })
         .with_errors(|errors, _| {
+            errors.report_all(error_line);
             // NOTE: laravel-rust 0.5 inertia.md, "Expired pages": a 303 sends an expired form
             // back with a GET, and the notice is a message key, never text.
             errors.render(|_: &TokenMismatch, request, _| {
@@ -142,6 +143,7 @@ pub fn configure(
                 // NOTE: RFC 7239 §8.1: a forwarded header is believed only from a proxy the
                 // operator names; it says whether the browser is on https.
                 middleware.trust_proxies(server.trusted_proxies.iter().map(ToString::to_string));
+                middleware.prepend(keep_request_id);
                 middleware.append(policy.for_debug(config.app.debug));
                 middleware.append(privacy_headers);
                 middleware.web(move |web| {

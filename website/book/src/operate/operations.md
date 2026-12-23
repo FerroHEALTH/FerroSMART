@@ -83,8 +83,9 @@ those.
 The console logs to standard output too, at the level `LOG_LEVEL` or
 `RUST_LOG` sets (`info` by default). `LOG_FORMAT` is `json` in the image and
 `text` elsewhere. It writes one line for each request, with the method, the
-route's template, the status, the duration and the request's id, and no line
-names a path or a query. The console exports no traces and no metrics.
+route's template, the status, the duration and the request's id. The error
+line of a failed request carries the same `request_id`. No line names a path
+or a query. The console exports no traces and no metrics.
 
 ## The limits
 
