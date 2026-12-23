@@ -30,6 +30,7 @@ use super::document::ClientDocument;
 use super::openapi::Operation;
 use super::{AdminError, Applied, Change, DOCUMENT_LIMIT, OnClient, Record, no_store};
 use crate::audit::{self, Connected};
+use crate::clients::Client;
 use crate::server::AppState;
 use crate::store::admin::Registered;
 
@@ -197,7 +198,7 @@ async fn register(
         Err(error) => return error.into_response(),
     };
     let document = match ceiling.filter(|_| admin.is_none()) {
-        Some(ceiling) => match own(&state, document, client_id, &ceiling) {
+        Some(ceiling) => match own(&state, document, client_id, &ceiling, None) {
             Ok(document) => document,
             Err(response) => return *response,
         },
@@ -252,25 +253,33 @@ async fn register(
     }
 }
 
-/// Returns the document of an app that registers itself, `client_id`
-/// assigned, its `scope` held to `ceiling` (all of it when it asks none),
-/// and every configured resource server as its audience; or the refusal of
-/// a member only an administrator sets or a scope beyond the ceiling.
+/// Returns the document of an app that registers itself, or that did and is
+/// now `stored`.
+///
+/// Its `client_id` is assigned, its `scope` held to `ceiling` (all of it when
+/// it asks none) and what `stored` holds, and every configured resource
+/// server is its audience.
+///
+/// # Errors
+/// Returns the refusal of a member only an administrator sets, changed from
+/// what `stored` holds, or of a scope beyond the ceiling.
 fn own(
     state: &AppState,
     document: ClientDocument,
     client_id: String,
     ceiling: &[String],
+    stored: Option<&Client>,
 ) -> Result<ClientDocument, Box<Response>> {
-    if let Some(member) = document.administrators_only() {
+    if let Some(member) = document.administrators_only(stored) {
         return Err(Box::new(invalid_metadata(&format!(
             "`{member}` is set by an administrator alone"
         ))));
     }
     let asked: Vec<&str> = document.scope().split_whitespace().collect();
+    let held = |scope: &str| stored.is_some_and(|client| client.scopes.iter().any(|h| h == scope));
     if !asked
         .iter()
-        .all(|scope| crate::scopes::admits(ceiling, scope))
+        .all(|scope| crate::scopes::admits(ceiling, scope) || held(scope))
     {
         return Err(Box::new(invalid_metadata(
             "the scope is wider than an app registering itself may hold",
@@ -332,10 +341,21 @@ async fn update(
         return invalid_metadata("the client_secret is not the client's");
     }
     let document = if stored.client.registered_itself() {
-        let Some(ceiling) = on.state.settings().registration.clone() else {
-            return unauthorized();
+        // NOTE: our own design, a closed registration leaves the app to an administrator, who
+        // may keep or narrow what it holds.
+        let ceiling = match on.state.settings().registration.clone() {
+            Some(ceiling) => ceiling,
+            None if by.is_some() => stored.client.scopes.clone(),
+            None => return unauthorized(),
         };
-        match own(&on.state, document, on.client_id.clone(), &ceiling) {
+        let client_id = on.client_id.clone();
+        match own(
+            &on.state,
+            document,
+            client_id,
+            &ceiling,
+            Some(&stored.client),
+        ) {
             Ok(document) => document,
             Err(response) => return *response,
         }

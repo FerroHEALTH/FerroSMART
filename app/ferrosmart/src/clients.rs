@@ -549,6 +549,8 @@ pub enum ClientError {
         client_id: String,
         /// The rule broken.
         rule: &'static str,
+        /// The metadata member that breaks it, when it is one.
+        member: Option<&'static str>,
     },
     /// The JWK Set URL is no `https` URL.
     #[error("the client `{client_id}`: `jwks_uri` is not an https URL")]
@@ -628,6 +630,26 @@ pub enum ClientError {
     },
 }
 
+impl ClientError {
+    /// Returns the client metadata member (RFC 7591 §2) the refusal is about,
+    /// when it is one.
+    #[must_use]
+    pub const fn member(&self) -> Option<&'static str> {
+        match self {
+            Self::NoClientId => Some("client_id"),
+            Self::Rule { member, .. } => *member,
+            Self::JwksUri { .. } => Some("jwks_uri"),
+            Self::Jwk { .. } | Self::PrivateMember { .. } => Some("jwks"),
+            Self::RedirectUri { .. } => Some("redirect_uris"),
+            Self::PostLogoutRedirectUri { .. } => Some("post_logout_redirect_uris"),
+            Self::SecretHash { .. } => None,
+            Self::LaunchUri { .. } => Some("launch_uri"),
+            Self::AboutUri { key, .. } => Some(key),
+            Self::Scope { .. } => Some("scope"),
+        }
+    }
+}
+
 /// Returns the launch URL `uri` normalized for comparison.
 ///
 /// The URL is an absolute `https` URL without user information or a
@@ -676,6 +698,7 @@ pub fn resolve(section: &ClientMetadata, material: Material) -> Result<Client, C
     let rule = |rule| ClientError::Rule {
         client_id: id(),
         rule,
+        member: None,
     };
     let grant_types: Vec<GrantType> = section
         .grant_types
@@ -755,6 +778,7 @@ fn credentials(
     let rule = |rule| ClientError::Rule {
         client_id: section.client_id.clone(),
         rule,
+        member: None,
     };
     let jwks = !section.jwks_uri.is_empty() || material.jwks.is_some();
     let kind = section.auth_method.kind();
@@ -819,6 +843,7 @@ fn tls_subject(section: &ClientMetadata) -> Result<Option<TlsSubject>, ClientErr
     let rule = |rule| ClientError::Rule {
         client_id: section.client_id.clone(),
         rule,
+        member: None,
     };
     let fields = &section.tls_client_auth;
     let named: Vec<Option<TlsSubject>> = [
@@ -862,6 +887,7 @@ fn signing_algorithm(section: &ClientMetadata) -> Result<Algorithm, ClientError>
         _ => Err(ClientError::Rule {
             client_id: section.client_id.clone(),
             rule: "`id_token_signed_response_alg` is `RS256`, `PS256`, `ES256`, `EdDSA` or `ML-DSA-65`",
+            member: Some("id_token_signed_response_alg"),
         }),
     }
 }
@@ -901,6 +927,7 @@ fn check_redirects(section: &ClientMetadata, grant_types: &[GrantType]) -> Resul
         return Err(ClientError::Rule {
             client_id: section.client_id.clone(),
             rule: "`authorization_code` needs `redirect_uris`",
+            member: Some("redirect_uris"),
         });
     }
     // NOTE: RFC 6749 §3.1.2, "The redirection endpoint URI MUST be an absolute
@@ -931,6 +958,7 @@ fn check_acr(section: &ClientMetadata) -> Result<(), ClientError> {
     Err(ClientError::Rule {
         client_id: section.client_id.clone(),
         rule: "`default_acr_values` names a value other than an eIDAS level",
+        member: Some("default_acr_values"),
     })
 }
 
@@ -948,6 +976,7 @@ fn check_post_logout(
         return Err(ClientError::Rule {
             client_id: section.client_id.clone(),
             rule: "`post_logout_redirect_uris` needs `authorization_code`",
+            member: Some("post_logout_redirect_uris"),
         });
     }
     for uri in &section.post_logout_redirect_uris {
@@ -973,6 +1002,7 @@ fn resolve_launch_uri(
         return Err(ClientError::Rule {
             client_id: section.client_id.clone(),
             rule: "`launch_uri` needs `authorization_code`, the grant an EHR launch continues in",
+            member: Some("launch_uri"),
         });
     }
     normalized_launch_uri(&section.launch_uri)
@@ -1006,6 +1036,7 @@ fn keys(section: &ClientMetadata, set: Option<Value>) -> Result<ClientKeys, Clie
         _ => Err(ClientError::Rule {
             client_id: id(),
             rule: "a confidential asymmetric client registers exactly one of `jwks_uri` and a JWK Set by value",
+            member: Some("jwks_uri"),
         }),
     }
 }
@@ -1021,6 +1052,7 @@ fn secret_hash(
     let hash = hash.ok_or(ClientError::Rule {
         client_id: section.client_id.clone(),
         rule: "a confidential symmetric client registers a secret hash",
+        member: None,
     })?;
     ferrohealth_smart::basic::PasswordStore::new()
         .with_user("client", secrecy::SecretString::from(hash.0.clone()))
@@ -1121,6 +1153,7 @@ fn check_set(client_id: &str, set: &Value) -> Result<(), ClientError> {
         .ok_or(ClientError::Rule {
             client_id: client_id.to_owned(),
             rule: "its JWK Set has no `keys`",
+            member: Some("jwks"),
         })?;
     for (index, key) in keys.iter().enumerate() {
         let fault = |rule| ClientError::Jwk {

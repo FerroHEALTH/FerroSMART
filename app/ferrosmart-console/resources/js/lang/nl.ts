@@ -217,6 +217,10 @@ export const nl: ConsoleMessages = {
         details: 'Details voor de leverancier',
         roles: (roles) => `Een rol die dat wel geeft: ${roles}.`,
         rolesHint: 'Uw rollen komen uit de inlog van uw organisatie.',
+        notAllowed: {
+            title: (app) => `${app} vraagt toegang die deze server niet aan de app geeft`,
+            line: 'Een andere rol verandert dat niet. Vraag het de leverancier van de app of de beheerder van deze server.',
+        },
         faults: {
             unknown_client: {
                 title: () => 'Deze app is hier niet geregistreerd',
@@ -629,6 +633,7 @@ export const nl: ConsoleMessages = {
         save: 'Wijzigingen opslaan',
         cancel: 'Annuleren',
         required: 'Vul een naam in.',
+        itself: 'Deze app heeft zichzelf geregistreerd. Het startadres, de resourceservers, de identiteitsproviders en de markering als eigen app liggen vast, en de scopes blijven binnen wat zo een app mag hebben.',
         notAddress: 'Vul een volledig adres in, zoals https://app.example.org.',
         fix: (count: number) =>
             count === 1

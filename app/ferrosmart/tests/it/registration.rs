@@ -213,6 +213,100 @@ async fn an_app_is_refused_a_wider_scope_or_an_administrator_s_member() {
     server.stop().await;
 }
 
+/// Registers [`own_app`] at `server` as an app that registers itself, and
+/// returns its id and its registration access token.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn registered_itself(server: &Server) -> (String, String) {
+    let (status, _, created) = server
+        .call(Method::POST, "/register", Some(&own_app()), None)
+        .await;
+    assert_eq!(StatusCode::CREATED, status, "{created}");
+    let member = |name: &str| {
+        created
+            .get(name)
+            .and_then(Value::as_str)
+            .expect("answered")
+            .to_owned()
+    };
+    (member("client_id"), member("registration_access_token"))
+}
+
+// NOTE: RFC 7592 §2.2, an update carries all the metadata the client was given, so
+// a member that repeats its value changes nothing.
+#[tokio::test]
+async fn a_registration_sent_back_untouched_is_saved_and_a_changed_member_is_refused() {
+    let server = Server::start_with(OPEN).await;
+    let (client_id, own) = registered_itself(&server).await;
+    let admin = server.token("admin", "system/admin", ISSUER).await;
+    let path = format!("/register/{client_id}");
+    for token in [&own, &admin] {
+        let (status, _, held) = server.call(Method::GET, &path, None, Some(token)).await;
+        assert_eq!(StatusCode::OK, status, "{held}");
+        assert_eq!(json!([RESOURCE]), held["resources"], "assigned to it");
+        let (status, _, saved) = server
+            .call(Method::PUT, &path, Some(&held), Some(token))
+            .await;
+        assert_eq!(StatusCode::OK, status, "{saved}");
+        assert_eq!(held["resources"], saved["resources"]);
+        assert_eq!(held["scope"], saved["scope"]);
+        assert_eq!(json!("self"), saved["registered_by"]);
+        for (member, value) in [
+            ("first_party", json!(true)),
+            ("resources", json!(["https://other.example.org"])),
+            ("launch_uri", json!("https://myhealth.example.org/launch")),
+            ("upstreams", json!(["idp"])),
+        ] {
+            let mut changed = held.clone();
+            changed[member] = value;
+            let answer = server
+                .call(Method::PUT, &path, Some(&changed), Some(token))
+                .await;
+            assert_eq!(
+                "invalid_client_metadata",
+                refused(&answer, StatusCode::BAD_REQUEST),
+                "{member}"
+            );
+        }
+    }
+    server.stop().await;
+}
+
+// NOTE: no specification governs this: our own design (docs/architecture.md §13.27).
+#[tokio::test]
+async fn an_administrator_alone_changes_an_app_once_registration_is_closed() {
+    let server = Server::start_with(OPEN).await;
+    let (client_id, own) = registered_itself(&server).await;
+    let closed = server.closed_replica().await;
+    let admin = closed.token("admin", "system/admin", ISSUER).await;
+    let path = format!("/register/{client_id}");
+    let (status, _, held) = closed.call(Method::GET, &path, None, Some(&admin)).await;
+    assert_eq!(StatusCode::OK, status, "{held}");
+    let answer = closed
+        .call(Method::PUT, &path, Some(&held), Some(&own))
+        .await;
+    assert_eq!("invalid_token", refused(&answer, StatusCode::UNAUTHORIZED));
+    let (status, _, saved) = closed
+        .call(Method::PUT, &path, Some(&held), Some(&admin))
+        .await;
+    assert_eq!(StatusCode::OK, status, "{saved}");
+    assert_eq!(held["scope"], saved["scope"]);
+    let mut wider = held.clone();
+    wider["scope"] = json!("openid patient/Observation.rs patient/Condition.rs");
+    let answer = closed
+        .call(Method::PUT, &path, Some(&wider), Some(&admin))
+        .await;
+    assert_eq!(
+        "invalid_client_metadata",
+        refused(&answer, StatusCode::BAD_REQUEST),
+        "no wider than what it holds"
+    );
+    closed.stop().await;
+    server.stop().await;
+}
+
 // NOTE: RFC 7591 §2, an omitted token_endpoint_auth_method is client_secret_basic
 // and §3.2.1, the secret is answered once with client_secret_expires_at.
 #[tokio::test]

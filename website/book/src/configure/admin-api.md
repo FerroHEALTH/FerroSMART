@@ -127,7 +127,8 @@ disabled client.
 | `409` | `unchanged` | The client is in that state already: disabled or enabled |
 
 A refusal with a status below 500 carries an `error_description` that names
-the rule broken.
+the rule broken, and `member`, the metadata member it is about, when it is
+one (RFC 7591 §3.2.2).
 
 ## Apps that register themselves
 
@@ -139,7 +140,10 @@ configured resource server, and refuses `resources`, `launch_uri`,
 `upstreams` and `first_party` with `invalid_client_metadata`. The answer
 carries a `registration_access_token` and the `registration_client_uri`
 where the app reads, changes and deletes its own registration with it
-(RFC 7592). The person always sees the consent page for such an app
+(RFC 7592). A change may repeat those four members as the app was given
+them (RFC 7592 §2.2); one that differs is refused, to an administrator as
+well. Once open registration is closed, an administrator alone changes the
+app, within the scopes it holds. The person always sees the consent page for such an app
 ([the consent rules](consent.md)).
 
 ```toml

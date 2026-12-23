@@ -52,6 +52,9 @@ type Values = {
 /** The fields a value is checked on, so a refusal lands on its own field. */
 type FieldName = keyof Values;
 
+/** The addresses an app that registered itself keeps as the open registration assigned them. */
+const assigned: readonly FieldName[] = ['launchUri', 'resources'];
+
 const methods: readonly RegistrationAuthentication[] = ['private_key_jwt', 'client_secret_basic'];
 
 /** The values an app's registration starts the form with. */
@@ -112,7 +115,10 @@ function isAddress(value: string): boolean {
     return URL.canParse(value) && /^https?:$/.test(new URL(value).protocol);
 }
 
-/** The fields whose values the form refuses before FerroSMART is asked, each with its words. */
+/**
+ * The fields whose values the form refuses before FerroSMART is asked, each with its words. The redirect
+ * and sign-out addresses are left to FerroSMART, which takes a native app's own scheme (RFC 8252 §7.1).
+ */
 function check(values: Values, words: { required: string; notAddress: string }): Partial<Record<FieldName, string>> {
     const refused: Partial<Record<FieldName, string>> = {};
     if (values.name.trim() === '') refused.name = words.required;
@@ -121,10 +127,7 @@ function check(values: Values, words: { required: string; notAddress: string }):
         const value = (values[field] as string).trim();
         if (value !== '' && !isAddress(value)) refused[field] = words.notAddress;
     }
-    const multiple: FieldName[] = ['redirectUris', 'postLogoutRedirectUris', 'resources'];
-    for (const field of multiple) {
-        if (!lines(values[field] as string).every(isAddress)) refused[field] = words.notAddress;
-    }
+    if (!lines(values.resources).every(isAddress)) refused.resources = words.notAddress;
     return refused;
 }
 
@@ -226,6 +229,8 @@ export function AppForm({
     const choosesMethod = form.registers
         ? values.shape === 'confidential'
         : (methods as readonly string[]).includes(form.app.authMethod);
+    // An app that registered itself holds what the open registration assigned it (RFC 7591 §5).
+    const itself = !form.registers && form.app.registeredBy === 'self';
     const offered = [
         ...providers,
         ...values.upstreams
@@ -285,6 +290,7 @@ export function AppForm({
                 id={id}
                 autoComplete="off"
                 value={values[field] as string}
+                disabled={itself && assigned.includes(field)}
                 aria-invalid={refused[field] ? true : undefined}
                 onChange={(event) => set(field, event.target.value)}
             />
@@ -297,6 +303,7 @@ export function AppForm({
                 rows={3}
                 className="font-mono text-xs"
                 value={values[field] as string}
+                disabled={itself && assigned.includes(field)}
                 aria-invalid={refused[field] ? true : undefined}
                 onChange={(event) => set(field, event.target.value)}
             />
@@ -307,6 +314,11 @@ export function AppForm({
             {banner ? (
                 <Alert variant="destructive">
                     <AlertDescription>{banner}</AlertDescription>
+                </Alert>
+            ) : null}
+            {itself ? (
+                <Alert>
+                    <AlertDescription>{r.itself}</AlertDescription>
                 </Alert>
             ) : null}
             {form.registers ? (
@@ -363,6 +375,7 @@ export function AppForm({
                                 <Checkbox
                                     id={`provider-${provider.name}`}
                                     checked={values.upstreams.includes(provider.name)}
+                                    disabled={itself}
                                     onCheckedChange={(checked) =>
                                         set(
                                             'upstreams',
@@ -381,13 +394,15 @@ export function AppForm({
             <FieldSet>
                 <FieldLegend>{r.security}</FieldLegend>
                 <FieldGroup>
-                    <SwitchField
-                        label={r.firstParty}
-                        description={r.firstPartyLine}
-                        name="first-party"
-                        checked={values.firstParty}
-                        onChange={(checked) => set('firstParty', checked)}
-                    />
+                    {itself ? null : (
+                        <SwitchField
+                            label={r.firstParty}
+                            description={r.firstPartyLine}
+                            name="first-party"
+                            checked={values.firstParty}
+                            onChange={(checked) => set('firstParty', checked)}
+                        />
+                    )}
                     <SwitchField
                         label={r.pushed}
                         description={r.pushedLine}

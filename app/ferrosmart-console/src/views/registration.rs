@@ -72,7 +72,8 @@ pub struct Form {
     pub post_logout_redirect_uris: Vec<String>,
     /// The launch URL; empty for none.
     pub launch_uri: String,
-    /// The JWK Set URL; empty keeps a set registered by value.
+    /// The JWK Set URL; empty for none, which keeps a set registered by
+    /// value.
     pub jwks_uri: String,
     /// The logo URL; empty for none.
     pub logo_uri: String,
@@ -151,6 +152,7 @@ impl Form {
         );
         for (member, value) in [
             ("launch_uri", self.launch_uri),
+            ("jwks_uri", self.jwks_uri),
             ("logo_uri", self.logo_uri),
             ("policy_uri", self.policy_uri),
             ("tos_uri", self.tos_uri),
@@ -158,14 +160,13 @@ impl Form {
             if value.is_empty() {
                 registered.remove(member);
             } else {
+                // NOTE: RFC 7591 §2, `jwks_uri` and `jwks` are exclusive, so a key set
+                // URL replaces a set registered by value.
+                if member == "jwks_uri" {
+                    registered.remove("jwks");
+                }
                 registered.insert(member.into(), Value::from(value));
             }
-        }
-        // NOTE: RFC 7591 §2, `jwks_uri` and `jwks` are exclusive, so a key set
-        // URL replaces a set registered by value.
-        if !self.jwks_uri.is_empty() {
-            registered.remove("jwks");
-            registered.insert("jwks_uri".into(), Value::from(self.jwks_uri));
         }
         registered.insert("scope".into(), Value::from(self.scopes.join(" ")));
         registered.insert("resources".into(), Value::from(self.resources));
@@ -234,8 +235,39 @@ pub enum Field {
     ClientId,
     /// The redirect addresses.
     RedirectUris,
+    /// The post-logout addresses.
+    PostLogoutRedirectUris,
     /// The launch address.
     LaunchUri,
+    /// The key set address.
+    JwksUri,
+    /// The logo address.
+    LogoUri,
+    /// The privacy policy address.
+    PolicyUri,
+    /// The terms of service address.
+    TosUri,
+    /// The resource servers.
+    Resources,
+}
+
+impl Field {
+    /// The field that edits the client metadata member `member`; none for a
+    /// member the form does not show as a field of its own.
+    fn of(member: &str) -> Option<Self> {
+        Some(match member {
+            "client_id" => Self::ClientId,
+            "redirect_uris" => Self::RedirectUris,
+            "post_logout_redirect_uris" => Self::PostLogoutRedirectUris,
+            "launch_uri" => Self::LaunchUri,
+            "jwks_uri" => Self::JwksUri,
+            "logo_uri" => Self::LogoUri,
+            "policy_uri" => Self::PolicyUri,
+            "tos_uri" => Self::TosUri,
+            "resources" => Self::Resources,
+            _ => return None,
+        })
+    }
 }
 
 /// A refusal as the form shows it.
@@ -256,7 +288,7 @@ impl From<Refusal> for Problem {
             "client_exists" => Some(Field::ClientId),
             "invalid_redirect_uri" => Some(Field::RedirectUris),
             "launch_uri_taken" => Some(Field::LaunchUri),
-            _ => None,
+            _ => refusal.member.as_deref().and_then(Field::of),
         };
         Self {
             error: refusal.error,
@@ -386,6 +418,7 @@ mod tests {
             Problem::from(Refusal {
                 error: error.to_owned(),
                 error_description: None,
+                member: None,
             })
             .field
         };
@@ -393,6 +426,50 @@ mod tests {
         assert_eq!(Some(Field::RedirectUris), problem("invalid_redirect_uri"));
         assert_eq!(Some(Field::LaunchUri), problem("launch_uri_taken"));
         assert_eq!(None, problem("invalid_client_metadata"));
+    }
+
+    #[test]
+    fn a_refusal_names_the_field_of_its_member() {
+        let field = |member: &str| {
+            Problem::from(Refusal {
+                error: String::from("invalid_client_metadata"),
+                error_description: None,
+                member: Some(member.to_owned()),
+            })
+            .field
+        };
+        assert_eq!(Some(Field::JwksUri), field("jwks_uri"));
+        assert_eq!(
+            Some(Field::PostLogoutRedirectUris),
+            field("post_logout_redirect_uris")
+        );
+        assert_eq!(
+            None,
+            field("grant_types"),
+            "a member the form does not show"
+        );
+    }
+
+    #[test]
+    fn an_emptied_key_set_address_is_removed() {
+        let held = |document: Value| match document {
+            Value::Object(registered) => form().over(registered),
+            _ => panic!("the registration is an object"),
+        };
+        let emptied = held(serde_json::json!({
+            "client_id": "synthetic-app",
+            "jwks_uri": "https://app.example.org/jwks.json",
+        }));
+        assert!(!emptied.contains_key("jwks_uri"));
+        let by_value = held(serde_json::json!({
+            "client_id": "synthetic-app",
+            "jwks": { "keys": [{ "kty": "EC" }] },
+        }));
+        assert_eq!(
+            serde_json::json!({ "keys": [{ "kty": "EC" }] }),
+            by_value["jwks"],
+            "a set by value stays"
+        );
     }
 
     #[test]

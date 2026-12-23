@@ -231,15 +231,36 @@ impl AdminError {
     }
 }
 
+impl AdminError {
+    /// Returns the client metadata member the refusal is about, when it is
+    /// one.
+    const fn member(&self) -> Option<&'static str> {
+        match self {
+            Self::Metadata(error) => error.member(),
+            Self::UnknownUpstream { .. } => Some("upstreams"),
+            Self::UnheldAlgorithm { .. } => Some("id_token_signed_response_alg"),
+            Self::UnknownResource { .. } => Some("resources"),
+            Self::Exists(_) => Some("client_id"),
+            Self::LaunchUriTaken => Some("launch_uri"),
+            _ => None,
+        }
+    }
+}
+
 impl IntoResponse for AdminError {
     fn into_response(self) -> Response {
         let (status, error) = self.code();
-        let body = if status == StatusCode::INTERNAL_SERVER_ERROR {
+        let mut body = if status == StatusCode::INTERNAL_SERVER_ERROR {
             tracing::error!(error = %chain(&self), "an admin request failed");
             json!({ "error": error })
         } else {
             json!({ "error": error, "error_description": self.to_string() })
         };
+        // NOTE: RFC 7591 §3.2.2, "Other members MAY also be included": `member` names the
+        // metadata member refused, so a form places the refusal without reading its words.
+        if let (Some(member), Some(body)) = (self.member(), body.as_object_mut()) {
+            body.insert(String::from("member"), json!(member));
+        }
         no_store((status, Json(body)).into_response())
     }
 }
