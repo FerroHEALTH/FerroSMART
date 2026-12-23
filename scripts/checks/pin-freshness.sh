@@ -181,12 +181,13 @@ readonly SELF_REPO=FerroSMART
 
 # Runs the readers and the verdicts over fixtures, with no network, and
 # checks that every source file names at least one product image pin.
-# One "image<TAB>upstream repository" record per line: a CI tool run from its
-# official image, pinned by tag and digest, read against the project's newest
+# One "image<TAB>upstream repository" record per line: a CI tool, or a service of
+# a compose file, run from its official image, pinned by tag and digest, read against the project's newest
 # release by --tools.
 readonly WATCHED_IMAGES="\
 rhysd/actionlint	rhysd/actionlint
-hadolint/hadolint	hadolint/hadolint"
+hadolint/hadolint	hadolint/hadolint
+caddy	caddyserver/caddy"
 
 # --- CI tool pins (--tools) ----------------------------------------------------
 
@@ -247,6 +248,12 @@ image_tags() {
     | sed -E "s|.*${image//./\\.}:([^@]+)@.*|\1|" | LC_ALL=C sort -u
 }
 
+# The version the image tag $1 names, without the name of its base image.
+tag_version() {
+  local version="${1#v}"
+  printf '%s\n' "${version%-alpine}"
+}
+
 # The newest release tag of the GitHub repository $1.
 newest_release() {
   local repository="$1"
@@ -290,13 +297,13 @@ tools_check() {
         unreadable=1
         continue
       fi
-      if [[ "${tag#v}" = "${newest#v}" ]]; then
+      if [[ "$(tag_version "$tag")" = "${newest#v}" ]]; then
         printf 'current    %s %s (https://github.com/%s/releases)\n' "$image" "$tag" "$repo"
       else
         printf 'STALE      %s: pinned %s, newest upstream release %s (https://github.com/%s/releases/tag/%s)\n' "$image" "$tag" "$newest" "$repo" "$newest"
         stale=1
       fi
-    done < <(image_tags "$image" "${scanned[@]}")
+    done < <(image_tags "$image" "${scanned[@]}" compose*.yaml)
   done <<< "$WATCHED_IMAGES"
 }
 
@@ -328,6 +335,7 @@ tools_self_test() {
   got="$(install_action_pins "$scratch/a.yml" "$scratch/b.yml" | awk -F'\t' '$1 == "cargo-deny" { print $4 }')"
   check "$scratch/a.yml, $scratch/b.yml" "$got" "the files of one pin"
   check 1.7.12 "$(image_tags rhysd/actionlint "$scratch/a.yml")" "the tag of a digest-pinned image"
+  check 2.11.9 "$(tag_version 2.11.9-alpine)" "the version of a tag that names its base image"
   local manifest='{"latest":{"version":"0.22.1"},"0.22":{"version":"0.22.1"},"0.22.1":{},"0.22.0":{}}'
   got="$(manifest_verdict cargo-deny 0.22.1 c f <<< "$manifest")"
   check current "${got%% *}" "a pin at the manifest's latest version"

@@ -1,0 +1,126 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: BUSL-1.1
+#
+# FerroSMART and its console over HTTPS on one host name, an overlay of
+# compose.yaml. Download it and the Caddyfile beside compose.yaml and run
+#
+#   docker compose -f compose.yaml -f compose.caddy.yaml up
+#
+# Caddy ends TLS and is the only service with a published port, 80 and 443.
+# The console is at https://localhost/ and FerroSMART's issuer is
+# https://localhost/smart.
+#
+# THE HOST NAME. Put these in a .env file beside the files:
+#
+#   FERROSMART_HOST=smart.example.org
+#   FERROSMART_BIND_HOST=0.0.0.0
+#   FERROSMART_ISSUER=https://${FERROSMART_HOST}/smart
+#   FERROSMART_CONSOLE_URL=https://${FERROSMART_HOST}
+#
+# The name has to resolve to this machine, and ports 80 and 443 have to be
+# reachable from the internet, so that Caddy can obtain the certificate.
+# FERROSMART_ISSUER and FERROSMART_CONSOLE_URL are what the client documents
+# of compose.yaml and the identity provider overlays read; this file follows
+# FERROSMART_HOST by itself.
+#
+# ON LOCALHOST, without FERROSMART_HOST, Caddy signs with a CA of its own,
+# which your browser does not know. To trust it, export its certificate:
+#
+#   docker compose -f compose.yaml -f compose.caddy.yaml \
+#     cp caddy:/data/caddy/pki/authorities/local/root.crt caddy-root.crt
+
+name: ferrosmart
+
+services:
+  # Every service below shares Caddy's network namespace: they reach each
+  # other on 127.0.0.1, and the console reaches FerroSMART at its issuer.
+  caddy:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    container_name: ferrosmart-caddy
+    restart: unless-stopped
+    environment:
+      FERROSMART_HOST: ${FERROSMART_HOST:-localhost}
+    ports:
+      - "${FERROSMART_BIND_HOST:-127.0.0.1}:80:80"
+      - "${FERROSMART_BIND_HOST:-127.0.0.1}:443:443"
+    extra_hosts:
+      - "${FERROSMART_HOST:-localhost}:127.0.0.1"
+    volumes:
+      - type: bind
+        source: ./Caddyfile
+        target: /etc/caddy/Caddyfile
+        read_only: true
+      - caddy-data:/data
+    tmpfs:
+      - /config
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "443"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    read_only: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+
+  # Writes the roots the console trusts FerroSMART's certificate under: the
+  # public ones and, on localhost, Caddy's own.
+  caddy-roots:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    network_mode: none
+    depends_on:
+      caddy:
+        condition: service_healthy
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        root=/data/caddy/pki/authorities/local/root.crt
+        cat /etc/ssl/certs/ca-certificates.crt > /roots/roots.pem
+        if [ -f "$$root" ]; then cat "$$root" >> /roots/roots.pem; fi
+        chmod 0444 /roots/roots.pem
+    volumes:
+      - caddy-data:/data:ro
+      - caddy-roots:/roots
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  ferrosmart:
+    network_mode: service:caddy
+    ports: !reset []
+    environment:
+      FERROSMART__SERVER__LISTEN: 127.0.0.1:8080
+      FERROSMART__SERVER__BASE_PATH: /smart
+      FERROSMART__SERVER__TRUSTED_PROXIES__0: 127.0.0.1
+      FERROSMART__SERVER__FORWARDED_HEADER: x-forwarded-for
+      FERROSMART__FERROSMART__ISSUER: https://${FERROSMART_HOST:-localhost}/smart
+      FERROSMART__FERROSMART__INTERACTION__URL: https://${FERROSMART_HOST:-localhost}/interaction
+
+  ferrosmart-console:
+    network_mode: service:caddy
+    depends_on:
+      caddy-roots:
+        condition: service_completed_successfully
+    environment:
+      APP_URL: https://${FERROSMART_HOST:-localhost}
+      SERVER_HOST: 127.0.0.1
+      SSL_CERT_FILE: /etc/caddy-roots/roots.pem
+      FERROSMART_CONSOLE__SERVER__TRUSTED_PROXIES__0: 127.0.0.1
+      FERROSMART_CONSOLE__SESSION__SECURE_COOKIE: "true"
+      FERROSMART_CONSOLE__FERROSMART__ISSUER: https://${FERROSMART_HOST:-localhost}/smart
+      FERROSMART_CONSOLE__FERROSMART__OAUTH__TOKEN_ENDPOINT: https://${FERROSMART_HOST:-localhost}/smart/token
+      FERROSMART_CONSOLE__FERROSMART__OAUTH__RESOURCE: https://${FERROSMART_HOST:-localhost}/smart
+    volumes:
+      - caddy-roots:/etc/caddy-roots:ro
+
+  ferrosmart-console-ssr:
+    network_mode: service:caddy
+
+volumes:
+  caddy-data:
+  caddy-roots:

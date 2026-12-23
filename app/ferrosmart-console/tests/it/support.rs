@@ -123,7 +123,9 @@ impl Console {
             admin,
             sign_in,
         };
-        let app = app::testing::configure(settings.site, &settings.issuer, services).create();
+        let app =
+            app::testing::configure(settings.server, settings.site, &settings.issuer, services)
+                .create();
         Ok(Self {
             app,
             smart,
