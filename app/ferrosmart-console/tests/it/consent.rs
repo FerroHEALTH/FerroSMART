@@ -28,6 +28,7 @@ async fn a_consent_challenge_draws_the_resource_scopes_apart_from_the_fixed_ones
         .component("Auth/Consent")
         .equals("consent.challenge", CHALLENGE)
         .equals("consent.app.name", "Ward Board")
+        .equals("consent.app.registeredByAdmin", true)
         .equals("consent.person", "Sam Example")
         .equals("consent.asksConsent", true)
         .equals("consent.scopes.0.scope", "patient/Observation.rs")
@@ -41,6 +42,25 @@ async fn a_consent_challenge_draws_the_resource_scopes_apart_from_the_fixed_ones
         .equals("consent.consentText", "Synthetic consent text.")
         .equals("consent.app.policy", "https://wardboard.example/privacy")
         .equals("locale", "nl");
+}
+
+// NOTE: RFC 7591 §5, an app that registered itself vouches for its own metadata, so the page
+// has to know it from an app an administrator registered.
+#[tokio::test]
+async fn an_app_that_registered_itself_reaches_the_consent_page_as_such() {
+    let console = Console::start().await.expect("the console starts");
+    let mut document = consent(None);
+    document["client"]["registered_by"] = serde_json::json!("self");
+    document["remember_allowed"] = serde_json::json!(false);
+    console.challenge(200, document).await;
+    console
+        .app
+        .get(at())
+        .await
+        .assert_inertia()
+        .component("Auth/Consent")
+        .equals("consent.app.registeredByAdmin", false)
+        .equals("consent.rememberAllowed", false);
 }
 
 #[tokio::test]

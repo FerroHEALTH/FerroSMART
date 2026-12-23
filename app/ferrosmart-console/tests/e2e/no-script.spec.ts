@@ -26,6 +26,11 @@ test('allow on the consent goes back to FerroSMART', async ({ page }) => {
     await expect(page).toHaveURL(returned);
 });
 
+test('the consent page says without script that an app registered itself', async ({ page }) => {
+    await page.goto(challenge('selfconsent'));
+    await expect(page.locator('[data-slot="notice-band"]')).toContainText('No administrator has checked them.');
+});
+
 test('deny on the consent goes back to FerroSMART', async ({ page }) => {
     await page.goto(challenge('consent'));
     await page.getByRole('button', { name: 'Deny' }).click();

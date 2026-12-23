@@ -105,10 +105,20 @@ The encounters of the chosen patient.
 The consent step that ends the picker.
 [Dark theme](img/picker-consent-dark.png).
 
+![Step 3 of 3 for an app that registered itself: above the chosen patient a warning says that its name, logo and links are its own and that no administrator has checked them](img/picker-consent-self-registered.png)
+
+The same step for an app that registered itself.
+[Dark theme](img/picker-consent-self-registered-dark.png).
+
 ![The consent page, Allow Ward Board to use your data: who is signed in, each scope the app asks for in words with a tick box and its actions, how long the access lasts, the choice to remember it, and Allow and Deny](img/consent.png)
 
 The consent page of an app that reads the person's record.
 [Dark theme](img/consent-dark.png).
+
+![The consent page of an app that registered itself: above the scopes a warning says that its name, logo and links are its own and that no administrator has checked them; there is no choice to remember it](img/consent-self-registered.png)
+
+The consent page of an app that registered itself (RFC 7591 §5).
+[Dark theme](img/consent-self-registered-dark.png).
 
 When a request cannot go on, the console tells the person and never sends
 them to an address FerroSMART has not checked.
@@ -305,6 +315,11 @@ The page after Stay signed in.
 
 The chooser of an app whose people log in at more than one provider.
 [Dark theme](img/sign-in-dark.png).
+
+![The sign-in page of an app that registered itself: the line under the accounts says that it registered itself and that no administrator has checked it](img/sign-in-self-registered.png)
+
+The chooser of an app that registered itself.
+[Dark theme](img/sign-in-self-registered-dark.png).
 
 ![The page titled "Your login is not strong enough here": the login's level Low beside the Substantial the app needs, the ways to sign in again, Continue and Cancel](img/step-up.png)
 

@@ -39,6 +39,16 @@ const app = {
     registered_by: 'admin',
 };
 
+/** An app that registered itself (RFC 7591 §3), with a name as long as such an app may choose. */
+const selfRegistered = {
+    ...app,
+    client_id: 'self-registered-app',
+    client_name: 'Example Hospital Official Patient Portal and Appointments',
+    client_uri: 'https://portal.example/about',
+    policy_uri: 'https://portal.example/privacy',
+    registered_by: 'self',
+};
+
 /** The challenge document each invented challenge answers, by its first word. */
 const challenges: Record<string, object> = {
     login: {
@@ -267,6 +277,11 @@ const challenges: Record<string, object> = {
         expires_at: 1_900_000_000,
     },
 };
+
+challenges.selflogin = { ...challenges.login, client: selfRegistered };
+// NOTE: docs/architecture.md 13.6 item 14, no remembered consent for an app that registered itself.
+challenges.selfconsent = { ...challenges.consent, client: selfRegistered, remember_allowed: false };
+challenges.selfpicker = { ...challenges.picker, client: selfRegistered, consent: true, remember_allowed: false };
 
 /** The last decision the console passed on: its path and its JSON body. */
 let decided: { path: string; body: unknown } | null = null;

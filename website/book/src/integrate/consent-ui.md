@@ -112,7 +112,9 @@ and `insufficient_scope`.
    first of the request's `ui_locales` FerroSMART has words in, named by
    `locale`. Offer a remember box only when `remember_allowed` is `true`:
    an app that registered itself (`registered_by` `self`) is asked every
-   time. When `remembered` is `true`, the person remembered a consent the
+   time. Say on the page, above the scopes, that such an app registered
+   itself, that its name, logo and links are its own, and that no
+   administrator has checked them (RFC 7591 §5). When `remembered` is `true`, the person remembered a consent the
    request still asks about, such as for an app whose redirect URI does not
    prove its identity: start from that decision, with the remember box
    ticked and only the scopes in `remembered_scopes` ticked. Show
