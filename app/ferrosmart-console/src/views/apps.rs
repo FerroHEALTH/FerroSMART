@@ -115,7 +115,7 @@ pub struct Listed {
 }
 
 /// What an app is, as the pages name it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Kind {
     /// An EHR that launches apps.
@@ -181,6 +181,34 @@ impl From<&Listed> for AppRow {
             live_grants: client.live_grants,
             disabled: client.disabled_at.is_some(),
         }
+    }
+}
+
+/// What the Apps list is narrowed to; an empty filter keeps every app.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Narrowed {
+    /// The text the name or the client id holds, whatever its case.
+    pub search: Option<String>,
+    /// The kind.
+    pub kind: Option<Kind>,
+    /// Whether the app is disabled.
+    pub disabled: Option<bool>,
+    /// Who registered it.
+    pub by: Option<RegisteredBy>,
+}
+
+impl Narrowed {
+    /// Whether `row` is one of the apps asked for.
+    #[must_use]
+    pub fn keeps(&self, row: &AppRow) -> bool {
+        self.search.as_ref().is_none_or(|text| {
+            let text = text.to_lowercase();
+            row.name.to_lowercase().contains(&text) || row.client_id.to_lowercase().contains(&text)
+        }) && self.kind.is_none_or(|kind| kind == row.kind)
+            && self
+                .disabled
+                .is_none_or(|disabled| disabled == row.disabled)
+            && self.by.is_none_or(|by| by == row.registered_by)
     }
 }
 

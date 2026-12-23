@@ -31,7 +31,7 @@ import { RedirectsView, ScopesView } from '@/components/AppViews';
 import { SecretShown } from '@/components/SecretShown';
 import { useConsoleMessages } from '@/lang';
 import { lookup } from '@/lib/lookup';
-import type { AppShown, Grants, KeysShown, Paging, Provider, Saved } from '@/types/apps';
+import type { AppShown, CeilingRow, Grants, KeysShown, Paging, Provider, Saved } from '@/types/apps';
 import type { Trail } from '@/types/audit';
 
 /** A value drawn in monospace, as an address or an id is. */
@@ -147,6 +147,7 @@ export default function AppShow({
     app,
     providers,
     keys,
+    scopes,
     grants,
     activity,
     paging,
@@ -154,6 +155,7 @@ export default function AppShow({
     app: AppShown;
     providers: Provider[];
     keys: KeysShown | null;
+    scopes: CeilingRow[] | null;
     grants: Grants | null;
     activity: Trail | null;
     paging: Paging;
@@ -249,8 +251,8 @@ export default function AppShow({
                 </span>
             </PageHeader>
             <PageTabs label={p.views} tabs={tabs} />
-            {view === 'redirects' ? <RedirectsView app={app} /> : null}
-            {view === 'scopes' ? <ScopesView app={app} /> : null}
+            {view === 'redirects' ? <RedirectsView app={app} onEdit={() => setEditing(true)} /> : null}
+            {view === 'scopes' && scopes ? <ScopesView scopes={scopes} onEdit={() => setEditing(true)} /> : null}
             {view === 'keys' && keys ? <KeysView app={app} keys={keys} /> : null}
             {view === 'grants' && grants ? <GrantsView app={app} grants={grants} paging={paging} /> : null}
             {view === 'activity' && activity ? <ActivityView app={app} activity={activity} paging={paging} /> : null}

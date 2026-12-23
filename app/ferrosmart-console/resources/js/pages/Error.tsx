@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { AuthHeading, AuthLayout, ForbiddenPage, NotFoundPage, UnavailablePage } from '@ferrohealth/ui';
+import { AuthHeading, AuthLayout, ForbiddenPage, NotFoundPage, UnavailablePage, useFormat } from '@ferrohealth/ui';
 import { Head, router, usePage } from '@inertiajs/react';
 import { CircleAlertIcon, CompassIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -17,7 +17,8 @@ type Failure = { status: number; message: string };
 function OperatorError({ error }: Readonly<{ error: Failure }>) {
     const t = useConsoleMessages().error;
     const { requestId, at } = usePage().props;
-    const common = { requestId: requestId ?? undefined, at: at ?? undefined };
+    const { moment } = useFormat();
+    const common = { requestId: requestId ?? undefined, at: at ? moment(at) : undefined };
     let title: string;
     let page: ReactNode;
     if (error.status === 403 || error.status === 401) {

@@ -3,6 +3,7 @@
 
 import {
     AppLink,
+    buttonVariants,
     DefinitionList,
     OverviewPage,
     StatusBadge,
@@ -18,7 +19,7 @@ import {
     type OverviewStats,
     type Stat,
 } from '@ferrohealth/ui';
-import { Head, setLayoutProps, usePage } from '@inertiajs/react';
+import { Head, Link, setLayoutProps, usePage } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
 
 import { useConsoleMessages } from '@/lang';
@@ -31,6 +32,18 @@ function readPart<T>(part: Part<T>, failed: (status: string) => string, draw: (i
         draw(part.items)
     ) : (
         <p className="text-sm text-destructive">{failed(String(part.status))}</p>
+    );
+}
+
+/** A card of the overview with the way to its page under it. */
+function Leading({ href, words, card }: Readonly<{ href: string; words: string; card: ReactNode }>) {
+    return (
+        <div className="flex flex-col items-start gap-3">
+            <div className="w-full">{card}</div>
+            <AppLink href={href} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+                {words}
+            </AppLink>
+        </div>
     );
 }
 
@@ -178,7 +191,11 @@ export default function Overview({
             <Head title={t.nav.overview} />
             <OverviewPage
                 description={o.line(n(overview.clients.registered), n(overview.people))}
-                primary={null}
+                primary={
+                    <Link href="/apps/register" className={buttonVariants()}>
+                        {t.nav.registerApp}
+                    </Link>
+                }
                 stats={stats}
                 attention={{ items: attention, empty: o.nothing }}
                 charts={[
@@ -199,8 +216,11 @@ export default function Overview({
                     },
                 ]}
                 details={{
-                    status: { title: o.providers, children: providerCard },
-                    table: { title: o.keys, children: keyCard },
+                    status: {
+                        title: o.providers,
+                        children: <Leading href="/upstreams" words={o.allProviders} card={providerCard} />,
+                    },
+                    table: { title: o.keys, children: <Leading href="/keys" words={o.allKeys} card={keyCard} /> },
                 }}
             />
         </>

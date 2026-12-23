@@ -14,6 +14,7 @@
 //! session keeps in this process ([`sign_in`]). Each page gets only what a
 //! typed view model lets through ([`views`]).
 
+pub mod about;
 pub mod admin;
 pub mod config;
 pub mod console;

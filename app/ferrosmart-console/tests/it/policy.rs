@@ -223,3 +223,34 @@ async fn a_refusal_of_the_policy_reads_draws_the_forbidden_page() {
         answer.assert_inertia().component("Error");
     }
 }
+
+#[tokio::test]
+async fn an_app_s_scopes_carry_the_words_and_roles_ferrosmart_lists() {
+    let (console, provider) = operator_console().await;
+    let (_answers, session) = signed_in(&console, &provider, "openid user/admin").await;
+    crate::apps::mount_registry(&console.smart).await;
+    mount_scopes(&console.smart, "en").await;
+    Mock::given(method("GET"))
+        .and(path("/admin/clients/ward-board/grants"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(serde_json::json!({ "grants": [], "remembered": 0 })),
+        )
+        .mount(&console.smart)
+        .await;
+    let page = console
+        .app
+        .get("/apps/ward-board?view=scopes")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .component("Apps/Show")
+        .equals("scopes.0.scope", "openid")
+        .equals("scopes.0.row.words", "Who you are")
+        .equals("scopes.1.scope", "launch")
+        .equals("scopes.1.row", serde_json::Value::Null)
+        .equals("scopes.2.scope", "user/Observation.rs")
+        .equals("scopes.2.row.words", "Measurements and test results")
+        .equals("scopes.2.row.roles.0", "clinician");
+}

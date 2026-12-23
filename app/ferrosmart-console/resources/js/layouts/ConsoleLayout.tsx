@@ -1,7 +1,15 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { AppShell, LinkProvider, useSessionWatch, type Crumb, type LinkProps, type NavGroup } from '@ferrohealth/ui';
+import {
+    AppShell,
+    LinkProvider,
+    TableSkeleton,
+    useSessionWatch,
+    type Crumb,
+    type LinkProps,
+    type NavGroup,
+} from '@ferrohealth/ui';
 import { Link, router, usePage } from '@inertiajs/react';
 import {
     AppWindowIcon,
@@ -18,6 +26,7 @@ import type { ReactNode } from 'react';
 import { languages, useConsoleMessages } from '@/lang';
 import { useCommands } from '@/layouts/commands';
 import { product, siblings } from '@/lib/brand';
+import { useSlowVisit } from '@/lib/loading';
 import { changeLanguage, isSignedIn } from '@/lib/session';
 import { goToKeys, shortcutGroups } from '@/lib/shortcuts';
 
@@ -122,6 +131,7 @@ export function ConsoleLayout({ crumbs = [], children }: Readonly<{ crumbs?: Cru
     const { operator, session, site, locale, preferences, csrfToken } = page.props;
     const t = useConsoleMessages();
     const nav = useNav(page.url);
+    const slow = useSlowVisit();
     const k = t.shortcuts;
     const commands = useCommands(nav);
     useSessionWatch({
@@ -163,7 +173,9 @@ export function ConsoleLayout({ crumbs = [], children }: Readonly<{ crumbs?: Cru
                 goTo={goToKeys(k)}
                 onNavigate={(href) => router.visit(href)}
             >
-                {children}
+                {/* The page stays mounted while the next one loads, so a visit that fails keeps its fields. */}
+                {slow ? <TableSkeleton /> : null}
+                <div className={slow ? 'hidden' : 'contents'}>{children}</div>
             </AppShell>
         </LinkProvider>
     );

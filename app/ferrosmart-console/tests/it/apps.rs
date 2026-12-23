@@ -130,6 +130,52 @@ async fn the_list_shows_every_app_by_name_with_its_kind_and_live_grants() {
 }
 
 #[tokio::test]
+async fn the_list_is_searched_and_filtered_over_every_app() {
+    let (console, provider) = operator_console().await;
+    let (_answers, session) = signed_in(&console, &provider, "openid user/admin").await;
+    mount_registry(&console.smart).await;
+    for (query, found) in [
+        ("search=WARD", vec!["ward-board"]),
+        ("search=acme-ehr", vec!["acme-ehr"]),
+        (
+            "search=%20%20",
+            vec!["acme-ehr", "diet-planner", "quality-batch", "ward-board"],
+        ),
+        ("kind=backendService", vec!["quality-batch"]),
+        ("status=disabled", vec!["diet-planner"]),
+        (
+            "status=enabled&by=admin",
+            vec!["acme-ehr", "quality-batch", "ward-board"],
+        ),
+        ("by=self&status=enabled", vec![]),
+    ] {
+        let page = console
+            .app
+            .get(format!("/apps?{query}"))
+            .cookie(SESSION_COOKIE, &session)
+            .await;
+        page.assert_ok();
+        let shown = page.assert_inertia();
+        shown
+            .equals("apps.total", found.len())
+            .equals("apps.registered", 4);
+        for (row, client_id) in found.iter().enumerate() {
+            shown.equals(&format!("apps.rows.{row}.clientId"), *client_id);
+        }
+    }
+    let unknown = console
+        .app
+        .get("/apps?kind=invented")
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    assert!(
+        unknown.status().is_client_error(),
+        "a kind the list does not offer is refused: {}",
+        unknown.status()
+    );
+}
+
+#[tokio::test]
 async fn a_page_the_list_does_not_offer_is_refused() {
     let (console, provider) = operator_console().await;
     let (_answers, session) = signed_in(&console, &provider, "openid user/admin").await;

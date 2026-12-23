@@ -352,6 +352,17 @@ const ring = [
 /** The operator's access token the stub issues at the sign-in, and the admin API's only key. */
 const OPERATOR = 'synthetic-operator-token';
 
+/** The operators a sign-in can be of: the usual one, or one FerroSMART answers in another way. */
+const OPERATORS = {
+    usual: OPERATOR,
+    empty: 'synthetic-operator-of-an-empty-server',
+    refused: 'synthetic-operator-without-the-scope',
+    silent: 'synthetic-operator-of-a-silent-server',
+};
+
+/** The operator the next sign-in is of, which `POST /next?operator=` names. */
+let nextOperator: keyof typeof OPERATORS = 'usual';
+
 /** The nonce of the last authorization request, which the next ID Token carries. */
 let nonce = '';
 
@@ -1083,11 +1094,51 @@ function operator(
     return false;
 }
 
+/** The lists of a FerroSMART nobody has used yet. */
+const nothing: Record<string, object> = {
+    clients: { clients: [] },
+    people: { total: 0, people: [] },
+    grants: { total: 0, grants: [] },
+    'access-tokens': { total: 0, tokens: [] },
+    'refresh-tokens': { total: 0, chains: [] },
+    sessions: { total: 0, sessions: [] },
+    audit: { total: 0, events: [] },
+    upstreams: { upstreams: [] },
+};
+
+/** `value` with every number in it 0, as the counts of an unused server are. */
+function zeroed(value: unknown): unknown {
+    if (typeof value === 'number') return 0;
+    if (Array.isArray(value)) return value.map(zeroed);
+    if (value === null || typeof value !== 'object') return value;
+    return Object.fromEntries(
+        Object.entries(value).map(([key, held]) => [key, key === 'step_hours' ? held : zeroed(held)]),
+    );
+}
+
+/** Answers an admin read of an operator that is not the usual one, and says whether it did. */
+function otherOperator(
+    request: import('node:http').IncomingMessage,
+    response: import('node:http').ServerResponse,
+    url: URL,
+): boolean {
+    const [, first, second] = url.pathname.split('/');
+    if (first !== 'admin' || !second) return false;
+    const bearer = request.headers.authorization;
+    if (bearer === `Bearer ${OPERATORS.refused}`) json(response, 403, { error: 'insufficient_scope' });
+    else if (bearer === `Bearer ${OPERATORS.silent}`) response.destroy();
+    else if (bearer === `Bearer ${OPERATORS.empty}`) {
+        const usual = admin[second]?.() ?? {};
+        json(response, 200, nothing[second] ?? (second === 'overview' ? (zeroed(usual) as object) : usual));
+    } else return false;
+    return true;
+}
+
 /** The operator's tokens at the code exchange: `user/admin` and an ID Token for the last nonce. */
 function operatorTokens(response: import('node:http').ServerResponse) {
     const now = Math.floor(Date.now() / 1000);
     json(response, 200, {
-        access_token: OPERATOR,
+        access_token: OPERATORS[nextOperator],
         token_type: 'Bearer',
         expires_in: 3600,
         scope: 'openid user/admin',
@@ -1101,6 +1152,7 @@ function operatorTokens(response: import('node:http').ServerResponse) {
             name: 'Sam Example',
         }),
     });
+    nextOperator = 'usual';
 }
 
 const server = createServer((request, response) => {
@@ -1115,6 +1167,13 @@ const server = createServer((request, response) => {
         json(response, 200, decided ?? {});
         return;
     }
+    if (request.method === 'POST' && url.pathname === '/next') {
+        const asked = url.searchParams.get('operator') ?? '';
+        nextOperator = asked in OPERATORS ? (asked as keyof typeof OPERATORS) : 'usual';
+        json(response, 200, { operator: nextOperator });
+        return;
+    }
+    if (otherOperator(request, response, url)) return;
     if (operator(request, response, url)) return;
     if (request.method === 'POST' && url.pathname === '/token') {
         let text = '';
