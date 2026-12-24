@@ -12,8 +12,21 @@
 listen = "127.0.0.1:9443"
 
 [cdr]
-endpoint.url = "http://127.0.0.1:9080/ferroehr/rest/openehr/v1"
+endpoint.url = "http://localhost:9080/ferroehr/rest/openehr/v1"
 demographic = true
+
+# The bridge signs in at FerroEHR as its own FerroSMART client. The scope is
+# in the environment (scripts/inferno/lane.sh), read from FerroBRIDGE's own
+# list of what it needs.
+[cdr.endpoint.credentials.oauth]
+token_endpoint = "https://smart.localhost:8443/token"
+client_id = "inferno-bridge"
+client_auth = "private_key_jwt"
+private_key_file = "/lane/bridge-client.pem"
+kid = "bridge"
+assertion_alg = "RS384"
+resource = "http://localhost:9080/ferroehr/rest/openehr/v1"
+tls.trust_roots_without_revocation_file = "/lane/ca.crt"
 
 [facade]
 enabled = true

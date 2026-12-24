@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: BUSL-1.1
 # The Inferno SMART App Launch lane (#520, docs/architecture.md §13.13):
 # FerroSMART with Keycloak upstream, FerroBRIDGE as the FHIR server with
-# FerroEHR as its CDR and FerroPIX as its identity source (#1050), and the
+# FerroEHR as its CDR, whose sign-in admits FerroSMART's tokens (#1480), and
+# FerroPIX as its identity source (#1050), and the
 # Inferno SMART App Launch test kit on one host network, the kit's STU 2.2
 # suite run by
 # `inferno execute_script` over app/ferrosmart/inferno/smart_stu2_2.yaml.
@@ -31,6 +32,8 @@ lane="$root/app/ferrosmart/inferno"
 # shellcheck source=scripts/idp/console.sh
 source "$root/scripts/idp/console.sh"
 versions="$root/docs/VERSIONS.md"
+# FerroEHR's openEHR REST API, the audience of every token it admits.
+cdr=http://localhost:9080/ferroehr/rest/openehr/v1
 
 # The image a row of docs/VERSIONS.md pins, by its item name.
 pinned_image() {
@@ -41,6 +44,17 @@ pinned_image() {
   [[ -n "$image" ]] || image=$(sed -nE 's/^ *`([^`]+)`, index digest `(sha256:[0-9a-f]{64})`.*/\1@\2/p' <<< "$cell")
   [[ -n "$image" ]] || { echo "lane: no image pin for '$1' in docs/VERSIONS.md" >&2; exit 1; }
   printf '%s\n' "$image"
+}
+
+# Field FIELD of what FerroBRIDGE needs in FerroEHR to read parties and a
+# record: the row `summary` of FerroBRIDGE's own list, whose field 2 holds the
+# SMART on openEHR permissions and field 3 the operations FerroEHR grants.
+bridge_rights() {
+  local field=$1 rights
+  rights=$(awk -F'\t' -v field="$field" '$1 == "summary" { print $field }' \
+    "$root/docs/specs/ferrobridge-family/e2e/family/rights.tsv")
+  [[ -n "$rights" ]] || { echo "lane: FerroBRIDGE's rights.tsv holds no row 'summary'" >&2; return 1; }
+  tr ' ' '\n' <<< "$rights"
 }
 
 # The rows of a table under app/ferrosmart/inferno, without its comments.
@@ -189,6 +203,35 @@ make_keys() {
   chmod 0644 "$dir"/*.key "$dir"/*.pem
 }
 
+# The first administrator of FerroEHR: a password for this run in
+# LANE_DIR/ehr-admin and its Argon2id hash (RFC 9106) in LANE_DIR/ehr-admin.phc,
+# derived by the PostgreSQL image's OpenSSL, since the runner's is too old.
+make_ehr_admin() {
+  local password salt hash
+  password=$(openssl rand -hex 16)
+  salt=$(openssl rand -hex 8)
+  hash=$(docker run --rm "$(pinned_image 'PostgreSQL test image')" openssl kdf -keylen 32 \
+    -kdfopt "pass:$password" -kdfopt "salt:$salt" -kdfopt iter:2 -kdfopt memcost:19456 -kdfopt lanes:1 \
+    -binary ARGON2ID | openssl base64 -A | tr -d '=')
+  printf '%s' "$password" > "$LANE_DIR/ehr-admin"
+  printf '$argon2id$v=19$m=19456,t=2,p=1$%s$%s' \
+    "$(printf '%s' "$salt" | openssl base64 -A | tr -d '=')" "$hash" > "$LANE_DIR/ehr-admin.phc"
+  chmod 0644 "$LANE_DIR/ehr-admin.phc"
+}
+
+# Stores FILE of the media type TYPE at PATH of FerroEHR as its administrator
+# and prints the answer's headers; a refusal prints what FerroEHR said.
+ehr_store() {
+  local type=$1 file=$2 path=$3
+  if ! curl -sS --fail-with-body -D "$LANE_DIR/ehr-headers" -o "$LANE_DIR/ehr-answer" -X POST \
+    -u "admin:$(cat "$LANE_DIR/ehr-admin")" -H "Content-Type: $type" -H 'Prefer: return=minimal' \
+    --data-binary "@$file" "$cdr/$path"; then
+    echo "lane: FerroEHR refused ${file##*/}: $(head -c 2000 "$LANE_DIR/ehr-answer")" >&2
+    return 1
+  fi
+  cat "$LANE_DIR/ehr-headers"
+}
+
 # An access token of the lane's own client for `scope` with the audience
 # `resource`, by the client credentials grant with a private_key_jwt
 # assertion (RFC 7523 §2.2; SMART App Launch 2.2.0, Client Authentication:
@@ -205,12 +248,18 @@ lane_token() {
 
 run() {
   : "${INFERNO_KIT:?the kit checkout}" "${LANE_PG:?the PostgreSQL URL}" "${LANE_DIR:?the lane directory}"
-  local vendored="$root/docs/specs/ferrobridge-party" cdr=http://127.0.0.1:9080/ferroehr/rest/openehr/v1
-  local password person pix_password practitioner secret status session
+  local vendored="$root/docs/specs/ferrobridge-party"
+  local bridge_scope item operation password person pix_password practitioner secret status session
   local pix=https://pix.localhost:9543
   mkdir -p "$LANE_DIR/mappings"
   check
+  echo "lane: $("$root/target/debug/ferrosmart" --version)"
+  for item in 'FerroEHR resource server image' 'FerroBRIDGE FHIR server image' 'FerroPIX identity source image'; do
+    echo "lane: $(pinned_image "$item")"
+  done
   make_keys "$LANE_DIR"
+  make_ehr_admin
+  bridge_scope=$(bridge_rights 2 | sed -E 's|^([a-z]+):([cruds])$|system/\1-*.\2|' | paste -sd ' ' -)
   cp "$vendored"/app/ferrobridge-server/tests/it/fixtures_demographic/*.yml "$LANE_DIR/mappings/"
   echo '127.0.0.1 smart.localhost bridge.localhost pix.localhost' | sudo tee -a /etc/hosts > /dev/null
   # FerroBRIDGE's state store is a database of its own on the lane's
@@ -225,22 +274,21 @@ run() {
   chmod 0644 "$LANE_DIR/state-url" "$LANE_DIR/pix-db-url"
 
   # 1. FerroEHR, holding the PERSONs the facade serves as the person's
-  #    Practitioner and as the Patient the picker finds.
+  #    Practitioner and as the Patient the picker finds, stored by its first
+  #    administrator. It reads FerroSMART's keys once FerroSMART runs.
   docker run -d --name inferno-lane-ferroehr --network host \
-    -v "$lane/ferroehr.toml:/etc/ferroehr/ferroehr.toml:ro" \
+    -v "$lane/ferroehr.toml:/etc/ferroehr/ferroehr.toml:ro" -v "$LANE_DIR:/lane:ro" \
     -e FERROEHR_CONFIG=/etc/ferroehr/ferroehr.toml \
     -e "FERROEHR__DATABASE__URL=$LANE_PG/ferroehr" \
-    -e FERROEHR__USAGE_REPORT__ENABLED=false \
+    -e FERROEHR__USAGE_REPORT__ENABLED=false --add-host smart.localhost:127.0.0.1 \
     "$(pinned_image 'FerroEHR resource server image')" > /dev/null
-  wait_for FerroEHR "$cdr/definition/template/adl1.4"
-  curl -fsS -o /dev/null -X POST -H 'Content-Type: application/xml' \
-    --data-binary "@$vendored/tools/ferrobridge-testkit/fixtures/opt/person.opt" "$cdr/definition/template/adl1.4"
-  person=$(curl -fsS -D - -o /dev/null -X POST -H 'Content-Type: application/json' -H 'Prefer: return=minimal' \
-    --data-binary "@$lane/practitioner-person.json" "$cdr/demographic/person" |
+  wait_for FerroEHR http://localhost:9080/health/liveness
+  ehr_store application/xml "$vendored/tools/ferrobridge-testkit/fixtures/opt/person.opt" \
+    definition/template/adl1.4 > /dev/null
+  person=$(ehr_store application/json "$lane/practitioner-person.json" demographic/person |
     grep -i '^etag:' | grep -oE '[0-9a-f-]{36}' | head -1)
   [[ -n "$person" ]] || { echo "lane: FerroEHR stored no PERSON" >&2; return 1; }
-  curl -fsS -o /dev/null -X POST -H 'Content-Type: application/json' -H 'Prefer: return=minimal' \
-    --data-binary "@$lane/patient-person.json" "$cdr/demographic/person"
+  ehr_store application/json "$lane/patient-person.json" demographic/person > /dev/null
   practitioner="https://bridge.localhost:9443/fhir/Practitioner/$person"
 
   # 2. Keycloak, the upstream login, whose person's fhirUser names it. It
@@ -281,7 +329,8 @@ run() {
   cp "$lane/clients/inferno-ehr.json" "$LANE_DIR/clients/"
   jq --slurpfile set "$LANE_DIR/lane-client.jwks.json" '.jwks = $set[0]' \
     "$lane/clients/inferno-lane.json" > "$LANE_DIR/clients/inferno-lane.json"
-  jq --slurpfile set "$LANE_DIR/bridge-client.jwks.json" '.jwks = $set[0]' \
+  jq --slurpfile set "$LANE_DIR/bridge-client.jwks.json" --arg cdr "$cdr" --arg scope "$bridge_scope" \
+    '.jwks = $set[0] | .scope += " " + $scope | .resources += [$cdr]' \
     "$lane/clients/inferno-bridge.json" > "$LANE_DIR/clients/inferno-bridge.json"
   "${smart[@]}" client apply "$LANE_DIR"/clients/*.json > "$LANE_DIR/apply.log"
   # The secret FerroSMART issued the kit's symmetric client, given to the kit
@@ -294,6 +343,16 @@ run() {
   SSL_CERT_FILE="$LANE_DIR/trust.pem" "${smart[@]}" serve > "$LANE_DIR/ferrosmart.log" 2>&1 &
   wait_for FerroSMART https://smart.localhost:8443/.well-known/smart-configuration
   SSL_CERT_FILE="$LANE_DIR/trust.pem" console_start "$LANE_DIR" https://smart.localhost:8443
+
+  # FerroEHR reads the keys of FerroSMART now, and its operator grants the
+  # bridge's client what the bridge's own list says it needs.
+  wait_for 'FerroEHR, with the keys of FerroSMART,' http://localhost:9080/health/readiness
+  while IFS= read -r operation; do
+    docker exec inferno-lane-ferroehr /usr/local/bin/ferroehr party-binding grant \
+      --issuer https://smart.localhost:8443 --client-id inferno-bridge --operation "$operation" < /dev/null
+  done < <(bridge_rights 3)
+  status=$(curl -sS -o /dev/null -w '%{http_code}' "$cdr/definition/template/adl1.4")
+  [[ "$status" = 401 ]] || { echo "lane: FerroEHR answered $status to a caller with no token, not 401" >&2; return 1; }
 
   # 4. FerroPIX, the PIXm Manager FerroBRIDGE asks for the patient's
   #    pseudonym (IHE PIXm 3.1.0 ITI-83), trusting FerroSMART's tokens. The
@@ -325,6 +384,7 @@ run() {
     -e FERROBRIDGE__SERVER__TLS__KEY_FILE=/lane/bridge.key \
     -e FERROBRIDGE__AUTH__TLS__TRUST_ROOTS_WITHOUT_REVOCATION_FILE=/lane/ca.crt \
     -e FERROBRIDGE__MAPPINGS__DIRECTORY=/lane/mappings \
+    -e "FERROBRIDGE__CDR__ENDPOINT__CREDENTIALS__OAUTH__SCOPE=$bridge_scope" \
     -e 'FERROBRIDGE__FACADE__CORS__ALLOWED_ORIGINS=["http://localhost:4567"]' \
     --add-host smart.localhost:127.0.0.1 --add-host bridge.localhost:127.0.0.1 \
     --add-host pix.localhost:127.0.0.1 \
