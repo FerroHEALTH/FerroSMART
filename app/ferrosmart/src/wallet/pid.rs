@@ -362,7 +362,7 @@ impl PidIdentifier {
     /// names it by (FHIR R4 search, token parameters).
     #[must_use]
     pub fn token(&self) -> String {
-        format!("{}|{}", self.system, self.value)
+        search_token(&self.system, &self.value)
     }
 
     /// Returns it as a FHIR R4 `Identifier`: its type, system and value, and
@@ -376,6 +376,22 @@ impl PidIdentifier {
             "assigner": {"identifier": {"system": COUNTRIES, "value": self.country}},
         })
     }
+}
+
+/// Returns the token `[system]|[code]` a search names the identifier `value`
+/// of `system` by, the characters a parameter reads as its own escaped, so
+/// one value is never read as several.
+#[must_use]
+pub fn search_token(system: &str, value: &str) -> String {
+    let mut token = format!("{system}|");
+    for character in value.chars() {
+        // NOTE: FHIR R4 search, Escaping Search Parameters.
+        if matches!(character, '\\' | '$' | ',' | '|') {
+            token.push('\\');
+        }
+        token.push(character);
+    }
+    token
 }
 
 /// Why no identifier is drawn from a PID.
@@ -478,6 +494,16 @@ mod tests {
             "personal_administrative_number": "999990019",
             "issuing_country": "NL",
         }))
+    }
+
+    // NOTE: FHIR R4 search, Escaping Search Parameters: a comma would make two values of one.
+    #[test]
+    fn a_search_token_is_one_value() {
+        assert_eq!("urn:example:s|42", search_token("urn:example:s", "42"));
+        assert_eq!(
+            r"urn:example:s|4\,2\|3\$1\\",
+            search_token("urn:example:s", r"4,2|3$1\")
+        );
     }
 
     #[test]

@@ -3692,7 +3692,7 @@ private_key_file = "/run/secrets/upstream-assertion.pem"
 # doctype = "eu.europa.ec.eudi.pid.1"       # the mdoc's document type and namespace
 # mdoc_claims = ["family_name", "given_name", "birth_date", "personal_administrative_number", "issuing_country"]
 # identifier_claim = "personal_administrative_number"       # the claim the fhirUser lookup reads
-# identifier_systems = { NL = "http://fhir.nl/fhir/NamingSystem/bsn" }  # each issuing country's identifier system, for a patient_index
+# identifier_systems = { XX = "https://id.example.org/national-number" }  # each issuing country's identifier system; another country is refused
 # identifier_type = "NI"                       # its HL7 v2 table 0203 type
 # digital_credentials_api = true            # the page offers the W3C Digital Credentials API beside the link
 # [ferrosmart.upstream.openid4vp.pid_providers_list]   # the Commission's list of PID providers (13.32)
@@ -5734,8 +5734,15 @@ launch with `access_denied`, a failed request with `server_error` (`rfc6749
 is asked, and the refusal is a failed `110122` Login record. Each request
 writes its access record, and an audit line `patient_index.lookup` names
 the outcome, never a value. At a base with no `patient_index` the
-`fhirUser` lookup of `[[ferrosmart.resource.fhir_user_lookup]]` reads the
-identifier claim with the jurisdiction's identifier system (13.6 item 9).
+`fhirUser` lookups of `[[ferrosmart.resource.fhir_user_lookup]]` that read
+the identifier claim search the same identifier (13.6 item 9), so only a
+lookup in the system of the PID's issuing country searches. A country with
+no system, or whose system no such lookup has, refuses the launch with
+`access_denied` and no search: the number names a person only together with
+the country (Implementing Regulation (EU) 2024/2977 Annex, as amended by
+2026/1731, §4.2 Table 8). A lookup by the identifier claim in a system the
+entry names for no country is refused at load, and a lookup by another
+claim is not made for a wallet login. The refusals are our own design.
 
 **The configuration.** `access_certificate_file` (the access certificate
 and its path), `access_key_file` (its PKCS#8 P-256 key), and

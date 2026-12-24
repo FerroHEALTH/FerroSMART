@@ -133,7 +133,7 @@ of the tokens issued for it. At least one is required, and no base twice.
 | `fhir_base` | openEHR only: the base of the same platform's FHIR server, one of the FHIR bases configured here. The patient picker then searches that server for the patient and looks their EHR up, so the app gets both `patient` and `ehrId`. Needs `subject_namespace` and `subject_system` |
 | `subject_system` | With `fhir_base`: the `system` of the `Patient.identifier` whose value is the subject id of the patient's EHR in `subject_namespace` |
 | `fhir_user_lookup` | FHIR only, a list of tables: how to find a person's `fhirUser` when the identity provider sends none (below) |
-| `patient_index` | FHIR only, a table: the patient index a wallet login's administrative number is resolved at, with its FHIR `base`, its `transaction` (`pixm`, the default, for ITI-83, or `pdqm` for ITI-78) and the `system` of this server's own patients in it. FerroSMART asks the index as itself with `system/Patient.rs`, then searches this server for the person's identifier in that system. One patient is the `fhirUser`; none or several refuse the launch. Unset, a wallet login takes `fhir_user_lookup` |
+| `patient_index` | FHIR only, a table: the patient index a wallet login's administrative number is resolved at, with its FHIR `base`, its `transaction` (`pixm`, the default, for ITI-83, or `pdqm` for ITI-78) and the `system` of this server's own patients in it. FerroSMART asks the index as itself with `system/Patient.rs`, then searches this server for the person's identifier in that system. One patient is the `fhirUser`; none or several refuse the launch. Unset, a wallet login takes the `fhir_user_lookup` in its issuing country's system |
 | `purpose` | openEHR only, a list of tables: the purposes of use the server accepts, one of which a professional chooses on the patient picker (below). Empty, a lookup declares none |
 | `purpose_header` | openEHR only, with `purpose`: the header a picker lookup declares the purpose in. Default `x-purpose-of-use`, FerroEHR's default `[audit] purpose_header` |
 | `assigned` | FHIR only: the search the patient picker lists a professional's assigned patients by, `care_team` (their active care teams) or `encounter` (their encounters in progress), each by the FHIR R4 `participant` search parameter and the person's `fhirUser`, for a `fhirUser` that names a `Practitioner` or `PractitionerRole`. Unset, the picker lists none |
@@ -148,7 +148,10 @@ value, and the identifier's `system`. FerroSMART searches
 match across the tables is the person's `fhirUser`; none, several or a
 refused search leave it out, and the consent page tells the person their
 account is linked to no single record. A lookup on the FHIR base paired
-with an openEHR base also serves requests to that openEHR base.
+with an openEHR base also serves requests to that openEHR base. A login
+with the EUDI Wallet is looked up by the PID's number alone, in the system
+its issuing country has in `identifier_systems`
+([log in with the EUDI Wallet](../install/wallet.md)).
 
 ```toml
 [[ferrosmart.resource]]

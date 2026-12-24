@@ -42,6 +42,7 @@
 
 pub mod assertion_issuer;
 pub mod error;
+pub mod lookup;
 pub mod onward;
 pub mod settings;
 
@@ -348,9 +349,12 @@ pub struct PurposeSection {
 pub struct FhirUserLookupSection {
     /// The resource type searched.
     pub resource_type: LookupType,
-    /// The upstream ID Token claim whose text is the identifier's value.
+    /// The upstream ID Token claim whose text is the identifier's value. A
+    /// wallet login is looked up by its `identifier_claim` alone.
     pub claim: String,
-    /// The identifier's `system`, an absolute URI.
+    /// The identifier's `system`, an absolute URI. A wallet's number is
+    /// searched here only when its `identifier_systems` names this system
+    /// for the PID's issuing country.
     pub system: String,
 }
 

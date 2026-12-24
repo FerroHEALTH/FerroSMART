@@ -50,6 +50,7 @@ access_certificate_file = "/run/secrets/wrp-access.pem"
 access_key_file = "/run/secrets/wrp-access-key.pem"
 registration_certificate_file = "/run/secrets/wrp-registration.jwt"
 issuer_anchor_files = ["/run/secrets/pid-providers.pem"]
+identifier_systems = { XX = "https://id.example.org/national-number" }
 
 [[ferrosmart.resource]]
 base = "https://ehr.example.org/fhir"
@@ -57,17 +58,26 @@ base = "https://ehr.example.org/fhir"
 [[ferrosmart.resource.fhir_user_lookup]]
 resource_type = "Patient"
 claim = "personal_administrative_number"
-system = "http://fhir.nl/fhir/NamingSystem/bsn"
+system = "https://id.example.org/national-number"
 ```
 
 The PID's administrative number names the person, and the `fhirUser`
 lookup finds their record by it. A PID without one is refused, since
 FerroSMART does not match people by name and birth date.
 
+Two countries may give two people the same number, so a number counts only
+together with the country that issued it. `identifier_systems` names the
+identifier system of each country you accept, by its ISO 3166-1 alpha-2
+code, here `XX`. The number is searched in that system alone, by the
+lookups whose `system` it is. A person whose PID comes from a country you
+did not name, or whose system no lookup searches, is refused with
+`access_denied`, and no record is searched. FerroSMART does not start when
+a lookup by the PID's number has a `system` you named for no country.
+
 With a patient index such as FerroPIX, the index resolves the person
-instead. `identifier_systems` names the identifier system of each issuing
-country's administrative numbers, and the FHIR server's `patient_index`
-names the index and the system of the server's own patients there.
+instead, in the same `identifier_systems`. The FHIR server's
+`patient_index` names the index and the system of the server's own
+patients there.
 FerroSMART asks the index by PIXm ITI-83 (or PDQm ITI-78 with
 `transaction = "pdqm"`) for the person's identifier in that system, as
 itself with the scope `system/Patient.rs`, and then searches the FHIR
@@ -78,14 +88,14 @@ the launch, and the app gets `access_denied`.
 ```toml
 [ferrosmart.upstream.openid4vp]
 # ...
-identifier_systems = { NL = "http://fhir.nl/fhir/NamingSystem/bsn" }
+identifier_systems = { XX = "https://id.example.org/national-number" }
 
 [[ferrosmart.resource]]
 base = "https://ehr.example.org/fhir"
 
 [ferrosmart.resource.patient_index]
 base = "https://pix.example.org/fhir"
-system = "urn:oid:2.16.840.1.113883.2.4.6.3.1"
+system = "https://id.example.org/our-patients"
 ```
 
 FerroSMART

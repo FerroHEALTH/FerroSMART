@@ -12,9 +12,6 @@ use super::*;
 /// The system of the FHIR server's own patients in the index.
 const HOSPITAL: &str = "urn:example:hospital";
 
-/// The wallet table naming the system of Dutch administrative numbers.
-const SYSTEMS: &str = "identifier_systems = { NL = \"http://fhir.nl/fhir/NamingSystem/bsn\" }\n";
-
 impl Wallet {
     /// Starts FerroSMART with the FHIR server's patient index on its own
     /// mock, asked by `transaction`, the wallet table ending with
@@ -34,7 +31,7 @@ impl Wallet {
         let mut wallet = Self::start_at(
             |pki, dir| {
                 format!(
-                    "issuer_anchor_files = [{}]\n{SYSTEMS}{wallet_extra}",
+                    "issuer_anchor_files = [{}]\n{wallet_extra}",
                     written(dir, "pid-root.pem", &pki.pid_root.pem)
                 )
             },
@@ -307,13 +304,7 @@ async fn an_index_that_fails_refuses_the_launch_as_the_server_error() {
 async fn a_country_with_no_identifier_system_refuses_the_launch() {
     let wallet = Box::pin(Wallet::start_indexed("pixm", "")).await;
     let begun = wallet.begin().await;
-    let mut credential = Credential::pid();
-    for (name, value) in &mut credential.claims {
-        if name == "issuing_country" {
-            *value = json!("BE");
-        }
-    }
-    let presentation = wallet.presentation(&credential, &begun);
+    let presentation = wallet.presentation(&Credential::pid_of("BE"), &begun);
     let back = wallet
         .log_in_with(&begun, wallet.answer(&begun, &presentation).await)
         .await;

@@ -313,7 +313,13 @@ impl Config {
             pairings: pairings(&section.resource)?,
             onward_resources: crate::config::onward::onward_resources(&section.resource)?,
             purposes: purposes(&section.resource)?,
-            fhir_user_lookups: fhir_user_lookups(&section.resource)?,
+            fhir_user_lookups: crate::config::lookup::fhir_user_lookups(
+                &section.resource,
+                section
+                    .upstream
+                    .iter()
+                    .filter_map(|entry| entry.openid4vp.as_ref()),
+            )?,
             patient_indexes: patient_indexes(&section.resource)?,
             assigned: assigned(&section.resource)?,
             recent_retention: section.picker.recent_retention.get(),
@@ -781,39 +787,6 @@ fn subject_namespaces(
         namespaces.insert(section.base.clone(), namespace.clone());
     }
     Ok(namespaces)
-}
-
-/// Returns the `fhirUser` lookups of each FHIR base in `sections` that names
-/// any, each with a claim and an absolute URI as its system.
-fn fhir_user_lookups(
-    sections: &[crate::config::ResourceSection],
-) -> Result<BTreeMap<String, Vec<crate::config::FhirUserLookupSection>>, Error> {
-    let mut lookups = BTreeMap::new();
-    for section in sections
-        .iter()
-        .filter(|section| !section.fhir_user_lookup.is_empty())
-    {
-        if section.kind != crate::config::ResourceKind::Fhir {
-            return Err(Error::Resource {
-                rule: "a `fhir_user_lookup` is for a FHIR base",
-            });
-        }
-        for lookup in &section.fhir_user_lookup {
-            if lookup.claim.trim().is_empty() {
-                return Err(Error::Resource {
-                    rule: "a `fhir_user_lookup` names its `claim`",
-                });
-            }
-            // NOTE: FHIR R4 Identifier.system is a uri, "an absolute URI".
-            if Url::parse(&lookup.system).is_err() {
-                return Err(Error::Resource {
-                    rule: "a `fhir_user_lookup` `system` is an absolute URI",
-                });
-            }
-        }
-        lookups.insert(section.base.clone(), section.fhir_user_lookup.clone());
-    }
-    Ok(lookups)
 }
 
 /// Returns the patient index of each FHIR base in `sections` that names
