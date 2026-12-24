@@ -61,7 +61,8 @@ pub(super) async fn records(
     base: &str,
     id: &str,
 ) -> Result<Vec<Own>, PickerError> {
-    let named = fetch_patient(state, pending, from, base, id).await?;
+    let person = Person::of(pending).ok_or(PickerError::Unreadable)?;
+    let named = read(state, &person, from, base, id).await?;
     let mut seen = BTreeSet::from([id.to_owned()]);
     let mut next = merged(&named);
     let mut records = Vec::new();
@@ -72,7 +73,7 @@ pub(super) async fn records(
         if seen.len() > MERGES || !seen.insert(at.clone()) {
             break;
         }
-        let patient = match read(state, pending, from, base, &at).await {
+        let patient = match read(state, &person, from, base, &at).await {
             Err(PickerError::Refused(_)) => break,
             read => read?,
         };
@@ -140,19 +141,24 @@ pub(super) fn renamed(fhir_user: &str, id: &str) -> String {
     format!("{base}/{id}")
 }
 
-/// Reads the `Patient` `id` at `base` for the person of `pending`, as
-/// FerroSMART's own Backend Services client reads their record.
-async fn read(
+/// Reads the `Patient` `id` at the FHIR server `base` for `person`, as
+/// FerroSMART's own Backend Services client.
+///
+/// # Errors
+/// Returns the [`PickerError`] of the read, and [`PickerError::Unreadable`] for
+/// an answer that is not that `Patient`.
+pub(super) async fn read(
     state: &AppState,
-    pending: &Pending,
+    person: &Person<'_>,
     from: IpAddr,
     base: &str,
     id: &str,
 ) -> Result<Value, PickerError> {
     let url = patient_url(base, Some(id)).map_err(PickerError::Url)?;
-    let person = Person::of(pending).ok_or(PickerError::Unreadable)?;
+    // NOTE: SMART App Launch 2.2.0, Backend Services, no user authorization
+    // exists yet for the person's own record, so FerroSMART reads it itself.
     let ask = fhir_ask(&url, base, Action::Read, crate::backend::SCOPE);
-    let patient = send::as_backend(state, &person, from, &ask).await?;
+    let patient = send::as_backend(state, person, from, &ask).await?;
     if patient.get("id").and_then(Value::as_str) == Some(id) {
         Ok(patient)
     } else {

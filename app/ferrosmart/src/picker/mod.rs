@@ -485,24 +485,18 @@ pub(crate) async fn fetch_patient(
     base: &str,
     id: &str,
 ) -> Result<Value, PickerError> {
-    let url = patient_url(base, Some(id)).map_err(PickerError::Url)?;
     let person = send::Person::of(pending).ok_or(PickerError::Unreadable)?;
-    let own = own_patient(state, &pending.audience, pending.fhir_user.as_deref()) == Some(id);
-    let read = if own {
-        // NOTE: SMART App Launch 2.2.0, Backend Services, no user authorization
-        // exists yet for the person's own record, so FerroSMART reads it itself.
-        let ask = fhir_ask(&url, base, Action::Read, crate::backend::SCOPE);
-        send::as_backend(state, &person, from, &ask).await
-    } else {
-        // NOTE: SMART App Launch 2.2.0, Scopes and Launch Context, `patient` is the
-        // id of a patient the person may see, so the choice is read again as them.
-        let ask = fhir_ask(&url, base, Action::Read, PICKER_SCOPE);
-        send::as_the(state, &person, from, &ask).await
-    };
-    match read? {
+    if own_patient(state, &pending.audience, pending.fhir_user.as_deref()) == Some(id) {
+        return own::read(state, &person, from, base, id).await;
+    }
+    // NOTE: SMART App Launch 2.2.0, Scopes and Launch Context, `patient` is the
+    // id of a patient the person may see, so the choice is read again as them.
+    let url = patient_url(base, Some(id)).map_err(PickerError::Url)?;
+    let ask = fhir_ask(&url, base, Action::Read, PICKER_SCOPE);
+    match send::as_the(state, &person, from, &ask).await? {
         // NOTE: FHIR R4 link-type, `replaced-by`: the record "must no longer be used", so it
         // is no choice of the person's, however the list they chose from was drawn.
-        resource if !own && record::merged(&resource).is_some() => Err(PickerError::Merged),
+        resource if record::merged(&resource).is_some() => Err(PickerError::Merged),
         resource if resource.get("id").and_then(Value::as_str) == Some(id) => Ok(resource),
         _ => Err(PickerError::Unreadable),
     }
