@@ -26,7 +26,7 @@
 # which distroless leaves out. docs/VERSIONS.md pins it, scripts/checks/versions.sh
 # holds this file to that row, and Dependabot moves the digest.
 # https://images.chainguard.dev/directory/image/node/overview
-FROM cgr.dev/chainguard/node:latest@sha256:cea8f53ea13b69521f845cf988e06b21c7b29ec7873e4d130706b6541c18b094
+FROM cgr.dev/chainguard/node:latest@sha256:002595199e4edacc1e5d4a8d5cdd926308e54194714b2675bd5ca542de6441fe
 
 # The platform of the manifest being built, set by buildx per platform.
 # https://docs.docker.com/reference/dockerfile/#automatic-platform-args-in-the-global-scope
