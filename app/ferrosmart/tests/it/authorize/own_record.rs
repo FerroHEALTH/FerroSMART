@@ -175,6 +175,10 @@ async fn at_a_paired_base_the_record_in_use_comes_with_its_ehr() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_record_that_cannot_be_read_again_leaves_the_consent_open() {
     let fhir = fhir().await;
     let base = format!("{}/fhir", fhir.uri());
