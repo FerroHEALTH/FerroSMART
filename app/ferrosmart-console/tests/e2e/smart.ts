@@ -17,12 +17,48 @@ import { serves } from '../served/served.ts';
 /** Where FerroSMART listens; the console's `[ferrosmart]` names the same address. */
 const BASE = 'http://127.0.0.1:18080';
 
-/** The invented patients the picker's stub answers, by name, birth date and sex. */
+/** A record in use, as FerroSMART says it (FHIR R4 `Patient.active`, `Patient.link`). */
+const inUse = { active: true, merged: false, merged_into: null };
+
+const jordan = {
+    id: 'pat-1',
+    name: 'Jordan Sample',
+    birth_date: '1958-03-12',
+    gender: 'female',
+    identifier: 'MRN-400-118',
+    ...inUse,
+};
+
+/** The invented patients the picker's stub answers: two in use, one inactive and one merged into the first. */
 const patients = [
-    { id: 'pat-1', name: 'Jordan Sample', birth_date: '1958-03-12', gender: 'female', identifier: 'MRN-400-118' },
-    { id: 'pat-2', name: 'Robin Sample', birth_date: '1984-07-02', gender: 'male', identifier: 'MRN-400-562' },
-    { id: 'pat-3', name: 'Alex Sampleton', birth_date: '2011-01-30', gender: 'female', identifier: 'MRN-401-007' },
-    { id: 'pat-4', name: 'Kim Sample-Test', birth_date: '1947-09-09', gender: 'male', identifier: 'MRN-399-871' },
+    jordan,
+    {
+        id: 'pat-2',
+        name: 'Robin Sample',
+        birth_date: '1984-07-02',
+        gender: 'male',
+        identifier: 'MRN-400-562',
+        ...inUse,
+    },
+    {
+        id: 'pat-3',
+        name: 'Alex Sampleton',
+        birth_date: '2011-01-30',
+        gender: 'female',
+        identifier: 'MRN-401-007',
+        ...inUse,
+        active: false,
+    },
+    {
+        id: 'pat-4',
+        name: 'Jordan Sample-Test',
+        birth_date: '1958-03-12',
+        gender: 'female',
+        identifier: 'MRN-399-871',
+        active: true,
+        merged: true,
+        merged_into: jordan,
+    },
 ];
 
 /** The encounters of every invented patient. */
@@ -41,6 +77,7 @@ const many = Array.from({ length: 20 }, (_, index) => ({
     birth_date: `19${40 + index}-05-${10 + index}`,
     gender: index % 2 === 0 ? 'female' : 'male',
     identifier: `MRN-500-${100 + index}`,
+    ...inUse,
 }));
 
 const app = {

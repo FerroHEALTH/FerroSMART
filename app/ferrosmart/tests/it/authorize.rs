@@ -2731,6 +2731,7 @@ mod paired_picker;
 mod par;
 mod picker_more;
 mod picker_purpose;
+mod picker_records;
 mod picker_shortcuts;
 mod preset;
 mod providers;

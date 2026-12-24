@@ -30,6 +30,7 @@ use serde_json::{Value, json};
 use super::openehr::{self, FoundEhr};
 use super::paired::{self, Unread};
 use super::purpose::{self, Undecided};
+use super::record::Merged;
 use super::{
     Found, Listed, PickerError, encounter, is_fhir_id, openehr_namespace, shortcuts, waits,
 };
@@ -204,19 +205,29 @@ async fn offered(state: &AppState, pending: &Pending, from: IpAddr) -> Result<Va
     }))
 }
 
-/// Returns the display fields of a patient found at a FHIR server.
+/// Returns the display fields of a patient found at a FHIR server, with
+/// whether the record is in use and, for a merged one, the record to use in
+/// its place, null when the person may not read that one.
 fn patient(found: &Found) -> Value {
+    let into = match &found.merged {
+        Some(Merged::Into(into)) => patient(into),
+        Some(Merged::Named(_) | Merged::Unknown) | None => Value::Null,
+    };
     json!({
         "id": found.id,
         "name": found.name,
         "birth_date": found.birth_date,
         "gender": found.gender,
         "identifier": found.identifier,
+        "active": found.active,
+        "merged": found.merged.is_some(),
+        "merged_into": into,
     })
 }
 
 /// Returns the display fields of an EHR found by its subject id; the
-/// subject id is the patient's `id` the UI chooses.
+/// subject id is the patient's `id` the UI chooses. An openEHR `EHR` says
+/// nothing of a patient who is inactive or merged, so neither does this.
 fn ehr(found: &FoundEhr) -> Value {
     json!({
         "id": found.subject_id,
@@ -224,6 +235,9 @@ fn ehr(found: &FoundEhr) -> Value {
         "birth_date": null,
         "gender": null,
         "identifier": found.subject_id,
+        "active": null,
+        "merged": null,
+        "merged_into": null,
         "time_created": found.time_created,
     })
 }
@@ -445,6 +459,7 @@ async fn patient_context(
             Ok(Some(context)) => context,
             Ok(None) => return Err(no_ehr),
             Err(Unread::Patient(PickerError::Refused(_))) => return Err(unreadable()),
+            Err(Unread::Patient(PickerError::Merged)) => return Err(merged_away()),
             Err(Unread::Patient(error) | Unread::Ehr(error)) => return Err(error.into()),
         };
         return Ok((kept, context));
@@ -470,6 +485,7 @@ async fn patient_context(
     match super::fetch_patient(state, &kept, from, &kept.audience, id).await {
         Ok(_) => {}
         Err(PickerError::Refused(_)) => return Err(unreadable()),
+        Err(PickerError::Merged) => return Err(merged_away()),
         Err(error) => return Err(error.into()),
     }
     let context = Context {
@@ -482,6 +498,11 @@ async fn patient_context(
 /// The refusal of a patient the person cannot read.
 const fn unreadable() -> ChoiceError {
     ChoiceError::Denied("the person cannot read the patient")
+}
+
+/// The refusal of a patient's record that must no longer be used.
+const fn merged_away() -> ChoiceError {
+    ChoiceError::Denied("the patient's record was merged into another")
 }
 
 /// Returns `context` with the encounter `id` when it names one, read again

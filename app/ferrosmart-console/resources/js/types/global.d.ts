@@ -71,6 +71,11 @@ export type PatientShown = {
     sex: string | null;
     identifier: SealedIdentifier | null;
     created: string | null;
+    inactive: boolean;
+    /** Whether the record was merged into another, so it is no choice. */
+    merged: boolean;
+    /** The record to choose in place of a merged one; null when the person may not see it. */
+    mergedInto: PatientShown | null;
 };
 
 /** An encounter as the launch picker names it (`views::picker::EncounterShown`). */

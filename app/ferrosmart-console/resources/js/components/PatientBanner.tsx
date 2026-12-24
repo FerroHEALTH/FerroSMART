@@ -3,7 +3,7 @@
 
 import { Button, Item, ItemActions, ItemContent, PersonSummary } from '@ferrohealth/ui';
 
-import { usePatientWords } from '@/components/PatientChoices';
+import { RecordState, usePatientWords } from '@/components/PatientChoices';
 import { useConsoleMessages } from '@/lang';
 import type { PatientShown } from '@/types/global';
 
@@ -23,6 +23,7 @@ export function PatientBanner({
                     birthDate={shown.birthDate}
                     sex={purpose ? `${shown.sex} · ${purpose}` : shown.sex}
                 />
+                <RecordState patient={patient} />
             </ItemContent>
             <ItemActions>
                 <Button type="button" variant="link" size="sm" onClick={onChange}>

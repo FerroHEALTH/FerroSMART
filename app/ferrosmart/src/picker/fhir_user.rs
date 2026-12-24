@@ -104,7 +104,9 @@ pub(crate) async fn resolve(
         };
         match as_person(state, pending, from, &ask).await {
             Ok(bundle) => found.extend(
+                // NOTE: FHIR R4 link-type, `replaced-by`: a merged record "must no longer be used".
                 entries(&bundle, kind)
+                    .filter(|resource| super::record::merged(resource).is_none())
                     .filter_map(|resource| resource.get("id").and_then(Value::as_str))
                     .filter(|id| is_fhir_id(id))
                     .map(|id| format!("{kind}/{id}")),

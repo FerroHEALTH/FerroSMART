@@ -142,7 +142,7 @@ test('the decision after a chosen patient says that an app registered itself', a
     await page.getByRole('combobox', { name: 'Purpose of use' }).click();
     await page.getByRole('option', { name: 'Treatment', exact: true }).click();
     await page.getByRole('tab', { name: 'Chosen lately' }).click();
-    await page.getByRole('radio', { name: /Jordan Sample/ }).check();
+    await page.getByRole('radio', { name: /^Jordan Sample(?!-)/ }).check();
     await page.getByRole('button', { name: 'Continue with Jordan Sample' }).click();
     await page.getByRole('button', { name: 'Continue without an encounter' }).click();
     await expect(page.locator('[data-slot="notice-band"]')).toContainText('No administrator has checked them.');
@@ -220,9 +220,23 @@ test('the launch picker asks the purpose before a search', async ({ page }) => {
     await page.getByLabel('Name').fill('Sample');
     await page.getByRole('button', { name: 'Search', exact: true }).click();
     await expect(page.getByText('4 patients found')).toBeVisible();
-    await page.getByRole('radio', { name: /Jordan Sample/ }).check();
+    await page.getByRole('radio', { name: /^Jordan Sample(?!-)/ }).check();
     await expect(page.getByText('MRN-400-118')).toHaveCount(0);
     await capture(page, 'picker');
+});
+
+test('a merged record is no choice, and offers the one in use', async ({ page }) => {
+    await page.goto(challenge('picker'));
+    await page.getByRole('combobox', { name: 'Purpose of use' }).click();
+    await page.getByRole('option', { name: 'Treatment', exact: true }).click();
+    await page.getByLabel('Name').fill('Sample');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(page.getByRole('radio', { name: /Alex Sampleton.*Inactive/ })).toBeEnabled();
+    await expect(page.getByRole('radio', { name: /Jordan Sample-Test/ })).toHaveCount(0);
+    await expect(page.getByText('Merged', { exact: true })).toBeVisible();
+    await expect(page.getByText(/This record is now part of Jordan Sample, born/)).toBeVisible();
+    await page.getByRole('button', { name: 'Use the record of Jordan Sample' }).click();
+    await expect(page.getByRole('button', { name: 'Continue with Jordan Sample' })).toBeEnabled();
 });
 
 test('a search with more patients than it shows says so, and a failed one shows none', async ({ page }) => {
@@ -244,7 +258,7 @@ test('a search with more patients than it shows says so, and a failed one shows 
 test('the launch picker lists the patients chosen lately', async ({ page }) => {
     await page.goto(challenge('picker'));
     await page.getByRole('tab', { name: 'Chosen lately' }).click();
-    await page.getByRole('radio', { name: /Jordan Sample/ }).check();
+    await page.getByRole('radio', { name: /^Jordan Sample(?!-)/ }).check();
     await capture(page, 'picker-recent');
 });
 
@@ -268,7 +282,7 @@ test('the picker walks the patient, the encounter and the decision, and Allow go
     await page.getByRole('combobox', { name: 'Purpose of use' }).click();
     await page.getByRole('option', { name: 'Treatment', exact: true }).click();
     await page.getByRole('tab', { name: 'Chosen lately' }).click();
-    await page.getByRole('radio', { name: /Jordan Sample/ }).check();
+    await page.getByRole('radio', { name: /^Jordan Sample(?!-)/ }).check();
     await page.getByRole('button', { name: 'Continue with Jordan Sample' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Choose an encounter' })).toBeVisible();
     await page.getByRole('radio', { name: /Inpatient stay/ }).check();
