@@ -2,8 +2,6 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
-    Alert,
-    AlertDescription,
     Button,
     Checkbox,
     Collapsible,
@@ -226,9 +224,7 @@ function Decision({
             )}
             {banner}
             {consent.ownRecordMerged ? (
-                <Alert role="status">
-                    <AlertDescription>{t.ownRecordMerged(app.name)}</AlertDescription>
-                </Alert>
+                <NoticeBand lead={t.ownRecordMerged(app.name)}>{t.ownRecordMergedLine}</NoticeBand>
             ) : null}
             {consent.fhirUserUnknown ? (
                 <p className="text-sm text-muted-foreground">{t.fhirUserUnknown(app.name)}</p>

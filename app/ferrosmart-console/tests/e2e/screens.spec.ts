@@ -139,8 +139,9 @@ test('the consent page says above the scopes that an app registered itself', asy
 
 test('the consent page says above the scopes that the record was merged into another', async ({ page }) => {
     await page.goto(challenge('mergedrecord'));
-    const notice = page.getByRole('status').filter({ hasText: 'merged into another one' });
-    await expect(notice).toContainText('Ward Board gets the old record, and it may not be complete.');
+    const notice = page.locator('[data-slot="notice-band"]');
+    await expect(notice).toContainText('Ward Board gets an old record of yours, and it may not be complete.');
+    await expect(notice).toContainText('merged into another one');
     const [note, scopes] = [await notice.boundingBox(), await page.getByRole('checkbox').first().boundingBox()];
     expect((note?.y ?? 0) + (note?.height ?? 0)).toBeLessThanOrEqual(scopes?.y ?? 0);
     await captureState(page, 'consent-merged-record');

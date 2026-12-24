@@ -54,8 +54,9 @@ export const en = {
         registeredItselfLine: 'Its name, logo and links are its own. No administrator has checked them.',
         fhirUserUnknown: (app: string) =>
             `${app} asks who you are as a FHIR resource, and your account is linked to no single record here, so it is not told. Ask the administrator of your account to link it.`,
-        ownRecordMerged: (app: string) =>
-            `Your record was merged into another one, which could not be opened for you. ${app} gets the old record, and it may not be complete. Ask the administrator of your account to correct it.`,
+        ownRecordMerged: (app: string) => `${app} gets an old record of yours, and it may not be complete.`,
+        ownRecordMergedLine:
+            'Your record was merged into another one, which could not be opened for you. Ask the administrator of your account to correct it.',
         access: 'Access to your data',
         untick: 'Untick what you do not want to give.',
         operations: (operations: string[]) => operations.join(', '),
