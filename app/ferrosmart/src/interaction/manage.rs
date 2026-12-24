@@ -138,7 +138,7 @@ pub(super) async fn document(on: &OnManage) -> Result<Response, InteractionError
                 "client_id": app.client_id,
                 "client_name": app.name,
                 "servers": servers,
-                "remembered": app.remembered,
+                "remembered": app.consented,
                 "access": app.access.map(crate::store::grant::Access::as_str),
                 "organisation": app.organisation,
                 "first_party": app.first_party,
