@@ -5927,7 +5927,9 @@ sequenceDiagram
   and remembered consent united by resource server, a scope another one
   covers left out, each in the plain words of the visit's `ui_locales` as
   the consent challenge words them, the access, and whether the app holds
-  it on its registration) and how many recent patients they keep. It lives until its visit lapses (600 s)
+  it on its registration or on a remembered consent), how many recent
+  patients they keep and `access_token_lifetime`, within which the access a
+  disconnected app already holds ends (`rfc9068 §4`). It lives until its visit lapses (600 s)
   or `POST .../done` ends it.
   `POST .../disconnect` with `client_id` and `POST .../forget` each commit
   with its record (`consent-withdrawn`, `recent-patients-forgotten`) and answer the challenge as it then stands;

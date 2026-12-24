@@ -141,8 +141,32 @@ fn lookup(language: &LanguageIdentifier, id: &str, args: &[(&'static str, &str)]
     CATALOG.lookup_with_args(language, id, &args)
 }
 
-/// Returns the words of the FHIR resource type `resource` in `language`.
+/// The openEHR resources a scope names by a pattern (SMART on openEHR,
+/// Scopes, Resource Scopes): the prefix, the id of the words for one
+/// pattern, and the id of the words for all of them.
+const OPENEHR: [(&str, &str, &str); 3] = [
+    (
+        "composition-",
+        "openehr-composition",
+        "openehr-compositions",
+    ),
+    ("template-", "openehr-template", "openehr-templates"),
+    ("aql-", "openehr-query", "openehr-queries"),
+];
+
+/// Returns the words of the resource `resource` in `language`: a FHIR
+/// resource type, `*` for every type, or an openEHR resource.
 fn resource_in(language: &LanguageIdentifier, resource: &str) -> String {
+    if resource == "*" {
+        return CATALOG.lookup(language, "every-resource");
+    }
+    for (prefix, one, all) in OPENEHR {
+        match resource.strip_prefix(prefix) {
+            Some("*" | "**") => return CATALOG.lookup(language, all),
+            Some(name) => return lookup(language, one, &[("name", name)]),
+            None => {}
+        }
+    }
     let id = format!("resource-{}", resource.to_ascii_lowercase());
     CATALOG.try_lookup(language, &id).map_or_else(
         || resource.to_owned(),
@@ -164,10 +188,14 @@ fn read(language: &LanguageIdentifier, raw: &str) -> ScopeWords {
     }
     match clinical(raw) {
         Ok((compartment, resource, permitted)) => ScopeWords {
-            words: format!(
-                "{} · {}",
-                CATALOG.lookup(language, compartment),
-                resource_in(language, resource)
+            words: limited(
+                language,
+                format!(
+                    "{} · {}",
+                    CATALOG.lookup(language, compartment),
+                    resource_in(language, resource)
+                ),
+                raw,
             ),
             operations: OPERATIONS
                 .into_iter()
@@ -179,6 +207,36 @@ fn read(language: &LanguageIdentifier, raw: &str) -> ScopeWords {
     }
 }
 
+/// Returns `words` with the limits the query of the scope `raw` sets, or
+/// as they are when it sets none.
+///
+/// SMART App Launch 2.2.0, Best Practices, Considerations for Scope Consent:
+/// a query-based scope is represented in plain language, so a coded value
+/// `system|code` reads as its code.
+fn limited(language: &LanguageIdentifier, words: String, raw: &str) -> String {
+    let query = raw.split_once('?').map_or("", |(_, query)| query);
+    let limits: Vec<String> = url::form_urlencoded::parse(query.as_bytes())
+        .map(|(name, value)| {
+            let code = value.rsplit('|').next().filter(|code| !code.is_empty());
+            let value = code.unwrap_or(&value);
+            lookup(
+                language,
+                "scope-limit",
+                &[("name", &name), ("value", value)],
+            )
+        })
+        .collect();
+    if limits.is_empty() {
+        return words;
+    }
+    let limits = limits.join(", ");
+    lookup(
+        language,
+        "scope-limited",
+        &[("words", &words), ("limits", &limits)],
+    )
+}
+
 /// Returns the message id and arguments of `raw` when it is a scope that
 /// asks for no resource: an identity, a launch context or a refresh token
 /// (SMART App Launch 2.2.0, Scopes and Launch Context).
@@ -187,6 +245,7 @@ fn request(raw: &str) -> Option<(&'static str, Vec<(&'static str, &str)>)> {
         "openid" => Some("scope-openid"),
         crate::admin::guard::PERSON_ADMIN_SCOPE => Some("scope-admin"),
         "profile" => Some("scope-profile"),
+        "email" => Some("scope-email"),
         "fhirUser" => Some("scope-fhir-user"),
         "launch" => Some("scope-launch"),
         "online_access" => Some("scope-online-access"),
@@ -260,7 +319,7 @@ fn permissions(letters: &str) -> Option<Vec<Permission>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{ScopeWords, english, negotiated, read};
+    use super::{ScopeWords, english, language, negotiated, read};
 
     fn words(raw: &str) -> ScopeWords {
         read(&english(), raw)
@@ -270,6 +329,7 @@ mod tests {
     fn an_identity_scope_says_what_it_asks_for() {
         assert_eq!("Who you are, by OpenID Connect", words("openid").words);
         assert_eq!("Who you are as a FHIR resource", words("fhirUser").words);
+        assert_eq!("Your email address", words("email").words);
         assert_eq!(Vec::<String>::new(), words("openid").operations);
     }
 
@@ -307,7 +367,7 @@ mod tests {
 
     #[test]
     fn a_clinical_scope_names_its_compartment_resource_and_operations() {
-        let read = words("user/Observation.rs?category=vital-signs");
+        let read = words("user/Observation.rs");
         assert_eq!(
             "User · Measurements and test results (Observation)",
             read.words
@@ -318,6 +378,76 @@ mod tests {
         assert_eq!(
             vec!["Create", "Read", "Update", "Delete", "Search"],
             all.operations
+        );
+    }
+
+    #[test]
+    fn a_scope_limited_by_a_query_says_what_limits_it() {
+        for (raw, limits) in [
+            ("category=vital-signs", "category is vital-signs"),
+            (
+                "category=http%3A%2F%2Fexample.org%2Fcs%7Claboratory&status=final",
+                "category is laboratory, status is final",
+            ),
+        ] {
+            assert_eq!(
+                format!(
+                    "Patient · Measurements and test results (Observation), only where {limits}"
+                ),
+                words(&format!("patient/Observation.rs?{raw}")).words
+            );
+        }
+    }
+
+    #[test]
+    fn a_wildcard_says_that_it_reaches_what_the_server_holds_later() {
+        assert_eq!(
+            "Patient · Every kind of data this server holds, now or later",
+            words("patient/*.rs").words
+        );
+    }
+
+    #[test]
+    fn an_openehr_resource_is_worded_by_its_kind() {
+        for (raw, expected) in [
+            (
+                "patient/composition-MyHospital::VitalSigns.v0.crud",
+                "Patient · Clinical documents made with the template MyHospital::VitalSigns.v0",
+            ),
+            (
+                "patient/composition-*.r",
+                "Patient · Every clinical document",
+            ),
+            ("user/template-*.r", "User · Every template"),
+            (
+                "user/aql-org.example::bloodpressure.v1.rs",
+                "User · The stored query org.example::bloodpressure.v1",
+            ),
+            (
+                "user/aql-*.rs",
+                "User · Every query, stored or written by the app",
+            ),
+        ] {
+            assert_eq!(expected, words(raw).words, "{raw}");
+        }
+    }
+
+    #[test]
+    fn every_language_words_every_message() {
+        let english = include_str!("words/en/scopes.ftl");
+        let dutch = include_str!("words/nl/scopes.ftl");
+        let ids = |catalog: &'static str| -> std::collections::BTreeSet<&'static str> {
+            catalog
+                .lines()
+                .filter(|line| !line.starts_with('#'))
+                .filter_map(|line| line.split_once(" = "))
+                .map(|(id, _)| id)
+                .collect()
+        };
+        assert_eq!(ids(english), ids(dutch));
+        assert_eq!(
+            "Patiënt · Metingen en testuitslagen (Observation)",
+            read(&language("nl"), "patient/Observation.rs").words
         );
     }
 
@@ -353,7 +483,8 @@ mod tests {
 
     #[test]
     fn the_language_is_the_first_the_catalog_holds_else_english() {
-        assert_eq!("en", negotiated("nl-NL en-GB").to_string());
+        assert_eq!("nl", negotiated("nl-NL en-GB").to_string());
+        assert_eq!("en", negotiated("fr-FR").to_string());
         assert_eq!("en", negotiated("").to_string());
         assert_eq!("en", negotiated("not a tag").to_string());
     }

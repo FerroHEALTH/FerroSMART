@@ -506,6 +506,8 @@ pub struct ConnectedApp {
     pub client_id: String,
     /// The app's name.
     pub client_name: String,
+    /// Whether the person remembered a consent for it.
+    pub remembered: bool,
     /// What it may do, by resource server.
     pub servers: Vec<Server>,
     /// The refresh access it holds now, if any.
@@ -527,6 +529,9 @@ pub struct ManageChallenge {
     pub apps: Vec<ConnectedApp>,
     /// How many recent patients the person keeps.
     pub recent_patients: u32,
+    /// How long an access token lasts, in seconds: a disconnected app may
+    /// use the one it holds until then.
+    pub access_token_lifetime: u32,
 }
 
 /// A change on a management visit.

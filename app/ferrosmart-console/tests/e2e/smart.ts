@@ -203,6 +203,7 @@ const challenges: Record<string, object> = {
             {
                 client_id: 'ward-board',
                 client_name: 'Ward Board',
+                remembered: false,
                 servers: [
                     {
                         aud: `${BASE}/fhir`,
@@ -230,6 +231,7 @@ const challenges: Record<string, object> = {
             {
                 client_id: 'med-review',
                 client_name: 'Medication Review',
+                remembered: true,
                 servers: [
                     {
                         aud: `${BASE}/fhir`,
@@ -261,6 +263,7 @@ const challenges: Record<string, object> = {
             {
                 client_id: 'growth-charts',
                 client_name: 'Growth Charts',
+                remembered: true,
                 servers: [
                     {
                         aud: `${BASE}/fhir`,
@@ -273,8 +276,30 @@ const challenges: Record<string, object> = {
                 organisation: false,
                 first_party: false,
             },
+            {
+                client_id: 'one-visit',
+                client_name: 'Regional Discharge Summary Viewer for Referring Practices',
+                remembered: false,
+                servers: [
+                    {
+                        aud: `${BASE}/fhir`,
+                        scopes: [
+                            {
+                                scope: 'user/*.rs',
+                                fixed: false,
+                                words: 'User · Every kind of data this server holds, now or later',
+                                operations: ['read', 'search'],
+                            },
+                        ],
+                    },
+                ],
+                access: null,
+                organisation: false,
+                first_party: false,
+            },
         ],
         recent_patients: 6,
+        access_token_lifetime: 300,
         expires_at: 1_900_000_000,
     },
     wallet: {

@@ -27,6 +27,8 @@ pub struct ConnectedAppShown {
     pub client_id: String,
     /// The app's name.
     pub name: String,
+    /// Whether the person's consent for it is remembered.
+    pub remembered: bool,
     /// The resource servers where it holds a resource scope.
     pub servers: Vec<ServerShown>,
     /// The refresh access it holds now, if any.
@@ -53,6 +55,9 @@ pub struct ConnectedApps {
     pub apps: Vec<ConnectedAppShown>,
     /// How many recent patients the person keeps.
     pub recent_patients: u32,
+    /// Within how many minutes the access a disconnected app already holds
+    /// ends.
+    pub ends_within: u32,
     /// The app whose disconnect the page asks to confirm, when the person
     /// asked from a page that runs no script.
     pub confirming: Option<String>,
@@ -80,6 +85,7 @@ impl ConnectedApps {
                 .map(|app| ConnectedAppShown {
                     client_id: app.client_id,
                     name: app.client_name,
+                    remembered: app.remembered,
                     servers: app
                         .servers
                         .into_iter()
@@ -100,6 +106,7 @@ impl ConnectedApps {
                 })
                 .collect(),
             recent_patients: document.recent_patients,
+            ends_within: document.access_token_lifetime.div_ceil(60),
             confirming: None,
         }
     }

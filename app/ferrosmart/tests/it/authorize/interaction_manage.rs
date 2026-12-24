@@ -272,6 +272,8 @@ async fn every_grant_and_consent_counts_at_its_own_resource_server() {
     granted(&smart, subject, "second", (SECOND, "user/Observation.rs")).await;
 
     let (status, _, shown) = smart.api(&route(&challenge, ""), Some(&ui), None).await;
+    assert_eq!(json!(true), shown["apps"][0]["remembered"]);
+    assert_eq!(json!(300), shown["access_token_lifetime"]);
     let mut wide = only("user/Observation.cruds");
     wide.extend(only("user/Condition.rs"));
     assert_eq!(

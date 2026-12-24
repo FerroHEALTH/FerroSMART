@@ -39,6 +39,7 @@ import type { Scope } from '@/types/global';
 type ConnectedApp = {
     clientId: string;
     name: string;
+    remembered: boolean;
     servers: { address: string; scopes: Scope[] }[];
     access: 'offline' | 'online' | null;
     organisation: boolean;
@@ -52,6 +53,7 @@ export type ConnectedAppsProps = {
     subject: string;
     apps: ConnectedApp[];
     recentPatients: number;
+    endsWithin: number;
     confirming: string | null;
 };
 
@@ -76,7 +78,9 @@ export default function ConnectedApps({ apps }: Readonly<{ apps: ConnectedAppsPr
               ? t.notes.organisation
               : app.access
                 ? t.notes[app.access]
-                : t.notes.remembered;
+                : app.remembered
+                  ? t.notes.remembered
+                  : t.notes.token(apps.endsWithin);
     const disconnect = (app: ConnectedApp) =>
         router.post(
             '/interaction/disconnect',
@@ -96,7 +100,7 @@ export default function ConnectedApps({ apps }: Readonly<{ apps: ConnectedAppsPr
             language={language}
         >
             <Head title={t.title} />
-            <PageHeader title={t.title} description={t.line} />
+            <PageHeader title={t.title} description={t.line(apps.endsWithin)} />
             <Notice />
             <Card>
                 <CardContent className="flex flex-col gap-4">
@@ -120,8 +124,8 @@ export default function ConnectedApps({ apps }: Readonly<{ apps: ConnectedAppsPr
                                     <ItemContent className="min-w-0 max-sm:contents">
                                         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 max-sm:flex-1">
                                             <ItemTitle className="line-clamp-none">{app.name}</ItemTitle>
-                                            <StatusBadge tone={app.access ? 'ok' : 'neutral'}>
-                                                {app.access ? t.connected : t.remembered}
+                                            <StatusBadge tone={app.access || !app.remembered ? 'ok' : 'neutral'}>
+                                                {app.access || !app.remembered ? t.connected : t.remembered}
                                             </StatusBadge>
                                         </div>
                                         {app.servers.map((server) => (
@@ -140,7 +144,11 @@ export default function ConnectedApps({ apps }: Readonly<{ apps: ConnectedAppsPr
                                         </ItemDescription>
                                         {apps.confirming === app.clientId ? (
                                             <div className="max-sm:order-1 max-sm:basis-full">
-                                                <Confirmation challenge={apps.challenge} app={app} />
+                                                <Confirmation
+                                                    challenge={apps.challenge}
+                                                    app={app}
+                                                    endsWithin={apps.endsWithin}
+                                                />
                                             </div>
                                         ) : null}
                                     </ItemContent>
@@ -219,7 +227,7 @@ export default function ConnectedApps({ apps }: Readonly<{ apps: ConnectedAppsPr
                     if (!open) setLeaving(null);
                 }}
                 title={t.disconnectTitle(leaving?.name ?? '')}
-                description={t.disconnectLine}
+                description={t.disconnectLine(apps.endsWithin)}
                 confirmLabel={t.disconnect}
                 onConfirm={() => {
                     if (leaving) disconnect(leaving);
@@ -236,14 +244,18 @@ export default function ConnectedApps({ apps }: Readonly<{ apps: ConnectedAppsPr
  * The confirmation of a disconnect the person asked for on a page that runs no script, drawn in the
  * app's row in place of the dialog: Cancel draws the page again, Disconnect posts the change.
  */
-function Confirmation({ challenge, app }: Readonly<{ challenge: string; app: ConnectedApp }>) {
+function Confirmation({
+    challenge,
+    app,
+    endsWithin,
+}: Readonly<{ challenge: string; app: ConnectedApp; endsWithin: number }>) {
     const t = useConsoleMessages().manage;
     const title = t.disconnectTitle(app.name);
     return (
         <section aria-label={title} className="mt-2">
             <Alert>
                 <AlertTitle>{title}</AlertTitle>
-                <AlertDescription>{t.disconnectLine}</AlertDescription>
+                <AlertDescription>{t.disconnectLine(endsWithin)}</AlertDescription>
                 <div className="mt-3 flex flex-wrap justify-end gap-2">
                     <form action="/interaction" method="get">
                         <input type="hidden" name="challenge" value={challenge} />

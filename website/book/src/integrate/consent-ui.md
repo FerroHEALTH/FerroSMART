@@ -325,6 +325,7 @@ your UI with a challenge of kind `manage`:
     {
       "client_id": "app",
       "client_name": "Example App",
+      "remembered": true,
       "servers": [
         {
           "aud": "https://ehr.example.org/fhir",
@@ -339,6 +340,7 @@ your UI with a challenge of kind `manage`:
     }
   ],
   "recent_patients": 3,
+  "access_token_lifetime": 300,
   "expires_at": 1764763200
 }
 ```
@@ -346,7 +348,13 @@ your UI with a challenge of kind `manage`:
 `servers` lists what the app may do at each resource server: the union of
 every live grant and every remembered consent, without a scope another one
 covers. Show each scope with its `operations`, so the person sees whether
-the app may only read or also change and delete.
+the app may only read or also change and delete. `remembered` is `true` when
+the person's consent is remembered; an app with neither `remembered` nor an
+`access` holds an access token alone, which ends by itself.
+
+A disconnected app gets no new access. A resource server that validates
+tokens itself accepts one already issued until it expires, so tell the person
+that this access ends within `access_token_lifetime` seconds.
 
 The challenge stays usable for the visit's 10 minutes. Disconnect an app
 with `POST {issuer}/interaction/challenges/<c>/disconnect` and

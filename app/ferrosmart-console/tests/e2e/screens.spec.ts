@@ -175,6 +175,12 @@ test('the connected apps page', async ({ page }) => {
     await expect(page.getByText('Medication Review')).toBeVisible();
     await expect(page.getByText('Medication orders: create, read, update, delete, search')).toBeVisible();
     await expect(page.getByText('On http://127.0.0.1:18080/openehr')).toBeVisible();
+    await expect(page.getByText('what it already holds ends within 5 minutes.')).toBeVisible();
+    const visit = page.getByRole('listitem').filter({ hasText: 'Regional Discharge Summary Viewer' });
+    await expect(visit.getByText('Connected now', { exact: true })).toBeVisible();
+    await expect(
+        visit.getByText('Its access ends by itself within 5 minutes, and it asks again next time.'),
+    ).toBeVisible();
     const row = page.getByRole('listitem').filter({ hasText: 'Your organisation registered this app' });
     await expect(row.getByText(/it works again the next time you sign in to it\.$/)).toHaveCSS(
         '-webkit-line-clamp',
@@ -201,6 +207,7 @@ test('disconnect asks first, then goes back with a notice', async ({ page }) => 
     await page.goto(challenge('manage'));
     await page.getByRole('button', { name: 'Disconnect' }).nth(1).click();
     await expect(page.getByRole('alertdialog', { name: 'Disconnect Medication Review?' })).toBeVisible();
+    await expect(page.getByText('Access it already holds ends within 5 minutes.')).toBeVisible();
     await capture(page, 'connected-apps-disconnect');
     await page.getByRole('alertdialog').getByRole('button', { name: 'Disconnect' }).click();
     await expect(page.getByText('The app is disconnected.')).toBeVisible();

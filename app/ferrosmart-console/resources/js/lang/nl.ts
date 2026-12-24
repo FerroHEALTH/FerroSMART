@@ -7,6 +7,9 @@ import type { LaunchStep } from '@/types/launches';
 
 import type { ConsoleMessages } from './en';
 
+/** A length of time in whole minutes. */
+const minutesOf = (minutes: number) => (minutes === 1 ? 'een minuut' : `${minutes} minuten`);
+
 /** The console's own words in Dutch. */
 export const nl: ConsoleMessages = {
     product: 'FerroSMART',
@@ -85,7 +88,8 @@ export const nl: ConsoleMessages = {
     manage: {
         at: (server) => `Op ${server}`,
         title: 'Verbonden apps',
-        line: 'Deze apps kunnen bij uw gegevens. Verbreek er een en de toegang stopt meteen.',
+        line: (minutes) =>
+            `Deze apps kunnen bij uw gegevens. Een app die u verbreekt krijgt geen nieuwe toegang, en wat die al heeft stopt binnen ${minutesOf(minutes)}.`,
         none: 'Geen app heeft toegang tot uw gegevens.',
         connected: 'Nu verbonden',
         remembered: 'Onthouden',
@@ -93,15 +97,17 @@ export const nl: ConsoleMessages = {
             offline: 'Blijft verbonden nadat u uitlogt, tot u de verbinding verbreekt.',
             online: 'Blijft verbonden zolang u bent ingelogd.',
             remembered: 'Uw keuze is onthouden, dus de app vraagt het niet opnieuw.',
+            token: (minutes) =>
+                `Kan nu bij uw gegevens. De toegang stopt vanzelf binnen ${minutesOf(minutes)}, en de app vraagt het de volgende keer opnieuw.`,
             organisation:
-                'Uw organisatie registreerde deze app voor haar medewerkers. Verbreken stopt de toegang nu; de app werkt weer zodra u er opnieuw bij inlogt.',
+                'Uw organisatie registreerde deze app voor haar medewerkers. U kunt de verbinding verbreken; de app werkt weer zodra u er opnieuw bij inlogt.',
             firstParty:
-                'De eigen app van uw organisatie. Verbreken stopt de toegang nu; de app werkt weer zodra u er opnieuw bij inlogt.',
+                'De eigen app van uw organisatie. U kunt de verbinding verbreken; de app werkt weer zodra u er opnieuw bij inlogt.',
         },
         disconnect: 'Verbreken',
         disconnectTitle: (app) => `Verbinding met ${app} verbreken?`,
-        disconnectLine:
-            'De toegang tot uw gegevens stopt nu, op elk apparaat, en uw onthouden keuze wordt ingetrokken.',
+        disconnectLine: (minutes) =>
+            `De app krijgt geen nieuwe toegang tot uw gegevens, op geen enkel apparaat, en een keuze die u liet onthouden wordt ingetrokken. Toegang die de app al heeft stopt binnen ${minutesOf(minutes)}.`,
         cancel: 'Annuleren',
         recent: 'Patiënten die u onlangs koos',
         recentLine: (count) =>

@@ -138,6 +138,7 @@ pub(super) async fn document(on: &OnManage) -> Result<Response, InteractionError
                 "client_id": app.client_id,
                 "client_name": app.name,
                 "servers": servers,
+                "remembered": app.remembered,
                 "access": app.access.map(crate::store::grant::Access::as_str),
                 "organisation": app.organisation,
                 "first_party": app.first_party,
@@ -150,6 +151,9 @@ pub(super) async fn document(on: &OnManage) -> Result<Response, InteractionError
         "locale": locale,
         "apps": apps,
         "recent_patients": recent,
+        // NOTE: RFC 9068 §4, a resource server validates the token itself, so access
+        // already handed out ends with its token.
+        "access_token_lifetime": on.state.settings().access_token_lifetime.as_secs(),
         "expires_at": on.pending.expires_at,
     });
     Ok(crate::admin::no_store(Json(document).into_response()))

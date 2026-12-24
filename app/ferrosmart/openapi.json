@@ -4504,6 +4504,7 @@
           "person",
           "apps",
           "recent_patients",
+          "access_token_lifetime",
           "expires_at",
           "locale"
         ],
@@ -4540,6 +4541,7 @@
               "required": [
                 "client_id",
                 "client_name",
+                "remembered",
                 "servers",
                 "access",
                 "organisation",
@@ -4551,6 +4553,10 @@
                 },
                 "client_name": {
                   "type": "string"
+                },
+                "remembered": {
+                  "type": "boolean",
+                  "description": "Whether the person remembered a consent for the app, so it does not ask again."
                 },
                 "access": {
                   "type": [
@@ -4623,6 +4629,10 @@
               }
             },
             "description": "The apps the person allowed, remembered or holding live access."
+          },
+          "access_token_lifetime": {
+            "type": "integer",
+            "description": "How long an access token lasts, in seconds. A disconnected app gets no new access, and a resource server that validates tokens itself accepts one already issued until it expires (RFC 9068 §4)."
           },
           "recent_patients": {
             "type": "integer",

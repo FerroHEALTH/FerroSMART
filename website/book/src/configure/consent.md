@@ -71,8 +71,9 @@ What protects the patient is control afterwards. SMART lets lasting access
 run "as long as the authorization server and end-user will allow"
 (Scopes and Launch Context, `offline_access`), and FerroSMART's management
 page, the SMART `management_endpoint`, lists every app that holds live
-access, the organisation's own included. Disconnect ends that app's access
-at once: its refresh tokens stop working. The registration stays, so the
+access, the organisation's own included. Disconnect revokes that
+app's tokens at once, so it gets no new access; [After the
+decision](#after-the-decision) says when access it already holds ends. The registration stays, so the
 next sign-in follows it again.
 
 ## What the page shows
@@ -113,8 +114,12 @@ before.
   token not yet expired), with everything the app may do at each resource
   server and how long it stays connected. Disconnect
   forgets the remembered consent and revokes every grant the app holds for
-  the person, with every token under them, at once; its record is
+  the person, with every token under them; its record is
   `consent-withdrawn`. For a first-party app the registration stands.
+  Introspection answers the tokens inactive from that moment. A resource
+  server that validates access tokens itself accepts one already issued
+  until it expires, within `[ferrosmart] access_token_lifetime`: 5 minutes
+  unless you set another, at most an hour. The page names that time.
 - An administrator who clears a client's `first_party`, through the
   [admin API](admin-api.md) or `ferrosmart client apply`, revokes at once
   every token issued on it with no page.
@@ -124,7 +129,7 @@ before.
 The management page, as the console draws it.
 [Dark theme](../integrate/img/connected-apps-dark.png).
 
-![The dialog "Disconnect Medication Review?": the app's access ends now on every device and the remembered choice is withdrawn, with Cancel and a red Disconnect](../integrate/img/connected-apps-disconnect.png)
+![The dialog "Disconnect Medication Review?": the app gets no new access, the remembered choice is withdrawn, and access it already holds ends within the minutes named, with Cancel and a red Disconnect](../integrate/img/connected-apps-disconnect.png)
 
 Disconnect asks first.
 [Dark theme](../integrate/img/connected-apps-disconnect-dark.png).

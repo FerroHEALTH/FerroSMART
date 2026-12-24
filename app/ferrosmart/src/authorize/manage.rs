@@ -171,6 +171,9 @@ pub struct Remembered {
     pub client_id: String,
     /// Its name.
     pub name: String,
+    /// Whether the person remembered a consent for it, so it does not ask
+    /// again.
+    pub remembered: bool,
     /// The scopes it may use at each resource server, remembered or held by
     /// a live grant.
     pub servers: BTreeMap<String, Vec<String>>,
@@ -226,7 +229,9 @@ pub(crate) async fn listed(
         }
     }
     for (client_id, given) in consents {
-        apps.entry(client_id).or_default().unite(&given);
+        let listed = apps.entry(client_id).or_default();
+        listed.remembered = true;
+        listed.unite(&given);
     }
     let mut named = Vec::with_capacity(apps.len());
     for (client_id, app) in apps {
