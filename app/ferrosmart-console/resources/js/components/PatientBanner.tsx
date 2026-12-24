@@ -7,12 +7,12 @@ import { usePatientWords } from '@/components/PatientChoices';
 import { useConsoleMessages } from '@/lang';
 import type { PatientShown } from '@/types/global';
 
-/** The patient the launch is for, with the purpose of use, and Change to choose again. */
+/** The patient the launch is for, with the purpose of use, and Change to choose again where they were chosen. */
 export function PatientBanner({
     patient,
     purpose,
     onChange,
-}: Readonly<{ patient: PatientShown; purpose: string | null; onChange: () => void }>) {
+}: Readonly<{ patient: PatientShown; purpose: string | null; onChange?: () => void }>) {
     const t = useConsoleMessages().picker;
     const shown = usePatientWords()(patient);
     return (
@@ -24,11 +24,13 @@ export function PatientBanner({
                     sex={purpose ? `${shown.sex} · ${purpose}` : shown.sex}
                 />
             </ItemContent>
-            <ItemActions>
-                <Button type="button" variant="link" size="sm" onClick={onChange}>
-                    {t.change}
-                </Button>
-            </ItemActions>
+            {onChange ? (
+                <ItemActions>
+                    <Button type="button" variant="link" size="sm" onClick={onChange}>
+                        {t.change}
+                    </Button>
+                </ItemActions>
+            ) : null}
         </Item>
     );
 }

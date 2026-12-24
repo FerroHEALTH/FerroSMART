@@ -5978,10 +5978,13 @@ sequenceDiagram
   `management_endpoint` (`smart conformance`, Metadata): it logs the person
   in upstream and hands the UI a `manage` challenge bound to them, which
   answers their name and FerroSMART subject, the apps they allowed
-  (remembered or holding live access, with each scope given in the plain
-  words of the visit's `ui_locales` as the consent challenge words them,
-  the access, and whether the app holds it on its registration) and how
-  many recent patients they keep. It lives until its visit lapses (600 s)
+  (remembered or holding live access, with the scopes of every live grant
+  and remembered consent united by resource server, a scope another one
+  covers left out, each in the plain words of the visit's `ui_locales` as
+  the consent challenge words them, the access, and whether the app holds
+  it on its registration or on a remembered consent), how many recent
+  patients they keep and `access_token_lifetime`, within which the access a
+  disconnected app already holds ends (`rfc9068 §4`). It lives until its visit lapses (600 s)
   or `POST .../done` ends it.
   `POST .../disconnect` with `client_id` and `POST .../forget` each commit
   with its record (`consent-withdrawn`, `recent-patients-forgotten`) and answer the challenge as it then stands;
@@ -6082,8 +6085,12 @@ sequenceDiagram
   challenge from `GET /picker`, whose `needs` lists `patient`,
   `encounter` and `purpose` as the request lacks them, with the purposes
   the base lists and the person's recent and assigned patients (13.6 item
-  4), and `search_by`, what a patients search may name. `consent` is
-  false when a basis of 13.6 item 6 already answers the consent: the
+  4), and `search_by`, what a patients search may name. A patient already in
+  context, the one an EHR launch names or the person's own record, is named
+  in `patient_details`, read as the person without their identifier, and
+  null when that read does not return them. `consent` is
+  false when a basis of 13.6 item 6 already answers the consent, which
+  `basis` names, and the UI shows the scopes as text: the
   accept then carries no `scope` and no `remember`, and the code rests
   on that basis. `GET .../patients?name=&identifier=&purpose=`
   searches as the person at the FHIR server (the paired one for a paired

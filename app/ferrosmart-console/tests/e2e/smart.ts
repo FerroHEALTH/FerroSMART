@@ -149,6 +149,7 @@ const challenges: Record<string, object> = {
     picker: {
         kind: 'consent',
         consent: false,
+        basis: 'administrative',
         client: app,
         person: { name: 'Sam Example' },
         aud: `${BASE}/fhir`,
@@ -181,6 +182,38 @@ const challenges: Record<string, object> = {
         patients: { recent: patients.slice(0, 3), assigned: patients.slice(1), assigned_more: true },
         search_by: ['name', 'identifier'],
     },
+    ehrlaunch: {
+        kind: 'consent',
+        consent: true,
+        basis: null,
+        client: app,
+        person: { name: 'Sam Example' },
+        aud: `${BASE}/fhir`,
+        locale: 'en',
+        scopes: [
+            { scope: 'openid', fixed: true, words: 'Who you are, by OpenID Connect', operations: [] },
+            {
+                scope: 'patient/Observation.rs?category=vital-signs',
+                fixed: false,
+                words: 'Patient · Measurements and test results (Observation), only where category is vital-signs',
+                operations: ['Read', 'Search'],
+            },
+        ],
+        remembered: false,
+        remembered_scopes: [],
+        remember_allowed: true,
+        fhir_user_unknown: false,
+        prompt: [],
+        consent_text: null,
+        expires_at: 1_900_000_000,
+        needs: ['encounter'],
+        patient: 'pat-3',
+        patient_details: { id: 'pat-3', name: null, birth_date: '2011-01-30', gender: 'female', identifier: null },
+        purpose: null,
+        purposes: [],
+        patients: null,
+        search_by: [],
+    },
     stepup: {
         kind: 'login',
         client: app,
@@ -202,19 +235,25 @@ const challenges: Record<string, object> = {
             {
                 client_id: 'ward-board',
                 client_name: 'Ward Board',
-                scopes: [
-                    { scope: 'openid', fixed: true, words: 'Your name and identity', operations: [] },
+                remembered: false,
+                servers: [
                     {
-                        scope: 'user/Observation.rs',
-                        fixed: false,
-                        words: 'Observations',
-                        operations: ['read', 'search'],
-                    },
-                    {
-                        scope: 'user/Patient.rs',
-                        fixed: false,
-                        words: 'Patient details',
-                        operations: ['read', 'search'],
+                        aud: `${BASE}/fhir`,
+                        scopes: [
+                            { scope: 'openid', fixed: true, words: 'Your name and identity', operations: [] },
+                            {
+                                scope: 'user/Observation.rs',
+                                fixed: false,
+                                words: 'Observations',
+                                operations: ['read', 'search'],
+                            },
+                            {
+                                scope: 'user/Patient.rs',
+                                fixed: false,
+                                words: 'Patient details',
+                                operations: ['read', 'search'],
+                            },
+                        ],
                     },
                 ],
                 access: 'online',
@@ -224,12 +263,29 @@ const challenges: Record<string, object> = {
             {
                 client_id: 'med-review',
                 client_name: 'Medication Review',
-                scopes: [
+                remembered: true,
+                servers: [
                     {
-                        scope: 'user/MedicationRequest.rs',
-                        fixed: false,
-                        words: 'Medication orders',
-                        operations: ['read', 'search'],
+                        aud: `${BASE}/fhir`,
+                        scopes: [
+                            {
+                                scope: 'user/MedicationRequest.rs',
+                                fixed: false,
+                                words: 'Medication orders',
+                                operations: ['read', 'search'],
+                            },
+                        ],
+                    },
+                    {
+                        aud: `${BASE}/openehr`,
+                        scopes: [
+                            {
+                                scope: 'user/MedicationRequest.cruds',
+                                fixed: false,
+                                words: 'Medication orders',
+                                operations: ['create', 'read', 'update', 'delete', 'search'],
+                            },
+                        ],
                     },
                 ],
                 access: 'offline',
@@ -239,13 +295,43 @@ const challenges: Record<string, object> = {
             {
                 client_id: 'growth-charts',
                 client_name: 'Growth Charts',
-                scopes: [{ scope: 'user/Observation.rs', fixed: false, words: 'Observations', operations: ['read'] }],
+                remembered: true,
+                servers: [
+                    {
+                        aud: `${BASE}/fhir`,
+                        scopes: [
+                            { scope: 'user/Observation.rs', fixed: false, words: 'Observations', operations: ['read'] },
+                        ],
+                    },
+                ],
+                access: null,
+                organisation: false,
+                first_party: false,
+            },
+            {
+                client_id: 'one-visit',
+                client_name: 'Regional Discharge Summary Viewer for Referring Practices',
+                remembered: false,
+                servers: [
+                    {
+                        aud: `${BASE}/fhir`,
+                        scopes: [
+                            {
+                                scope: 'user/*.rs',
+                                fixed: false,
+                                words: 'User · Every kind of data this server holds, now or later',
+                                operations: ['read', 'search'],
+                            },
+                        ],
+                    },
+                ],
                 access: null,
                 organisation: false,
                 first_party: false,
             },
         ],
         recent_patients: 6,
+        access_token_lifetime: 300,
         expires_at: 1_900_000_000,
     },
     wallet: {

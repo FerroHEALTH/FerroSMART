@@ -8,6 +8,9 @@ import type { LaunchStep } from '@/types/launches';
 /** The words of a fault's page: its title for the app it names, and one line. */
 type FaultWords = { title: (app: string) => string; line: string };
 
+/** A length of time in whole minutes. */
+const minutesOf = (minutes: number) => (minutes === 1 ? 'a minute' : `${minutes} minutes`);
+
 /** The console's own words in English; the frame's words come from `@ferrohealth/ui`. */
 export const en = {
     product: 'FerroSMART',
@@ -57,6 +60,12 @@ export const en = {
         access: 'Access to your data',
         untick: 'Untick what you do not want to give.',
         operations: (operations: string[]) => operations.join(', '),
+        notAsked: {
+            remembered: (app: string) => `You allowed this before and asked to remember it, so ${app} gets it again.`,
+            administrative: (app: string) =>
+                `Your organisation registered ${app} for its staff, so you are not asked for each part.`,
+            firstParty: (app: string) => `${app} is your organisation's own app, so you are not asked for each part.`,
+        },
         lasting: {
             online: {
                 title: 'Works while you are signed in',
@@ -76,8 +85,10 @@ export const en = {
         logged: 'Every access is logged in the audit trail.',
     },
     manage: {
+        at: (server: string) => `On ${server}`,
         title: 'Connected apps',
-        line: 'These apps can reach your data. Disconnect one and its access ends at once.',
+        line: (minutes: number) =>
+            `These apps can reach your data. An app you disconnect gets no new access, and what it already holds ends within ${minutesOf(minutes)}.`,
         none: 'No app keeps access to your data.',
         connected: 'Connected now',
         remembered: 'Remembered',
@@ -85,14 +96,17 @@ export const en = {
             offline: 'Stays connected after you sign out, until you disconnect it.',
             online: 'Stays connected while you are signed in.',
             remembered: 'Your choice is remembered, so it does not ask again.',
+            token: (minutes: number) =>
+                `Can reach your data now. Its access ends by itself within ${minutesOf(minutes)}, and it asks again next time.`,
             organisation:
-                'Your organisation registered this app for its staff. Disconnect ends its access now; it works again the next time you sign in to it.',
+                'Your organisation registered this app for its staff. You can disconnect it; it works again the next time you sign in to it.',
             firstParty:
-                "Your organisation's own app. Disconnect ends its access now; it works again the next time you sign in to it.",
+                "Your organisation's own app. You can disconnect it; it works again the next time you sign in to it.",
         },
         disconnect: 'Disconnect',
         disconnectTitle: (app: string) => `Disconnect ${app}?`,
-        disconnectLine: 'Its access to your data ends now, on every device, and your remembered choice is withdrawn.',
+        disconnectLine: (minutes: number) =>
+            `It gets no new access to your data, on any device, and a choice you had it remember is withdrawn. Access it already holds ends within ${minutesOf(minutes)}.`,
         cancel: 'Cancel',
         recent: 'Patients you chose lately',
         recentLine: (count: number) =>
@@ -134,6 +148,7 @@ export const en = {
         patients: 'Patients found',
         identifierOf: (patient: string) => `Identifier of ${patient}`,
         noName: 'Name not known',
+        unnamed: 'This launch is for one patient, whose details could not be read here. Check the patient in the app.',
         unknown: 'not known',
         born: (date: string) => `born ${date}`,
         created: (date: string) => `record since ${date}`,
@@ -738,6 +753,7 @@ export const en = {
         reading: 'Reading what this person holds…',
         access: 'Apps with access',
         accessNone: 'No app holds live access for this person.',
+        scopes: (count: number) => (count === 1 ? '1 scope' : `${count} scopes`),
         since: (at: string) => `Since ${at}`,
         lastUsed: (at: string) => `last used ${at}`,
         consents: 'Remembered consents',
