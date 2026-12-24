@@ -101,6 +101,7 @@ and `insufficient_scope`.
      "remembered_scopes": [],
      "remember_allowed": true,
      "fhir_user_unknown": false,
+     "own_record_merged": false,
      "prompt": [],
      "consent_text": null,
      "expires_at": 1764763200
@@ -123,6 +124,10 @@ and `insufficient_scope`.
    FHIR resource and their account is linked to no single record here, so
    the app is not told: say so, and ask the person to have the account
    linked by its administrator.
+   When `own_record_merged` is `true`, the app gets the person's own record,
+   which was merged into another one that FerroSMART could not open for them:
+   say that it may not be complete, and ask the person to have the account
+   corrected by its administrator.
 3. Your back end sends the decision:
 
    ```text

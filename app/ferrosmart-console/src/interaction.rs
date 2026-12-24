@@ -441,6 +441,9 @@ pub struct ConsentChallenge {
     /// Whether the app asked for `fhirUser` and no single record of the
     /// person is known, so the app is not told who they are (13.6 item 9).
     pub fhir_user_unknown: bool,
+    /// Whether the person's own record in context was merged into another, so
+    /// it may not be complete (13.6 item 4).
+    pub own_record_merged: bool,
     /// The deployment's own words on consent.
     pub consent_text: Option<String>,
     /// What the accept must still choose.

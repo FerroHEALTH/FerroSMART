@@ -30,7 +30,7 @@ use crate::server::AppState;
 use crate::store::Pending;
 
 /// How many merges after one another are followed.
-const MERGES: usize = 4;
+pub(super) const MERGES: usize = 4;
 
 /// What a merged record was merged into.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,7 +67,7 @@ pub(super) fn merged(resource: &Value) -> Option<Merged> {
 
 /// Returns the id the reference `named` gives a `Patient` of the FHIR server
 /// `base`, relative or absolute, a version left out; none for any other.
-fn id_at<'n>(named: &'n str, base: &str) -> Option<&'n str> {
+pub(super) fn id_at<'n>(named: &'n str, base: &str) -> Option<&'n str> {
     let relative = match named.strip_prefix(base.trim_end_matches('/')) {
         Some(rest) => rest.strip_prefix('/')?,
         None => named,

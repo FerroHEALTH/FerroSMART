@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
+    Alert,
+    AlertDescription,
     Button,
     Checkbox,
     Collapsible,
@@ -50,6 +52,7 @@ export type ConsentProps = {
     lasting: 'token' | 'online' | 'offline';
     rememberAllowed: boolean;
     fhirUserUnknown: boolean;
+    ownRecordMerged: boolean;
     remembered: boolean;
     rememberedScopes: string[];
     consentText: string | null;
@@ -222,6 +225,11 @@ function Decision({
                 <NoticeBand lead={t.registeredItself(app.name)}>{t.registeredItselfLine}</NoticeBand>
             )}
             {banner}
+            {consent.ownRecordMerged ? (
+                <Alert role="status">
+                    <AlertDescription>{t.ownRecordMerged(app.name)}</AlertDescription>
+                </Alert>
+            ) : null}
             {consent.fhirUserUnknown ? (
                 <p className="text-sm text-muted-foreground">{t.fhirUserUnknown(app.name)}</p>
             ) : null}

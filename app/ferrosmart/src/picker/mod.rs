@@ -59,6 +59,7 @@ pub mod choice;
 pub mod encounter;
 pub mod fhir_user;
 pub mod openehr;
+mod own;
 pub(crate) mod paired;
 pub mod patient_index;
 pub mod purpose;
@@ -165,49 +166,80 @@ pub fn own_patient<'u>(
 /// At a paired openEHR base their EHR is looked up as the picker does. A
 /// record that cannot be read, or has no EHR the person may see, is a page
 /// that says so, never the picker (`docs/architecture.md` §13.6 item 4;
-/// owner, 2026-11-19, #673).
+/// owner, 2026-11-19, #673). A record that was merged into another is taken as
+/// [`own`] says.
 pub(crate) async fn own_record(
     state: &AppState,
     pending: &Pending,
     from: IpAddr,
     id: &str,
 ) -> Response {
-    let context = if let Some(pairing) = state.settings().pairings.get(&pending.audience) {
-        // NOTE: no specification governs a picker's purpose: our own design, and a
-        // person's lookup of their own record declares none.
-        match paired::context_of(state, pending, from, pairing, (id, None)).await {
-            Ok(Some(context)) => context,
-            Ok(None) => return Fault::NoOwnRecord.into_response(),
-            Err(unread) => return unread.page(state, pending, id),
-        }
-    } else {
-        if let Err(response) = read_patient(state, pending, from, &pending.audience, id).await {
-            return *response;
-        }
-        let context = Context {
-            patient: Some(id.to_owned()),
-            ..Context::default()
-        };
-        if encounter::wanted(state, pending) {
-            // NOTE: SMART App Launch 2.2.0, Obtain authorization code, the external UI
-            // chooses the encounter; the person's own record is the patient in context.
-            if let Err(error) = state
-                .store()
-                .set_launch_context(&pending.id, &context)
-                .await
-            {
-                return crate::authorize::fault::server_error(&error);
-            }
-            return crate::authorize::interaction::hand_over(
-                state,
-                pending,
-                &state.settings().interaction,
-                crate::store::interaction::Kind::Consent,
-            )
-            .await;
-        }
-        context
+    let pairing = state.settings().pairings.get(&pending.audience);
+    let base = pairing.map_or(pending.audience.as_str(), |pairing| &pairing.fhir_base);
+    let records = match own::records(state, pending, from, base, id).await {
+        Ok(records) => records,
+        Err(error) => return patient_fault(state, pending, id, &error),
     };
+    let was_merged = records
+        .last()
+        .is_some_and(|named| record::merged(&named.patient).is_some());
+    let mut taken = None;
+    for own in &records {
+        let mut pending = pending.clone();
+        pending.fhir_user = pending
+            .fhir_user
+            .map(|fhir_user| own::renamed(&fhir_user, &own.id));
+        let context = match pairing {
+            // NOTE: no specification governs a picker's purpose: our own design, and a
+            // person's lookup of their own record declares none.
+            Some(pairing) => {
+                let patient = (&own.patient, own.id.as_str(), None);
+                match paired::context_with(state, &pending, from, pairing, patient).await {
+                    Ok(context) => context,
+                    Err(unread) => return unread.page(state, &pending, &own.id),
+                }
+            }
+            None => Some(Context {
+                patient: Some(own.id.clone()),
+                ..Context::default()
+            }),
+        };
+        if let Some(context) = context {
+            taken = Some((pending, own.id != id, context));
+            break;
+        }
+    }
+    let Some((pending, followed, context)) = taken else {
+        return Fault::NoOwnRecord.into_response();
+    };
+    if was_merged {
+        own::told(&pending, followed);
+    }
+    if followed {
+        let fhir_user = pending.fhir_user.as_deref();
+        if let Err(error) = state.store().set_fhir_user(&pending.id, fhir_user).await {
+            return crate::authorize::fault::server_error(&error);
+        }
+    }
+    let pending = &pending;
+    if pairing.is_none() && encounter::wanted(state, pending) {
+        // NOTE: SMART App Launch 2.2.0, Obtain authorization code, the external UI
+        // chooses the encounter; the person's own record is the patient in context.
+        if let Err(error) = state
+            .store()
+            .set_launch_context(&pending.id, &context)
+            .await
+        {
+            return crate::authorize::fault::server_error(&error);
+        }
+        return crate::authorize::interaction::hand_over(
+            state,
+            pending,
+            &state.settings().interaction,
+            crate::store::interaction::Kind::Consent,
+        )
+        .await;
+    }
     enter(state, pending, &context, from).await
 }
 
@@ -422,20 +454,6 @@ pub(crate) async fn search(
         }
         _ => Err(PickerError::Unreadable),
     }
-}
-
-/// Reads the patient `id` at the FHIR base `base` for the signed-in person
-/// of `pending`, or returns the page that says why it could not.
-async fn read_patient(
-    state: &AppState,
-    pending: &Pending,
-    from: IpAddr,
-    base: &str,
-    id: &str,
-) -> Result<Value, Box<Response>> {
-    fetch_patient(state, pending, from, base, id)
-        .await
-        .map_err(|error| Box::new(patient_fault(state, pending, id, &error)))
 }
 
 /// Returns the page of a patient `id` that could not be read for the person

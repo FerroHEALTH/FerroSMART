@@ -55,6 +55,8 @@ export const nl: ConsoleMessages = {
             'De naam, het logo en de links komen van de app zelf. Geen beheerder heeft ze gecontroleerd.',
         fhirUserUnknown: (app) =>
             `${app} vraagt wie u bent als FHIR-resource, en uw account is hier aan geen enkel dossier gekoppeld, dus dat wordt niet doorgegeven. Vraag de beheerder van uw account het te koppelen.`,
+        ownRecordMerged: (app) =>
+            `Uw dossier is samengevoegd met een ander dossier, dat niet voor u geopend kon worden. ${app} krijgt het oude dossier, en dat is misschien niet compleet. Vraag de beheerder van uw account om dit te herstellen.`,
         access: 'Toegang tot uw gegevens',
         untick: 'Vink uit wat u niet wilt geven.',
         operations: (operations) => operations.join(', '),
