@@ -113,10 +113,11 @@ fn access_of(body: &Value) -> Value {
 async fn ends(smart: &Smart, body: &Value) {
     let (status, refused) = refresh(smart, token_of(body)).await;
     assert_eq!(StatusCode::BAD_REQUEST, status, "{refused}");
-    assert_eq!(json!("invalid_grant"), refused["error"]);
+    assert_eq!(json!("invalid_grant"), refused["error"], "{refused}");
     let claims = access_of(body);
     let jti = claims["jti"].as_str().expect("a jti");
-    assert!(smart.store.revoked(jti).await.expect("read"));
+    let revoked = smart.store.revoked(jti).await.expect("read");
+    assert!(revoked, "the access token ends with the grant");
     let happened = crate::support::events(&records(&smart.store).await);
     assert!(
         happened.contains(&String::from("refresh-ended")),
@@ -142,7 +143,7 @@ async fn run(smart: &Smart, statement: &'static str) -> u64 {
 async fn made_long_ago(smart: &Smart) {
     let moved = "UPDATE authorization_grant SET created_at = created_at - interval '13 hours' \
                  WHERE access = 'offline'";
-    assert_eq!(1, run(smart, moved).await);
+    assert_eq!(1, run(smart, moved).await, "the grant moves");
 }
 
 #[tokio::test]
