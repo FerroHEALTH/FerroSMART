@@ -77,9 +77,8 @@
 # token only for a person a role grants it (docs/architecture.md §13.27).
 # The `setup` service writes its document, with the public half of the
 # console's key by value; run it again when FERROSMART_CONSOLE_URL changes.
-# Apply it once FerroSMART is up:
-#
-#   docker compose run --rm ferrosmart client apply /etc/ferrosmart/console.json
+# The `ferrosmart-clients` service applies it at each `up`, so what you change
+# of this client elsewhere is put back.
 #
 # Every other client goes the same way, or through the admin API.
 #
@@ -122,7 +121,7 @@ services:
     ports:
       - "${FERROSMART_BIND_HOST:-127.0.0.1}:${FERROSMART_PORT:-8080}:8080"
       - "${FERROSMART_BIND_HOST:-127.0.0.1}:8081:8081"
-    environment:
+    environment: &ferrosmart-environment
       # A key with no value passes the variable through only when your shell
       # or .env sets it, so no file is read until you write one.
       FERROSMART_CONFIG:
@@ -153,6 +152,34 @@ services:
           create_host_path: true
       # The certificate of PostgreSQL's development CA, which the
       # postgres-tls service writes and the database URL's sslrootcert names.
+      - postgres-ca:/etc/postgres-ca:ro
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  # Writes the console's client document to the registry at each `up`, so the
+  # console works without a step of its own, and exits.
+  ferrosmart-clients:
+    image: ghcr.io/ferrohealth/ferrosmart:${FERROSMART_VERSION:-0.25.0}
+    command: [client, apply, /etc/ferrosmart/console.json]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment: *ferrosmart-environment
+    secrets:
+      - database_url
+      - signing_key
+    healthcheck:
+      disable: true
+    read_only: true
+    volumes:
+      - type: bind
+        source: ${FERROSMART_CONFIG_DIR:-./config}
+        target: /etc/ferrosmart
+        read_only: true
+        bind:
+          create_host_path: true
       - postgres-ca:/etc/postgres-ca:ro
     cap_drop:
       - ALL

@@ -35,7 +35,8 @@ pub const SIGNED_OUT: &str = "/signed-out";
 pub const EXPIRED: &str = "/session-expired";
 
 /// The pages around the sign-in: a stopped sign-in is the Inertia page
-/// `Auth/Stopped` whose props say why and whether to try again.
+/// `Auth/Stopped` whose props say why and whether to try again, and a console
+/// with no `[oidc]` answers `Auth/NotSetUp`, which names the book's page.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ConsolePages;
 
@@ -45,10 +46,13 @@ impl Pages for ConsolePages {
         _parts: Parts,
         why: Stopped,
     ) -> impl Future<Output = axum::response::Response> + Send {
-        let page = inertia::render(
-            "Auth/Stopped",
-            props! { code => why.code(), retry => why.retry() },
-        )
+        let page = match why {
+            Stopped::NotConfigured => inertia::render("Auth/NotSetUp", props! {}),
+            why => inertia::render(
+                "Auth/Stopped",
+                props! { code => why.code(), retry => why.retry() },
+            ),
+        }
         .with_status(why.status());
         std::future::ready(page.into_response().into_http())
     }
