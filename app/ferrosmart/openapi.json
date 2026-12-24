@@ -3774,8 +3774,11 @@
             "description": "Whether the decision may remember the consent; false for an app that registered itself."
           },
           "own_record_merged": {
-            "type": "boolean",
-            "description": "The app gets the person's own record, which was merged into another one that is not known to be theirs or cannot be read, so it may not be complete; the UI tells the person (13.6 item 4)."
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The app gets the person's own record, which was merged into another one that is not known to be theirs or cannot be read, so it may not be complete; the UI tells the person (13.6 item 4). Null when the FHIR server did not let the record be read again."
           },
           "fhir_user_unknown": {
             "type": "boolean",

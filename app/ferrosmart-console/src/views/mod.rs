@@ -362,7 +362,7 @@ impl ConsentPage {
             lasting,
             remember_allowed: document.remember_allowed,
             fhir_user_unknown: document.fhir_user_unknown,
-            own_record_merged: document.own_record_merged,
+            own_record_merged: document.own_record_merged == Some(true),
             remembered: document.remembered,
             remembered_scopes: document.remembered_scopes,
             consent_text: document.consent_text,

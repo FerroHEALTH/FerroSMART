@@ -127,7 +127,8 @@ and `insufficient_scope`.
    When `own_record_merged` is `true`, the app gets the person's own record,
    which was merged into another one that FerroSMART could not open for them:
    say that it may not be complete, and ask the person to have the account
-   corrected by its administrator.
+   corrected by its administrator. `null` says that the record could not be
+   read again, so FerroSMART does not know.
 3. Your back end sends the decision:
 
    ```text

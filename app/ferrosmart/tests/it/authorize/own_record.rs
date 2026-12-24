@@ -173,3 +173,20 @@ async fn at_a_paired_base_the_record_in_use_comes_with_its_ehr() {
     assert_eq!(json!(EHR_ID), body["ehrId"]);
     smart.stop().await;
 }
+
+#[tokio::test]
+async fn a_record_that_cannot_be_read_again_leaves_the_consent_open() {
+    let fhir = fhir().await;
+    let base = format!("{}/fhir", fhir.uri());
+    let smart = over_fhir(&base).await;
+    let (cookie, (status, headers, page)) = as_patient(&smart, &base, LAUNCH, "Patient/p-1").await;
+    assert_eq!(StatusCode::SEE_OTHER, status, "{page}");
+    let challenge = smart.challenged(&cookie, &location(&headers)).await;
+    fhir.reset().await;
+    let shown = smart.shown(&challenge).await;
+    assert_eq!(json!(null), shown["own_record_merged"], "{shown}");
+    let accepted = json!({ "scope": "patient/Observation.rs" });
+    let back = smart.accept((&cookie, &challenge), &accepted).await;
+    assert_eq!(json!("p-1"), smart.redeem(&back).await["patient"]);
+    smart.stop().await;
+}

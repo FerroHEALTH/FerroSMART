@@ -133,7 +133,7 @@ impl From<Undecided> for ChoiceError {
 /// That is what is needed, the patient and purpose already fixed, the
 /// purposes the base lists, the recent and assigned patients when a
 /// patient is needed, and whether the person's own record in context was
-/// merged into another.
+/// merged into another, null when it could not be read.
 ///
 /// # Errors
 /// Returns the [`PickerError`] of a shortcut search that failed.
@@ -175,7 +175,7 @@ pub async fn shown(
         "purposes": purposes,
         "patients": patients,
         "search_by": search_by,
-        "own_record_merged": own::merged_in_context(state, pending, from).await?,
+        "own_record_merged": own::merged_in_context(state, pending, from).await,
     }))
 }
 
