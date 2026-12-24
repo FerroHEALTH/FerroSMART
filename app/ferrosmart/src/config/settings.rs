@@ -33,6 +33,7 @@ use crate::upstream::{
 };
 
 use crate::config::error::Error;
+use crate::config::lookup::fhir_user_lookups;
 use crate::config::{AuditSection, BrandingSection, Config, KeysSection, SigningKeysSection};
 use crate::signing::SigningKeys;
 use crate::store::signing::Schedule;
@@ -313,13 +314,7 @@ impl Config {
             pairings: pairings(&section.resource)?,
             onward_resources: crate::config::onward::onward_resources(&section.resource)?,
             purposes: purposes(&section.resource)?,
-            fhir_user_lookups: crate::config::lookup::fhir_user_lookups(
-                &section.resource,
-                section
-                    .upstream
-                    .iter()
-                    .filter_map(|entry| entry.openid4vp.as_ref()),
-            )?,
+            fhir_user_lookups: fhir_user_lookups(&section.resource, &section.upstream)?,
             patient_indexes: patient_indexes(&section.resource)?,
             assigned: assigned(&section.resource)?,
             recent_retention: section.picker.recent_retention.get(),

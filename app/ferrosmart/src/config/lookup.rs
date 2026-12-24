@@ -16,16 +16,22 @@ use url::Url;
 
 use crate::config::error::Error;
 use crate::config::{FhirUserLookupSection, ResourceKind, ResourceSection};
+use crate::upstream::UpstreamSection;
 use crate::upstream::wallet::WalletSection;
 
 /// Returns the `fhirUser` lookups of each FHIR base in `sections` that names
 /// any, each with a claim and an absolute URI as its system, which for a
-/// lookup by the identifier claim of one of `wallets` is a system that
-/// wallet names for a country.
-pub(super) fn fhir_user_lookups<'a>(
+/// lookup by the identifier claim of a wallet among `upstreams` is a system
+/// that wallet names for a country.
+pub(super) fn fhir_user_lookups(
     sections: &[ResourceSection],
-    wallets: impl Iterator<Item = &'a WalletSection> + Clone,
+    upstreams: &[UpstreamSection],
 ) -> Result<BTreeMap<String, Vec<FhirUserLookupSection>>, Error> {
+    let wallets = || {
+        upstreams
+            .iter()
+            .filter_map(|entry| entry.openid4vp.as_ref())
+    };
     let refused = |rule| Error::Resource { rule };
     let mut lookups = BTreeMap::new();
     for section in sections
@@ -50,7 +56,7 @@ pub(super) fn fhir_user_lookups<'a>(
                         .values()
                         .any(|system| system == &lookup.system)
             };
-            if section.patient_index.is_none() && wallets.clone().any(unnamed) {
+            if section.patient_index.is_none() && wallets().any(unnamed) {
                 return Err(refused(
                     "a `fhir_user_lookup` by a wallet's `identifier_claim` has a `system` \
                      its `identifier_systems` names for a country",
