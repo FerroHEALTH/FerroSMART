@@ -5,16 +5,10 @@
 # project (#523). ZITADEL authenticates the person and FerroSMART issues the
 # SMART tokens. Run it from a checkout, beside compose.yaml:
 #
+#   docker compose -f compose.yaml -f compose.zitadel.yaml run --rm setup
 #   docker compose -f compose.yaml -f compose.zitadel.yaml up
 #
-# SECRETS. Four more files under ./secrets, made the way compose.yaml's are:
-#
-#   openssl rand -hex 16 | tr -d '\n' > secrets/zitadel_masterkey
-#   printf 'A1!%s' "$(openssl rand -hex 12)" > secrets/zitadel_user_password
-#   openssl rand -hex 32 | tr -d '\n' > secrets/zitadel_login_cookie_secret
-#   ferrosmart key generate --out secrets/backend_assertion_key.pem   # ML-DSA-65, the release binary
-#   chmod 0644 secrets/backend_assertion_key.pem
-#
+# SECRETS. The `setup` service makes four more files under ./secrets here.
 # The masterkey encrypts ZITADEL's keys; the user password is the
 # `clinician`'s, which must meet ZITADEL's password complexity policy (an
 # upper case letter, a digit and a symbol, `cmd/defaults.yaml`); the cookie
@@ -55,6 +49,10 @@
 name: ferrosmart
 
 services:
+  setup:
+    environment:
+      FERROSMART_SETUP: zitadel
+
   # The development CA, certificate and pg_hba.conf of ZITADEL's database,
   # made by compose.yaml's postgres-tls-sh config for the name
   # `zitadel-postgres`, as compose.yaml's postgres-tls service makes them.

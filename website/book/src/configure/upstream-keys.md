@@ -20,7 +20,7 @@ entry, nobody logs in and FerroSMART answers Backend Services alone.
 |---|---|
 | `name` | The provider's name, of letters, digits and `-`, unique among the entries; a client's `upstreams` names it |
 | `label` | The words the chooser page shows for the provider; its `name` when empty |
-| `preset` | `keycloak`, `entra`, `okta` or `zitadel`: the defaults of FerroSMART's tested setup with that provider, for an OpenID Connect entry; none by default |
+| `preset` | `keycloak`, `entra`, `okta` or `zitadel`: the defaults of FerroSMART's setup with that provider, for an OpenID Connect entry; none by default |
 
 The table present names the protocol: `[ferrosmart.upstream.oidc]` for
 OpenID Connect, `[ferrosmart.upstream.saml]` for SAML 2.0 or

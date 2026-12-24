@@ -13,20 +13,18 @@
 # release plan refuses a tag whose version differs from the defaults below
 # (scripts/release/plan.sh, check_compose_pin).
 #
-# SECRETS. Five files under ./secrets are yours to create before the first
-# `docker compose up`; compose refuses to start a service whose secret is
-# missing. Compose mounts each file as it is on the host, and FerroSMART and
-# its console run as uid 65532, so make the four they read readable to that
-# user. Never commit them.
+# SECRETS. Five files under ./secrets are made before the first `docker
+# compose up`; compose refuses to start a service whose secret is missing.
+# The `setup` service makes them, and the console's client document in
+# ./config, with no other tool on your machine, and keeps a file that is
+# there:
 #
-#   mkdir -p secrets
-#   openssl rand -hex 24 > secrets/postgres_password
-#   printf 'postgresql://ferrosmart:%s@postgres:5432/ferrosmart?sslmode=verify-full&sslrootcert=/etc/postgres-ca/ca.pem' \
-#     "$(cat secrets/postgres_password)" > secrets/database_url
-#   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out secrets/signing_key.pem
-#   openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out secrets/console_key.pem
-#   printf 'APP_KEY=base64:%s\n' "$(openssl rand -base64 32)" > secrets/console.env
-#   chmod 0644 secrets/database_url secrets/signing_key.pem secrets/console_key.pem secrets/console.env
+#   docker compose run --rm setup
+#
+# To make them yourself, read the setup-sh config below: each is one openssl
+# command. Compose mounts each file as it is on the host, and FerroSMART and
+# its console run as uid 65532, so the ones they read are readable to that
+# user. Never commit them.
 #
 # The signing key signs every access token under RS256 and is published,
 # public half only, at the `jwks_uri` of the SMART configuration. Rotation
@@ -77,24 +75,10 @@
 # `system/interaction` scope reaches the interaction API, and the client an
 # operator signs in to the console through, whose `user/admin` reaches a
 # token only for a person a role grants it (docs/architecture.md §13.27).
-# It carries the public half of its key by value (RFC 7518 §6.2.1: the
-# P-256 point is the last 64 bytes of the key's DER form, x then y):
+# The `setup` service writes its document, with the public half of the
+# console's key by value; run it again when FERROSMART_CONSOLE_URL changes.
+# Apply it once FerroSMART is up:
 #
-#   b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
-#   point() { openssl pkey -in secrets/console_key.pem -pubout -outform DER | tail -c 64; }
-#   cat > config/console.json <<JSON
-#   {
-#     "client_id": "ferrosmart-console",
-#     "client_name": "FerroSMART console",
-#     "token_endpoint_auth_method": "private_key_jwt",
-#     "jwks": { "keys": [{ "kty": "EC", "crv": "P-256", "kid": "console",
-#       "x": "$(point | head -c 32 | b64url)", "y": "$(point | tail -c 32 | b64url)" }] },
-#     "scope": "openid user/admin system/interaction",
-#     "grant_types": ["client_credentials", "authorization_code"],
-#     "redirect_uris": ["${FERROSMART_CONSOLE_URL:-http://localhost:8081}/auth/callback"],
-#     "post_logout_redirect_uris": ["${FERROSMART_CONSOLE_URL:-http://localhost:8081}/signed-out"]
-#   }
-#   JSON
 #   docker compose run --rm ferrosmart client apply /etc/ferrosmart/console.json
 #
 # Every other client goes the same way, or through the admin API.
@@ -239,6 +223,34 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  # Makes the secret files and the console's client document (the setup-sh
+  # config), run once by `docker compose run --rm setup` and never by `up`. It
+  # runs the pinned PostgreSQL image for its `openssl`, with no network, and
+  # writes in this file's folder alone, for whoever owns that folder. Its root
+  # filesystem is writable, since Compose copies an inline config into it.
+  setup:
+    profiles: [setup]
+    image: postgres:19.0@sha256:bb6e70add742cd868fb62cb3b2f67d1dd2bdd2b65a521e778420748753687c60
+    entrypoint: ["sh", "/setup.sh"]
+    network_mode: none
+    environment:
+      FERROSMART_CONSOLE_URL: ${FERROSMART_CONSOLE_URL:-http://localhost:8081}
+    configs:
+      - source: setup-sh
+        target: /setup.sh
+    volumes:
+      - type: bind
+        source: .
+        target: /here
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+    security_opt:
+      - no-new-privileges:true
+
   # Makes PostgreSQL's development CA, its server certificate for the name
   # `postgres` and its pg_hba.conf (the postgres-tls-sh config), then exits.
   # It runs the pinned PostgreSQL image below for its `openssl`, with no
@@ -314,6 +326,117 @@ services:
     # No published port: only FerroSMART reaches the database.
 
 configs:
+  # The quickstart's secrets and its console's client (the setup service).
+  setup-sh:
+    # source: docker/quickstart/setup.sh
+    content: |
+      #!/bin/sh
+      # SPDX-FileCopyrightText: Cadasto B.V.
+      # SPDX-License-Identifier: BUSL-1.1
+      #
+      # The quickstart's secrets and its console's client (compose.yaml, the
+      # `setup` service), run once by `docker compose run --rm setup`, so a machine
+      # needs Docker alone. It writes them under /here, the folder of compose.yaml:
+      # secrets/ and config/console.json, with the files of the provider
+      # FERROSMART_SETUP names, when it names one. A file that is there is kept. FerroSMART and its
+      # console run as uid 65532 and read the files as they are on the host, so
+      # they are readable by every user of this machine: a trial setup, NOT for
+      # anything real. No specification governs this: our own design.
+      set -eu
+
+      cd /here
+      owner=$$(stat -c %u:%g .)
+      mkdir -p secrets config
+
+      # new PATH: whether PATH is still to be made, saying what happens to it.
+      new() {
+        if [ -s "$$1" ]; then
+          echo "kept  $$1"
+          return 1
+        fi
+        echo "made  $$1"
+      }
+
+      # FerroSMART's own Backend Services key (docs/architecture.md §13.33).
+      backend_key() {
+        if new secrets/backend_assertion_key.pem; then
+          openssl genpkey -algorithm ML-DSA-65 -out secrets/backend_assertion_key.pem 2> /dev/null
+        fi
+      }
+
+      if new secrets/postgres_password; then
+        openssl rand -hex 24 > secrets/postgres_password
+        printf 'postgresql://ferrosmart:%s@postgres:5432/ferrosmart?sslmode=verify-full&sslrootcert=/etc/postgres-ca/ca.pem' \
+          "$$(cat secrets/postgres_password)" > secrets/database_url
+      fi
+      if new secrets/signing_key.pem; then
+        openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out secrets/signing_key.pem 2> /dev/null
+      fi
+      if new secrets/console_key.pem; then
+        openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out secrets/console_key.pem 2> /dev/null
+      fi
+      if new secrets/console.env; then
+        printf 'APP_KEY=base64:%s\n' "$$(openssl rand -base64 32)" > secrets/console.env
+      fi
+
+      case "$${FERROSMART_SETUP:-}" in
+        '') ;;
+        keycloak)
+          if new secrets/keycloak_user_password; then
+            openssl rand -hex 16 | tr -d '\n' > secrets/keycloak_user_password
+          fi
+          if new secrets/upstream_assertion_key.pem; then
+            openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 \
+              -out secrets/upstream_assertion_key.pem 2> /dev/null
+          fi
+          backend_key
+          # The overlay's example app, which `client apply` reads from config/.
+          cp /example-app.json config/example-app.json
+          echo "made  config/example-app.json"
+          ;;
+        zitadel)
+          if new secrets/zitadel_masterkey; then
+            openssl rand -hex 16 | tr -d '\n' > secrets/zitadel_masterkey
+          fi
+          # ZITADEL's password policy asks an upper case letter, a digit and a symbol.
+          if new secrets/zitadel_user_password; then
+            printf 'A1!%s' "$$(openssl rand -hex 12)" > secrets/zitadel_user_password
+          fi
+          if new secrets/zitadel_login_cookie_secret; then
+            openssl rand -hex 32 | tr -d '\n' > secrets/zitadel_login_cookie_secret
+          fi
+          backend_key
+          ;;
+        *)
+          echo "setup: no provider is called $$FERROSMART_SETUP" >&2
+          exit 1
+          ;;
+      esac
+
+      # The console's client, written again each time for the console's address,
+      # with the public half of its key by value (RFC 7518 §6.2.1: the P-256 point
+      # is the last 64 bytes of the key's DER form, x then y).
+      b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+      point() { openssl pkey -in secrets/console_key.pem -pubout -outform DER | tail -c 64; }
+      cat > config/console.json <<JSON
+      {
+        "client_id": "ferrosmart-console",
+        "client_name": "FerroSMART console",
+        "token_endpoint_auth_method": "private_key_jwt",
+        "jwks": { "keys": [{ "kty": "EC", "crv": "P-256", "kid": "console",
+          "x": "$$(point | head -c 32 | b64url)", "y": "$$(point | tail -c 32 | b64url)" }] },
+        "scope": "openid user/admin system/interaction",
+        "grant_types": ["client_credentials", "authorization_code"],
+        "redirect_uris": ["$$FERROSMART_CONSOLE_URL/auth/callback"],
+        "post_logout_redirect_uris": ["$$FERROSMART_CONSOLE_URL/signed-out"]
+      }
+      JSON
+      echo "made  config/console.json for $$FERROSMART_CONSOLE_URL"
+
+      chmod 0755 secrets config
+      chmod 0644 secrets/* config/*.json
+      chown "$$owner" secrets secrets/* config config/*.json
+
   # PostgreSQL's development CA and certificate (the postgres-tls service
   # above), for the service name and host authentication method it is given.
   postgres-tls-sh:

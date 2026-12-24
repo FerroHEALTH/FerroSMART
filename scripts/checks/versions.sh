@@ -540,17 +540,23 @@ if [ -n "$found" ]; then
     fail "$finding (every connection on the network is verified TLS)"
   done <<< "$found"
 fi
-# The quickstart's TLS script is inlined in compose.yaml, so the file stays
-# one download; the inlined copy, unescaped, is the committed source.
-inlined="$(awk '
-  /^  postgres-tls-sh:$/ { block = 1; next }
-  block && /^    content: \|$/ { body = 1; next }
-  body && /^      / { sub(/^      /, ""); gsub(/\$\$/, "$"); print; next }
-  body && /^$/ { print ""; next }
-  body { exit }
-' compose.yaml)"
-[ "$inlined" = "$(cat docker/quickstart/postgres-tls.sh)" ] ||
-  fail "compose.yaml's postgres-tls-sh config is not docker/quickstart/postgres-tls.sh"
+# What the quickstart mounts is inlined in its compose files, so each stays
+# one download; an inlined copy, unescaped, is the file its `# source:` names.
+while read -r file source; do
+  inlined="$(awk -v source="    # source: $source" '
+    $0 == source { block = 1; next }
+    block && /^    content: \|$/ { body = 1; next }
+    body && /^      / { sub(/^      /, ""); gsub(/\$\$/, "$"); print; next }
+    body && /^$/ { print ""; next }
+    body { exit }
+  ' "$file")"
+  [ "$inlined" = "$(cat "$source")" ] || fail "the copy of $source in $file is not the file"
+done << 'INLINED'
+compose.yaml docker/quickstart/postgres-tls.sh
+compose.yaml docker/quickstart/setup.sh
+compose.keycloak.yaml app/ferrosmart/examples/keycloak/ferrosmart-realm.json
+compose.keycloak.yaml app/ferrosmart/examples/keycloak/example-app.json
+INLINED
 [ "$failures" -ne "$before" ] || ok "every committed PostgreSQL URL on the network names sslmode=verify-full"
 
 # ---- 5. the licence ---------------------------------------------------------

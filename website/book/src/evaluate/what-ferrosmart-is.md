@@ -51,9 +51,10 @@ at your identity provider, and FerroSMART issues the SMART tokens.
   login form. A person logs in at a provider you configure: an OpenID
   Connect provider, a SAML 2.0 identity provider or their EUDI Wallet, and
   you may configure several. FerroSMART reads only the claims you map: the
-  person, their roles and their `fhirUser`. Keycloak, ZITADEL, Microsoft
-  Entra ID and Okta each have a tested setup
-  ([identity providers](../install/upstream.md)).
+  person, their roles and their `fhirUser`. Keycloak and
+  ZITADEL are launched live in CI; the setups for Microsoft Entra ID and
+  Okta are written from their documentation and not tried with a live
+  tenant ([identity providers](../install/upstream.md)).
 - **Not a clinical data store.** FerroSMART holds clients, grants, codes,
   token records, consents and its audit records in PostgreSQL. It reads
   patient data only in the picker, as the signed-in person, and keeps none

@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: BUSL-1.1
+# The files a FerroSMART release attaches for its quickstart, and all that
+# scripts/idp/compose-launch.sh starts it from, in an otherwise empty folder.
+compose.yaml
+compose.keycloak.yaml
+compose.caddy.yaml
+Caddyfile
