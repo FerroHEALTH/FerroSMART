@@ -12,6 +12,41 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-24
+
+This release renews OpenSSL in the console's image, `ferrosmart-console`. The
+image of FerroSMART itself holds no OpenSSL, and neither do the tarballs.
+
+OpenSSL published three faults on 22 December 2026, all of low severity. Two
+let a peer use up memory or processor time: one over DTLS, one through a
+certificate that a program accepts although its check failed. The third writes
+past a buffer when a program encodes about two gigabytes at once. In the
+console's image only the process that draws the pages is linked to OpenSSL. It
+listens on the loopback address without TLS, and we found no way to reach any
+of the three through it.
+
+Upgrade the console anyway, together with FerroSMART. A scanner may report the
+three for the older image once its database lists them, and with this release
+that is over. Take both images at 0.25.0; nothing needs to be configured. If
+you apply client documents, read the first entry under Fixed before you start.
+
+### Changed
+
+- The console's image is built on a Node base of 22 December 2026 (#1432). Its
+  OpenSSL is a build of the 4.0 branch that holds the three fixes, ahead of
+  OpenSSL 4.0.5, which is due on 26 January 2027. Node.js stays at 26.15.1.
+
+### Fixed
+
+- A client's public key that FerroSMART cannot read is refused when the client
+  is registered, by `ferrosmart client apply`, the admin API and dynamic
+  registration (#1464). A key with a coordinate cut short was taken before, and
+  every token request of that client was then refused as `invalid_client`. If
+  `client apply` refuses a document it took until now, that client could not
+  authenticate with the key: make the key's public half again.
+- FerroSMART logs why it refuses a token request, at `warn` and by a fixed text
+  that holds no value of the request (#1464).
+
 ## [0.24.0] - 2026-12-23
 
 ### Changed
@@ -1902,7 +1937,8 @@ Shipped with functional changes because: the `url` fix is a lockfile move on `ma
   read its token response (SMART App Launch 2.2.0, Considerations for CORS
   support). Every other origin gets no CORS header (#560).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.24.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.25.0...HEAD
+[0.25.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.24.0...ferrosmart-v0.25.0
 [0.24.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.23.0...ferrosmart-v0.24.0
 [0.23.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.22.0...ferrosmart-v0.23.0
 [0.22.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.21.1...ferrosmart-v0.22.0
