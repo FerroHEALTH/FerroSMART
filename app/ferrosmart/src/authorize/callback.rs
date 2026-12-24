@@ -463,16 +463,8 @@ async fn proceed(
     // NOTE: SMART App Launch 2.2.0, Obtain authorization code, the patient is
     // chosen within the authorization flow, before the consent.
     if pending.launch_context.is_none() && offered.contains(&"launch/patient") {
-        // NOTE: docs/architecture.md §13.6 item 4 (owner, 2026-11-19, #673): a patient's
-        // own record is the context, read for them, with no picker.
         if let Some(id) = &own {
-            return match state.store().pending(&pending.id).await {
-                Ok(Some(signed_in)) => {
-                    Box::pin(crate::picker::own_record(state, &signed_in, from, id)).await
-                }
-                Ok(None) => Fault::Lapsed.into_response(),
-                Err(error) => crate::authorize::fault::server_error(&error),
-            };
+            return Box::pin(to_own_record(state, &pending.id, from, id)).await;
         }
         return see_other(&state.settings().endpoint(crate::picker::PICKER_ROUTE));
     }
@@ -484,6 +476,18 @@ async fn proceed(
         offered: &offered,
     };
     onward(state, &asked, back, from).await
+}
+
+/// Puts the person's own record, the `Patient` `patient`, in the launch of the
+/// request `pending`, read again now that the login is stored on it.
+async fn to_own_record(state: &AppState, pending: &str, from: IpAddr, patient: &str) -> Response {
+    // NOTE: docs/architecture.md §13.6 item 4 (owner, 2026-11-19, #673): a patient's
+    // own record is the context, read for them, with no picker.
+    match state.store().pending(pending).await {
+        Ok(Some(signed_in)) => crate::picker::own_record(state, &signed_in, from, patient).await,
+        Ok(None) => Fault::Lapsed.into_response(),
+        Err(error) => crate::authorize::fault::server_error(&error),
+    }
 }
 
 /// Refuses the launch of `pending`, whose wallet login's patient the index
