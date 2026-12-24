@@ -226,11 +226,9 @@ impl AppState {
 /// Returns how many refreshes may ask a provider at one time over a pool of
 /// `connections`: a quarter of them, so a provider that hangs leaves the rest
 /// to every other request (no specification governs this: our own design).
-const fn asking_at_once(connections: u32) -> usize {
-    match connections / 4 {
-        0 => 1,
-        turns => turns as usize,
-    }
+fn asking_at_once(connections: u32) -> usize {
+    let quarter = connections.checked_div(4).unwrap_or_default().max(1);
+    usize::try_from(quarter).unwrap_or(1)
 }
 
 /// Returns the whole application: the routes inside the family's stack.

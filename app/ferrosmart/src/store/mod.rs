@@ -892,7 +892,7 @@ pub struct Login {
     pub acr: Option<AssuranceLevel>,
     /// What the provider is asked again with, when a refresh of the grant
     /// asks it.
-    pub upstream_login: Option<UpstreamLogin>,
+    pub ask_again: Option<UpstreamLogin>,
 }
 
 /// An authorization code's grant.

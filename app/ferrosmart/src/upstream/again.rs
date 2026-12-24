@@ -134,7 +134,7 @@ impl UpstreamLogin {
         };
         let role_claims = &provider.upstream().role_claims;
         let said = now.claims.is_some();
-        let mut claims = now.claims.map(|claims| claims.other).unwrap_or_default();
+        let mut claims = now.claims.map_or_default(|claims| claims.other);
         for (name, value) in now.userinfo.unwrap_or_default() {
             claims.entry(name).or_insert(value);
         }
@@ -178,8 +178,9 @@ pub fn still_held(
 }
 
 /// Returns what is left of `scope`, granted to a person holding `before`,
-/// now that they hold `now`, by the scopes `table` gives each role: never a
-/// scope that was not there. A `patient/` scope no role ever gave them is
+/// now that they hold `now`, by the scopes `table` gives each role.
+///
+/// It is never a scope that was not there. A `patient/` scope no role ever gave them is
 /// their own record's and stays (`docs/architecture.md` §13.6 item 5).
 #[must_use]
 pub fn still_granted(
@@ -270,9 +271,13 @@ mod tests {
         let now = roles(&["clinician", "pharmacist"]);
         assert_eq!(before, still_held(&before, Some(&now), &table()));
         assert_eq!(before, still_held(&before, None, &table()));
-        assert!(still_held(&before, Some(&[]), &table()).is_empty());
-        assert!(
-            still_held(&before, None, &BTreeMap::new()).is_empty(),
+        assert_eq!(
+            Vec::<String>::new(),
+            still_held(&before, Some(&[]), &table())
+        );
+        assert_eq!(
+            Vec::<String>::new(),
+            still_held(&before, None, &BTreeMap::new()),
             "a role the configuration names no more"
         );
     }

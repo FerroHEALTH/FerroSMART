@@ -95,8 +95,8 @@ pub(super) async fn standing(
         .await
         .map_err(|error| server_error("the refresh could not be recorded", &error))?;
     Ok(Standing::Holds(Box::new(GrantRecord {
-        roles,
         scope,
+        roles,
         upstream_login,
         ..*grant
     })))

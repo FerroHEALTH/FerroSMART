@@ -247,7 +247,7 @@ impl Store {
         .bind(&login.roles)
         .bind(Json(&login.person_claims))
         .bind(login.acr.map(AssuranceLevel::as_str))
-        .bind(login.upstream_login.as_ref().map(Json))
+        .bind(login.ask_again.as_ref().map(Json))
         .execute(&self.pool)
         .await?;
         Ok(())

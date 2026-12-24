@@ -402,7 +402,7 @@ async fn proceed(
         roles: mapped(&held, &state.settings().roles),
         person_claims: crate::store::PersonClaims::from_identity(identity),
         acr,
-        upstream_login: None,
+        ask_again: None,
     };
     let person = Person {
         issuer: &state.settings().issuer,
@@ -446,7 +446,7 @@ async fn proceed(
         return no_scope(state, &client, &pending.scope, back);
     }
     login.offered_scope = offered.join(" ");
-    login.upstream_login = UpstreamLogin::kept(upstream, identity, &login);
+    login.ask_again = UpstreamLogin::kept(upstream, identity, &login);
     if let Err(error) = state.store().logged_in(&pending.id, &login).await {
         return crate::authorize::fault::server_error(&error);
     }
