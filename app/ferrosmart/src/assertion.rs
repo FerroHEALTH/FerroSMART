@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! A client's assertion, signed: the `private_key_jwt` a system sends to the
-//! token endpoint (RFC 7523 §2.2; SMART App Launch 2.2.0, Client
-//! Authentication: Asymmetric). FerroSMART signs its own with it
+//! A client's assertion, signed: the `private_key_jwt` of a token request.
+//!
+//! A system sends it to the token endpoint (RFC 7523 §2.2; SMART App Launch
+//! 2.2.0, Client Authentication: Asymmetric). FerroSMART signs its own with it
 //! ([`crate::backend`]), and `ferrosmart client assertion` signs one with a
 //! key file, for a person at a shell who has no JOSE library.
 
