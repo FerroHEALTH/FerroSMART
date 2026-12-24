@@ -3032,7 +3032,13 @@ specification governs.
    at the FHIR base paired with the openEHR base asked, sees no picker:
    FerroSMART reads that record for them as its SMART Backend Services
    client (13.33) and puts it in context, with their EHR at a paired base,
-   and a record it cannot read is a page that says so, never the picker. Such a person is offered the `patient/`
+   and a record it cannot read is a page that says so, never the picker. A
+   record that was merged into another (`replaced-by`) is followed to the one
+   in use, whose `Patient` is then the `patient` and the `fhirUser`, when it
+   carries an identifier of the old record in the same system; a name and a
+   birth date never decide it. Otherwise the person keeps the old record, and
+   the consent, which reads it again, says that it may not be complete (#1484,
+   our own design). Such a person is offered the `patient/`
    scopes the client's ceiling allows with no role, since they reach their
    own record alone (owner, 2026-11-19, #673). The picker is a
    server-rendered form

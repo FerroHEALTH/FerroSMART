@@ -170,6 +170,20 @@ impl Store {
         row.map(|row| read_pending(&row)).transpose()
     }
 
+    /// Has the pending request `id` name the person by `fhir_user`, the record
+    /// in use of one whose account names a merged one.
+    ///
+    /// # Errors
+    /// Returns [`StoreError::Database`] when the statement fails.
+    pub async fn set_fhir_user(&self, id: &str, fhir_user: Option<&str>) -> Result<(), StoreError> {
+        sqlx::query("UPDATE pending_authorization SET fhir_user = $2 WHERE id = $1")
+            .bind(id)
+            .bind(fhir_user)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
     /// Puts `context` in the launch context of the pending request `id`,
     /// as the patient picker chose it.
     ///

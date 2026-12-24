@@ -2727,6 +2727,7 @@ mod logout;
 mod onward_exchange;
 mod onward_resource;
 mod operator;
+mod own_record;
 mod paired_picker;
 mod par;
 mod picker_more;
