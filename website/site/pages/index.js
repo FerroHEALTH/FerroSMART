@@ -80,7 +80,7 @@ const signIn = table({
     upstream('Okta', 'okta'),
   ],
   rows: [
-    ['Sign-in', 'the realm’s login form', 'the Login v2 UI', 'one tenant’s sign-in', 'the custom authorization server'],
+    ['Sign-in', 'the realm’s login form', 'the Login v2 UI', 'one tenant’s sign-in', 'the org’s sign-in'],
     [
       'How FerroSMART proves itself',
       '<code>private_key_jwt</code>, Signed JWT read from FerroSMART’s key set',
@@ -125,12 +125,12 @@ const covers = (safe, uses) =>
     ],
     [
       'Systems',
-      'Backend Services: a system signs with its own key (RS384 or ES384) and gets access for five minutes.',
+      'Backend Services: a system signs with its own key (RS384, ES384 or ML-DSA) and gets access for five minutes.',
       [['Backend Services', '/docs/integrate/flows.html#backend-services']],
     ],
     [
       'Ending access',
-      'A refresh token changes at every use, and using an old one ends the access. A server can ask whether a token still holds (RFC 7662), and an app or a person can end it (RFC 7009).',
+      'For most apps a refresh token changes at every use, and using an old one again ends the access. A server can ask whether a token still holds (RFC 7662). An app can end it (RFC 7009), and a person can on the page with their apps.',
       [['Refresh and revocation', '/docs/integrate/flows.html#refresh-introspection-and-revocation']],
     ],
     [
@@ -316,7 +316,7 @@ export default async ({ record }) => {
           text('With Docker, on your own machine:') +
           code(command) +
           note(
-            'Between the two, make the five secret files it reads. The <a href="/docs/install/quickstart.html">quickstart</a> has the commands.',
+            'Between the two, make the five secret files it reads. The <a href="/docs/install/quickstart.html">quickstart</a> has the commands. These commands start it. Before anyone can sign in, you connect your <a href="/docs/install/upstream.html">sign-in system</a>.',
           ) +
           heading('Other ways') +
           ways,
