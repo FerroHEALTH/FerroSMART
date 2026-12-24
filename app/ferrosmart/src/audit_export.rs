@@ -5,9 +5,10 @@
 //! site that keeps them when the database does not stay
 //! (`docs/architecture.md` §13.2).
 //!
-//! Regulation (EU) 2025/327 Art 9(2) has the information on who accessed a
-//! person's data available for at least three years, and a release that
-//! changes the schema starts on a new database. The file holds one FHIR
+//! A release that changes the schema starts on a new database, and the records
+//! go with the old one. Regulation (EU) 2025/327 Art 9(2) has the information
+//! on access to a person's electronic health data available for at least three
+//! years from each date of access. The file holds one FHIR
 //! `AuditEvent` a line, the form of the FHIR Bulk Data Access export
 //! (`application/fhir+ndjson`), as the store holds it, oldest first. The job
 //! reads the database as it is and migrates nothing, so a newer release reads
