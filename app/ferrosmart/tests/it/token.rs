@@ -714,6 +714,41 @@ async fn a_request_outside_the_grant_is_refused_with_its_own_error() {
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
+async fn a_key_at_a_url_that_cannot_be_read_is_told_apart_from_a_missing_one() {
+    let jwks = MockServer::start().await;
+    let server_url = format!("{}/jwks.json", jwks.uri());
+    let server = Server::start(Some(&server_url), Algorithm::ES384).await;
+    let mut short = server.key.public_jwk();
+    short["x"] = json!("AAAA");
+    let mut other = server.key.public_jwk();
+    other["kid"] = json!("client-2");
+    for (key, description) in [
+        (short, "the client's key of this kid cannot be read"),
+        (other, "no key of the client matches the kid"),
+    ] {
+        jwks.reset().await;
+        Mock::given(method("GET"))
+            .and(path("/jwks.json"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .insert_header("cache-control", "no-store")
+                    .set_body_json(json!({ "keys": [key] })),
+            )
+            .mount(&jwks)
+            .await;
+        let assertion = server.assertion("JWT", &valid_claims());
+        let answer = server.post(&form(&assertion, "system/Patient.rs")).await;
+        assert_eq!("invalid_client", refused(&answer));
+        assert_eq!(json!(description), answer.2["error_description"]);
+    }
+    server.stop().await;
+}
+
+#[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_jwk_set_url_is_read_and_cached_as_the_client_allows() {
     let jwks = MockServer::start().await;
     let server_url = format!("{}/jwks.json", jwks.uri());

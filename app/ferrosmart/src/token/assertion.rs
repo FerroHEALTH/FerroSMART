@@ -168,6 +168,7 @@ pub(crate) async fn key_of(
     kid: &str,
     algorithm: Algorithm,
 ) -> Result<Jwk, Refusal> {
+    let mut unreadable = false;
     for refresh in [false, true] {
         let set = state
             .client_keys()
@@ -184,13 +185,27 @@ pub(crate) async fn key_of(
                         .filter(|key| key.kid() == Some(kid) && key.verifies(algorithm))
                         .collect()
                 });
+        unreadable = set
+            .get("keys")
+            .and_then(Value::as_array)
+            .is_some_and(|keys| keys.iter().any(|key| is_unreadable(key, kid)));
         match candidates.as_slice() {
             [key] => return Ok(key.clone()),
             [] => {}
             _ => return Err(Refusal::client("more than one key matches the kid")),
         }
     }
-    Err(Refusal::client("no key of the client matches the kid"))
+    Err(Refusal::client(if unreadable {
+        "the client's key of this kid cannot be read"
+    } else {
+        "no key of the client matches the kid"
+    }))
+}
+
+/// Returns whether `key` is the one `kid` names and no key FerroSMART can
+/// read.
+fn is_unreadable(key: &Value, kid: &str) -> bool {
+    key.get("kid").and_then(Value::as_str) == Some(kid) && Jwk::try_from(key).is_err()
 }
 
 /// Returns the claims of `jws` once its signature, `exp`, `iat`, `nbf`,

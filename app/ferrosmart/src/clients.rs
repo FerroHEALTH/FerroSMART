@@ -16,6 +16,7 @@
 use std::collections::BTreeSet;
 
 use ferrohealth_smart::jws::algorithm::Algorithm;
+use ferrohealth_smart::jws::jwk::{Jwk, JwkError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use url::Url;
@@ -1187,6 +1188,16 @@ fn check_set(client_id: &str, set: &Value) -> Result<(), ClientError> {
         }
         if !bare {
             return Err(fault("lacks a bare key member"));
+        }
+        // NOTE: RFC 7518 §6.2.1.2, a coordinate is the full size its curve sets. A curve or an
+        // algorithm FerroSMART does not verify with is left to the token endpoint (RFC 7517 §5).
+        if matches!(
+            Jwk::try_from(key),
+            Err(JwkError::Member { .. } | JwkError::Length { .. })
+        ) {
+            return Err(fault(
+                "has a member of another form or length than its key type sets",
+            ));
         }
     }
     Ok(())
