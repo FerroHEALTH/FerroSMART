@@ -30,6 +30,7 @@ use crate::form::Params;
 use crate::picker::patient_index::IndexRefusal;
 use crate::server::AppState;
 use crate::store::{Asking, Login, Pending, Purpose};
+use crate::upstream::again::UpstreamLogin;
 use crate::upstream::{Identity, LoginProvider};
 
 use super::consent::{FhirUser, approve, offer, without_page};
@@ -126,6 +127,10 @@ async fn signed_in(
 ) -> Result<Identity, ferrohealth_smart::oidc::OidcError> {
     let signed_in = party.exchange(sign_in, answer).await?;
     let mut identity = Identity::from_id_token(&signed_in.claims);
+    identity.refresh_token = signed_in
+        .refresh_token
+        .as_ref()
+        .map(|token| token.expose().to_owned());
     if let Some(userinfo) = party.userinfo(&signed_in).await? {
         identity.complete(userinfo);
     }
@@ -397,6 +402,7 @@ async fn proceed(
         roles: mapped(&held, &state.settings().roles),
         person_claims: crate::store::PersonClaims::from_identity(identity),
         acr,
+        upstream_login: None,
     };
     let person = Person {
         issuer: &state.settings().issuer,
@@ -440,6 +446,7 @@ async fn proceed(
         return no_scope(state, &client, &pending.scope, back);
     }
     login.offered_scope = offered.join(" ");
+    login.upstream_login = UpstreamLogin::kept(upstream, identity, &login);
     if let Err(error) = state.store().logged_in(&pending.id, &login).await {
         return crate::authorize::fault::server_error(&error);
     }

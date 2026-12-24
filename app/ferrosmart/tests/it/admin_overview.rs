@@ -78,6 +78,7 @@ async fn granted(server: &Server, subject: &str, access: Access) -> String {
             acr: None,
             dpop_jkt: None,
             person_claims: None,
+            upstream_login: None,
         })
         .await
         .expect("recorded");

@@ -56,6 +56,8 @@ pub(crate) struct Provider {
     pub(crate) server: MockServer,
     /// The key its ID Tokens are signed with.
     encoding: EncodingKey,
+    /// The refresh token it issues with a login, if any.
+    refresh_token: Option<&'static str>,
 }
 
 impl Provider {
@@ -115,7 +117,11 @@ impl Provider {
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "keys": [jwk] })))
             .mount(&server)
             .await;
-        Self { server, encoding }
+        Self {
+            server,
+            encoding,
+            refresh_token: None,
+        }
     }
 
     /// Mounts the code exchange answering an ID Token with `nonce` for a
@@ -153,6 +159,25 @@ impl Provider {
         reason = "the test's fixtures and wire assertions are JSON"
     )]
     pub(crate) async fn answer_claims(&self, claims: &Value) {
+        let id_token = self.id_token(claims);
+        Mock::given(matchers::method("POST"))
+            .and(matchers::path("/token"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "access_token": "synthetic-upstream-token", "token_type": "Bearer",
+                "expires_in": 300, "id_token": id_token, "refresh_token": self.refresh_token
+            })))
+            .up_to_n_times(1)
+            .mount(&self.server)
+            .await;
+    }
+
+    /// Returns an ID Token carrying `claims` beside its `iss`, `aud`, `iat`
+    /// and `exp`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
+    fn id_token(&self, claims: &Value) -> String {
         let now = jiff::Timestamp::now().as_second();
         let mut body = json!({
             "iss": self.server.uri(), "aud": UPSTREAM_CLIENT, "iat": now, "exp": now + 300,
@@ -163,16 +188,7 @@ impl Provider {
         }
         let mut header = Header::new(Algorithm::ES256);
         header.kid = Some(String::from("op-1"));
-        let id_token = jsonwebtoken::encode(&header, &body, &self.encoding).expect("signs");
-        Mock::given(matchers::method("POST"))
-            .and(matchers::path("/token"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-                "access_token": "synthetic-upstream-token", "token_type": "Bearer",
-                "expires_in": 300, "id_token": id_token
-            })))
-            .up_to_n_times(1)
-            .mount(&self.server)
-            .await;
+        jsonwebtoken::encode(&header, &body, &self.encoding).expect("signs")
     }
 }
 
@@ -2736,6 +2752,7 @@ mod preset;
 mod providers;
 mod public_redirect;
 mod registration;
+mod roles_again;
 mod saml;
 mod secret_basic;
 mod self_registered;

@@ -477,6 +477,7 @@ async fn paired() -> (Server, String) {
             acr: None,
             dpop_jkt: None,
             person_claims: None,
+            upstream_login: None,
         })
         .await
         .expect("recorded");

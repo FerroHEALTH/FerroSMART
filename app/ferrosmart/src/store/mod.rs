@@ -45,6 +45,7 @@ use crate::clients::{
     About, AuthMethod, Client, ClientKeys, GrantType, Registration, SecretHash, TlsSubject,
 };
 use crate::launch::context::Context;
+use crate::upstream::again::UpstreamLogin;
 
 /// How long a request waits for a connection before the store answers that
 /// it is unavailable. No specification governs the value: our own design.
@@ -670,6 +671,9 @@ pub struct Pending {
     pub purpose_of_use: Option<String>,
     /// The eIDAS level the person's login reached, once they logged in.
     pub acr: Option<AssuranceLevel>,
+    /// What the provider is asked again with, once they logged in, when a
+    /// refresh of the grant asks it.
+    pub upstream_login: Option<UpstreamLogin>,
     /// What the app asked of the login under OpenID Connect Core 1.0
     /// §3.1.2.1.
     pub asking: Asking,
@@ -886,6 +890,9 @@ pub struct Login {
     pub person_claims: PersonClaims,
     /// The eIDAS level the login reached.
     pub acr: Option<AssuranceLevel>,
+    /// What the provider is asked again with, when a refresh of the grant
+    /// asks it.
+    pub upstream_login: Option<UpstreamLogin>,
 }
 
 /// An authorization code's grant.
@@ -934,6 +941,8 @@ pub struct Code {
     pub person_claims: PersonClaims,
     /// The eIDAS level the login reached.
     pub acr: Option<AssuranceLevel>,
+    /// What the provider is asked again with, sealed with the code.
+    pub upstream_login: Option<String>,
 }
 
 /// Inserts the access token `token` through `executor`, a pool or a

@@ -490,6 +490,8 @@ mod tests {
             auth_time: None,
             acr: None,
             dpop_jkt: None,
+            upstream_login: None,
+            created_at: 0,
         }
     }
 

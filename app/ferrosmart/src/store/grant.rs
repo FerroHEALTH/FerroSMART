@@ -79,6 +79,9 @@ pub struct NewGrant<'a> {
     /// The standard claims the granted scope passes on, which the UserInfo
     /// Endpoint answers; none when `openid` is not granted.
     pub person_claims: Option<&'a crate::store::PersonClaims>,
+    /// What the provider is asked again with at a refresh, sealed with the
+    /// grant's refresh token.
+    pub upstream_login: Option<&'a str>,
 }
 
 /// What introspection reads of a grant.
@@ -108,6 +111,23 @@ pub struct GrantRecord {
     pub acr: Option<AssuranceLevel>,
     /// The `DPoP` key its refresh tokens are bound to (RFC 9449 §5).
     pub dpop_jkt: Option<String>,
+    /// What the provider is asked again with, sealed with the live refresh
+    /// token.
+    pub upstream_login: Option<String>,
+    /// When it was made, in seconds since the epoch.
+    pub created_at: i64,
+}
+
+impl GrantRecord {
+    /// Returns when lasting access under the grant ends for want of an
+    /// answer about the person's roles, `lifetime` seconds after it was
+    /// made; none for a person with no role, or one the provider can be
+    /// asked about.
+    #[must_use]
+    pub fn unasked_until(&self, lifetime: u64) -> Option<i64> {
+        (!self.roles.is_empty() && self.upstream_login.is_none())
+            .then(|| self.created_at.saturating_add_unsigned(lifetime))
+    }
 }
 
 /// The outcome of redeeming a refresh token.
@@ -165,6 +185,9 @@ pub struct IdleUntil {
     pub offline: i64,
     /// For an `online_access` grant.
     pub online: i64,
+    /// How long, in seconds, a grant with roles lasts whose provider cannot
+    /// be asked about them.
+    pub role_lifetime: u64,
 }
 
 /// A recorded access token.
@@ -212,7 +235,8 @@ pub(crate) const HOLDS_LIVE_ACCESS: &str = "g.revoked_at IS NULL AND ( \
 const GRANT_COLUMNS: &str = "g.id AS g_id, g.client_id AS g_client_id, g.subject AS g_subject, \
     g.fhir_user AS g_fhir_user, g.audience AS g_audience, g.scope AS g_scope, g.context AS g_context, \
     g.access AS g_access, g.roles AS g_roles, g.auth_time AS g_auth_time, g.acr AS g_acr, \
-    g.dpop_jkt AS g_dpop_jkt";
+    g.dpop_jkt AS g_dpop_jkt, g.upstream_login AS g_upstream_login, \
+    extract(epoch FROM g.created_at)::bigint AS g_created";
 
 impl Store {
     /// Records the grant `grant`.
@@ -222,8 +246,9 @@ impl Store {
     pub async fn create_grant(&self, grant: &NewGrant<'_>) -> Result<(), StoreError> {
         sqlx::query(
             "INSERT INTO authorization_grant (id, client_id, subject, fhir_user, audience, scope, \
-             context, auth_time, access, upstream_session, roles, basis, acr, dpop_jkt, person_claims) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
+             context, auth_time, access, upstream_session, roles, basis, acr, dpop_jkt, person_claims, \
+             upstream_login) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)",
         )
         .bind(grant.id)
         .bind(grant.client_id)
@@ -240,6 +265,7 @@ impl Store {
         .bind(grant.acr.map(AssuranceLevel::as_str))
         .bind(grant.dpop_jkt)
         .bind(grant.person_claims.map(sqlx::types::Json))
+        .bind(grant.upstream_login)
         .execute(&self.pool)
         .await?;
         Ok(())
@@ -434,6 +460,8 @@ fn read_grant(row: &sqlx::postgres::PgRow) -> Result<GrantRecord, StoreError> {
             client_id: id.clone(),
         })?,
         dpop_jkt: row.try_get("g_dpop_jkt")?,
+        upstream_login: row.try_get("g_upstream_login")?,
+        created_at: row.try_get("g_created")?,
         id,
     })
 }
@@ -557,6 +585,9 @@ impl Transaction {
             Some(Access::Online) => idle.online,
             None => return Ok(Rotation::Invalid),
         };
+        let expires_at = grant
+            .unasked_until(idle.role_lifetime)
+            .map_or(expires_at, |until| expires_at.min(until));
         if !row.try_get::<bool, _>("active")? {
             return Ok(Rotation::Invalid);
         }
@@ -589,6 +620,32 @@ impl Transaction {
         .await?;
         Ok(Rotation::Rotated(Box::new(grant)))
     }
+    /// Records what the grant `grant_id` holds once its person was asked
+    /// about again: `roles`, `scope`, and what the provider is asked with next,
+    /// sealed.
+    ///
+    /// # Errors
+    /// Returns [`StoreError::Database`] when the statement fails.
+    pub async fn hold(
+        &mut self,
+        grant_id: &str,
+        roles: &[String],
+        scope: &str,
+        upstream_login: Option<&str>,
+    ) -> Result<(), StoreError> {
+        sqlx::query(
+            "UPDATE authorization_grant SET roles = $2, scope = $3, upstream_login = $4 \
+             WHERE id = $1",
+        )
+        .bind(grant_id)
+        .bind(roles)
+        .bind(scope)
+        .bind(upstream_login)
+        .execute(&mut *self.tx)
+        .await?;
+        Ok(())
+    }
+
     /// Returns the successor salt of the used refresh token whose SHA-256 is
     /// `hash` when [`REPEATABLE`] holds for it.
     ///

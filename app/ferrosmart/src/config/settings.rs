@@ -54,6 +54,9 @@ pub struct Settings {
     pub refresh_idle: Duration,
     /// How long an `online_access` refresh token lasts unused.
     pub online_idle: Duration,
+    /// How long lasting access that rests on a role lasts when the provider
+    /// cannot be asked about it again.
+    pub role_access_lifetime: Duration,
     /// The keys that sign every token, in rotation.
     pub keys: Arc<SigningKeys>,
     /// The connection URL of the database.
@@ -259,6 +262,11 @@ impl Config {
                 key: "ferrosmart.online_idle",
             });
         }
+        if section.role_access_lifetime.is_zero() {
+            return Err(Error::Zero {
+                key: "ferrosmart.role_access_lifetime",
+            });
+        }
         if section.database.max_connections == 0 {
             return Err(Error::Zero {
                 key: "ferrosmart.database.max_connections",
@@ -302,6 +310,7 @@ impl Config {
             access_token_lifetime: section.access_token_lifetime.get(),
             refresh_idle: section.refresh_idle.get(),
             online_idle: section.online_idle.get(),
+            role_access_lifetime: section.role_access_lifetime.get(),
             keys: Arc::clone(&keys),
             database_url,
             database_transport,

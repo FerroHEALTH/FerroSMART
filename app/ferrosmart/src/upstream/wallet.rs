@@ -969,6 +969,7 @@ impl WalletLogin {
             session: None,
             auth_time: Some(presented_at),
             acr: Some(String::from(ACR)),
+            refresh_token: None,
         })
     }
 

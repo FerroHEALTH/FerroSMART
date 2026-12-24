@@ -76,6 +76,7 @@ pub async fn manage_get(State(state): State<Arc<AppState>>, headers: HeaderMap) 
         roles: Vec::new(),
         asking: Asking::default(),
         person_claims: crate::store::PersonClaims::default(),
+        upstream_login: None,
         purpose_of_use: None,
         acr: None,
     };

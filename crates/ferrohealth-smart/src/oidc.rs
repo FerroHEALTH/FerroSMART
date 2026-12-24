@@ -197,6 +197,10 @@ pub enum OidcError {
     /// must not be used (OpenID Connect Core 1.0 §5.3.2).
     #[error("the UserInfo Response names another subject than the ID Token")]
     UserInfoSubject,
+    /// The ID Token of a refresh is about another subject than the sign-in's
+    /// (OpenID Connect Core 1.0 §12.2).
+    #[error("the refreshed ID Token names another subject than the sign-in")]
+    RefreshedSubject,
     /// The revocation endpoint answered anything other than `200` (RFC 7009
     /// §2.2).
     #[error("the revocation endpoint answered {status}")]
@@ -777,6 +781,48 @@ impl RelyingParty {
         })
     }
 
+    /// Asks the provider who the person `subject` of an earlier sign-in is
+    /// now: refreshes with `refresh_token` (RFC 6749 §6) and returns the
+    /// claims of the ID Token the answer carries, checked, and of the
+    /// UserInfo Response, each absent when the provider gives none.
+    ///
+    /// # Errors
+    ///
+    /// As [`RelyingParty::refresh`], where [`OidcError::Refused`] carrying
+    /// `invalid_grant` says the sign-in ended at the provider; the ID
+    /// Token's errors of [`RelyingParty::exchange`] and
+    /// [`OidcError::RefreshedSubject`] for another person's; and the errors
+    /// of [`RelyingParty::userinfo`].
+    pub async fn person_now(
+        &self,
+        refresh_token: &Secret,
+        subject: &str,
+    ) -> Result<PersonNow, OidcError> {
+        let grant = [
+            ("grant_type", "refresh_token"),
+            ("refresh_token", refresh_token.expose()),
+        ];
+        let tokens = self.token_request(&grant).await?;
+        // NOTE: OpenID Connect Core 1.0 §12.2: the `sub` MUST be the original's, and
+        // a `nonce` SHOULD NOT be there, so none is asked for.
+        let claims = match &tokens.id_token {
+            Some(id_token) => {
+                let claims = self.checked_id_token(id_token).await?;
+                if claims.subject != subject {
+                    return Err(OidcError::RefreshedSubject);
+                }
+                Some(claims)
+            }
+            None => None,
+        };
+        let access_token = Secret::new(tokens.access_token);
+        Ok(PersonNow {
+            userinfo: self.userinfo_about(&access_token, subject).await?,
+            claims,
+            refresh_token: tokens.refresh_token.map(Secret::new),
+        })
+    }
+
     /// Returns the provider's end-session request, or `None` when the
     /// provider publishes no end-session endpoint (OpenID Connect
     /// RP-Initiated Logout 1.0 §2).
@@ -856,6 +902,17 @@ impl RelyingParty {
         &self,
         signed_in: &SignedIn,
     ) -> Result<Option<serde_json::Map<String, serde_json::Value>>, OidcError> {
+        self.userinfo_about(&signed_in.access_token, &signed_in.claims.subject)
+            .await
+    }
+
+    /// Returns the UserInfo Response about `subject` that `access_token`
+    /// reads, or none when the provider publishes no such endpoint.
+    async fn userinfo_about(
+        &self,
+        access_token: &Secret,
+        subject: &str,
+    ) -> Result<Option<serde_json::Map<String, serde_json::Value>>, OidcError> {
         let Some(endpoint) = self.provider.userinfo_endpoint.as_ref() else {
             return Ok(None);
         };
@@ -869,7 +926,7 @@ impl RelyingParty {
             .client()
             .get(endpoint.clone())
             .header(http::header::ACCEPT, "application/json, application/jwt")
-            .bearer_auth(signed_in.access_token.expose())
+            .bearer_auth(access_token.expose())
             .send()
             .await
             .map_err(transport)?;
@@ -901,7 +958,7 @@ impl RelyingParty {
         // NOTE: OpenID Connect Core 1.0 §5.3.2: a `sub` that is not exactly the ID
         // Token's, or none, means the response values MUST NOT be used.
         match claims.get("sub").and_then(serde_json::Value::as_str) {
-            Some(subject) if subject == signed_in.claims.subject => Ok(Some(claims)),
+            Some(named) if named == subject => Ok(Some(claims)),
             _ => Err(OidcError::UserInfoSubject),
         }
     }
@@ -1008,6 +1065,20 @@ impl RelyingParty {
         id_token: &str,
         nonce: &str,
     ) -> Result<IdTokenClaims, OidcError> {
+        let claims = self.checked_id_token(id_token).await?;
+        // NOTE: OpenID Connect Core 1.0 §3.1.3.7 item 11: the `nonce` must be the
+        // one the authorization request sent, so a replayed ID Token is refused.
+        let sent = claims.nonce.as_deref().ok_or(OidcError::Nonce)?;
+        if !equal(sent, nonce) {
+            return Err(OidcError::Nonce);
+        }
+        Ok(claims)
+    }
+
+    /// Checks `id_token` against the provider's key set, whatever its
+    /// `nonce`, and returns its claims (OpenID Connect Core 1.0 §3.1.3.7
+    /// items 2 to 10).
+    async fn checked_id_token(&self, id_token: &str) -> Result<IdTokenClaims, OidcError> {
         let (jws, key) = self.signing_key(id_token).await?;
         // NOTE: OpenID Connect Core 1.0 §3.1.3.7 items 2, 3, 6, 9 and 10: the `iss`
         // match, this client in `aud`, the signature by the issuer's key, `exp` and `iat`.
@@ -1030,12 +1101,6 @@ impl RelyingParty {
             .map_or(claims.audience.is_several(), |azp| azp != self.client_id)
         {
             return Err(OidcError::AuthorizedParty);
-        }
-        // NOTE: OpenID Connect Core 1.0 §3.1.3.7 item 11: the `nonce` must be the
-        // one the authorization request sent, so a replayed ID Token is refused.
-        let sent = claims.nonce.as_deref().ok_or(OidcError::Nonce)?;
-        if !equal(sent, nonce) {
-            return Err(OidcError::Nonce);
         }
         Ok(claims)
     }
@@ -1350,6 +1415,27 @@ impl fmt::Debug for Refreshed {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Refreshed")
             .field("expires_in", &self.expires_in)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What the provider says of a person who signed in earlier
+/// ([`RelyingParty::person_now`]).
+#[non_exhaustive]
+pub struct PersonNow {
+    /// The claims of the refreshed ID Token, when the answer carries one.
+    pub claims: Option<IdTokenClaims>,
+    /// The UserInfo Response, when the provider publishes the endpoint.
+    pub userinfo: Option<serde_json::Map<String, serde_json::Value>>,
+    /// The rotated refresh token, when the provider issued one; the old one
+    /// is then spent.
+    pub refresh_token: Option<Secret>,
+}
+
+impl fmt::Debug for PersonNow {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PersonNow")
+            .field("claims", &self.claims)
             .finish_non_exhaustive()
     }
 }

@@ -32,7 +32,10 @@ CREATE TABLE authorization_grant (
     -- The standard claims the granted scope passes on, which the UserInfo
     -- Endpoint answers (OpenID Connect Core 1.0 section 5.3).
     person_claims jsonb CONSTRAINT authorization_grant_person_claims_check
-        CHECK (jsonb_typeof(person_claims) = 'object')
+        CHECK (jsonb_typeof(person_claims) = 'object'),
+    -- What the provider is asked about the person's roles with at a refresh,
+    -- sealed with a key only the grant's live refresh token derives.
+    upstream_login text
 );
 CREATE INDEX authorization_grant_first_party ON authorization_grant (client_id)
     WHERE basis = 'first-party';

@@ -2646,6 +2646,7 @@ discovery and token shapes for the two SaaS providers.
   | a refresh token used and kept, for a confidential client whose tokens are sender-constrained (item 11) | `110114` | `refresh-kept` | `E` |
   | a rotated refresh token repeated by its client within the window, answered with the same successor | `110114` | `refresh-repeated` | `E` |
   | a rotated refresh token reused, its grant revoked | `110113` | `refresh-reused` | `E` |
+  | lasting access ended at a refresh, the person's roles no longer carrying it | `110113` | `refresh-ended` | `D` |
   | a code redeemed again, its tokens revoked | `110113` | `code-reused` | `E` |
   | an upstream session ended, by a back-channel or front-channel logout | `110114` | `110123` Logout, `session-ended` | `E` |
   | a person logged out at the end-session endpoint, with the online grants it ended | `110114` | `110123` Logout, `logged-out` | `E` |
@@ -2910,9 +2911,10 @@ specification governs.
    includes such attributes "SHOULD use the "groups", "roles", and
    "entitlements" attributes" of `rfc7643 §4.1.2`), and so does the
    introspection response: the roles the upstream ID Token's
-   `role_claims` carry that a `[[ferrosmart.role]]` names, sorted, fixed at
-   login and kept through every refresh, never a value the client asks
-   for. A role no table names stays at the provider. Backend Services
+   `role_claims` carry that a `[[ferrosmart.role]]` names, sorted, as of
+   the login, never a value the client asks
+   for. A refresh asks the provider about them again and never adds one
+   (item 15). A role no table names stays at the provider. Backend Services
    tokens carry none. SMART "leaves access token formats out of scope"
    (`smart scopes-and-launch-context`), so the claim set is ours; whether a
    resource server trusts FerroSMART for roles is its own decision (owner,
@@ -3447,6 +3449,36 @@ specification governs.
     §4.11.2 has the server authenticate the person before it redirects to
     a URI an attacker could have registered. The configuration never
     writes over its row, as with a client the admin API changed (13.27).
+15. **Lasting access follows the roles.** A grant with a refresh token whose
+    person held a mapped role stands while they hold it. SMART has
+    `offline_access` last "as long as the authorization server and end-user
+    will allow" (`smart scopes`), `rfc9700 §4.14.2` leaves the life of a
+    refresh token to the server and lets it revoke one after a security
+    event, and neither names roles: our own design.
+    - *Asking.* An OpenID Provider that issues a refresh token with the
+      login is asked at every refresh (`rfc6749 §6`, `oidc core §12`), and
+      its ID Token, completed by its UserInfo Response, gives the roles. The
+      grant keeps those of its roles the person still has, and the `user/`,
+      `patient/` and extension scopes a role left still gives; a `patient/`
+      scope no role gave is their own record's (item 5) and stays. Nothing
+      is ever added. No role left, or the provider's `invalid_grant`,
+      revokes the grant with its tokens and commits a `refresh-ended`
+      record. A provider that fails refuses the refresh with `server_error`
+      and leaves the refresh token unused.
+    - *Where nobody can be asked:* a SAML provider, one that issues no
+      refresh token, or one whose answer names no roles. The grant ends
+      `role_access_lifetime` after it was made, twelve hours by default, a
+      long working day.
+    - *What is kept.* The provider's refresh token, for a grant that rests
+      on a role alone, sealed with AES-256-GCM under a key derived (HKDF,
+      `rfc5869`) from the code and then from FerroSMART's own refresh token,
+      which the store holds only as a SHA-256. Until the code is issued, at
+      most ten minutes, it stands in the pending request as received, usable
+      with FerroSMART's client authentication alone (`rfc6749 §6`).
+    - *One at a time.* The provider is asked inside the transaction that
+      holds the refresh token's row, so a race asks once, and a quarter of
+      the store's connections at most ask at one time.
+    A person with no mapped role, such as a patient, is not concerned.
 
 ### 13.7 The crate layout
 
@@ -3579,6 +3611,7 @@ issuer = "https://smart.example.org"          # the issuer identifier, https, no
 access_token_lifetime = "5min"                # at most one hour (smart app-launch, Response); the book's flows page tells apps to refresh
 refresh_idle = "30d"
 online_idle = "8h"
+role_access_lifetime = "12h"                 # lasting access on a role whose provider cannot be asked about it again (13.6 item 15)
 assurance_minimum = "substantial"            # the eIDAS level every login reaches: none, low, substantial or high (13.28)
 
 [ferrosmart.database]

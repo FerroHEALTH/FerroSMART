@@ -13,13 +13,14 @@ use crate::launch::context::Context;
 use crate::store::{
     Asking, Code, Login, Pending, PersonClaims, Prompt, Purpose, Store, StoreError, Transaction,
 };
+use crate::upstream::again::UpstreamLogin;
 
 /// The columns of a pending authorization, as [`read_pending`] reads them.
 pub(super) const PENDING: &str = "SELECT id, client_id, redirect_uri, scope, state, nonce, code_challenge, \
     dpop_jkt, audience, upstream_state, upstream_nonce, upstream_verifier, form_token, subject, fhir_user, \
     display_name, offered_scope, auth_time, extract(epoch FROM expires_at)::bigint AS expires, purpose, \
     upstream_session, launch_context, roles, prompt, max_age, ui_locales, login_hint, reauthenticated, \
-    upstream_provider, person_claims, purpose_of_use, asked_acr, acr FROM pending_authorization";
+    upstream_provider, person_claims, purpose_of_use, asked_acr, acr, upstream_login FROM pending_authorization";
 
 impl Store {
     /// Records the authorization request `pending`.
@@ -234,7 +235,7 @@ impl Store {
         sqlx::query(
             "UPDATE pending_authorization SET subject = $2, fhir_user = $3, display_name = $4, \
              offered_scope = $5, auth_time = $6, upstream_session = $7, roles = $8, person_claims = $9, \
-             acr = $10 WHERE id = $1",
+             acr = $10, upstream_login = $11 WHERE id = $1",
         )
         .bind(id)
         .bind(&login.subject)
@@ -246,6 +247,7 @@ impl Store {
         .bind(&login.roles)
         .bind(Json(&login.person_claims))
         .bind(login.acr.map(AssuranceLevel::as_str))
+        .bind(login.upstream_login.as_ref().map(Json))
         .execute(&self.pool)
         .await?;
         Ok(())
@@ -263,7 +265,7 @@ impl Store {
              upstream_state, upstream_nonce, upstream_verifier, form_token, subject, fhir_user, \
              display_name, offered_scope, auth_time, extract(epoch FROM expires_at)::bigint AS expires, purpose, \
              upstream_session, launch_context, roles, prompt, max_age, ui_locales, login_hint, reauthenticated, \
-             upstream_provider, person_claims, purpose_of_use, asked_acr, acr",
+             upstream_provider, person_claims, purpose_of_use, asked_acr, acr, upstream_login",
         )
         .bind(id)
         .fetch_optional(&self.pool)
@@ -281,7 +283,7 @@ impl Store {
             "SELECT client_id, redirect_uri, code_challenge, dpop_jkt, audience, subject, fhir_user, scope, \
              nonce, auth_time, extract(epoch FROM expires_at)::bigint AS expires, upstream_session, \
              redeemed_at IS NOT NULL AS redeemed, launch_context, roles, \
-             basis, person_claims, acr FROM authorization_code \
+             basis, person_claims, acr, upstream_login FROM authorization_code \
              WHERE code_hash = $1 AND expires_at > now()",
         )
         .bind(hash)
@@ -307,6 +309,7 @@ impl Store {
                     roles: row.try_get("roles")?,
                     person_claims: person_claims(&row)?,
                     acr: level(&row, "acr")?,
+                    upstream_login: row.try_get("upstream_login")?,
                 },
                 row.try_get("redeemed")?,
             ))
@@ -341,9 +344,9 @@ impl Transaction {
         sqlx::query(
             "INSERT INTO authorization_code (code_hash, client_id, redirect_uri, code_challenge, \
              audience, subject, fhir_user, scope, nonce, auth_time, expires_at, upstream_session, \
-             launch_context, roles, basis, person_claims, acr, dpop_jkt) \
+             launch_context, roles, basis, person_claims, acr, dpop_jkt, upstream_login) \
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, to_timestamp($11), $12, $13, \
-             $14, $15, $16, $17, $18)",
+             $14, $15, $16, $17, $18, $19)",
         )
         .bind(hash)
         .bind(&code.client_id)
@@ -363,6 +366,7 @@ impl Transaction {
         .bind(Json(&code.person_claims))
         .bind(code.acr.map(AssuranceLevel::as_str))
         .bind(&code.dpop_jkt)
+        .bind(&code.upstream_login)
         .execute(&mut *self.tx)
         .await?;
         Ok(())
@@ -421,6 +425,9 @@ pub(super) fn read_pending(row: &sqlx::postgres::PgRow) -> Result<Pending, Store
         person_claims: person_claims(row)?,
         purpose_of_use: row.try_get("purpose_of_use")?,
         acr: level(row, "acr")?,
+        upstream_login: row
+            .try_get::<Option<Json<UpstreamLogin>>, _>("upstream_login")?
+            .map(|login| login.0),
         asking: Asking {
             prompt: Prompt::of(&row.try_get::<String, _>("prompt")?),
             max_age: row.try_get("max_age")?,

@@ -98,6 +98,7 @@ async fn the_sweep_deletes_lapsed_refresh_tokens_and_keeps_a_fresh_grant() {
             acr: None,
             dpop_jkt: None,
             person_claims: None,
+            upstream_login: None,
         })
         .await
         .expect("recorded");

@@ -814,6 +814,7 @@ const admin: Record<string, () => object> = {
             { key: 'ferrosmart.access_token_lifetime', value: 300, source: 'default' },
             { key: 'ferrosmart.online_idle', value: 28_800, source: 'file' },
             { key: 'ferrosmart.refresh_idle', value: 2_592_000, source: 'default' },
+            { key: 'ferrosmart.role_access_lifetime', value: 43_200, source: 'default' },
             { key: 'ferrosmart.picker.recent_retention', value: 7_776_000, source: 'default' },
             { key: 'ferrosmart.registration.open', value: false, source: 'default' },
             { key: 'ferrosmart.registration.scope', value: [], source: 'default' },

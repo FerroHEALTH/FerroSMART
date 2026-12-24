@@ -129,6 +129,7 @@ async fn the_roles_count_the_people_whose_newest_grant_carries_them() {
                 acr: None,
                 dpop_jkt: None,
                 person_claims: None,
+                upstream_login: None,
             })
             .await
             .expect("recorded");

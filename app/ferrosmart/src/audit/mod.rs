@@ -269,6 +269,10 @@ pub enum Event {
     /// A rotated refresh token presented again, its grant revoked (RFC 9700
     /// §4.14.2).
     RefreshReused,
+    /// A refresh of a grant that rests on a role its person holds no more, or
+    /// that nobody could confirm in time, the grant revoked
+    /// (`docs/architecture.md` §13.6 item 15).
+    RefreshEnded,
     /// An authorization code redeemed again, the tokens it gave revoked
     /// (OAuth 2.1 draft §4.1.3).
     CodeReused,
@@ -333,6 +337,7 @@ impl Event {
             Self::RefreshKept => "refresh-kept",
             Self::RefreshRepeated => "refresh-repeated",
             Self::RefreshReused => "refresh-reused",
+            Self::RefreshEnded => "refresh-ended",
             Self::CodeReused => "code-reused",
             Self::SessionEnded => "session-ended",
             Self::LoggedOut => "logged-out",
@@ -376,6 +381,7 @@ impl Event {
             Self::RefreshKept => "Refresh token used and kept",
             Self::RefreshRepeated => "Refresh token repeated within the window",
             Self::RefreshReused => "Refresh token reused",
+            Self::RefreshEnded => "Lasting access ended",
             Self::CodeReused => "Authorization code reused",
             Self::SessionEnded => "Upstream session ended",
             Self::LoggedOut => "Person logged out",
@@ -425,9 +431,10 @@ impl Event {
             Self::ClientUpdated | Self::ClientEnabled => {
                 (SECURITY_ALERT, vec![SECURITY_ATTRIBUTES_CHANGED, own], "U")
             }
-            Self::TokenRevoked | Self::GrantRevoked | Self::RecentForgotten => {
-                (SECURITY_ALERT, vec![own], "D")
-            }
+            Self::TokenRevoked
+            | Self::GrantRevoked
+            | Self::RefreshEnded
+            | Self::RecentForgotten => (SECURITY_ALERT, vec![own], "D"),
             Self::RefreshReused
             | Self::CodeReused
             | Self::LaunchRefused

@@ -715,6 +715,65 @@ async fn a_refresh_for_a_resource_names_it_and_a_refused_target_carries_its_code
     assert_eq!(Some("invalid_target"), refused.oauth_error(), "RFC 8707 §2");
 }
 
+// NOTE: OpenID Connect Core 1.0 §12.2: a refreshed ID Token names the original `sub`,
+// needs no `nonce`, and might not be there.
+#[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn a_person_is_asked_about_again_by_their_subject() {
+    let key = ec_key("op-1", Algorithm::Es256);
+    let (issuer, client) = provider(&key).await;
+    let now = now();
+    let mut header = Header::new(key.alg);
+    header.kid = Some(key.kid.clone());
+    let about = |subject: &str| {
+        serde_json::json!({
+            "iss": issuer.uri(), "aud": CLIENT, "sub": subject,
+            "iat": now, "exp": now + 300, "roles": ["clinician"]
+        })
+    };
+    let answers = [
+        Some(mint_with(&key, &header, &about("synthetic-operator"))),
+        Some(mint_with(&key, &header, &about("another-person"))),
+        None,
+    ];
+    for id_token in answers {
+        Mock::given(matchers::method("POST"))
+            .and(matchers::path(TOKEN_PATH))
+            .and(matchers::body_string_contains("grant_type=refresh_token"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "access_token": "synthetic-access-2", "token_type": "bearer",
+                "refresh_token": "synthetic-refresh-2", "id_token": id_token
+            })))
+            .up_to_n_times(1)
+            .mount(&issuer.server)
+            .await;
+    }
+    let token = Secret::new("synthetic-refresh-1");
+    let asked = client
+        .person_now(&token, "synthetic-operator")
+        .await
+        .expect("the provider answers");
+    assert_eq!(
+        Some("synthetic-refresh-2"),
+        asked.refresh_token.as_ref().map(Secret::expose)
+    );
+    let claims = asked.claims.expect("the ID Token's claims");
+    assert_eq!(serde_json::json!(["clinician"]), claims.other["roles"]);
+    let other = client.person_now(&token, "synthetic-operator").await;
+    assert!(
+        matches!(other, Err(OidcError::RefreshedSubject)),
+        "{other:?}"
+    );
+    let silent = client
+        .person_now(&token, "synthetic-operator")
+        .await
+        .expect("the provider answers");
+    assert!(silent.claims.is_none() && silent.userinfo.is_none());
+}
+
 #[tokio::test]
 async fn a_provider_failing_on_its_side_is_no_answered_refusal() {
     let key = ec_key("op-1", Algorithm::Es256);

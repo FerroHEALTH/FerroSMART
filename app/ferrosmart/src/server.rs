@@ -70,6 +70,9 @@ pub struct AppState {
     client_secrets: crate::token::secret::ClientSecrets,
     /// The upstream providers people log in at.
     providers: Providers,
+    /// How many refreshes may ask a provider about a person at one time, each
+    /// holding a connection to the store.
+    asking: tokio::sync::Semaphore,
     /// The audit lane every login and token is recorded in.
     audit: Audit,
     /// The HTTP client the patient picker searches the resource servers
@@ -94,6 +97,7 @@ impl AppState {
         Self {
             metadata: discovery::metadata_document(&metadata),
             openapi: crate::admin::openapi::document(&settings),
+            asking: tokio::sync::Semaphore::new(asking_at_once(settings.max_connections)),
             settings,
             smart,
             openid: None,
@@ -107,6 +111,11 @@ impl AppState {
             brands: None,
             provenance: ferrohealth_config::provenance::Provenance::default(),
         }
+    }
+
+    /// Returns the turns of the refreshes that ask a provider about a person.
+    pub(crate) const fn asking(&self) -> &tokio::sync::Semaphore {
+        &self.asking
     }
 
     /// Returns this state reporting each setting's source from
@@ -211,6 +220,16 @@ impl AppState {
     #[must_use]
     pub const fn lifecycle(&self) -> &Lifecycle {
         &self.lifecycle
+    }
+}
+
+/// Returns how many refreshes may ask a provider at one time over a pool of
+/// `connections`: a quarter of them, so a provider that hangs leaves the rest
+/// to every other request (no specification governs this: our own design).
+const fn asking_at_once(connections: u32) -> usize {
+    match connections / 4 {
+        0 => 1,
+        turns => turns as usize,
     }
 }
 

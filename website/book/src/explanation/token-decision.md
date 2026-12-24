@@ -258,6 +258,33 @@ scope granted:
 - `offline_access` outlives the login, until `refresh_idle` unused, a
   revocation or a Disconnect.
 
+For a person who holds a role, such as a clinician, both last only as long
+as the role does. No specification says how: this is FerroSMART's own
+design, because a refresh that never asks would keep a person's access after
+they left.
+
+- **The provider can be asked.** When an OpenID Connect provider issues a
+  refresh token with the login, FerroSMART uses it at every refresh of the
+  app. A role the person lost takes its scopes with it. When the last role
+  is gone, or the provider answers that the login ended, the access ends:
+  the app gets `invalid_grant`, and the person starts it again. When the
+  provider does not answer, the app gets `server_error` and can try the
+  same refresh token again.
+- **The provider cannot be asked.** This is so for SAML 2.0, and for a
+  provider that issues no refresh token or names no roles in its answer. The
+  access ends `role_access_lifetime` after the app got it, twelve hours by
+  default, however often the app refreshes.
+
+A refresh never adds a role or a scope: a person who gains one starts the
+app again. A person with no role, such as a patient with their own app,
+keeps the lifetimes above.
+
+How long the provider's own refresh token lasts is the provider's setting.
+To let `offline_access` outlive the login there too, add the scope the
+provider asks for this, `offline_access` in OpenID Connect Core 1.0 §11, to
+the entry's `scopes`. FerroSMART stores what it asks with only encrypted,
+under a key that only the app's refresh token can produce.
+
 A refresh rotates the refresh token, except for a confidential client whose
 tokens are sender-constrained by DPoP or its certificate: that client keeps
 its refresh token, since rotating it adds no protection and loses the grant

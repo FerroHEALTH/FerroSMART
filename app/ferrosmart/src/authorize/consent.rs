@@ -311,6 +311,17 @@ pub(super) async fn approve(
             description: "no code could be drawn",
         });
     };
+    let scope = granted.join(" ");
+    let asked_with = pending
+        .upstream_login
+        .as_ref()
+        .filter(|_| crate::upstream::again::lasts(&scope));
+    let Ok(upstream_login) = asked_with.map(|login| login.sealed(&code)).transpose() else {
+        return back.deny(Denial {
+            error: "server_error",
+            description: "the code could not be sealed",
+        });
+    };
     let grant = Code {
         client_id: client_id.clone(),
         redirect_uri: pending.redirect_uri.clone(),
@@ -319,7 +330,6 @@ pub(super) async fn approve(
         audience: pending.audience.clone(),
         subject: subject.clone(),
         fhir_user: pending.fhir_user.clone(),
-        scope: granted.join(" "),
         nonce: pending.nonce.clone(),
         auth_time,
         expires_at: now().saturating_add(CODE_SECONDS),
@@ -327,8 +337,10 @@ pub(super) async fn approve(
         upstream_session: pending.upstream_session.clone(),
         basis: Some(String::from(basis.code())),
         roles: pending.roles.clone(),
-        person_claims: pending.person_claims.granted(&granted.join(" ")),
+        person_claims: pending.person_claims.granted(&scope),
         acr: pending.acr,
+        upstream_login,
+        scope,
     };
     if let Err(error) = issue_code(state, &hash, &grant, basis, from, through).await {
         tracing::error!(error = %ferrohealth_server::run::chain(&error), "the code could not be stored");

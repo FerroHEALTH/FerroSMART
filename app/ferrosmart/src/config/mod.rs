@@ -21,6 +21,7 @@
 //! access_token_lifetime = "5min"
 //! refresh_idle = "30d"
 //! online_idle = "8h"
+//! role_access_lifetime = "12h"
 //!
 //! [ferrosmart.keys]
 //! private_key_files = [
@@ -132,6 +133,10 @@ pub struct FerroSmartSection {
     /// by default, and never past the end of the person's upstream login
     /// (`docs/architecture.md` §13.6 item 7).
     pub online_idle: Span,
+    /// How long lasting access lasts for a person who holds a role, from the
+    /// moment the app got it, when their provider cannot be asked about the
+    /// role again; twelve hours by default.
+    pub role_access_lifetime: Span,
     /// The eIDAS level every person's login reaches; `substantial` by
     /// default (`docs/architecture.md` §13.28).
     pub assurance_minimum: crate::assurance::Floor,
@@ -444,6 +449,7 @@ impl Default for FerroSmartSection {
             access_token_lifetime: Span::from_mins(5),
             refresh_idle: Span::from_days(30),
             online_idle: Span::from_hours(8),
+            role_access_lifetime: Span::from_hours(12),
             assurance_minimum: crate::assurance::Floor::Substantial,
             require_pushed_authorization_requests: false,
             keys: SigningKeysSection::default(),

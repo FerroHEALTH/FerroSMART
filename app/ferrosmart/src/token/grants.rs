@@ -148,7 +148,7 @@ pub(super) async fn authorization_code(
         .fhir_user
         .as_deref()
         .filter(|_| grant.scope.split(' ').any(|scope| scope == "fhirUser"));
-    let launch = crate::refresh::open(state, &client, &grant, presented).await?;
+    let launch = crate::refresh::open(state, &client, (code, &grant), presented).await?;
     let mut issued = mint(
         state,
         &client,

@@ -22,6 +22,7 @@
     reason = "an OAuth 2.0, OpenID Connect or SMART document is a JSON object whose members take any JSON type"
 )]
 
+pub mod again;
 pub mod preset;
 pub mod registration;
 pub mod saml;
@@ -447,6 +448,9 @@ pub struct Identity {
     /// How they authenticated, in the provider's words: an ID Token's
     /// `acr`, a SAML assertion's `AuthnContextClassRef`.
     pub acr: Option<String>,
+    /// The refresh token the provider issued with the login, which asks it
+    /// about the person again ([`again`]).
+    pub refresh_token: Option<String>,
 }
 
 impl std::fmt::Debug for Identity {
@@ -482,6 +486,7 @@ impl Identity {
                 .get("acr")
                 .and_then(serde_json::Value::as_str)
                 .map(str::to_owned),
+            refresh_token: None,
         }
     }
 }

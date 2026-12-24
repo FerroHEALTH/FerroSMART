@@ -43,6 +43,7 @@ issuer = ""
 access_token_lifetime = "5min"
 refresh_idle = "30d"
 online_idle = "8h"
+role_access_lifetime = "12h"
 assurance_minimum = "substantial"
 require_pushed_authorization_requests = false
 resource = []
