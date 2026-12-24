@@ -61,11 +61,29 @@ pub enum Command {
         #[command(subcommand)]
         command: UpstreamCommand,
     },
+    /// Works on the audit records.
+    Audit {
+        /// The job to run.
+        #[command(subcommand)]
+        command: AuditCommand,
+    },
     /// Works on key files.
     Key {
         /// The job to run.
         #[command(subcommand)]
         command: KeyCommand,
+    },
+}
+
+/// The `audit` jobs.
+#[derive(Debug, Subcommand, PartialEq, Eq)]
+pub enum AuditCommand {
+    /// Writes every audit record to a new file, readable by its owner alone,
+    /// one FHIR `AuditEvent` a line, oldest first.
+    Export {
+        /// The file to create.
+        #[arg(long)]
+        out: std::path::PathBuf,
     },
 }
 
@@ -114,7 +132,7 @@ pub enum ClientCommand {
 
 #[cfg(test)]
 mod tests {
-    use super::{Cli, ClientCommand, Command, KeyCommand, UpstreamCommand};
+    use super::{AuditCommand, Cli, ClientCommand, Command, KeyCommand, UpstreamCommand};
     use clap::{CommandFactory, Parser};
     use ferrohealth_server::cli::{Common, ConfigCommand};
 
@@ -151,6 +169,14 @@ mod tests {
                     command: KeyCommand::Generate {
                         algorithm: String::from("ML-DSA-65"),
                         out: "backend.pem".into(),
+                    },
+                },
+            ),
+            (
+                vec!["ferrosmart", "audit", "export", "--out", "log.ndjson"],
+                Command::Audit {
+                    command: AuditCommand::Export {
+                        out: "log.ndjson".into(),
                     },
                 },
             ),

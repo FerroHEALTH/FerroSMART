@@ -24,6 +24,7 @@ Commands:
   subject      Prints the FerroSMART `sub` of the person `--sub` names at the provider `--upstream`
                names, which a resource server binds them by
   upstream     Works on the upstream providers
+  audit        Works on the audit records
   key          Works on key files
   help         Print this message or the help of the given subcommand(s)
 
@@ -251,6 +252,51 @@ Arguments:
 Options:
       --config <PATH>
           The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+  -h, --help
+          Print help
+```
+
+## `ferrosmart audit`
+
+```text
+Works on the audit records
+
+Usage: ferrosmart audit [OPTIONS] <COMMAND>
+
+Commands:
+  export  Writes every audit record to a new file, readable by its owner alone, one FHIR
+          `AuditEvent` a line, oldest first
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+  -h, --help
+          Print help
+```
+
+## `ferrosmart audit export`
+
+```text
+Writes every audit record to a new file, readable by its owner alone, one FHIR `AuditEvent` a line,
+oldest first
+
+Usage: ferrosmart audit export [OPTIONS] --out <OUT>
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --out <OUT>
+          The file to create
 
       --set <KEY=VALUE>
           One configuration key set over the file and the environment, as `key=value`; repeatable
