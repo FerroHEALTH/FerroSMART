@@ -50,7 +50,11 @@ async fn searches(wallet: &Wallet) -> usize {
 async fn refused(wallet: Wallet, country: &str) {
     let (_, back) = log_in(&wallet, country).await;
     assert!(back.as_str().starts_with(REDIRECT), "{back}");
-    assert_eq!(Some("access_denied".to_owned()), param(&back, "error"));
+    assert_eq!(
+        Some("access_denied".to_owned()),
+        param(&back, "error"),
+        "{back}"
+    );
     assert_eq!(None, param(&back, "code"), "no code: {back}");
     assert_eq!(0, searches(&wallet).await, "the record is never searched");
     let recorded = logins(&wallet.smart.store).await;
