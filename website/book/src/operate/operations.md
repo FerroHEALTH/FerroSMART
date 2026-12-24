@@ -61,8 +61,9 @@ PostgreSQL advisory lock, so replicas starting together migrate once. Every
 minute each replica deletes the expired assertion ids, token records and
 launches, and the grants an hour old with no token left.
 
-Back up the database as you back up any PostgreSQL. Losing it ends every
-grant: people log in again and apps receive new tokens.
+[Back up](backup.md) the database together with the key files and the
+configuration. Without it the registered clients, everything people allowed and
+the access log are gone.
 [Deploy for production](deploy.md) covers the proxy, TLS and replicas, and
 [upgrade FerroSMART](upgrades.md) the release-to-release steps.
 
