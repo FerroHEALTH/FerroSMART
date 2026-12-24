@@ -2561,9 +2561,9 @@ provider.
 FerroSMART is required for FerroEHR v6.0.0: v6.0.0-rc1 waits for it,
 because v6.0.0 must be the full, proper setup (owner decision 2026-11-16,
 FerroHEALTH/FerroEHR#5844). Keycloak, ZITADEL, Microsoft Entra ID and Okta
-each run upstream of FerroSMART, with cited configuration and a test:
-compose examples for the first two, contract tests against the published
-discovery and token shapes for the two SaaS providers.
+each have a cited configuration and a test: a live launch in CI for the
+first two, contract tests against a stub of the published discovery and
+token shapes for the two SaaS providers, which no live tenant has run.
 
 ### 13.2 What it is, and what it is not
 
@@ -3774,7 +3774,7 @@ specification governs the chooser: our own design.
 entry may name `preset = "keycloak" | "entra" | "okta" | "zitadel"`: a
 data file under `app/ferrosmart/presets/`, compiled in, holding the
 scopes, the `fhirUser` and role claims and the assertion algorithm of the
-tested setup of 13.16 and 13.18 to 13.20, each value with its vendor
+setup of 13.16 and 13.18 to 13.20, each value with its vendor
 citation. A key the entry's table sets wins over the preset, which wins
 over the built-in default; a preset never holds an issuer, a client or a
 key, and never country content. `private_key_jwt` is taken when the entry
@@ -4157,7 +4157,7 @@ carries the mapped `fhirUser`. Citations are to `docs/specs/entra-docs/`,
 | App registration | Supported account types: single tenant only | `quickstart-register-app.md`, Register an application |
 | Authority | `https://login.microsoftonline.com/{tenant id}/v2.0`, FerroSMART's `upstream.issuer`; its metadata is at `/.well-known/openid-configuration` under it | `v2-protocols-oidc.md`, Find your app's OpenID configuration document URI; `oidc discovery §4` |
 | Platform and redirect URI | Web, FerroSMART's `{issuer}/callback`, `https` | `how-to-add-redirect-uri.md`, Add a redirect URI; `reply-url.md`, What are the restrictions of redirect URIs; `rfc9700 §2.1` |
-| Client credential | a certificate of FerroSMART's current assertion key (`[ferrosmart.upstream.oidc.private_key_jwt.keys]`, never a token key), uploaded to the registration; FerroSMART signs a client assertion with that key under `PS256`, naming the certificate by `x5t#S256`, `iss` and `sub` the client id, `aud` the authority's issuer identifier and `typ` `client-authentication+jwt` (13.22; `certificate-credentials.md` names the token endpoint as `aud`, and #620 checks the issuer on a live tenant) | `how-to-add-credentials.md`, Add a certificate; `certificate-credentials.md`, Assertion format, Register your certificate with Microsoft identity platform; `oidc core §9`; `rfc10070 §4`, `§6`; `rfc7515 §4.1.8` |
+| Client credential | a certificate of FerroSMART's current assertion key (`[ferrosmart.upstream.oidc.private_key_jwt.keys]`, never a token key), uploaded to the registration; FerroSMART signs a client assertion with that key under `PS256`, naming the certificate by `x5t#S256`, `iss` and `sub` the client id, `aud` the authority's issuer identifier and `typ` `client-authentication+jwt` (13.22; `certificate-credentials.md` names the token endpoint as `aud`, and no live tenant has shown that it takes the issuer, #620) | `how-to-add-credentials.md`, Add a certificate; `certificate-credentials.md`, Assertion format, Register your certificate with Microsoft identity platform; `oidc core §9`; `rfc10070 §4`, `§6`; `rfc7515 §4.1.8` |
 | PKCE | `S256` on every request, which the code flow takes | `v2-oauth2-auth-code-flow.md`, Request an authorization code (`code_challenge_method`); `rfc7636 §4.2` |
 | Scopes | `openid profile`; `profile` brings `name`, `preferred_username` and `oid` | `id-token-claims-reference.md`, Payload claims |
 | App role | `clinician`: allowed member types Users/Groups, value `clinician`, assigned to people under Enterprise applications; the ID Token carries it in `roles` | `howto-add-app-roles-in-apps.md`, Declare roles for an application, Usage scenario of app roles |
@@ -4233,7 +4233,7 @@ page and section; none of their text is in the tree
 | Authorization server | the custom authorization server `default`, issuer `https://{Okta domain}/oauth2/default`; its RFC 8414 metadata is at `/.well-known/oauth-authorization-server/oauth2/default` | Authorization servers: Issuer - custom authorization server, Discovery endpoints - default custom authorization server; Custom Authorization Servers, Retrieve the OAuth 2.0 metadata; `rfc8414 §3` |
 | App integration | a Web Application: the Authorization Code grant, which a web app always has | Implement the Authorization Code grant (Set up your app) |
 | Redirect URI | FerroSMART's `{issuer}/callback` as the one Sign-in redirect URI | Implement the Authorization Code grant (Sign-in redirect URIs); `rfc9700 §2.1` |
-| Client authentication | Public key / Private key: the integration's public keys hold the JWK FerroSMART publishes at `{issuer}/upstream-jwks`, and FerroSMART signs each client assertion with the current assertion key under `RS256`, `iss` and `sub` the client id, `aud` the authorization server's issuer identifier and `typ` `client-authentication+jwt` (13.22; the guide names the token endpoint as `aud`, and #620 checks the issuer on a live org) | OpenID Connect & OAuth 2.0 API, Client authentication, JWT with private key; `oidc core §9`; `rfc10070 §4`, `§6` |
+| Client authentication | Public key / Private key: the integration's public keys hold the JWK FerroSMART publishes at `{issuer}/upstream-jwks`, and FerroSMART signs each client assertion with the current assertion key under `RS256`, `iss` and `sub` the client id, `aud` the authorization server's issuer identifier and `typ` `client-authentication+jwt` (13.22; the guide names the token endpoint as `aud`, and no live org has shown that it takes the issuer, #620) | OpenID Connect & OAuth 2.0 API, Client authentication, JWT with private key; `oidc core §9`; `rfc10070 §4`, `§6` |
 | PKCE | `S256` on every request; the metadata names `S256` in `code_challenge_methods_supported` | Custom Authorization Servers, Retrieve the OAuth 2.0 metadata; `rfc7636 §4.2` |
 | `fhir_user` claim | a custom claim on the authorization server: include in the ID Token, Always, value type Expression reading the person's `fhirUser` profile attribute | Customize tokens returned from Okta, Add a custom claim to a token |
 | `groups` claim | a groups claim on the authorization server: include in the ID Token, Always, a Groups filter matching FerroSMART's role groups | Customize tokens with a groups claim, Add a groups claim for a custom authorization server |
@@ -4479,9 +4479,9 @@ providers stand on it differently:
   `JWTProfileVerifier` with `CheckAudience` against the issuer).
 - Entra ID (`certificate-credentials.md`, Assertion format) and Okta
   (Client authentication, JWT with private key) document the token endpoint
-  URL and do not mention RFC 10070. Both rest on RFC 10070 §6 until a test
-  on a real tenant confirms them; FerroHEALTH/FerroSMART#620 is that test
-  plan, and a refusal becomes an upstream report for the owner to decide.
+  URL and do not mention RFC 10070. Both rest on RFC 10070 §6. No real
+  tenant has shown that either takes the issuer, and no such test is planned
+  (FerroHEALTH/FerroSMART#620, closed by the owner).
 
 `algorithm` is the one the provider's registration names (`rfc7518 §3.1`;
 the preset's, else RS256), and the ring's keys are read to sign with it. `kid`

@@ -108,7 +108,7 @@ fn the_table_present_names_the_protocol_and_protocol_is_unknown() {
 }
 
 // NOTE: no specification governs the presets: our own design (#733), each the
-// tested setup of docs/architecture.md §13.16 and §13.18 to §13.20.
+// setup of docs/architecture.md §13.16 and §13.18 to §13.20.
 #[test]
 fn each_preset_fills_what_the_table_leaves_out() {
     let keys = Keys::new();

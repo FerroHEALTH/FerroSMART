@@ -100,8 +100,8 @@ const signIn = table({
       'Tested by',
       'a launch in CI and the compose quickstart',
       'a launch in CI through a compose overlay',
-      'a contract test against Entra ID’s documents',
-      'a contract test against Okta’s documents',
+      'not tried with a live tenant; written from its documentation, with a test against a stand-in',
+      'not tried with a live tenant; written from its documentation, with a test against a stand-in',
     ],
   ],
 });
@@ -264,7 +264,7 @@ export default async ({ record }) => {
         body: does([
           [
             'Keeps your sign-in',
-            'It works with Keycloak, ZITADEL, Microsoft Entra ID, Okta or a European identity wallet. It keeps no passwords.',
+            'It works with Keycloak, ZITADEL or a European identity wallet. The setups for Microsoft Entra ID and Okta are written from their documentation, not tried with a live tenant. It keeps no passwords.',
           ],
           ['Can be undone', 'People see which apps they allowed and can end each one.'],
           [
@@ -294,7 +294,7 @@ export default async ({ record }) => {
         title: 'What it covers',
         id: 'covers',
         body:
-          heading('Sign-in systems with a tested setup', 'sign-in') +
+          heading('Sign-in systems', 'sign-in') +
           signIn +
           note(
             'Another OpenID Connect or SAML 2.0 provider can be set up too. “Who the person is” is the <code>fhirUser</code> of SMART.',
