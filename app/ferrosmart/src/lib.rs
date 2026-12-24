@@ -12,6 +12,7 @@
 pub mod admin;
 pub mod assurance;
 pub mod audit;
+pub mod audit_export;
 pub mod audit_feed;
 pub mod audit_log;
 pub mod authorize;

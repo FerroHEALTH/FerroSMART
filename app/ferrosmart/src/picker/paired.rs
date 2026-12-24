@@ -70,13 +70,28 @@ pub(crate) async fn context_of(
     pairing: &Pairing,
     (id, declared): (&str, Option<Declared<'_>>),
 ) -> Result<Option<Context>, Unread> {
-    let Some(namespace) = state.settings().subject_namespaces.get(&pending.audience) else {
-        return Err(Unread::Ehr(PickerError::NoNamespace));
-    };
     let patient = super::fetch_patient(state, pending, from, &pairing.fhir_base, id)
         .await
         .map_err(Unread::Patient)?;
-    let Some(subject_id) = subject_id(&patient, &pairing.subject_system).map_err(Unread::Ehr)?
+    context_with(state, pending, from, pairing, (&patient, id, declared)).await
+}
+
+/// Returns the context of the `patient` `id`, already read, as
+/// [`context_of`] does.
+///
+/// # Errors
+/// Returns the [`Unread`] of an EHR that could not be looked up.
+pub(super) async fn context_with(
+    state: &AppState,
+    pending: &Pending,
+    from: IpAddr,
+    pairing: &Pairing,
+    (patient, id, declared): (&Value, &str, Option<Declared<'_>>),
+) -> Result<Option<Context>, Unread> {
+    let Some(namespace) = state.settings().subject_namespaces.get(&pending.audience) else {
+        return Err(Unread::Ehr(PickerError::NoNamespace));
+    };
+    let Some(subject_id) = subject_id(patient, &pairing.subject_system).map_err(Unread::Ehr)?
     else {
         return Ok(None);
     };

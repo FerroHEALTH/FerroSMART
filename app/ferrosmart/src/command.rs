@@ -16,7 +16,7 @@ use ferrohealth_telemetry::section::TelemetrySection;
 use ferrohealth_telemetry::telemetry::{Console, InitError, Service, Telemetry};
 use ihe_atna::atna::forwarder::Forwarder;
 
-use crate::cli::{Cli, ClientCommand, Command, KeyCommand, UpstreamCommand};
+use crate::cli::{AuditCommand, Cli, ClientCommand, Command, KeyCommand, UpstreamCommand};
 use crate::config::Config;
 use crate::config::settings::Settings;
 use crate::server::AppState;
@@ -50,6 +50,9 @@ pub async fn dispatch(cli: Cli) -> Result<ExitCode, Failure> {
         Command::Upstream {
             command: UpstreamCommand::Registration { name },
         } => return registration(&cli.config, &name),
+        Command::Audit {
+            command: AuditCommand::Export { out },
+        } => return Box::pin(export_audit(&cli.config, &out)).await,
         Command::Key {
             command: KeyCommand::Generate { algorithm, out },
         } => {
@@ -132,6 +135,31 @@ async fn registry(args: &ConfigArgs) -> Result<AppState, Failure> {
     let store = migrated(&settings, 1).await?;
     let audit = crate::audit::Audit::new(settings.audit.observer.clone());
     Ok(AppState::new(settings, store, audit))
+}
+
+/// Runs `audit export`: every audit record of the database the configuration
+/// names, as it is and with no migration run, to the new file `out`.
+#[expect(
+    clippy::print_stdout,
+    reason = "the job's one answer goes to standard output"
+)]
+async fn export_audit(args: &ConfigArgs, out: &std::path::Path) -> Result<ExitCode, Failure> {
+    let settings = Config::load(args)
+        .and_then(|loaded| loaded.settings().resolve())
+        .map_err(Failure::refused_configuration)?;
+    let store = Store::connect(&settings.database_url, 1)
+        .await
+        .map_err(|error| Failure::not_up(error).with_context("cannot reach the database"))?;
+    let audit = crate::audit::Audit::new(settings.audit.observer.clone());
+    let state = AppState::new(settings, store, audit);
+    let page = crate::audit_export::PAGE;
+    let exported = crate::audit_export::export(&state, out, page)
+        .await
+        .map_err(|error| {
+            Failure::from(error).with_context(format!("no complete export in {}", out.display()))
+        })?;
+    println!("ferrosmart: {exported} written to {}", out.display());
+    Ok(ExitCode::SUCCESS)
 }
 
 /// Runs `client secret`: a new secret for the confidential symmetric client

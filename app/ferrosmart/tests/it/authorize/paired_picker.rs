@@ -357,10 +357,12 @@ async fn a_patient_at_a_paired_base_gets_their_own_record_and_ehr_with_no_picker
     let body = smart.redeem(&back).await;
     assert_eq!(json!("p-1"), body["patient"]);
     assert_eq!(json!(EHR_ID), body["ehrId"]);
+    // NOTE: docs/architecture.md §13.6 item 4, the consent reads the record again to
+    // say whether it was merged into another (#1484).
     assert_eq!(
-        1,
+        2,
         platform.fhir_seen.lock().expect("held").len(),
-        "the read alone, no search"
+        "the record read at the login and for the consent, no search"
     );
     platform.smart.stop().await;
 }

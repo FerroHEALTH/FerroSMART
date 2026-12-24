@@ -32,6 +32,25 @@ pub struct AuditRow {
     pub document: String,
 }
 
+/// One stored record as an export writes it.
+#[derive(Clone, PartialEq, Eq)]
+pub struct StoredRecord {
+    /// Its sequence number, which orders the records as they were stored.
+    pub seq: i64,
+    /// When its action ended, as RFC 3339 in UTC.
+    pub recorded_at: String,
+    /// The `AuditEvent` as FHIR JSON, on one line.
+    pub document: String,
+}
+
+impl std::fmt::Debug for StoredRecord {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StoredRecord")
+            .field("seq", &self.seq)
+            .finish_non_exhaustive()
+    }
+}
+
 /// Which records a reader asks for, newest first.
 #[derive(Debug, Clone, Default)]
 pub struct AuditQuery {
@@ -167,6 +186,32 @@ impl Store {
             records,
             next: last.filter(|_| more),
         })
+    }
+
+    /// Returns the records stored after the one numbered `seq`, oldest
+    /// first, at most `limit`.
+    ///
+    /// # Errors
+    /// Returns [`StoreError::Database`] when the statement fails.
+    pub async fn audit_after(&self, seq: i64, limit: i64) -> Result<Vec<StoredRecord>, StoreError> {
+        let rows = sqlx::query(
+            "SELECT seq, document::text AS document, \
+             to_char(recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS recorded \
+             FROM audit_record WHERE seq > $1 ORDER BY seq LIMIT $2",
+        )
+        .bind(seq)
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.iter()
+            .map(|row| {
+                Ok(StoredRecord {
+                    seq: row.try_get("seq")?,
+                    recorded_at: row.try_get("recorded")?,
+                    document: row.try_get("document")?,
+                })
+            })
+            .collect()
     }
 
     /// Returns the oldest record the feed has not delivered nor seen
