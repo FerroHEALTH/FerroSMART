@@ -44,7 +44,17 @@ Without a backup of the database, a new one starts empty:
   ([keep the access log](upgrades.md#keep-the-access-log)).
 
 Without the signing keys, FerroSMART does not start on the database you kept: it
-names the key in use, and none of the files holds it.
+names the key in use, and none of the files holds it. A new key does not help by
+itself, since it waits for its turn behind the lost one. When the keys are gone
+for good, [make new ones](keys.md#the-token-keys) and empty the list of keys with
+every replica stopped:
+
+```sql
+DELETE FROM signing_key;
+```
+
+The first key file then signs from the next start, as on a new database. Tokens
+the lost key signed are refused once a resource server reads the new key set.
 
 ## Restore
 
