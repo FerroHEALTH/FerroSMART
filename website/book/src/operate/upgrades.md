@@ -67,6 +67,13 @@ database of the old one, which it leaves as it is:
 ferrosmart --config ferrosmart.toml audit export --out access-log.ndjson
 ```
 
+With the quickstart's compose file, once it names the new release, your own
+user writes the file into the folder you are in:
+
+```sh
+docker compose run --rm --user "$(id -u)" --volume "$PWD:/out" ferrosmart audit export --out /out/access-log.ndjson
+```
+
 It prints how many records it wrote and from when to when. When it exits with
 an error, the file is not complete: keep the database and run it again to
 another file. The file holds one FHIR `AuditEvent` a line. It is personal
