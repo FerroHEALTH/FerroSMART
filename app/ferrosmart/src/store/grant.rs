@@ -238,37 +238,65 @@ const GRANT_COLUMNS: &str = "g.id AS g_id, g.client_id AS g_client_id, g.subject
     g.dpop_jkt AS g_dpop_jkt, g.upstream_login AS g_upstream_login, \
     extract(epoch FROM g.created_at)::bigint AS g_created";
 
+/// Inserts the grant `grant` through `executor`, a pool or a transaction.
+pub(super) async fn insert_grant<'e, E: sqlx::PgExecutor<'e>>(
+    executor: E,
+    grant: &NewGrant<'_>,
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "INSERT INTO authorization_grant (id, client_id, subject, fhir_user, audience, scope, \
+         context, auth_time, access, upstream_session, roles, basis, acr, dpop_jkt, person_claims, \
+         upstream_login) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)",
+    )
+    .bind(grant.id)
+    .bind(grant.client_id)
+    .bind(grant.subject)
+    .bind(grant.fhir_user)
+    .bind(grant.audience)
+    .bind(grant.scope)
+    .bind(grant.context)
+    .bind(grant.auth_time)
+    .bind(grant.access.map(Access::as_str))
+    .bind(grant.upstream_session)
+    .bind(grant.roles)
+    .bind(grant.basis)
+    .bind(grant.acr.map(AssuranceLevel::as_str))
+    .bind(grant.dpop_jkt)
+    .bind(grant.person_claims.map(sqlx::types::Json))
+    .bind(grant.upstream_login)
+    .execute(executor)
+    .await?;
+    Ok(())
+}
+
+/// Inserts the refresh token whose SHA-256 is `hash` under the grant
+/// `grant_id` through `executor`, lapsing unused at `expires_at`.
+pub(super) async fn insert_refresh<'e, E: sqlx::PgExecutor<'e>>(
+    executor: E,
+    hash: &str,
+    grant_id: &str,
+    expires_at: i64,
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "INSERT INTO refresh_token (token_hash, grant_id, expires_at) \
+         VALUES ($1, $2, to_timestamp($3))",
+    )
+    .bind(hash)
+    .bind(grant_id)
+    .bind(expires_at)
+    .execute(executor)
+    .await?;
+    Ok(())
+}
+
 impl Store {
     /// Records the grant `grant`.
     ///
     /// # Errors
     /// Returns [`StoreError::Database`] when the statement fails.
     pub async fn create_grant(&self, grant: &NewGrant<'_>) -> Result<(), StoreError> {
-        sqlx::query(
-            "INSERT INTO authorization_grant (id, client_id, subject, fhir_user, audience, scope, \
-             context, auth_time, access, upstream_session, roles, basis, acr, dpop_jkt, person_claims, \
-             upstream_login) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)",
-        )
-        .bind(grant.id)
-        .bind(grant.client_id)
-        .bind(grant.subject)
-        .bind(grant.fhir_user)
-        .bind(grant.audience)
-        .bind(grant.scope)
-        .bind(grant.context)
-        .bind(grant.auth_time)
-        .bind(grant.access.map(Access::as_str))
-        .bind(grant.upstream_session)
-        .bind(grant.roles)
-        .bind(grant.basis)
-        .bind(grant.acr.map(AssuranceLevel::as_str))
-        .bind(grant.dpop_jkt)
-        .bind(grant.person_claims.map(sqlx::types::Json))
-        .bind(grant.upstream_login)
-        .execute(&self.pool)
-        .await?;
-        Ok(())
+        insert_grant(&self.pool, grant).await
     }
 
     /// Records the refresh token whose SHA-256 is `hash` under the grant
@@ -282,16 +310,7 @@ impl Store {
         grant_id: &str,
         expires_at: i64,
     ) -> Result<(), StoreError> {
-        sqlx::query(
-            "INSERT INTO refresh_token (token_hash, grant_id, expires_at) \
-             VALUES ($1, $2, to_timestamp($3))",
-        )
-        .bind(hash)
-        .bind(grant_id)
-        .bind(expires_at)
-        .execute(&self.pool)
-        .await?;
-        Ok(())
+        insert_refresh(&self.pool, hash, grant_id, expires_at).await
     }
 
     /// Returns the standard claims the grant `grant_id` keeps for the

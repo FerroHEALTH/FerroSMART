@@ -2646,7 +2646,7 @@ discovery and token shapes for the two SaaS providers.
   | a refresh token used and kept, for a confidential client whose tokens are sender-constrained (item 11) | `110114` | `refresh-kept` | `E` |
   | a rotated refresh token repeated by its client within the window, answered with the same successor | `110114` | `refresh-repeated` | `E` |
   | a rotated refresh token reused, its grant revoked | `110113` | `refresh-reused` | `E` |
-  | lasting access ended at a refresh, the person's roles no longer carrying it | `110113` | `refresh-ended` | `D` |
+  | lasting access ended at a refresh, the client's registration or the person's roles no longer carrying it | `110113` | `refresh-ended` | `D` |
   | a code redeemed again, its tokens revoked | `110113` | `code-reused` | `E` |
   | an upstream session ended, by a back-channel or front-channel logout | `110114` | `110123` Logout, `session-ended` | `E` |
   | a person logged out at the end-session endpoint, with the online grants it ended | `110114` | `110123` Logout, `logged-out` | `E` |
@@ -3255,9 +3255,12 @@ specification governs.
    request that asks for more, or for another resource server, shows the
    page again (our own design). The management page (`management_endpoint`,
    `smart conformance`, Metadata) lists every app holding live access with
-   a Disconnect form: it forgets the remembered consent and revokes every
-   grant and token of the app about the person, with a `consent-withdrawn`
-   record, and leaves the registration standing; `offline_access` lasts "as
+   a Disconnect form: it ends every code the app has not redeemed, forgets the
+   remembered consent and revokes every grant and token of the app about the
+   person, with a `consent-withdrawn` record, and leaves the registration
+   standing. A code is redeemed and its grant recorded in one transaction, so
+   a Disconnect ends the code or the grant it opened, and a code on a
+   remembered consent is redeemed only while that consent stands; `offline_access` lasts "as
    long as the authorization server and end-user will allow" (`smart
    scopes`), so no app holds lasting access the person cannot end. Neither
    the registration nor a remembered consent answers for a public client
@@ -3449,7 +3452,11 @@ specification governs.
     §4.11.2 has the server authenticate the person before it redirects to
     a URI an attacker could have registered. The configuration never
     writes over its row, as with a client the admin API changed (13.27).
-15. **Lasting access follows the roles.** A grant with a refresh token whose
+15. **Lasting access follows the registration and the roles.** A scope taken
+    off a client's ceiling leaves its grants at their next refresh, for good:
+    a ceiling widened again gives nothing back without a new launch. A grant
+    that keeps neither `offline_access` nor `online_access` ends there. A
+    grant with a refresh token whose
     person held a mapped role stands while they hold it. SMART has
     `offline_access` last "as long as the authorization server and end-user
     will allow" (`smart scopes`), `rfc9700 §4.14.2` leaves the life of a

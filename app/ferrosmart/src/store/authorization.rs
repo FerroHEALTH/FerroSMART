@@ -9,7 +9,7 @@ use sqlx::Row as _;
 use sqlx::types::Json;
 
 use crate::launch::context::Context;
-
+use crate::store::grant::{NewGrant, insert_grant, insert_refresh};
 use crate::store::{
     Asking, Code, Login, Pending, PersonClaims, Prompt, Purpose, Store, StoreError, Transaction,
 };
@@ -317,21 +317,66 @@ impl Store {
         .transpose()
     }
 
-    /// Marks the code whose SHA-256 is `hash` redeemed, and returns whether
-    /// this call redeemed it: `false` when another request did first.
+    /// Redeems the code whose SHA-256 is `hash` and records the grant
+    /// `grant` it opens, with its first refresh token when `refresh` gives
+    /// the SHA-256 of one and when it lapses, all in one transaction.
+    ///
+    /// A code issued on a remembered consent is redeemed only while that
+    /// consent stands.
     ///
     /// # Errors
-    /// Returns [`StoreError::Database`] when the statement fails.
-    pub async fn redeem(&self, hash: &str) -> Result<bool, StoreError> {
-        let done = sqlx::query(
-            "UPDATE authorization_code SET redeemed_at = now() \
-             WHERE code_hash = $1 AND redeemed_at IS NULL",
+    /// Returns [`StoreError::Database`] when a statement fails; the code is
+    /// not redeemed then.
+    pub async fn redeem(
+        &self,
+        hash: &str,
+        grant: &NewGrant<'_>,
+        refresh: Option<(&str, i64)>,
+    ) -> Result<Redemption, StoreError> {
+        let mut tx = self.pool.begin().await?;
+        // NOTE: no specification governs this: our own design, the code's row lock orders a
+        // redemption and a withdrawal, so a withdrawal ends the code or sees its grant.
+        let redeemed = sqlx::query(
+            "UPDATE authorization_code c SET redeemed_at = now() \
+             WHERE c.code_hash = $1 AND c.redeemed_at IS NULL \
+             AND (c.basis IS DISTINCT FROM 'remembered' OR EXISTS (SELECT 1 FROM consent k \
+               WHERE k.subject = c.subject AND k.client_id = c.client_id \
+               AND k.audience = c.audience))",
         )
         .bind(hash)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
-        Ok(done.rows_affected() == 1)
+        if redeemed.rows_affected() == 0 {
+            let used: Option<bool> = sqlx::query_scalar(
+                "SELECT redeemed_at IS NOT NULL FROM authorization_code WHERE code_hash = $1",
+            )
+            .bind(hash)
+            .fetch_optional(&mut *tx)
+            .await?;
+            return Ok(if used == Some(true) {
+                Redemption::Used
+            } else {
+                Redemption::Withdrawn
+            });
+        }
+        insert_grant(&mut *tx, grant).await?;
+        if let Some((token, expires_at)) = refresh {
+            insert_refresh(&mut *tx, token, grant.id, expires_at).await?;
+        }
+        tx.commit().await?;
+        Ok(Redemption::Opened)
     }
+}
+
+/// What became of a code presented for redemption ([`Store::redeem`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Redemption {
+    /// This call redeemed it, and its grant is recorded.
+    Opened,
+    /// Another request redeemed it before.
+    Used,
+    /// It stands no more: the access it was issued for was withdrawn.
+    Withdrawn,
 }
 
 impl Transaction {

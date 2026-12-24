@@ -269,8 +269,9 @@ pub enum Event {
     /// A rotated refresh token presented again, its grant revoked (RFC 9700
     /// §4.14.2).
     RefreshReused,
-    /// A refresh of a grant that rests on a role its person holds no more, or
-    /// that nobody could confirm in time, the grant revoked
+    /// A refresh of a grant whose client may hold no lasting access any more,
+    /// or that rests on a role its person holds no more or nobody could
+    /// confirm in time, the grant revoked
     /// (`docs/architecture.md` §13.6 item 15).
     RefreshEnded,
     /// An authorization code redeemed again, the tokens it gave revoked

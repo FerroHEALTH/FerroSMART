@@ -258,6 +258,11 @@ scope granted:
 - `offline_access` outlives the login, until `refresh_idle` unused, a
   revocation or a Disconnect.
 
+A refresh reads the client's registration again. A scope you took off it is
+out of the app's next access token, and stays out until the person starts
+the app again. Without `offline_access` and `online_access` left, the access
+ends.
+
 For a person who holds a role, such as a clinician, both last only as long
 as the role does. No specification says how: this is FerroSMART's own
 design, because a refresh that never asks would keep a person's access after
@@ -279,11 +284,21 @@ A refresh never adds a role or a scope: a person who gains one starts the
 app again. A person with no role, such as a patient with their own app,
 keeps the lifetimes above.
 
-How long the provider's own refresh token lasts is the provider's setting.
-To let `offline_access` outlive the login there too, add the scope the
-provider asks for this, `offline_access` in OpenID Connect Core 1.0 §11, to
-the entry's `scopes`. FerroSMART stores what it asks with only encrypted,
-under a key that only the app's refresh token can produce.
+How long the provider's own refresh token lasts is the provider's setting,
+and it can end an app that is idle. Keycloak ends a user's session after
+*SSO Session Idle*, 30 minutes in a new realm, and after *SSO Session Max*,
+10 hours. Each refresh starts the idle time again, so an app that is in use
+keeps its access for the 10 hours, and an app left closed for longer than the
+idle time asks the person to log in again. With `offline_access` in the
+entry's `scopes`, Keycloak issues an offline token instead: it outlives the
+logout and ends after *Offline Session Idle*, 30 days unused
+([Keycloak, session and token timeouts](https://www.keycloak.org/docs/latest/server_admin/#_timeouts),
+[offline access](https://www.keycloak.org/docs/latest/server_admin/#_offline-access)).
+The person's roles are asked at every refresh either way, and a user you
+disable or delete there ends the access.
+
+FerroSMART stores what it asks with only encrypted, under a key that only the
+app's refresh token can produce.
 
 A refresh rotates the refresh token, except for a confidential client whose
 tokens are sender-constrained by DPoP or its certificate: that client keeps
