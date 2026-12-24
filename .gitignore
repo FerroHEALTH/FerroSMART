@@ -11,6 +11,9 @@
 .claude/settings.local.json
 .claude/worktrees/
 
+# The packages of the site and the console.
+node_modules/
+
 # Finder metadata.
 .DS_Store
 
