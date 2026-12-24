@@ -55,7 +55,7 @@ pub struct UpstreamSection {
     /// The words the chooser page shows for the provider; its name when
     /// empty.
     pub label: String,
-    /// The vendor whose tested setup fills the keys the `oidc` table leaves
+    /// The vendor whose setup fills the keys the `oidc` table leaves
     /// out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub preset: Option<preset::Preset>,

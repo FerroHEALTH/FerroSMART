@@ -1,8 +1,9 @@
 # SPDX-FileCopyrightText: Cadasto B.V.
 # SPDX-License-Identifier: BUSL-1.1
 #
-# The `okta` upstream preset: FerroSMART's tested setup with Okta's
-# `default` custom authorization server (docs/architecture.md §13.19;
+# The `okta` upstream preset: FerroSMART's setup with Okta's `default`
+# custom authorization server, written from its documentation and not tried
+# with a live org (docs/architecture.md §13.19;
 # app/ferrosmart/examples/okta). Every key may be set in the entry's
 # `[ferrosmart.upstream.oidc]` table, which wins over this file. Okta's
 # pages are cited by page and section (docs/specs/okta/PROVENANCE.md).

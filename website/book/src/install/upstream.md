@@ -10,9 +10,11 @@ OpenID Connect provider, of which FerroSMART is a client, or a SAML 2.0
 identity provider, of which FerroSMART is a service provider. Any OpenID
 Connect provider that publishes a discovery document works, and any SAML
 2.0 provider of the Web Browser SSO profile; no code in FerroSMART knows a
-vendor or a country. Four OpenID Connect providers have a tested setup,
-and each section below says what to configure at the provider and in
-`[[ferrosmart.upstream]]`. [SAML 2.0](saml.md) and [the EUDI Wallet](wallet.md)
+vendor or a country. Four OpenID Connect providers have a section
+below, which says what to configure at the provider and in
+`[[ferrosmart.upstream]]`. Keycloak and ZITADEL are launched live in CI.
+Microsoft Entra ID and Okta are written from their documentation and not
+tried with a live tenant. [SAML 2.0](saml.md) and [the EUDI Wallet](wallet.md)
 have pages of their own.
 
 ## What every provider needs
@@ -82,9 +84,9 @@ never a token signing key, and FerroSMART publishes it at
 Each assertion names the provider's issuer as its only audience (`aud`)
 and has the type `client-authentication+jwt`, as RFC 10070 §4 requires.
 Keycloak and ZITADEL accept this by their source code. Entra ID and Okta
-document the token endpoint URL as `aud`; RFC 10070 §6 says a client that
-follows the update works with them too. Verify it on your tenant before
-production.
+document the token endpoint URL as `aud`. RFC 10070 §6 expects a client
+that follows the update to work with them too, but no live tenant has
+shown it. Try it on your own tenant first.
 
 Every provider below is described in the same shape: login, client
 authentication, `fhirUser`, roles, and how the setup is tested.
@@ -93,8 +95,8 @@ authentication, `fhirUser`, roles, and how the setup is tested.
 |---|---|---|---|---|---|
 | Keycloak | the realm's login form | Signed JWT, reading `{issuer}/upstream-jwks` | a user attribute mapper | a realm role mapper, `roles` | a live launch in CI, and the compose quickstart |
 | ZITADEL | the Login v2 UI | Private Key JWT, with a key ZITADEL generates | an Actions v2 target, from user metadata | the project role claim | a live launch in CI |
-| Microsoft Entra ID | the tenant's sign-in | a certificate of the assertion key | a directory extension attribute | app roles, `roles` | a contract test against Entra ID's documents |
-| Okta | the org's sign-in, `default` authorization server | Public key / Private key, the JWK of `{issuer}/upstream-jwks` | a custom claim | a groups claim, `groups` | a contract test against Okta's documents |
+| Microsoft Entra ID | the tenant's sign-in | a certificate of the assertion key | a directory extension attribute | app roles, `roles` | no live tenant; a contract test against a stub of its documents |
+| Okta | the org's sign-in, `default` authorization server | Public key / Private key, the JWK of `{issuer}/upstream-jwks` | a custom claim | a groups claim, `groups` | no live tenant; a contract test against a stub of its documents |
 
 FerroSMART checks the provider's ID Token by OpenID Connect Core 1.0
 §3.1.3.7, refuses one without the `nonce` it sent, and reads only the
@@ -108,7 +110,7 @@ sub at the provider>`, or let them read it on the management page at
 ## Keycloak
 
 Keycloak runs upstream in a compose overlay of the quickstart. From a
-checkout, with the two extra secret files the overlay's header lists:
+checkout, with the three extra secret files the overlay's header lists:
 
 ```sh
 docker compose -f compose.yaml -f compose.keycloak.yaml up
@@ -211,7 +213,7 @@ the discovery document, key set and token answer Entra ID publishes.
 | `fhirUser` | a directory extension attribute `fhirUser`, set per user, as an ID Token optional claim, which Entra ID emits as `extn.fhirUser` |
 | Roles | the app role `clinician`, assigned to people or to groups under Enterprise applications; the ID Token carries it in `roles` |
 | Logout | the front-channel logout URL `{issuer}/frontchannel-logout`, and `{issuer}/logout/return` as a second redirect URI for the end-session endpoint's return. FerroSMART ends a session only from a request with `iss` and `sid`: check that the tenant's discovery document says `frontchannel_logout_session_supported` and that the ID Token carries `sid` |
-| Tested by | a contract test that runs the example against Entra ID's discovery document, key set and token answer |
+| Tested by | no live tenant; a contract test that runs the example against a stub of Entra ID's discovery document, key set and token answer |
 
 FerroSMART reads roles from app roles alone, never from the `groups`
 claim: a person in more groups than the token holds gets an overage
@@ -261,7 +263,7 @@ publishes.
 | Client authentication | Public key / Private key: add the JWK FerroSMART publishes at `{issuer}/upstream-jwks` to the integration's public keys; assertions are signed `RS256` |
 | `fhirUser` | a custom claim `fhir_user` in the ID Token, always, reading the person's `fhirUser` profile attribute |
 | Roles | a groups claim `groups` in the ID Token, always, filtered to FerroSMART's role groups; the group `clinician`, assigned to the app integration |
-| Tested by | a contract test that runs the example against the documents Okta publishes |
+| Tested by | no live tenant; a contract test that runs the example against a stub of the documents Okta publishes |
 
 The `okta` preset holds the scopes `openid profile`, the claims
 `fhir_user` and `groups`, and `RS256`.
