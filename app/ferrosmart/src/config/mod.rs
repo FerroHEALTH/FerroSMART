@@ -43,6 +43,7 @@
 
 pub mod assertion_issuer;
 pub mod error;
+pub mod lookup;
 pub mod onward;
 pub mod role;
 pub mod settings;
@@ -356,11 +357,19 @@ pub struct PurposeSection {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct FhirUserLookupSection {
+    /// The name of the `[[ferrosmart.upstream]]` whose logins it looks up:
+    /// one identifier at two providers is two people. Required with more than
+    /// one provider; unset, the one there is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub upstream: Option<String>,
     /// The resource type searched.
     pub resource_type: LookupType,
-    /// The upstream ID Token claim whose text is the identifier's value.
+    /// The upstream ID Token claim whose text is the identifier's value. A
+    /// wallet login is looked up by its `identifier_claim` alone.
     pub claim: String,
-    /// The identifier's `system`, an absolute URI.
+    /// The identifier's `system`, an absolute URI. A wallet's number is
+    /// searched here only when its `identifier_systems` names this system
+    /// for the PID's issuing country.
     pub system: String,
 }
 

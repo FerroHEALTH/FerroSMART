@@ -120,8 +120,9 @@ pub struct WalletSection {
     pub identifier_claim: String,
     /// `[ferrosmart.upstream.openid4vp.identifier_systems]`: the identifier
     /// system of each issuing country's administrative numbers, by its
-    /// ISO 3166-1 alpha-2 code, which the patient index is asked in; none by
-    /// default.
+    /// ISO 3166-1 alpha-2 code, which the patient index is asked in and a
+    /// `fhirUser` lookup searches; none by default. A PID of a country it
+    /// does not name finds nobody.
     pub identifier_systems: BTreeMap<String, String>,
     /// The HL7 v2 table 0203 code of the identifier's type; `NI`, a
     /// national unique individual identifier, by default.
@@ -333,8 +334,15 @@ impl WalletUpstream {
         self.formats.contains(&format)
     }
 
+    /// Returns the claim whose value is the person's identifier.
+    #[must_use]
+    pub fn identifier_claim(&self) -> &str {
+        &self.identifier_claim
+    }
+
     /// Returns the identifier the claims of a verified PID name, in its
-    /// issuing country's system, which the patient index resolves.
+    /// issuing country's system, which the patient index resolves or a
+    /// `fhirUser` lookup searches.
     ///
     /// # Errors
     /// Returns [`IdentifierError`] when the PID discloses no number or

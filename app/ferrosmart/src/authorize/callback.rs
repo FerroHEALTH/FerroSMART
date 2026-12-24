@@ -28,10 +28,12 @@ use crate::authorize::fault::Fault;
 use crate::clients::Client;
 use crate::config::role::RoleTable;
 use crate::form::Params;
+use crate::picker::fhir_user::{self, Resolved};
 use crate::picker::patient_index::IndexRefusal;
 use crate::server::AppState;
 use crate::store::{Asking, Login, Pending, Purpose};
 use crate::upstream::again::UpstreamLogin;
+use crate::upstream::wallet::WalletLogin;
 use crate::upstream::{Identity, LoginProvider};
 
 use super::consent::{FhirUser, approve, offer, without_page};
@@ -237,7 +239,7 @@ struct SignedIn<'a> {
     /// The roles that count from the provider.
     table: &'a RoleTable,
     /// The provider as an EUDI Wallet verifier, when it is one.
-    wallet: Option<&'a crate::upstream::wallet::WalletLogin>,
+    wallet: Option<&'a WalletLogin>,
     /// What the provider's login states.
     identity: &'a Identity,
     /// When the person authenticated, in seconds since the epoch.
@@ -305,7 +307,8 @@ async fn again(state: &AppState, pending: &Pending, provider: &LoginProvider) ->
 ///
 /// # Errors
 /// Returns [`IndexRefusal`] when a wallet login's patient index finds no
-/// patient or several, or cannot be asked.
+/// patient or several, or cannot be asked, or no lookup searches the
+/// system of the PID's issuing country.
 async fn fhir_user_of(
     state: &AppState,
     pending: &Pending,
@@ -329,7 +332,7 @@ async fn fhir_user_of(
                     .await
                     .map(Some);
             }
-            Ok(looked_up(state, pending, subject, &signed_in.identity.claims, from).await)
+            looked_up(state, pending, signed_in, subject, from).await
         }
         None => Ok(None),
     }
@@ -343,10 +346,7 @@ async fn indexed(
     state: &AppState,
     pending: &Pending,
     subject: &str,
-    (wallet, claims): (
-        &crate::upstream::wallet::WalletLogin,
-        &serde_json::Map<String, serde_json::Value>,
-    ),
+    (wallet, claims): (&WalletLogin, &serde_json::Map<String, serde_json::Value>),
     index: (&crate::config::PatientIndexSection, &str),
     from: IpAddr,
 ) -> Result<String, IndexRefusal> {
@@ -495,7 +495,7 @@ async fn unresolved(
 ) -> Response {
     forget(state, pending).await;
     let description = match refusal {
-        IndexRefusal::NoIdentifier => "the PID names no identifier the patient index knows",
+        IndexRefusal::NoIdentifier => "the PID names no identifier of a configured issuing country",
         IndexRefusal::NoMatch => "the patient index knows no patient by the PID's identifier",
         IndexRefusal::Several => "the patient index knows several patients by the PID's identifier",
         IndexRefusal::Failed => "the patient index could not be asked",
@@ -514,22 +514,26 @@ async fn unresolved(
 }
 
 /// Returns the `fhirUser` the lookups configured for the request's server
-/// find for the person `subject` with the upstream `claims`, and writes the
-/// outcome as an audit line, never a value (`docs/architecture.md` §13.6
-/// item 9).
+/// find for the person `subject` `signed_in` names, and writes the outcome
+/// as an audit line, never a value (`docs/architecture.md` §13.6 item 9).
 async fn looked_up(
     state: &AppState,
     pending: &Pending,
+    signed_in: &SignedIn<'_>,
     subject: &str,
-    claims: &serde_json::Map<String, serde_json::Value>,
     from: IpAddr,
-) -> Option<String> {
+) -> Result<Option<String>, IndexRefusal> {
     let asking = Pending {
         subject: Some(subject.to_owned()),
         ..pending.clone()
     };
-    let resolved =
-        crate::picker::fhir_user::resolve(state, &asking, from, &pending.audience, claims).await?;
+    let claims = &signed_in.identity.claims;
+    let upstream = signed_in.upstream;
+    let audience = &pending.audience;
+    let Some(resolved) = fhir_user::resolve(state, &asking, from, audience, claims, upstream).await
+    else {
+        return Ok(None);
+    };
     tracing::info!(
         target: "ferrosmart::audit",
         event = "fhir_user.lookup",
@@ -538,8 +542,9 @@ async fn looked_up(
         "the person's fhirUser was looked up"
     );
     match resolved {
-        crate::picker::fhir_user::Resolved::Found(fhir_user) => Some(fhir_user),
-        _ => None,
+        Resolved::Found(fhir_user) => Ok(Some(fhir_user)),
+        Resolved::UnnamedCountry => Err(IndexRefusal::NoIdentifier),
+        Resolved::NoMatch | Resolved::Several | Resolved::Failed => Ok(None),
     }
 }
 
