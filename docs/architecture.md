@@ -4036,8 +4036,9 @@ FerroSMART's consent page, to a token response whose ID Token and access
 token carry the person's mapped `fhirUser`. The quickstart takes the same
 path in CI (#519): the `quickstart` job builds the image from a static
 binary with `docker/ferrosmart/Dockerfile`, brings up `compose.yaml` with
-`compose.keycloak.yaml` on it with secrets made as their comments make them,
-and runs the same launch through them (`scripts/idp/compose-launch.sh`).
+`compose.keycloak.yaml` on it, from a folder that holds only the files a
+release attaches, with the secrets their `setup` service makes, and runs the
+same launch through them (`scripts/idp/compose-launch.sh`).
 The realm's ids are fixed in the
 file, so an import is reproducible; its secrets are placeholders the
 environment fills at import, so none is in the tree. Citations are to

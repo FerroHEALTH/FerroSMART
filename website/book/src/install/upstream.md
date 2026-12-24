@@ -109,17 +109,18 @@ sub at the provider>`, or let them read it on the management page at
 
 ## Keycloak
 
-Keycloak runs upstream in a compose overlay of the quickstart. From a
-checkout, with the three extra secret files the overlay's header lists:
+Keycloak runs upstream in a compose overlay of the quickstart, a file of the
+release ([sign in for the first time](quickstart.md#sign-in-for-the-first-time)):
 
 ```sh
+docker compose -f compose.yaml -f compose.keycloak.yaml run --rm setup
 docker compose -f compose.yaml -f compose.keycloak.yaml up
 ```
 
 Sign in as `clinician` with the password in
-`secrets/keycloak_user_password`. The realm is
-`app/ferrosmart/examples/keycloak/ferrosmart-realm.json`, and FerroSMART's
-side is `ferrosmart.toml` beside it. The overlay runs Keycloak in
+`secrets/keycloak_user_password`. The overlay holds the realm, which is
+`app/ferrosmart/examples/keycloak/ferrosmart-realm.json` in the repository,
+and FerroSMART's side is `ferrosmart.toml` beside it. The overlay runs Keycloak in
 development mode and both servers on plain `http` on `localhost`; a
 deployment serves both over TLS on their own names.
 
@@ -152,10 +153,11 @@ private_key_file = "/run/secrets/upstream_assertion_key"
 ZITADEL runs upstream in a compose overlay too, with its Login v2 UI and
 its own PostgreSQL, which ZITADEL reaches over TLS 1.3 with
 `sslmode=verify-full` under a development CA the overlay makes, as the
-quickstart's database does. From a checkout, with the extra secret files the
-overlay's header lists:
+quickstart's database does. It runs from a checkout of the
+repository, whose bootstrap script and claim target it uses:
 
 ```sh
+docker compose -f compose.yaml -f compose.zitadel.yaml run --rm setup
 docker compose -f compose.yaml -f compose.zitadel.yaml up
 ```
 
