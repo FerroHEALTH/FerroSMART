@@ -149,6 +149,7 @@ const challenges: Record<string, object> = {
     picker: {
         kind: 'consent',
         consent: false,
+        basis: 'administrative',
         client: app,
         person: { name: 'Sam Example' },
         aud: `${BASE}/fhir`,
@@ -202,19 +203,24 @@ const challenges: Record<string, object> = {
             {
                 client_id: 'ward-board',
                 client_name: 'Ward Board',
-                scopes: [
-                    { scope: 'openid', fixed: true, words: 'Your name and identity', operations: [] },
+                servers: [
                     {
-                        scope: 'user/Observation.rs',
-                        fixed: false,
-                        words: 'Observations',
-                        operations: ['read', 'search'],
-                    },
-                    {
-                        scope: 'user/Patient.rs',
-                        fixed: false,
-                        words: 'Patient details',
-                        operations: ['read', 'search'],
+                        aud: `${BASE}/fhir`,
+                        scopes: [
+                            { scope: 'openid', fixed: true, words: 'Your name and identity', operations: [] },
+                            {
+                                scope: 'user/Observation.rs',
+                                fixed: false,
+                                words: 'Observations',
+                                operations: ['read', 'search'],
+                            },
+                            {
+                                scope: 'user/Patient.rs',
+                                fixed: false,
+                                words: 'Patient details',
+                                operations: ['read', 'search'],
+                            },
+                        ],
                     },
                 ],
                 access: 'online',
@@ -224,12 +230,28 @@ const challenges: Record<string, object> = {
             {
                 client_id: 'med-review',
                 client_name: 'Medication Review',
-                scopes: [
+                servers: [
                     {
-                        scope: 'user/MedicationRequest.rs',
-                        fixed: false,
-                        words: 'Medication orders',
-                        operations: ['read', 'search'],
+                        aud: `${BASE}/fhir`,
+                        scopes: [
+                            {
+                                scope: 'user/MedicationRequest.rs',
+                                fixed: false,
+                                words: 'Medication orders',
+                                operations: ['read', 'search'],
+                            },
+                        ],
+                    },
+                    {
+                        aud: `${BASE}/openehr`,
+                        scopes: [
+                            {
+                                scope: 'user/MedicationRequest.cruds',
+                                fixed: false,
+                                words: 'Medication orders',
+                                operations: ['create', 'read', 'update', 'delete', 'search'],
+                            },
+                        ],
                     },
                 ],
                 access: 'offline',
@@ -239,7 +261,14 @@ const challenges: Record<string, object> = {
             {
                 client_id: 'growth-charts',
                 client_name: 'Growth Charts',
-                scopes: [{ scope: 'user/Observation.rs', fixed: false, words: 'Observations', operations: ['read'] }],
+                servers: [
+                    {
+                        aud: `${BASE}/fhir`,
+                        scopes: [
+                            { scope: 'user/Observation.rs', fixed: false, words: 'Observations', operations: ['read'] },
+                        ],
+                    },
+                ],
                 access: null,
                 organisation: false,
                 first_party: false,

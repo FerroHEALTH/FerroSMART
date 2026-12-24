@@ -27,8 +27,9 @@ use url::Url;
 
 use crate::http::middleware::content_security_policy::ImageSource;
 use crate::interaction::{
-    Challenge, ClientDisplay, ConsentChallenge, Fault, Level, LoginChallenge, LogoutChallenge,
-    Presentation, PresentationState, Protocol, RegisteredBy, StepUpDocument,
+    Basis, Challenge, ClientDisplay, ConsentChallenge, Fault, Level, LoginChallenge,
+    LogoutChallenge, OfferedScope, Presentation, PresentationState, Protocol, RegisteredBy,
+    StepUpDocument,
 };
 
 /// The app a page names, from its RFC 7591 §2 display metadata.
@@ -279,6 +280,16 @@ pub struct ScopeShown {
     pub operations: Vec<String>,
 }
 
+impl From<OfferedScope> for ScopeShown {
+    fn from(offered: OfferedScope) -> Self {
+        Self {
+            scope: offered.scope,
+            words: offered.words,
+            operations: offered.operations,
+        }
+    }
+}
+
 /// The consent page's props.
 #[expect(
     clippy::struct_excessive_bools,
@@ -298,6 +309,8 @@ pub struct ConsentPage {
     /// Whether the person decides the consent; false when an earlier
     /// decision already answers it.
     pub asks_consent: bool,
+    /// What answers it then, when the person does not.
+    pub basis: Option<Basis>,
     /// The resource scopes, each of which the person may untick.
     pub scopes: Vec<ScopeShown>,
     /// The scopes granted with every login, which the person cannot untick
@@ -338,22 +351,15 @@ impl ConsentPage {
             .scopes
             .into_iter()
             .partition(|offered| offered.fixed);
-        let shown = |offered: Vec<crate::interaction::OfferedScope>| {
-            offered
-                .into_iter()
-                .map(|offered| ScopeShown {
-                    scope: offered.scope,
-                    words: offered.words,
-                    operations: offered.operations,
-                })
-                .collect()
-        };
+        let shown =
+            |offered: Vec<OfferedScope>| offered.into_iter().map(ScopeShown::from).collect();
         Ok(Self {
             challenge: challenge.as_str().to_owned(),
             app: App::new(document.client, images),
             person: document.person.name,
             audience: document.aud,
             asks_consent: document.consent,
+            basis: document.basis,
             scopes: shown(scopes),
             fixed: shown(fixed),
             lasting,
@@ -381,7 +387,7 @@ pub enum Lasting {
 
 impl Lasting {
     /// The lasting the offered `scopes` ask.
-    fn of(scopes: &[crate::interaction::OfferedScope]) -> Self {
+    fn of(scopes: &[OfferedScope]) -> Self {
         // NOTE: SMART App Launch 2.2.0, Scopes and Launch Context, "Scopes for requesting a
         // refresh token": offline_access outlives the session, online_access does not.
         let asks = |name: &str| scopes.iter().any(|offered| offered.scope == name);

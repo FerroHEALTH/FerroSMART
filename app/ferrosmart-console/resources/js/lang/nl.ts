@@ -49,6 +49,12 @@ export const nl: ConsoleMessages = {
     },
     consent: {
         title: (app) => `${app} toegang geven tot uw gegevens?`,
+        notAsked: {
+            remembered: (app) => `U stond dit eerder toe en liet het onthouden, dus ${app} krijgt het opnieuw.`,
+            administrative: (app) =>
+                `Uw organisatie registreerde ${app} voor haar medewerkers, dus u hoeft niet per onderdeel te kiezen.`,
+            firstParty: (app) => `${app} is de eigen app van uw organisatie, dus u hoeft niet per onderdeel te kiezen.`,
+        },
         signedInAs: (person) => `Ingelogd als ${person}`,
         registeredItself: (app) => `${app} heeft zichzelf bij deze server geregistreerd.`,
         registeredItselfLine:
@@ -77,6 +83,7 @@ export const nl: ConsoleMessages = {
         logged: 'Elke toegang wordt vastgelegd in het auditlog.',
     },
     manage: {
+        at: (server) => `Op ${server}`,
         title: 'Verbonden apps',
         line: 'Deze apps kunnen bij uw gegevens. Verbreek er een en de toegang stopt meteen.',
         none: 'Geen app heeft toegang tot uw gegevens.',

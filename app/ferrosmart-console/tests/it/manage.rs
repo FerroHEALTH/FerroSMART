@@ -22,9 +22,14 @@ fn manage() -> serde_json::Value {
             {
                 "client_id": "ward-board",
                 "client_name": "Ward Board",
-                "scopes": [
-                    { "scope": "openid", "fixed": true, "words": "Uw naam", "operations": [] },
-                    { "scope": "user/Observation.rs", "fixed": false, "words": "Metingen", "operations": ["lezen", "zoeken"] },
+                "servers": [
+                    { "aud": "https://fhir.example.org", "scopes": [
+                        { "scope": "openid", "fixed": true, "words": "Uw naam", "operations": [] },
+                        { "scope": "user/Observation.rs", "fixed": false, "words": "Metingen", "operations": ["lezen", "zoeken"] },
+                    ] },
+                    { "aud": "https://openehr.example.org", "scopes": [
+                        { "scope": "openid", "fixed": true, "words": "Uw naam", "operations": [] },
+                    ] },
                 ],
                 "access": "online",
                 "organisation": true,
@@ -33,7 +38,7 @@ fn manage() -> serde_json::Value {
             {
                 "client_id": "med-review",
                 "client_name": "Medication Review",
-                "scopes": [],
+                "servers": [],
                 "access": null,
                 "organisation": false,
                 "first_party": false,
@@ -70,7 +75,13 @@ async fn a_manage_challenge_draws_the_connected_apps_with_their_resource_scopes(
         .equals("apps.apps.0.clientId", "ward-board")
         .equals("apps.apps.0.access", "online")
         .equals("apps.apps.0.organisation", true)
-        .equals("apps.apps.0.scopes.0.scope", "user/Observation.rs")
+        .equals("apps.apps.0.servers.0.address", "https://fhir.example.org")
+        .equals(
+            "apps.apps.0.servers.0.scopes.0.scope",
+            "user/Observation.rs",
+        )
+        .equals("apps.apps.0.servers.0.scopes.0.operations.1", "zoeken")
+        .missing("apps.apps.0.servers.1")
         .equals("apps.apps.1.access", serde_json::Value::Null)
         .equals("locale", "nl");
 }

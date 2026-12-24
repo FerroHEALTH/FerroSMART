@@ -81,6 +81,8 @@ and `insufficient_scope`.
    ```json
    {
      "kind": "consent",
+     "consent": true,
+     "basis": null,
      "client": {
        "client_id": "app",
        "client_name": "Example App",
@@ -153,6 +155,7 @@ to your UI from its picker step with a challenge that adds:
 ```json
 {
   "consent": false,
+  "basis": "administrative",
   "needs": ["patient", "encounter"],
   "patient": null,
   "purpose": null,
@@ -164,10 +167,13 @@ to your UI from its picker step with a challenge that adds:
 - `needs` lists what the accept must choose. `patient` holds the patient
   already in context, such as a patient's own record, when only the
   encounter is left.
-- `consent` is `false` when the consent is already answered (an
-  administrator's registration for a professional, a first-party app, or a
-  remembered consent). Show the choices alone then, and send no `scope` and
-  no `remember`.
+- `consent` is `false` when the consent is already answered, and `basis`
+  says by what: `administrative`, an administrator's registration for a
+  professional; `first-party`, the organisation's own app; or `remembered`,
+  a consent the person gave before. Show the choices then, and before the
+  person accepts, the scopes as text with their `operations` and why you do
+  not ask about them: the accept grants every one. Send no `scope` and no
+  `remember`.
 - Search with `GET {issuer}/interaction/challenges/<c>/patients?name=&identifier=`.
   At an openEHR server without a FHIR pairing, send `identifier` alone,
   the patient's subject id; it finds at most one EHR.
@@ -316,13 +322,31 @@ your UI with a challenge of kind `manage`:
   "kind": "manage",
   "person": { "name": "Example Clinician", "sub": "…" },
   "apps": [
-    { "client_id": "app", "client_name": "Example App", "scope": "openid user/Observation.rs",
-      "access": "offline", "organisation": false, "first_party": false }
+    {
+      "client_id": "app",
+      "client_name": "Example App",
+      "servers": [
+        {
+          "aud": "https://ehr.example.org/fhir",
+          "scopes": [
+            { "scope": "user/Observation.rs", "fixed": false, "words": "User · Measurements and test results (Observation)", "operations": ["Read", "Search"] }
+          ]
+        }
+      ],
+      "access": "offline",
+      "organisation": false,
+      "first_party": false
+    }
   ],
   "recent_patients": 3,
   "expires_at": 1764763200
 }
 ```
+
+`servers` lists what the app may do at each resource server: the union of
+every live grant and every remembered consent, without a scope another one
+covers. Show each scope with its `operations`, so the person sees whether
+the app may only read or also change and delete.
 
 The challenge stays usable for the visit's 10 minutes. Disconnect an app
 with `POST {issuer}/interaction/challenges/<c>/disconnect` and

@@ -95,6 +95,11 @@ registers them, and reads each scope in words, with plain words before the
 common FHIR resource types, such as "Measurements and test results
 (Observation)".
 
+When the consent is already answered and the person only chooses a patient
+or an encounter, the last step lists the resource scopes as text, with why
+they are not asked: the organisation registered the app, or they allowed it
+before.
+
 ## After the decision
 
 - Every code's audit record names its basis: `page`, `remembered`,
@@ -105,7 +110,8 @@ common FHIR resource types, such as "Measurements and test results
 - The management page at `{issuer}/manage`, the SMART
   `management_endpoint`, lists every remembered consent and every app that
   holds live access to the person's data (a refresh token, or an access
-  token not yet expired), with how long each stays connected. Disconnect
+  token not yet expired), with everything the app may do at each resource
+  server and how long it stays connected. Disconnect
   forgets the remembered consent and revokes every grant the app holds for
   the person, with every token under them, at once; its record is
   `consent-withdrawn`. For a first-party app the registration stands.

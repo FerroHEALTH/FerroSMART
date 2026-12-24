@@ -40,6 +40,7 @@ fn picking() -> serde_json::Value {
     ]);
     document["patients"] = serde_json::json!({ "recent": [patient()], "assigned": [patient()], "assigned_more": true });
     document["search_by"] = serde_json::json!(["name", "identifier"]);
+    document["basis"] = serde_json::json!("first-party");
     document
 }
 
@@ -71,6 +72,7 @@ async fn a_consent_that_needs_context_draws_the_picker_with_the_identifier_maske
     page.assert_inertia()
         .component("Auth/Consent")
         .equals("consent.asksConsent", false)
+        .equals("consent.basis", "firstParty")
         .equals("consent.picker.needsPatient", true)
         .equals("consent.picker.needsEncounter", true)
         .equals("consent.picker.purposes.1.code", "ETREAT")

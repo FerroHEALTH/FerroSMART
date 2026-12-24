@@ -161,6 +161,7 @@ async fn a_fhir_launch_chooses_its_patient_and_encounter_through_the_ui() {
         shown["consent"],
         "the administrator's registration answers a professional's consent"
     );
+    assert_eq!(json!("administrative"), shown["basis"]);
     assert_eq!(json!([]), shown["purposes"]);
 
     let (status, _, found) = smart

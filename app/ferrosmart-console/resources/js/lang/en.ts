@@ -57,6 +57,12 @@ export const en = {
         access: 'Access to your data',
         untick: 'Untick what you do not want to give.',
         operations: (operations: string[]) => operations.join(', '),
+        notAsked: {
+            remembered: (app: string) => `You allowed this before and asked to remember it, so ${app} gets it again.`,
+            administrative: (app: string) =>
+                `Your organisation registered ${app} for its staff, so you are not asked for each part.`,
+            firstParty: (app: string) => `${app} is your organisation's own app, so you are not asked for each part.`,
+        },
         lasting: {
             online: {
                 title: 'Works while you are signed in',
@@ -76,6 +82,7 @@ export const en = {
         logged: 'Every access is logged in the audit trail.',
     },
     manage: {
+        at: (server: string) => `On ${server}`,
         title: 'Connected apps',
         line: 'These apps can reach your data. Disconnect one and its access ends at once.',
         none: 'No app keeps access to your data.',

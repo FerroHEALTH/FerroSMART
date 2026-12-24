@@ -5923,10 +5923,11 @@ sequenceDiagram
   `management_endpoint` (`smart conformance`, Metadata): it logs the person
   in upstream and hands the UI a `manage` challenge bound to them, which
   answers their name and FerroSMART subject, the apps they allowed
-  (remembered or holding live access, with each scope given in the plain
-  words of the visit's `ui_locales` as the consent challenge words them,
-  the access, and whether the app holds it on its registration) and how
-  many recent patients they keep. It lives until its visit lapses (600 s)
+  (remembered or holding live access, with the scopes of every live grant
+  and remembered consent united by resource server, a scope another one
+  covers left out, each in the plain words of the visit's `ui_locales` as
+  the consent challenge words them, the access, and whether the app holds
+  it on its registration) and how many recent patients they keep. It lives until its visit lapses (600 s)
   or `POST .../done` ends it.
   `POST .../disconnect` with `client_id` and `POST .../forget` each commit
   with its record (`consent-withdrawn`, `recent-patients-forgotten`) and answer the challenge as it then stands;

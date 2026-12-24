@@ -30,14 +30,16 @@ import { useState } from 'react';
 
 import { CsrfField } from '@/components/CsrfField';
 import { Notice } from '@/components/Notice';
+import { ScopeList } from '@/components/ScopeList';
 import { useConsoleMessages } from '@/lang';
 import { useAuthFrame } from '@/lib/auth';
+import type { Scope } from '@/types/global';
 
 /** An app the person allowed (`views::manage::ConnectedAppShown`). */
 type ConnectedApp = {
     clientId: string;
     name: string;
-    scopes: { scope: string; words: string; operations: string[] }[];
+    servers: { address: string; scopes: Scope[] }[];
     access: 'offline' | 'online' | null;
     organisation: boolean;
     firstParty: boolean;
@@ -65,6 +67,8 @@ export default function ConnectedApps({ apps }: Readonly<{ apps: ConnectedAppsPr
     const organisation = usePage().props.site?.organisation;
     const [leaving, setLeaving] = useState<ConnectedApp | null>(null);
     const [processing, setProcessing] = useState(false);
+    // One server needs no name; with more of them each app says where its access holds.
+    const several = new Set(apps.apps.flatMap((app) => app.servers.map((server) => server.address))).size > 1;
     const note = (app: ConnectedApp) =>
         app.firstParty
             ? t.notes.firstParty
@@ -120,11 +124,17 @@ export default function ConnectedApps({ apps }: Readonly<{ apps: ConnectedAppsPr
                                                 {app.access ? t.connected : t.remembered}
                                             </StatusBadge>
                                         </div>
-                                        {app.scopes.length > 0 ? (
-                                            <ItemDescription className="line-clamp-none max-sm:order-1 max-sm:basis-full">
-                                                {app.scopes.map((scope) => scope.words).join(', ')}
-                                            </ItemDescription>
-                                        ) : null}
+                                        {app.servers.map((server) => (
+                                            <div
+                                                key={server.address}
+                                                className="flex flex-col gap-1 text-sm text-muted-foreground max-sm:order-1 max-sm:basis-full"
+                                            >
+                                                {several ? (
+                                                    <span className="wrap-anywhere">{t.at(server.address)}</span>
+                                                ) : null}
+                                                <ScopeList scopes={server.scopes} />
+                                            </div>
+                                        ))}
                                         <ItemDescription className="line-clamp-none max-sm:order-1 max-sm:basis-full">
                                             {note(app)}
                                         </ItemDescription>

@@ -3630,6 +3630,7 @@
           "consent_text",
           "expires_at",
           "consent",
+          "basis",
           "needs",
           "patient",
           "purpose",
@@ -3798,6 +3799,19 @@
           "expires_at": {
             "type": "integer",
             "description": "When the challenge lapses with its request, in seconds since the epoch."
+          },
+          "basis": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "remembered",
+              "administrative",
+              "first-party",
+              null
+            ],
+            "description": "What answers the consent when `consent` is `false`: a consent the person remembered, the app's registration by an administrator, or its first-party mark."
           },
           "consent": {
             "type": "boolean",
@@ -4526,7 +4540,7 @@
               "required": [
                 "client_id",
                 "client_name",
-                "scopes",
+                "servers",
                 "access",
                 "organisation",
                 "first_party"
@@ -4557,37 +4571,54 @@
                 "first_party": {
                   "type": "boolean"
                 },
-                "scopes": {
+                "servers": {
                   "type": "array",
                   "items": {
                     "type": "object",
                     "required": [
-                      "scope",
-                      "fixed",
-                      "words",
-                      "operations"
+                      "aud",
+                      "scopes"
                     ],
                     "properties": {
-                      "scope": {
-                        "type": "string"
+                      "aud": {
+                        "type": "string",
+                        "description": "The resource server the scopes hold at."
                       },
-                      "fixed": {
-                        "type": "boolean",
-                        "description": "An identity, launch or refresh scope, given with every login."
-                      },
-                      "words": {
-                        "type": "string"
-                      },
-                      "operations": {
-                        "type": "array",
-                        "items": {
-                          "type": "string"
-                        },
-                        "description": "The operations a resource scope permits, in words."
-                      }
+                        "scopes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "scope",
+                              "fixed",
+                              "words",
+                              "operations"
+                            ],
+                            "properties": {
+                              "scope": {
+                                "type": "string"
+                              },
+                              "fixed": {
+                                "type": "boolean",
+                                "description": "An identity, launch or refresh scope, given with every login."
+                              },
+                              "words": {
+                                "type": "string"
+                              },
+                              "operations": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "The operations a resource scope permits, in words."
+                              }
+                            }
+                          },
+                          "description": "What the app may do there, each scope in the words of `locale`: the union of every live grant and every remembered consent, without a scope another one covers."
+                        }
                     }
                   },
-                  "description": "The scopes given, each in the words of `locale`."
+                  "description": "What the app may do, by resource server."
                 }
               }
             },

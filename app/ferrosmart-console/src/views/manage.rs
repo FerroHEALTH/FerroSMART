@@ -9,6 +9,16 @@ use serde::Serialize;
 use crate::interaction::{Access, ManageChallenge};
 use crate::views::ScopeShown;
 
+/// What an app may do at one resource server.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerShown {
+    /// The resource server's address.
+    pub address: String,
+    /// The resource scopes given there, in words.
+    pub scopes: Vec<ScopeShown>,
+}
+
 /// An app the person allowed, as the page lists it.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -17,8 +27,8 @@ pub struct ConnectedAppShown {
     pub client_id: String,
     /// The app's name.
     pub name: String,
-    /// The resource scopes given, in words.
-    pub scopes: Vec<ScopeShown>,
+    /// The resource servers where it holds a resource scope.
+    pub servers: Vec<ServerShown>,
     /// The refresh access it holds now, if any.
     pub access: Option<Access>,
     /// Whether it holds its access on its registration, which disconnecting
@@ -70,15 +80,19 @@ impl ConnectedApps {
                 .map(|app| ConnectedAppShown {
                     client_id: app.client_id,
                     name: app.client_name,
-                    scopes: app
-                        .scopes
+                    servers: app
+                        .servers
                         .into_iter()
-                        .filter(|scope| !scope.fixed)
-                        .map(|scope| ScopeShown {
-                            scope: scope.scope,
-                            words: scope.words,
-                            operations: scope.operations,
+                        .map(|server| ServerShown {
+                            address: server.aud,
+                            scopes: server
+                                .scopes
+                                .into_iter()
+                                .filter(|scope| !scope.fixed)
+                                .map(ScopeShown::from)
+                                .collect(),
                         })
+                        .filter(|server| !server.scopes.is_empty())
                         .collect(),
                     access: app.access,
                     organisation: app.organisation,
