@@ -7,7 +7,6 @@
 
 use ferrosmart::audit_export::{ExportError, export};
 use ferrosmart::server::AppState;
-use serde_json::Value;
 
 use crate::introspection::Server;
 use crate::support::{RESOURCE, all_records, audit, events};
@@ -33,7 +32,7 @@ async fn every_record_is_written_once_oldest_first_across_pages() {
     let exported = export(&state(&server), &out, 2).await.expect("exports");
     let stored = all_records(&server.store).await;
     let text = std::fs::read_to_string(&out).expect("the file");
-    let written: Vec<Value> = text
+    let written: Vec<serde_json::Value> = text
         .lines()
         .map(|line| serde_json::from_str(line).expect("one resource a line"))
         .collect();
