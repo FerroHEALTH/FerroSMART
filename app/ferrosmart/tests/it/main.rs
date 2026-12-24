@@ -18,6 +18,7 @@ mod admin_policy;
 mod admin_settings;
 mod admin_subjects;
 mod audit;
+mod audit_export;
 mod audit_search;
 mod authorize;
 mod book_tutorial;
