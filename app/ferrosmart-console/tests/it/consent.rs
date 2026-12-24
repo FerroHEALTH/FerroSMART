@@ -252,6 +252,21 @@ async fn an_unknown_fhir_user_reaches_the_page() {
         .equals("consent.fhirUserUnknown", true);
 }
 
+// NOTE: docs/architecture.md 13.6 item 4, the person is told when the app gets
+// their old record because the one it was merged into could not be opened.
+#[tokio::test]
+async fn a_merged_own_record_reaches_the_page() {
+    let console = Console::start().await.expect("the console starts");
+    let mut document = consent(None);
+    document["own_record_merged"] = serde_json::json!(true);
+    console.challenge(200, document).await;
+    let page = console.app.get(at()).await;
+    page.assert_ok();
+    page.assert_inertia()
+        .component("Auth/Consent")
+        .equals("consent.ownRecordMerged", true);
+}
+
 // NOTE: docs/architecture.md 13.6 item 6, a remembered consent the request still
 // asks about reaches the page with the scopes it kept.
 #[tokio::test]

@@ -50,6 +50,7 @@ export type ConsentProps = {
     lasting: 'token' | 'online' | 'offline';
     rememberAllowed: boolean;
     fhirUserUnknown: boolean;
+    ownRecordMerged: boolean;
     remembered: boolean;
     rememberedScopes: string[];
     consentText: string | null;
@@ -222,6 +223,9 @@ function Decision({
                 <NoticeBand lead={t.registeredItself(app.name)}>{t.registeredItselfLine}</NoticeBand>
             )}
             {banner}
+            {consent.ownRecordMerged ? (
+                <NoticeBand lead={t.ownRecordMerged(app.name)}>{t.ownRecordMergedLine}</NoticeBand>
+            ) : null}
             {consent.fhirUserUnknown ? (
                 <p className="text-sm text-muted-foreground">{t.fhirUserUnknown(app.name)}</p>
             ) : null}
