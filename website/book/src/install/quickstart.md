@@ -60,7 +60,7 @@ beside `compose.yaml`, and run:
 docker compose -f compose.yaml -f compose.keycloak.yaml run --rm setup
 docker compose -f compose.yaml -f compose.keycloak.yaml up --detach
 docker compose -f compose.yaml -f compose.keycloak.yaml run --rm ferrosmart client apply /etc/ferrosmart/console.json
-docker compose -f compose.yaml -f compose.keycloak.yaml run --rm ferrosmart client apply /etc/ferrosmart-example/example-app.json
+docker compose -f compose.yaml -f compose.keycloak.yaml run --rm ferrosmart client apply /etc/ferrosmart/example-app.json
 ```
 
 Open `http://localhost:8081` and sign in as `operator`, with the password in

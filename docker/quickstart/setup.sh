@@ -5,8 +5,8 @@
 # The quickstart's secrets and its console's client (compose.yaml, the
 # `setup` service), run once by `docker compose run --rm setup`, so a machine
 # needs Docker alone. It writes them under /here, the folder of compose.yaml:
-# secrets/ and config/console.json, with the provider's own when
-# FERROSMART_SETUP names one. A file that is there is kept. FerroSMART and its
+# secrets/ and config/console.json, with the files of the provider
+# FERROSMART_SETUP names, when it names one. A file that is there is kept. FerroSMART and its
 # console run as uid 65532 and read the files as they are on the host, so
 # they are readable by every user of this machine: a trial setup, NOT for
 # anything real. No specification governs this: our own design.
@@ -58,6 +58,9 @@ case "${FERROSMART_SETUP:-}" in
         -out secrets/upstream_assertion_key.pem 2> /dev/null
     fi
     backend_key
+    # The overlay's example app, which `client apply` reads from config/.
+    cp /example-app.json config/example-app.json
+    echo "made  config/example-app.json"
     ;;
   zitadel)
     if new secrets/zitadel_masterkey; then
@@ -99,6 +102,5 @@ JSON
 echo "made  config/console.json for $FERROSMART_CONSOLE_URL"
 
 chmod 0755 secrets config
-chmod 0644 secrets/* config/console.json
-chown -R "$owner" secrets config/console.json
-chown "$owner" config
+chmod 0644 secrets/* config/*.json
+chown "$owner" secrets secrets/* config config/*.json

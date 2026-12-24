@@ -117,7 +117,7 @@ echo "compose-launch: FerroSMART's database sessions (ssl|version): $(tr '\n' ' 
 ! grep -vxF 't|TLSv1.3' <<< "$sessions" > /dev/null ||
   fail "a database session of FerroSMART is not TLS 1.3: $sessions"
 # NOTE: compose.keycloak.yaml, CLIENTS, the example app is applied once the database is up.
-"${compose[@]}" run --rm ferrosmart client apply /etc/ferrosmart-example/example-app.json \
+"${compose[@]}" run --rm ferrosmart client apply /etc/ferrosmart/example-app.json \
   > "$LANE_DIR/apply.log" 2>&1 || fail "the example app was not applied ($LANE_DIR/apply.log)"
 "${compose[@]}" run --rm ferrosmart client apply /etc/ferrosmart/console.json \
   > "$LANE_DIR/apply-console.log" 2>&1 || fail "the console's client was not applied ($LANE_DIR/apply-console.log)"
@@ -144,7 +144,7 @@ printf 'postgresql://ferrosmart:%s@postgres:5432/ferrosmart?sslmode=verify-full&
 chmod 0644 "$foreign/ca.pem" "$foreign/database_url"
 if "${compose[@]}" run --rm -v "$foreign:/etc/foreign-ca:ro" \
   -e FERROSMART__FERROSMART__DATABASE__URL_FILE=/etc/foreign-ca/database_url \
-  ferrosmart client apply /etc/ferrosmart-example/example-app.json \
+  ferrosmart client apply /etc/ferrosmart/example-app.json \
   > "$LANE_DIR/foreign-ca.log" 2>&1; then
   fail "FerroSMART reached its database with a foreign CA ($LANE_DIR/foreign-ca.log)"
 fi

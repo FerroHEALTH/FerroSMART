@@ -25,14 +25,14 @@
 # http://localhost:8081 and reads its overview; the clinician gets the
 # forbidden page there.
 #
-# CLIENTS. Apply the console's client document, which `setup` wrote, and the
-# example's public SMART app, the example-app config below, once FerroSMART
-# is up:
+# CLIENTS. `setup` writes the console's client document and the example's
+# public SMART app, the example-app config below, into ./config. Apply both
+# once FerroSMART is up:
 #
 #   docker compose -f compose.yaml -f compose.keycloak.yaml run --rm \
 #     ferrosmart client apply /etc/ferrosmart/console.json
 #   docker compose -f compose.yaml -f compose.keycloak.yaml run --rm \
-#     ferrosmart client apply /etc/ferrosmart-example/example-app.json
+#     ferrosmart client apply /etc/ferrosmart/example-app.json
 #
 # NETWORK. FerroSMART shares Keycloak's network namespace, so both reach each
 # other on `localhost`, exactly as the browser does through the published
@@ -50,6 +50,9 @@ services:
   setup:
     environment:
       FERROSMART_SETUP: keycloak
+    configs:
+      - source: example-app
+        target: /example-app.json
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.2@sha256:3879c623248408de29a5303178b5816c77e8dfef3890c361f8c0bbeaa979ba3b
@@ -117,9 +120,6 @@ services:
       - signing_key
       - upstream_assertion_key
       - backend_assertion_key
-    configs:
-      - source: example-app
-        target: /etc/ferrosmart-example/example-app.json
 
   # The operator's sign-in at FerroSMART (docs/architecture.md §13.27):
   # FerroSMART's own issuer as the audience and `user/admin`, which the realm
