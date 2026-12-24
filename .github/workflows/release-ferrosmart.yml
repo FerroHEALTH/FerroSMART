@@ -70,6 +70,7 @@ jobs:
       is-prerelease: ${{ steps.tag.outputs.is_prerelease }}
       targets: ${{ steps.targets.outputs.targets }}
       builds: ${{ steps.targets.outputs.builds }}
+      latest: ${{ steps.latest.outputs.latest }}
     steps:
       - id: tag
         name: Resolve and validate the release tag
@@ -117,6 +118,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.tag.outputs.tag }}
         run: bash scripts/release/plan.sh checks "$TAG" --notes release-notes.md
+
+      - id: latest
+        name: Whether this release becomes the repository's latest
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          latest="$(bash scripts/release/plan.sh latest "$TAG")"
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
 
       # Emitted once, read by the build matrix and by the finalize asset
       # check, so the two cannot drift. Linux only, one native runner per
@@ -426,10 +436,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.plan.outputs.tag }}
+          LATEST: ${{ needs.plan.outputs.latest }}
         run: |
           set -euo pipefail
-          # NOTE: no specification governs it: the repository's latest release stays ferrohealth-smart's, as release.yml keeps it.
-          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
+          # NOTE: no specification governs it: the repository's latest release is FerroSMART's newest (plan.sh latest).
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest="$LATEST"
 
   # Closes the release's milestone after every leg. `always()` keeps the job
   # in the graph when a leg fails, so its log names that leg and the

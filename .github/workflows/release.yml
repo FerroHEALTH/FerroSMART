@@ -199,16 +199,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.plan.outputs.tag }}
-          CRATE: ${{ needs.plan.outputs.crate }}
-          IS_PRERELEASE: ${{ needs.plan.outputs.is-prerelease }}
         run: |
           set -euo pipefail
-          # NOTE: no specification governs it: the repository's latest release stays ferrohealth-smart's.
-          if [ "$IS_PRERELEASE" = "true" ] || [ "$CRATE" != "ferrohealth-smart" ]; then
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
-          else
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
-          fi
+          # NOTE: no specification governs it: the repository's latest release is FerroSMART's newest, never a crate's.
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
 
   # The crate goes to crates.io once the release is public, through Trusted
   # Publishing; the `crates-io` environment's required reviewer pauses the

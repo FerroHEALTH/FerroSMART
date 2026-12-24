@@ -17,9 +17,9 @@ in a browser that runs no script too.
 
 ## Run it
 
-Download `compose.yaml` from the repository or from a release, and create
-the five secret files beside it. FerroSMART and its console run as uid
-65532, so the four files they read must be readable by that user:
+Download [`compose.yaml` of the newest release](https://github.com/FerroHEALTH/FerroSMART/releases/latest/download/compose.yaml),
+and create the five secret files beside it. FerroSMART and its console run as
+uid 65532, so the four files they read must be readable by that user:
 
 ```sh
 mkdir -p secrets
