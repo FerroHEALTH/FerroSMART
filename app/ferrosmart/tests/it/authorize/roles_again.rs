@@ -91,7 +91,9 @@ async fn answers(smart: &Smart, sent: &str, answer: ResponseTemplate) {
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 fn token_of(body: &Value) -> &str {
-    body["refresh_token"].as_str().expect("a refresh token")
+    body.get("refresh_token")
+        .and_then(Value::as_str)
+        .expect("a refresh token")
 }
 
 /// Returns the claims of the access token of `body`.
@@ -100,7 +102,10 @@ fn token_of(body: &Value) -> &str {
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 fn access_of(body: &Value) -> Value {
-    let token = body["access_token"].as_str().expect("a token");
+    let token = body
+        .get("access_token")
+        .and_then(Value::as_str)
+        .expect("a token");
     jsonwebtoken::dangerous::insecure_decode_claims(token).expect("claims")
 }
 
@@ -113,12 +118,16 @@ fn access_of(body: &Value) -> Value {
 async fn ends(smart: &Smart, body: &Value) {
     let (status, refused) = refresh(smart, token_of(body)).await;
     assert_eq!(StatusCode::BAD_REQUEST, status, "{refused}");
-    assert_eq!(json!("invalid_grant"), refused["error"], "{refused}");
+    assert_eq!(
+        Some(&json!("invalid_grant")),
+        refused.get("error"),
+        "{refused}"
+    );
     let claims = access_of(body);
-    let jti = claims["jti"].as_str().expect("a jti");
+    let jti = claims.get("jti").and_then(Value::as_str).expect("a jti");
     let revoked = smart.store.revoked(jti).await.expect("read");
     assert!(revoked, "the access token ends with the grant");
-    let happened = crate::support::events(&records(&smart.store).await);
+    let happened = events(&records(&smart.store).await);
     assert!(
         happened.contains(&String::from("refresh-ended")),
         "{happened:?}"
@@ -147,10 +156,6 @@ async fn made_long_ago(smart: &Smart) {
 }
 
 #[tokio::test]
-#[expect(
-    clippy::disallowed_types,
-    reason = "the test's fixtures and wire assertions are JSON"
-)]
 async fn a_lost_role_takes_its_scopes_and_never_comes_back_by_a_refresh() {
     let (smart, body) = launched(Some(UPSTREAM), &["clinician", "pharmacist"]).await;
     assert_eq!(json!(GRANTED), body["scope"]);
@@ -210,10 +215,6 @@ async fn a_login_that_ended_at_the_provider_ends_the_grant() {
 }
 
 #[tokio::test]
-#[expect(
-    clippy::disallowed_types,
-    reason = "the test's fixtures and wire assertions are JSON"
-)]
 async fn a_provider_that_fails_gives_no_token_and_leaves_the_refresh_token_unused() {
     let (smart, body) = launched(Some(UPSTREAM), &["clinician", "pharmacist"]).await;
     answers(&smart, UPSTREAM, ResponseTemplate::new(503)).await;
