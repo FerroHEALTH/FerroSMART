@@ -239,6 +239,7 @@ pins, so every book in the family builds with the same tools.
 | mdBook | `0.5.4` | `scripts/site/toolchain.sh` reads it |
 | mdbook-lint | `0.14.4` | `scripts/site/toolchain.sh` reads it |
 | lychee | `0.24.2` | `scripts/site/toolchain.sh` reads it |
+| `@ferrohealth/site` | `0.36.0`, a file of the FerroUI release, held by its checksum in the lock file | `website/package.json`, `website/package-lock.json` |
 | mermaid | `11.6.0` | `scripts/vendor/mermaid.sh` pins its sha256, recorded in `website/book/vendor/mermaid/PROVENANCE.md` |
 
 

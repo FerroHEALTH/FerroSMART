@@ -4,7 +4,8 @@ name: Install the docs toolchain
 description: >-
   Install the documentation toolchain the "Documentation toolchain" table of
   docs/VERSIONS.md pins (mdBook, mdbook-lint, lychee), read through
-  scripts/site/toolchain.sh. The calling job checks out the repository first:
+  scripts/site/toolchain.sh, and the site's package, one file of a FerroUI
+  release held by the checksum in website/package-lock.json. The calling job checks out the repository first:
   a local action path resolves only after checkout, so this action does not
   check out.
 runs:
@@ -18,3 +19,9 @@ runs:
     - uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
       with:
         tool: ${{ steps.pins.outputs.tools }}
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version-file: app/ferrosmart-console/.node-version
+        package-manager-cache: false
+    - shell: bash
+      run: npm ci --prefix website --ignore-scripts --no-audit --no-fund

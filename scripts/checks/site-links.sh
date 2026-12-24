@@ -4,7 +4,7 @@
 # The site link guard: every internal link and anchor of the published site
 # resolves (no specification governs this: our own design). It lints the
 # book's sources with mdbook-lint (.mdbook-lint.toml), assembles the site the
-# way the Docs workflow does (scripts/site/assemble.sh, the landing page at
+# way the Docs workflow does (scripts/site/assemble.sh, its own pages at
 # the root and the book under /docs/) into a temporary directory, and runs
 # lychee offline over every page with --include-fragments, so a link to a
 # page that does not exist and a link to an anchor a page does not carry both
@@ -18,7 +18,8 @@
 #                                             missing page fail, a sound
 #                                             page passes, and a missing
 #                                             tool skips outside CI
-# Needs mdbook, mdbook-lint and lychee (the documentation toolchain of
+# Needs the site's package (npm ci --prefix website --ignore-scripts), and
+# mdbook, mdbook-lint and lychee (the documentation toolchain of
 # docs/VERSIONS.md) on PATH. Outside CI (CI unset), a missing one prints a
 # SKIP naming it and exits 0; in CI, which installs them all, it fails naming
 # it. Exit 1 when a lint, a link or an anchor fails; 0 otherwise.
@@ -139,6 +140,10 @@ case "${1:-}" in
 esac
 
 require mdbook mdbook-lint lychee
+if [[ -z "${CI:-}" && ! -x website/node_modules/.bin/ferrohealth-site ]]; then
+  echo "SKIP: site-links: the site's package is not installed; run 'npm ci --prefix website --ignore-scripts' to run this check"
+  exit 0
+fi
 
 echo "== book sources (mdbook-lint)"
 mdbook-lint lint website/book/src

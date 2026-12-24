@@ -1,9 +1,9 @@
 # SPDX-FileCopyrightText: Cadasto B.V.
 # SPDX-License-Identifier: BUSL-1.1
 #
-# The FerroSMART book, served under /docs/ of the Pages site; the landing page
-# holds the root. Build it through scripts/site/assemble.sh, which stages a
-# copy with the favicon from assets/brand/, renders the version markers from
+# The FerroSMART book, served under /docs/ of the Pages site; the pages of
+# website/site hold the root. Build it through scripts/site/assemble.sh, which stages
+# a copy with the theme of @ferrohealth/site and the favicon from assets/brand/, renders the version markers from
 # the manifests and gives every page a hashed Content-Security-Policy.
 
 [book]
@@ -20,11 +20,11 @@ build-dir = "book"
 # site-url makes the book's absolute asset, search and 404 links resolve under
 # /docs/ at the root of the domain the site is served on.
 site-url = "/docs/"
-# The two themes theme/ferrosmart.css recolours with the palette of
-# assets/brand/tokens.css.
+# The two themes theme/site.css recolours; `ferrohealth-site book` writes it
+# into the staged copy.
 default-theme = "light"
 preferred-dark-theme = "navy"
-additional-css = ["theme/ferrosmart.css"]
+additional-css = ["theme/site.css"]
 # The vendored mermaid bundle (vendor/mermaid/PROVENANCE.md) and the script
 # that draws every ```mermaid fence with it.
 additional-js = ["vendor/mermaid/mermaid.min.js", "theme/mermaid-init.js"]

@@ -9,8 +9,8 @@
 #
 # mdBook writes six or seven inline <script> blocks into each page (the theme
 # and sidebar bootstrap, the path to the site root) and two style attributes
-# ("clear: both", and the page breaks of print.html). The landing page's
-# policy, script-src 'self' and style-src 'self', would block all of them. So
+# ("clear: both", and the page breaks of print.html). The policy of the
+# site's own pages, script-src 'none' and style-src 'self', would block all of them. So
 # this script reads each page after mdBook has written it, hashes every inline
 # script and every style attribute, and writes a policy that allows exactly
 # those, by SHA-256, and nothing else inline. The style attributes the bundled
