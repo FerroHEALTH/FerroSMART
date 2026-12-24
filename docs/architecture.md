@@ -6030,8 +6030,12 @@ sequenceDiagram
   challenge from `GET /picker`, whose `needs` lists `patient`,
   `encounter` and `purpose` as the request lacks them, with the purposes
   the base lists and the person's recent and assigned patients (13.6 item
-  4), and `search_by`, what a patients search may name. `consent` is
-  false when a basis of 13.6 item 6 already answers the consent: the
+  4), and `search_by`, what a patients search may name. A patient already in
+  context, the one an EHR launch names or the person's own record, is named
+  in `patient_details`, read as the person without their identifier, and
+  null when that read does not return them. `consent` is
+  false when a basis of 13.6 item 6 already answers the consent, which
+  `basis` names, and the UI shows the scopes as text: the
   accept then carries no `scope` and no `remember`, and the code rests
   on that basis. `GET .../patients?name=&identifier=&purpose=`
   searches as the person at the FHIR server (the paired one for a paired

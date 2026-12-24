@@ -158,6 +158,7 @@ to your UI from its picker step with a challenge that adds:
   "basis": "administrative",
   "needs": ["patient", "encounter"],
   "patient": null,
+  "patient_details": null,
   "purpose": null,
   "purposes": [],
   "patients": { "recent": [], "assigned": [], "assigned_more": false }
@@ -165,8 +166,10 @@ to your UI from its picker step with a challenge that adds:
 ```
 
 - `needs` lists what the accept must choose. `patient` holds the patient
-  already in context, such as a patient's own record, when only the
-  encounter is left.
+  already in context, the one an EHR launch names or a patient's own record,
+  and `patient_details` who that is, read as the person. Show the name on
+  every step. `patient_details` is `null` when the read did not return the
+  patient; say that you could not name them.
 - `consent` is `false` when the consent is already answered, and `basis`
   says by what: `administrative`, an administrator's registration for a
   professional; `first-party`, the organisation's own app; or `remembered`,

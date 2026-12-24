@@ -332,6 +332,16 @@ pub struct ConsentPage {
     pub consent_text: Option<String>,
     /// The patient, encounter and purpose to choose first, when any.
     pub picker: Option<picker::Picker>,
+    /// The patient already in context, when there is one.
+    pub in_context: Option<InContext>,
+}
+
+/// The patient a launch already carries.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct InContext {
+    /// Who they are, or none when the person's read did not return them.
+    pub patient: Option<picker::PatientShown>,
 }
 
 impl ConsentPage {
@@ -346,6 +356,15 @@ impl ConsentPage {
         images: Option<&ImageSource>,
     ) -> laravel::Result<Self> {
         let picker = picker::Picker::new(challenge, &document)?;
+        let named = document.patient_details.as_ref();
+        let in_context = match document.patient {
+            Some(_) => Some(InContext {
+                patient: named
+                    .map(|patient| picker::PatientShown::new(challenge, patient))
+                    .transpose()?,
+            }),
+            None => None,
+        };
         let lasting = Lasting::of(&document.scopes);
         let (fixed, scopes): (Vec<_>, Vec<_>) = document
             .scopes
@@ -369,6 +388,7 @@ impl ConsentPage {
             remembered_scopes: document.remembered_scopes,
             consent_text: document.consent_text,
             picker,
+            in_context,
         })
     }
 }

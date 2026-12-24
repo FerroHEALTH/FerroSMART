@@ -660,21 +660,23 @@ fn entries<'a>(bundle: &'a Value, kind: &'a str) -> impl Iterator<Item = &'a Val
 /// Returns the patients of the search Bundle `bundle` with their display
 /// fields.
 fn patients(bundle: &Value) -> Vec<Found> {
-    entries(bundle, "Patient")
-        .filter_map(|resource| {
-            let id = resource.get("id").and_then(Value::as_str)?;
-            is_fhir_id(id).then(|| Found {
-                id: id.to_owned(),
-                name: name_of(resource),
-                birth_date: text(resource, "birthDate"),
-                gender: text(resource, "gender"),
-                identifier: resource
-                    .pointer("/identifier/0/value")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned),
-            })
-        })
-        .collect()
+    entries(bundle, "Patient").filter_map(found).collect()
+}
+
+/// Returns the display fields of the `Patient` `resource`, or none when it
+/// carries no FHIR id.
+fn found(resource: &Value) -> Option<Found> {
+    let id = resource.get("id").and_then(Value::as_str)?;
+    is_fhir_id(id).then(|| Found {
+        id: id.to_owned(),
+        name: name_of(resource),
+        birth_date: text(resource, "birthDate"),
+        gender: text(resource, "gender"),
+        identifier: resource
+            .pointer("/identifier/0/value")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+    })
 }
 
 /// Returns the member `name` of `resource` as text.

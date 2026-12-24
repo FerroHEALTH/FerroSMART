@@ -73,13 +73,14 @@ export type AccessShown = {
     grantId: string;
     app: Party;
     access: string | null;
+    server: string;
     scopes: number;
     since: string;
     lastUsedAt: string | null;
 };
 
 /** One remembered consent (`views::people::ConsentShown`). */
-export type ConsentShown = { app: Party; scopes: number; grantedAt: string };
+export type ConsentShown = { app: Party; server: string; scopes: number; grantedAt: string };
 
 /** What the person sheet shows (`views::people::PersonShown`). */
 export type PersonShown = { access: AccessShown[]; consents: ConsentShown[] };

@@ -3,7 +3,7 @@
 
 import { expect, test } from '@playwright/test';
 
-import { capture } from './capture';
+import { capture, captureState } from './capture';
 
 /** An invented challenge of each kind the stub FerroSMART answers. */
 const challenge = (kind: string) => `/interaction?challenge=${kind}-challenge-for-the-screens`;
@@ -292,6 +292,18 @@ test('the picker walks the patient, the encounter and the decision, and Allow go
     await capture(page, 'picker-consent');
     await page.getByRole('button', { name: 'Allow', exact: true }).click();
     await expect(page).toHaveURL('http://127.0.0.1:18080/returned');
+});
+
+test('a launch from the EHR says which patient it is for on every step', async ({ page }) => {
+    await page.goto(challenge('ehrlaunch'));
+    await expect(page.getByRole('heading', { level: 1, name: 'Choose an encounter' })).toBeVisible();
+    await expect(page.getByText('Name not known')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Change' })).toHaveCount(0);
+    await page.getByRole('radio', { name: /Inpatient stay/ }).check();
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await expect(page.getByText('Name not known')).toBeVisible();
+    await expect(page.getByText(/only where category is vital-signs/)).toBeVisible();
+    await captureState(page, 'consent-ehr-launch');
 });
 
 test('the wallet sign-in waits for the wallet on this device', async ({ page }) => {

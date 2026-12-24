@@ -148,6 +148,8 @@ export const nl: ConsoleMessages = {
         noneFound: 'Geen patiënt die u mag zien past bij deze zoekvraag.',
         patients: 'Gevonden patiënten',
         identifierOf: (patient) => `Identificatie van ${patient}`,
+        unnamed:
+            'Deze start is voor één patiënt, van wie de gegevens hier niet konden worden gelezen. Controleer de patiënt in de app.',
         noName: 'Naam niet bekend',
         unknown: 'niet bekend',
         born: (date) => `geboren ${date}`,
@@ -754,6 +756,7 @@ export const nl: ConsoleMessages = {
         reading: 'Lezen wat deze persoon heeft…',
         access: 'Apps met toegang',
         accessNone: 'Geen app heeft actieve toegang voor deze persoon.',
+        scopes: (count) => (count === 1 ? '1 scope' : `${count} scopes`),
         since: (at: string) => `Sinds ${at}`,
         lastUsed: (at: string) => `laatst gebruikt ${at}`,
         consents: 'Onthouden toestemmingen',

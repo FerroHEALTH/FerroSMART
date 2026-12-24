@@ -53,6 +53,7 @@ export type ConsentProps = {
     rememberedScopes: string[];
     consentText: string | null;
     picker: Picker | null;
+    inContext: { patient: PatientShown | null } | null;
 };
 
 /** A step of the consent: the patient, the encounter, and the decision. */
@@ -82,6 +83,10 @@ export default function Consent({ consent }: Readonly<{ consent: ConsentProps }>
     const patientId = patient?.id ?? picker?.patient ?? '';
     const banner = patient ? (
         <PatientBanner patient={patient} purpose={purposeWords} onChange={() => setStep('patient')} />
+    ) : consent.inContext?.patient ? (
+        <PatientBanner patient={consent.inContext.patient} purpose={purposeWords} />
+    ) : consent.inContext ? (
+        <p className="text-sm text-muted-foreground">{t.picker.unnamed}</p>
     ) : null;
     const deny = (
         <Form action="/interaction/consent" method="post">

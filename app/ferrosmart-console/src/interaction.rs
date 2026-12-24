@@ -439,8 +439,11 @@ pub struct ConsentChallenge {
     pub consent_text: Option<String>,
     /// What the accept must still choose.
     pub needs: Vec<Need>,
-    /// The patient already in context, whose encounter is still needed.
+    /// The patient already in context: the one an EHR launch names, or the
+    /// person's own record.
     pub patient: Option<PatientId>,
+    /// Who that patient is, when the person's read returned them.
+    pub patient_details: Option<Patient>,
     /// The purpose of use the request kept.
     pub purpose: Option<String>,
     /// The purposes of use the resource server lists.

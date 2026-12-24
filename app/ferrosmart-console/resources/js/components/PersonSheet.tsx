@@ -44,7 +44,13 @@ function Part({ title, children }: Readonly<{ title: string; children: ReactNode
 }
 
 /** One app in a part: its name, a line under it, what it holds and its ⋯ menu. */
-function Entry({ app, line, badge, menu }: Readonly<{ app: Party; line: string; badge?: ReactNode; menu: ReactNode }>) {
+function Entry({
+    app,
+    server,
+    line,
+    badge,
+    menu,
+}: Readonly<{ app: Party; server: string; line: string; badge?: ReactNode; menu: ReactNode }>) {
     return (
         <li className="flex items-center gap-3 rounded-md border px-3 py-2">
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -53,6 +59,7 @@ function Entry({ app, line, badge, menu }: Readonly<{ app: Party; line: string; 
                     {badge}
                 </span>
                 <span className="text-xs text-muted-foreground">{line}</span>
+                <span className="text-xs wrap-anywhere text-muted-foreground">{server}</span>
             </div>
             {menu}
         </li>
@@ -131,7 +138,9 @@ export function PersonSheet({ opened, onClose }: Readonly<{ opened: Opened | nul
                                                 <Entry
                                                     key={grant.grantId}
                                                     app={grant.app}
+                                                    server={grant.server}
                                                     line={[
+                                                        s.scopes(grant.scopes),
                                                         s.since(moment(grant.since)),
                                                         grant.lastUsedAt ? s.lastUsed(moment(grant.lastUsedAt)) : null,
                                                     ]
@@ -177,8 +186,9 @@ export function PersonSheet({ opened, onClose }: Readonly<{ opened: Opened | nul
                                         <ul className="flex flex-col gap-2">
                                             {held.found.consents.map((consent) => (
                                                 <Entry
-                                                    key={consent.app.clientId}
+                                                    key={`${consent.app.clientId} ${consent.server}`}
                                                     app={consent.app}
+                                                    server={consent.server}
                                                     line={s.remembered(moment(consent.grantedAt), consent.scopes)}
                                                     menu={
                                                         <ActionMenu

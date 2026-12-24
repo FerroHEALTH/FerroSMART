@@ -3633,6 +3633,7 @@
           "basis",
           "needs",
           "patient",
+          "patient_details",
           "purpose",
           "purposes",
           "patients",
@@ -3834,7 +3835,18 @@
               "string",
               "null"
             ],
-            "description": "The patient already in context, such as the person's own record, whose encounter is still needed."
+            "description": "The patient already in context: the one an EHR launch names, or the person's own record."
+          },
+          "patient_details": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InteractionPatient"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who the patient in context is, read as the person, with a null `identifier`; null with no patient in context, or when the person's read does not return them. Show it, so the person sees whose data the app gets."
           },
           "purpose": {
             "type": [
