@@ -339,7 +339,8 @@ async fn the_patient_in_context_is_named_as_the_person_may_read_them() {
             "p-1",
             json!({
                 "id": "p-1", "name": "Synthetic Patient", "birth_date": "1970-01-01",
-                "gender": "other", "identifier": null,
+                "gender": "other", "identifier": null, "active": true,
+                "merged": false, "merged_into": null,
             }),
         ),
         ("p-unknown", Value::Null),

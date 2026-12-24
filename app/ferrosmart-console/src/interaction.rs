@@ -323,6 +323,14 @@ pub struct Patient {
     /// When the EHR was created, at an openEHR server.
     #[serde(default)]
     pub time_created: Option<String>,
+    /// Whether the record is in active use; none where the server does not say.
+    pub active: Option<bool>,
+    /// Whether the record was merged into another one; none where the server
+    /// does not say.
+    pub merged: Option<bool>,
+    /// The record a merged one was merged into; none when the person may not
+    /// see it.
+    pub merged_into: Option<Box<Patient>>,
 }
 
 impl std::fmt::Debug for Patient {

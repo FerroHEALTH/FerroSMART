@@ -112,7 +112,9 @@ pub(crate) async fn resolve(
         .await
         .map_err(|_failed| IndexRefusal::Failed)?;
     let id = one_of(
+        // NOTE: FHIR R4 link-type, `replaced-by`: a merged record "must no longer be used".
         entries(&bundle, "Patient")
+            .filter(|patient| super::record::merged(patient).is_none())
             .filter_map(|patient| patient.get("id").and_then(Value::as_str))
             .filter(|id| is_fhir_id(id))
             .map(str::to_owned),

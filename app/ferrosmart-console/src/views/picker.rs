@@ -117,6 +117,13 @@ pub struct PatientShown {
     pub identifier: Option<SealedIdentifier>,
     /// When the patient's EHR was created, at an openEHR server.
     pub created: Option<String>,
+    /// Whether the server says the record is not in active use.
+    pub inactive: bool,
+    /// Whether the record was merged into another, so it is no choice.
+    pub merged: bool,
+    /// The record to choose in place of a merged one; none when the person
+    /// may not see it.
+    pub merged_into: Option<Box<PatientShown>>,
 }
 
 impl std::fmt::Debug for PatientShown {
@@ -143,6 +150,13 @@ impl PatientShown {
             sex: patient.gender.clone(),
             identifier,
             created: patient.time_created.clone(),
+            inactive: patient.active == Some(false),
+            merged: patient.merged == Some(true),
+            merged_into: patient
+                .merged_into
+                .as_deref()
+                .map(|into| Self::new(challenge, into).map(Box::new))
+                .transpose()?,
         })
     }
 }

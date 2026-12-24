@@ -26,6 +26,9 @@ fn patient() -> serde_json::Value {
         "birth_date": "1958-03-12",
         "gender": "female",
         "identifier": IDENTIFIER,
+        "active": true,
+        "merged": false,
+        "merged_into": null,
     })
 }
 
@@ -357,7 +360,7 @@ async fn a_403_that_refuses_the_consoles_own_token_draws_the_unavailable_page() 
 async fn a_patient_in_context_is_named_or_said_to_be_unread() {
     for (details, name) in [
         (
-            serde_json::json!({ "id": "pat-1", "name": "Jordan Sample", "birth_date": null, "gender": null, "identifier": null }),
+            serde_json::json!({ "id": "pat-1", "name": "Jordan Sample", "birth_date": null, "gender": null, "identifier": null, "active": true, "merged": false, "merged_into": null }),
             serde_json::json!("Jordan Sample"),
         ),
         (serde_json::Value::Null, serde_json::Value::Null),
@@ -378,4 +381,38 @@ async fn a_patient_in_context_is_named_or_said_to_be_unread() {
             shown.equals("consent.inContext.patient.name", name);
         }
     }
+}
+
+#[tokio::test]
+async fn a_merged_record_names_the_one_in_use_with_its_identifier_masked() {
+    let console = Console::start().await.expect("the console starts");
+    let mut merged = patient();
+    merged["id"] = serde_json::json!("pat-synthetic-0");
+    merged["merged"] = serde_json::json!(true);
+    merged["merged_into"] = patient();
+    let mut unseen = merged.clone();
+    unseen["merged_into"] = serde_json::Value::Null;
+    unseen["active"] = serde_json::json!(false);
+    Mock::given(method("GET"))
+        .and(path(patients_route()))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(serde_json::json!({ "patients": [merged, unseen], "more": false })),
+        )
+        .mount(&console.smart)
+        .await;
+    let answer = search(&console).await;
+    answer.assert_ok();
+    answer
+        .assert_json_path("patients.0.merged", true)
+        .assert_json_path("patients.0.inactive", false)
+        .assert_json_path("patients.0.mergedInto.id", "pat-synthetic-1")
+        .assert_json_path("patients.0.mergedInto.identifier.last", "118")
+        .assert_json_path("patients.1.merged", true)
+        .assert_json_path("patients.1.inactive", true)
+        .assert_json_path("patients.1.mergedInto", serde_json::Value::Null);
+    assert!(
+        !answer.text().contains(IDENTIFIER),
+        "the identifier reached the page in full"
+    );
 }
