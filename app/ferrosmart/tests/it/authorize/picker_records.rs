@@ -170,7 +170,7 @@ async fn a_merged_record_is_no_choice_and_the_one_in_use_is() {
         assert_eq!(json!("access_denied"), refused["error"]);
     }
     assert_eq!(2, recorded(&smart, "interaction-refused").await.len());
-    let accepted = json!({ "patient": "current", "scope": "patient/Observation.rs" });
+    let accepted = json!({ "patient": "current" });
     let back = smart.accept((&cookie, &challenge), &accepted).await;
     assert!(param(&back, "code").is_some(), "{back}");
     smart.stop().await;
@@ -183,7 +183,7 @@ async fn a_merged_record_is_no_choice_and_the_one_in_use_is() {
 )]
 async fn an_inactive_record_is_named_so_and_may_be_chosen() {
     let (smart, _fhir, cookie, challenge) = picking().await;
-    let accepted = json!({ "patient": "inactive", "scope": "patient/Observation.rs" });
+    let accepted = json!({ "patient": "inactive" });
     let back = smart.accept((&cookie, &challenge), &accepted).await;
     assert!(param(&back, "code").is_some(), "{back}");
     smart.stop().await;
