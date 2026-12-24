@@ -220,7 +220,9 @@ async fn granted(smart: &Smart, subject: &str, id: &str, (audience, scope): (&st
 fn reached(
     shown: &Value,
 ) -> std::collections::BTreeMap<String, std::collections::BTreeSet<String>> {
-    shown["apps"][0]["servers"]
+    shown
+        .pointer("/apps/0/servers")
+        .expect("the first app")
         .as_array()
         .expect("the servers")
         .iter()
@@ -238,10 +240,6 @@ fn reached(
 }
 
 #[tokio::test]
-#[expect(
-    clippy::disallowed_types,
-    reason = "the test's fixtures and wire assertions are JSON"
-)]
 async fn every_grant_and_consent_counts_at_its_own_resource_server() {
     const SECOND: &str = "https://second.example.org/fhir";
     let smart = Smart::serving(Over::default()).await;
