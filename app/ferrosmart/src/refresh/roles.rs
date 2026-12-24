@@ -23,7 +23,7 @@ use crate::clients::Client;
 use crate::scopes::admits;
 use crate::server::AppState;
 use crate::store::Transaction;
-use crate::store::grant::GrantRecord;
+use crate::store::grant::{Access, GrantRecord};
 use crate::token::{Refusal, server_error};
 use crate::upstream::UPSTREAM_TIMEOUT;
 use crate::upstream::again::{Answer, UpstreamLogin, lasts, still_granted, still_held};
@@ -69,7 +69,13 @@ pub(super) async fn standing(
         .filter(|scope| admits(&client.scopes, scope))
         .collect::<Vec<_>>()
         .join(" ");
-    if !lasts(&allowed) {
+    // NOTE: SMART App Launch 2.2.0, Scopes for requesting a refresh token: only
+    // `offline_access` lasts without the person, so `online_access` left keeps no such grant.
+    let lasting = match grant.access {
+        Some(Access::Offline) => allowed.split(' ').any(|scope| scope == "offline_access"),
+        Some(Access::Online) | None => lasts(&allowed),
+    };
+    if !lasting {
         return Ok(Standing::Ended);
     }
     if grant.roles.is_empty() {
