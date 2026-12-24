@@ -108,12 +108,12 @@ pub(super) async fn authorization_code(
         .ok_or(invalid("the code is unknown or expired"))?;
     issued_for(&client, &state.settings().issuer, &grant, form)?;
     held(&grant, verifier, presented)?;
-    let opened = if redeemed {
+    let first = if redeemed {
         None
     } else {
         crate::refresh::open(state, &client, (code, &grant), presented).await?
     };
-    let Some(launch) = opened else {
+    let Some(launch) = first else {
         reused(state, &grant, &hash, from).await?;
         return Err(invalid("the code was used before"));
     };
