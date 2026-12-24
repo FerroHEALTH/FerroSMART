@@ -1140,7 +1140,7 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "description": "The token lacks the scope or is not the UI client's (`insufficient_scope`), or the person may not choose the patient or the encounter: a patient they cannot read, an encounter of another patient, or no EHR they may see (`access_denied`, recorded).",
+            "description": "The token lacks the scope or is not the UI client's (`insufficient_scope`), or the person may not choose the patient or the encounter: a patient they cannot read, a record that was merged into another, an encounter of another patient, or no EHR they may see (`access_denied`, recorded).",
             "content": {
               "application/json": {
                 "schema": {
@@ -3992,7 +3992,10 @@
           "name",
           "birth_date",
           "gender",
-          "identifier"
+          "identifier",
+          "active",
+          "merged",
+          "merged_into"
         ],
         "properties": {
           "id": {
@@ -4029,6 +4032,31 @@
               "null"
             ],
             "description": "When the EHR was created, at an openEHR server."
+          },
+          "active": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the record is in active use (FHIR R4 `Patient.active`); null at an openEHR server without a pairing, which does not say."
+          },
+          "merged": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the record was merged into another and must no longer be used (FHIR R4 `Patient.link` of type `replaced-by`). An accept that names it is refused. Null at an openEHR server without a pairing."
+          },
+          "merged_into": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/InteractionPatient"
+              }
+            ],
+            "description": "The record in use that a merged one was merged into; null when it was not merged, or when the person may not read that record."
           }
         }
       },

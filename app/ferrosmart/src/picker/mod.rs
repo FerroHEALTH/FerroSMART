@@ -62,6 +62,7 @@ pub mod openehr;
 pub(crate) mod paired;
 pub mod patient_index;
 pub mod purpose;
+pub mod record;
 pub(crate) mod send;
 pub mod shortcuts;
 
@@ -280,6 +281,10 @@ pub struct Found {
     pub gender: Option<String>,
     /// The first identifier's value.
     pub identifier: Option<String>,
+    /// Whether the record is in active use.
+    pub active: bool,
+    /// What the record was merged into, when it must no longer be used.
+    pub merged: Option<record::Merged>,
 }
 
 /// The resources a search shows, and whether the server holds more.
@@ -347,6 +352,9 @@ pub enum PickerError {
     /// The resource server's URL could not be built from its base.
     #[error("the resource server's URL could not be built")]
     Url(#[source] url::ParseError),
+    /// The patient's record was merged into another one.
+    #[error("the patient's record was merged into another")]
+    Merged,
     /// The patient carries more than one current identifier of the system
     /// their EHR's subject is named by.
     #[error("the patient has more than one identifier of the subject system")]
@@ -408,7 +416,9 @@ pub(crate) async fn search(
     let ask = fhir_ask(&url, base, Action::Query, PICKER_SCOPE);
     match send::as_person(state, pending, from, &ask).await? {
         bundle @ Value::Object(_) if bundle.get("resourceType") == Some(&Value::from("Bundle")) => {
-            Ok(Listed::of(&bundle, patients(&bundle)))
+            let mut listed = Listed::of(&bundle, patients(&bundle));
+            record::follow(state, pending, from, base, &mut listed.shown).await?;
+            Ok(listed)
         }
         _ => Err(PickerError::Unreadable),
     }
@@ -448,7 +458,8 @@ fn patient_fault(state: &AppState, pending: &Pending, id: &str, error: &PickerEr
 ///
 /// # Errors
 /// Returns [`PickerError::Refused`] for a patient the server will not read
-/// for the person, and the [`PickerError`] of any other failure.
+/// for the person, [`PickerError::Merged`] for another's record that was merged
+/// into another one, and the [`PickerError`] of any other failure.
 pub(crate) async fn fetch_patient(
     state: &AppState,
     pending: &Pending,
@@ -471,6 +482,9 @@ pub(crate) async fn fetch_patient(
         send::as_the(state, &person, from, &ask).await
     };
     match read? {
+        // NOTE: FHIR R4 link-type, `replaced-by`: the record "must no longer be used", so it
+        // is no choice of the person's, however the list they chose from was drawn.
+        resource if !own && record::merged(&resource).is_some() => Err(PickerError::Merged),
         resource if resource.get("id").and_then(Value::as_str) == Some(id) => Ok(resource),
         _ => Err(PickerError::Unreadable),
     }
@@ -671,6 +685,8 @@ fn patients(bundle: &Value) -> Vec<Found> {
                     .pointer("/identifier/0/value")
                     .and_then(Value::as_str)
                     .map(str::to_owned),
+                active: record::active(resource),
+                merged: record::merged(resource),
             })
         })
         .collect()
