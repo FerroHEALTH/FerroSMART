@@ -3,7 +3,7 @@
 
 import { expect, test } from '@playwright/test';
 
-import { capture } from './capture';
+import { capture, captureState } from './capture';
 
 /** An invented challenge of each kind the stub FerroSMART answers. */
 const challenge = (kind: string) => `/interaction?challenge=${kind}-challenge-for-the-screens`;
@@ -143,7 +143,7 @@ test('the consent page says above the scopes that the record was merged into ano
     await expect(notice).toContainText('Ward Board gets the old record, and it may not be complete.');
     const [note, scopes] = [await notice.boundingBox(), await page.getByRole('checkbox').first().boundingBox()];
     expect((note?.y ?? 0) + (note?.height ?? 0)).toBeLessThanOrEqual(scopes?.y ?? 0);
-    await capture(page, 'consent-merged-record');
+    await captureState(page, 'consent-merged-record');
 });
 
 test('the decision after a chosen patient says that an app registered itself', async ({ page }) => {
