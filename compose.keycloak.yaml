@@ -3,22 +3,19 @@
 #
 # Keycloak as the quickstart's login, an override of compose.yaml in the same
 # project (#522). Keycloak authenticates the person and FerroSMART issues the
-# SMART tokens. Run it from a checkout, beside compose.yaml:
+# SMART tokens. Download it beside compose.yaml, and run
 #
+#   docker compose -f compose.yaml -f compose.keycloak.yaml run --rm setup
 #   docker compose -f compose.yaml -f compose.keycloak.yaml up
 #
-# SECRETS. Three more files under ./secrets, made the way compose.yaml's are:
-#
-#   openssl rand -hex 16 | tr -d '\n' > secrets/keycloak_user_password
-#   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out secrets/upstream_assertion_key.pem
-#   ferrosmart key generate --out secrets/backend_assertion_key.pem   # ML-DSA-65, the release binary
-#   chmod 0644 secrets/keycloak_user_password secrets/upstream_assertion_key.pem secrets/backend_assertion_key.pem
+# SECRETS. The `setup` service makes three more files under ./secrets here:
+# the realm's password, the key FerroSMART signs in to Keycloak with and its
+# backend assertion key.
 #
 # The backend assertion key signs the client assertions of FerroSMART's own
 # SMART Backend Services client (docs/architecture.md §13.33).
 #
-# The realm is app/ferrosmart/examples/keycloak/ferrosmart-realm.json, with
-# fixed ids; its placeholders take the password, FerroSMART's JWK Set URL
+# The realm is the keycloak-realm config below, with fixed ids; its placeholders take the password, FerroSMART's JWK Set URL
 # and the user's `fhirUser` at import (docs/architecture.md §13.16).
 # FerroSMART authenticates to Keycloak with a JWT its assertion key signs,
 # a key apart from the token signing key, which Keycloak verifies against
@@ -28,10 +25,12 @@
 # http://localhost:8081 and reads its overview; the clinician gets the
 # forbidden page there.
 #
-# CLIENTS. The example's public SMART app is the client document
-# app/ferrosmart/examples/keycloak/example-app.json. Apply it once
-# FerroSMART's database is up:
+# CLIENTS. Apply the console's client document, which `setup` wrote, and the
+# example's public SMART app, the example-app config below, once FerroSMART
+# is up:
 #
+#   docker compose -f compose.yaml -f compose.keycloak.yaml run --rm \
+#     ferrosmart client apply /etc/ferrosmart/console.json
 #   docker compose -f compose.yaml -f compose.keycloak.yaml run --rm \
 #     ferrosmart client apply /etc/ferrosmart-example/example-app.json
 #
@@ -48,6 +47,10 @@
 name: ferrosmart
 
 services:
+  setup:
+    environment:
+      FERROSMART_SETUP: keycloak
+
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.2@sha256:3879c623248408de29a5303178b5816c77e8dfef3890c361f8c0bbeaa979ba3b
     container_name: ferrosmart-keycloak
@@ -69,11 +72,9 @@ services:
       FERROSMART_KEYCLOAK_FHIR_USER: ${FERROSMART_KEYCLOAK_FHIR_USER:-http://localhost:8090/fhir/Practitioner/example}
     secrets:
       - keycloak_user_password
-    volumes:
-      - type: bind
-        source: ./app/ferrosmart/examples/keycloak/ferrosmart-realm.json
+    configs:
+      - source: keycloak-realm
         target: /opt/keycloak/data/import/ferrosmart-realm.json
-        read_only: true
     # FerroSMART's and its console's ports are published here, since they
     # share this namespace.
     ports:
@@ -116,11 +117,9 @@ services:
       - signing_key
       - upstream_assertion_key
       - backend_assertion_key
-    volumes:
-      - type: bind
-        source: ./app/ferrosmart/examples/keycloak/example-app.json
+    configs:
+      - source: example-app
         target: /etc/ferrosmart-example/example-app.json
-        read_only: true
 
   # The operator's sign-in at FerroSMART (docs/architecture.md §13.27):
   # FerroSMART's own issuer as the audience and `user/admin`, which the realm
@@ -139,6 +138,127 @@ services:
       FERROSMART_CONSOLE__OIDC__SCOPES__1: user/admin
       FERROSMART_CONSOLE__OIDC__LAUNCH__AUDIENCE: ${FERROSMART_ISSUER:-http://localhost:8080}
       FERROSMART_CONSOLE__SESSION__SECURE_COOKIE: "false"
+
+configs:
+  keycloak-realm:
+    # source: app/ferrosmart/examples/keycloak/ferrosmart-realm.json
+    content: |
+      {
+        "id": "ferrosmart",
+        "realm": "ferrosmart",
+        "enabled": true,
+        "registrationAllowed": false,
+        "loginWithEmailAllowed": false,
+        "roles": {
+          "realm": [
+            { "id": "3f0b2c1e-6d1a-4b8e-9b7a-1c2d3e4f5a01", "name": "clinician", "description": "A clinician, whom FerroSMART's [[ferrosmart.role]] table grants user/ scopes" },
+            { "id": "3f0b2c1e-6d1a-4b8e-9b7a-1c2d3e4f5a02", "name": "ferrosmart-operator", "description": "An operator of FerroSMART, whom its [[ferrosmart.role]] table grants user/admin, the scope of the admin API" }
+          ]
+        },
+        "users": [
+          {
+            "id": "3f0b2c1e-6d1a-4b8e-9b7a-1c2d3e4f5a10",
+            "username": "clinician",
+            "enabled": true,
+            "email": "clinician@example.org",
+            "emailVerified": true,
+            "firstName": "Example",
+            "lastName": "Clinician",
+            "attributes": { "fhir_user": ["$${FERROSMART_KEYCLOAK_FHIR_USER}"] },
+            "credentials": [
+              { "type": "password", "value": "$${FERROSMART_KEYCLOAK_USER_PASSWORD}", "temporary": false }
+            ],
+            "realmRoles": ["clinician"]
+          },
+          {
+            "id": "3f0b2c1e-6d1a-4b8e-9b7a-1c2d3e4f5a11",
+            "username": "operator",
+            "enabled": true,
+            "email": "operator@example.org",
+            "emailVerified": true,
+            "firstName": "Example",
+            "lastName": "Operator",
+            "credentials": [
+              { "type": "password", "value": "$${FERROSMART_KEYCLOAK_USER_PASSWORD}", "temporary": false }
+            ],
+            "realmRoles": ["ferrosmart-operator"]
+          }
+        ],
+        "clients": [
+          {
+            "id": "3f0b2c1e-6d1a-4b8e-9b7a-1c2d3e4f5a20",
+            "clientId": "ferrosmart",
+            "name": "FerroSMART",
+            "enabled": true,
+            "protocol": "openid-connect",
+            "publicClient": false,
+            "clientAuthenticatorType": "client-jwt",
+            "standardFlowEnabled": true,
+            "implicitFlowEnabled": false,
+            "directAccessGrantsEnabled": false,
+            "serviceAccountsEnabled": false,
+            "redirectUris": ["$${FERROSMART_KEYCLOAK_REDIRECT_URI}"],
+            "attributes": {
+              "pkce.code.challenge.method": "S256",
+              "post.logout.redirect.uris": "$${FERROSMART_KEYCLOAK_LOGOUT_URI}",
+              "use.jwks.url": "true",
+              "jwks.url": "$${FERROSMART_KEYCLOAK_JWKS_URL}",
+              "token.endpoint.auth.signing.alg": "RS256"
+            },
+            "fullScopeAllowed": true,
+            "protocolMappers": [
+              {
+                "id": "3f0b2c1e-6d1a-4b8e-9b7a-1c2d3e4f5a30",
+                "name": "fhir_user",
+                "protocol": "openid-connect",
+                "protocolMapper": "oidc-usermodel-attribute-mapper",
+                "config": {
+                  "user.attribute": "fhir_user",
+                  "claim.name": "fhir_user",
+                  "jsonType.label": "String",
+                  "id.token.claim": "true",
+                  "access.token.claim": "false",
+                  "userinfo.token.claim": "false",
+                  "introspection.token.claim": "false"
+                }
+              },
+              {
+                "id": "3f0b2c1e-6d1a-4b8e-9b7a-1c2d3e4f5a31",
+                "name": "roles",
+                "protocol": "openid-connect",
+                "protocolMapper": "oidc-usermodel-realm-role-mapper",
+                "config": {
+                  "claim.name": "roles",
+                  "multivalued": "true",
+                  "jsonType.label": "String",
+                  "id.token.claim": "true",
+                  "access.token.claim": "false",
+                  "userinfo.token.claim": "false",
+                  "introspection.token.claim": "false"
+                }
+              }
+            ]
+          }
+        ]
+      }
+  example-app:
+    # source: app/ferrosmart/examples/keycloak/example-app.json
+    content: |
+      {
+        "client_id": "example-app",
+        "client_name": "Example SMART app",
+        "token_endpoint_auth_method": "none",
+        "redirect_uris": [
+          "http://localhost:9000/callback"
+        ],
+        "scope": "openid fhirUser user/Patient.rs user/Observation.rs",
+        "resources": [
+          "http://localhost:8090/fhir"
+        ],
+        "grant_types": [
+          "authorization_code"
+        ]
+      }
 
 secrets:
   upstream_assertion_key:

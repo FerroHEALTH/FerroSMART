@@ -162,6 +162,7 @@ const covers = (safe, uses) =>
 
 const command = `curl -fsSLO \\
 ${GH}/releases/latest/download/compose.yaml
+docker compose run --rm setup
 docker compose up`;
 
 const ways = facts([

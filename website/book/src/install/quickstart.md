@@ -6,8 +6,9 @@
 **For:** operators trying FerroSMART for the first time, on one machine.
 
 The quickstart is one file, `compose.yaml`, which runs the FerroSMART image
-and its console beside PostgreSQL. It needs Docker with Compose and no
-checkout of the repository. It pulls `ghcr.io/ferrohealth/ferrosmart` and
+and its console beside PostgreSQL. It needs Docker with Compose, on Linux,
+macOS or Windows, and no checkout of the repository. It pulls
+`ghcr.io/ferrohealth/ferrosmart` and
 `ghcr.io/ferrohealth/ferrosmart-console` at the release the file shipped
 with, v{{version:ferrosmart}} ([the images](image.md)). The console draws
 every page a person sees during an authorization: the sign-in choice, the
@@ -17,21 +18,20 @@ in a browser that runs no script too.
 
 ## Run it
 
-Download [`compose.yaml` of the newest release](https://github.com/FerroHEALTH/FerroSMART/releases/latest/download/compose.yaml),
-and create the five secret files beside it. FerroSMART and its console run as
-uid 65532, so the four files they read must be readable by that user:
+Download [`compose.yaml` of the newest release](https://github.com/FerroHEALTH/FerroSMART/releases/latest/download/compose.yaml)
+into an empty folder, and run there:
 
 ```sh
-mkdir -p secrets
-openssl rand -hex 24 > secrets/postgres_password
-printf 'postgresql://ferrosmart:%s@postgres:5432/ferrosmart?sslmode=verify-full&sslrootcert=/etc/postgres-ca/ca.pem' \
-  "$(cat secrets/postgres_password)" > secrets/database_url
-openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out secrets/signing_key.pem
-openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out secrets/console_key.pem
-printf 'APP_KEY=base64:%s\n' "$(openssl rand -base64 32)" > secrets/console.env
-chmod 0644 secrets/database_url secrets/signing_key.pem secrets/console_key.pem secrets/console.env
+docker compose run --rm setup
 docker compose up
 ```
+
+The first command makes the secret files the services read, under `secrets`,
+and the console's client document in `config`. It runs in a container, so
+the page is the same on Linux, macOS and Windows and needs no other tool. A
+file that is there is kept. To make the files yourself, read the `setup-sh`
+script in the file below. They are for a trial on one machine: every user
+of it can read them.
 
 FerroSMART migrates its database at start. Read its SMART configuration:
 
@@ -45,7 +45,33 @@ FerroSMART issues tokens to registered systems and nobody logs in.
 The console key signs the console's client assertions when it calls
 FerroSMART's interaction API, and `console.env` holds the key the console
 seals its cookies with. The console answers on `http://localhost:8081`
-once FerroSMART has its client (Add the clients, below).
+once FerroSMART has its client ([Add the clients](#add-the-clients)). To let
+people log in, go to [Sign in for the first time](#sign-in-for-the-first-time).
+
+## Sign in for the first time
+
+FerroSMART keeps no passwords: people log in at an identity provider. The
+Keycloak overlay runs one on your machine, with two users and an example
+app. Download
+[`compose.keycloak.yaml` of the same release](https://github.com/FerroHEALTH/FerroSMART/releases/latest/download/compose.keycloak.yaml)
+beside `compose.yaml`, and run:
+
+```sh
+docker compose -f compose.yaml -f compose.keycloak.yaml run --rm setup
+docker compose -f compose.yaml -f compose.keycloak.yaml up --detach
+docker compose -f compose.yaml -f compose.keycloak.yaml run --rm ferrosmart client apply /etc/ferrosmart/console.json
+docker compose -f compose.yaml -f compose.keycloak.yaml run --rm ferrosmart client apply /etc/ferrosmart-example/example-app.json
+```
+
+Open `http://localhost:8081` and sign in as `operator`, with the password in
+`secrets/keycloak_user_password`: the console shows the overview.
+
+`example-app` is a public SMART app of the user `clinician`, who has the same
+password. Its redirect URI is `http://localhost:9000/callback`, and it may
+ask for `openid fhirUser user/Patient.rs user/Observation.rs` at
+`http://localhost:8090/fhir`. No FHIR server runs there: put your own in
+`FERROSMART_RESOURCE`, or read the token alone.
+[The flows](../integrate/flows.md) show each request of its launch.
 
 ## What the file sets
 
@@ -92,27 +118,12 @@ docker compose run --rm ferrosmart client apply /etc/ferrosmart/admin.json
 The console is the second, a client whose `system/interaction` scope
 reaches the interaction API. It is also the client an operator signs in to
 the console through: `user/admin` reaches a token only for a person whose
-role grants it ([Sign in to the console](#sign-in-to-the-console)). Its
-document carries the public half of the console key by value: the P-256
-point is the last 64 bytes of the key's DER form, `x` then `y` (RFC 7518
-§6.2.1):
+role grants it ([Sign in to the console](#sign-in-to-the-console)).
+The `setup` service wrote its document, `config/console.json`, with the public
+half of the console key by value. Run `setup` again when
+`FERROSMART_CONSOLE_URL` changes:
 
 ```sh
-b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
-point() { openssl pkey -in secrets/console_key.pem -pubout -outform DER | tail -c 64; }
-cat > config/console.json <<JSON
-{
-  "client_id": "ferrosmart-console",
-  "client_name": "FerroSMART console",
-  "token_endpoint_auth_method": "private_key_jwt",
-  "jwks": { "keys": [{ "kty": "EC", "crv": "P-256", "kid": "console",
-    "x": "$(point | head -c 32 | b64url)", "y": "$(point | tail -c 32 | b64url)" }] },
-  "scope": "openid user/admin system/interaction",
-  "grant_types": ["client_credentials", "authorization_code"],
-  "redirect_uris": ["${FERROSMART_CONSOLE_URL:-http://localhost:8081}/auth/callback"],
-  "post_logout_redirect_uris": ["${FERROSMART_CONSOLE_URL:-http://localhost:8081}/signed-out"]
-}
-JSON
 docker compose run --rm ferrosmart client apply /etc/ferrosmart/console.json
 ```
 
@@ -122,16 +133,17 @@ the document.
 
 ## Add a login
 
-To have people log in, run an identity provider upstream. The repository
-carries two overlays of this file that do it on your machine:
+To have people log in, run an identity provider upstream. Two overlays of
+this file do it on your machine. Keycloak's is a file of the release
+([Sign in for the first time](#sign-in-for-the-first-time)). ZITADEL's runs
+from a checkout of the repository, whose bootstrap script and claim target
+it uses:
 
 ```sh
-docker compose -f compose.yaml -f compose.keycloak.yaml up
+docker compose -f compose.yaml -f compose.zitadel.yaml run --rm setup
 docker compose -f compose.yaml -f compose.zitadel.yaml up
 ```
 
-Each needs a few more secret files, listed at the top of the overlay, and a
-checkout of the repository for its realm file or bootstrap script.
 [Identity providers](upstream.md) describes both, and Entra ID and Okta.
 
 ## Sign in to the console

@@ -5,7 +5,9 @@
 # built from local static binaries with docker/ferrosmart/Dockerfile and
 # docker/ferrosmart-console/Dockerfile, `compose.yaml` with
 # `compose.keycloak.yaml` brought up on it exactly as their comments tell an
-# operator to, with the secrets made the way those comments make them, and a
+# operator to, from a folder that holds only the files a release attaches
+# (scripts/release/quickstart-files.txt, #1476), with the secrets and the
+# console's client their `setup` service makes, and a
 # SMART standalone launch through them (scripts/idp/standalone-launch.sh),
 # consented on the console's page,
 # to a token response whose ID Token and access token carry the person's
@@ -21,8 +23,8 @@
 # builds of `ferrosmart` and `ferrosmart-console` for the host's
 # architecture, the console's pages and SSR bundle built into
 # app/ferrosmart-console/public/ and app/ferrosmart-console/bootstrap/ssr/,
-# docker with compose, openssl, jq and curl, no `secrets/`, `dist/` or
-# `config/` directory in the checkout, and ports 8080, 8081 and 8180 free on
+# docker with compose, openssl, jq and curl, no `dist/` directory in the
+# checkout, and ports 8080, 8081 and 8180 free on
 # the loopback interface. It writes its logs to LANE_DIR.
 set -euo pipefail
 
@@ -36,9 +38,14 @@ fail() {
   exit 1
 }
 
-for made in secrets dist config; do
-  [[ -e "$root/$made" ]] && fail "a $made/ directory exists in the checkout; this run makes its own"
-done
+[[ -e "$root/dist" ]] && fail "a dist/ directory exists in the checkout; this run makes its own"
+
+# The quickstart's folder: what a release attaches, and nothing else.
+here="$LANE_DIR/quickstart"
+mkdir "$here"
+while read -r file; do
+  cp "$root/$file" "$here/$file"
+done < <(grep -v '^#' "$root/scripts/release/quickstart-files.txt")
 case "$(uname -m)" in
   x86_64) arch=amd64 ;;
   aarch64 | arm64) arch=arm64 ;;
@@ -46,7 +53,7 @@ case "$(uname -m)" in
 esac
 
 tag="compose-launch"
-compose=(docker compose -f "$root/compose.yaml" -f "$root/compose.keycloak.yaml")
+compose=(docker compose -f "$here/compose.yaml" -f "$here/compose.keycloak.yaml")
 export FERROSMART_VERSION=$tag
 
 old_volumes=()
@@ -54,7 +61,7 @@ cleanup() {
   "${compose[@]}" logs --no-color > "$LANE_DIR/compose.log" 2>&1 || true
   "${compose[@]}" down --volumes --remove-orphans > /dev/null 2>&1 || true
   [[ "${#old_volumes[@]}" -eq 0 ]] || docker volume rm "${old_volumes[@]}" > /dev/null 2>&1 || true
-  rm -rf "$root/secrets" "$root/dist" "$root/config"
+  rm -rf "$here" "$root/dist"
 }
 trap cleanup EXIT
 
@@ -76,50 +83,16 @@ docker build --quiet -f "$root/docker/ferrosmart/Dockerfile" \
 docker build --quiet -f "$root/docker/ferrosmart-console/Dockerfile" \
   -t "ghcr.io/ferrohealth/ferrosmart-console:$tag" "$root" > /dev/null
 
-# The secrets, made as the comments of compose.yaml and
-# compose.keycloak.yaml make them.
-mkdir -p "$root/secrets"
-openssl rand -hex 24 > "$root/secrets/postgres_password"
-printf 'postgresql://ferrosmart:%s@postgres:5432/ferrosmart?sslmode=verify-full&sslrootcert=/etc/postgres-ca/ca.pem' \
-  "$(cat "$root/secrets/postgres_password")" > "$root/secrets/database_url"
-openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 \
-  -out "$root/secrets/signing_key.pem" 2> /dev/null
-openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 \
-  -out "$root/secrets/console_key.pem" 2> /dev/null
-printf 'APP_KEY=base64:%s\n' "$(openssl rand -base64 32)" > "$root/secrets/console.env"
-openssl rand -hex 16 | tr -d '\n' > "$root/secrets/keycloak_user_password"
-openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 \
-  -out "$root/secrets/upstream_assertion_key.pem" 2> /dev/null
-rm -f "$root/secrets/backend_assertion_key.pem"
-"$FERROSMART_BINARY" key generate --out "$root/secrets/backend_assertion_key.pem"
-chmod 0644 "$root/secrets/database_url" "$root/secrets/signing_key.pem" \
-  "$root/secrets/console_key.pem" "$root/secrets/console.env" \
-  "$root/secrets/keycloak_user_password" "$root/secrets/upstream_assertion_key.pem" \
-  "$root/secrets/backend_assertion_key.pem"
-
-# NOTE: compose.yaml, CLIENTS, the console's client with the public half of
-# its key by value, the document written as the comment writes it, before
-# compose makes config/ as another user.
-mkdir -p "$root/config"
-b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
-point() { openssl pkey -in "$root/secrets/console_key.pem" -pubout -outform DER | tail -c 64; }
-# console_client CONSOLE_URL: writes the client of a console at that address.
-console_client() {
-  cat > "$root/config/console.json" << JSON
-{
-  "client_id": "ferrosmart-console",
-  "client_name": "FerroSMART console",
-  "token_endpoint_auth_method": "private_key_jwt",
-  "jwks": { "keys": [{ "kty": "EC", "crv": "P-256", "kid": "console",
-    "x": "$(point | head -c 32 | b64url)", "y": "$(point | tail -c 32 | b64url)" }] },
-  "scope": "openid user/admin system/interaction",
-  "grant_types": ["client_credentials", "authorization_code"],
-  "redirect_uris": ["$1/auth/callback"],
-  "post_logout_redirect_uris": ["$1/signed-out"]
+# NOTE: compose.yaml and compose.keycloak.yaml, SECRETS and CLIENTS: the setup service makes
+# them, and makes nothing twice.
+setup() {
+  "${compose[@]}" run --rm setup > "$LANE_DIR/setup.log" 2>&1 || fail "the setup service failed ($LANE_DIR/setup.log)"
 }
-JSON
-}
-console_client http://localhost:8081
+setup
+made=$(sha256sum "$here"/secrets/*)
+setup
+[[ "$(sha256sum "$here"/secrets/*)" = "$made" ]] || fail "a second setup replaced a secret"
+[[ "$(find "$here" ! -user "$(id -un)" | wc -l)" -eq 0 ]] || fail "setup left a file its folder's owner cannot remove"
 
 "${compose[@]}" up --detach --pull missing --quiet-pull > "$LANE_DIR/up.log" 2>&1 ||
   fail "the quickstart did not come up ($LANE_DIR/up.log)"
@@ -167,7 +140,7 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 
   -subj "/CN=ferrosmart-foreign-ca" -keyout "$foreign/ca-key.pem" -out "$foreign/ca.pem" 2> /dev/null
 rm -f "$foreign/ca-key.pem"
 printf 'postgresql://ferrosmart:%s@postgres:5432/ferrosmart?sslmode=verify-full&sslrootcert=/etc/foreign-ca/ca.pem' \
-  "$(cat "$root/secrets/postgres_password")" > "$foreign/database_url"
+  "$(cat "$here/secrets/postgres_password")" > "$foreign/database_url"
 chmod 0644 "$foreign/ca.pem" "$foreign/database_url"
 if "${compose[@]}" run --rm -v "$foreign:/etc/foreign-ca:ro" \
   -e FERROSMART__FERROSMART__DATABASE__URL_FILE=/etc/foreign-ca/database_url \
@@ -181,7 +154,7 @@ grep -qF 'invalid peer certificate: UnknownIssuer' "$LANE_DIR/foreign-ca.log" ||
 echo "compose-launch: FerroSMART refuses its database under a foreign CA"
 
 fhir_user="http://localhost:8090/fhir/Practitioner/example"
-answer=$(LAUNCH_USER=clinician LAUNCH_PASSWORD=$(cat "$root/secrets/keycloak_user_password") \
+answer=$(LAUNCH_USER=clinician LAUNCH_PASSWORD=$(cat "$here/secrets/keycloak_user_password") \
   "$root/scripts/idp/standalone-launch.sh" keycloak http://localhost:8080 example-app \
   http://localhost:9000/callback http://localhost:8090/fhir "openid fhirUser user/Patient.rs")
 
@@ -210,7 +183,7 @@ echo "compose-launch: the quickstart image granted '$scope' with fhirUser $fhir_
 
 # NOTE: compose.keycloak.yaml, the operator signs in to the console at
 # http://localhost:8081 and reads its overview (docs/architecture.md §13.27).
-signed_in=$(LAUNCH_USER=operator LAUNCH_PASSWORD=$(cat "$root/secrets/keycloak_user_password") \
+signed_in=$(LAUNCH_USER=operator LAUNCH_PASSWORD=$(cat "$here/secrets/keycloak_user_password") \
   "$root/scripts/idp/operator-sign-in.sh" keycloak http://localhost:8081 --sign-out)
 jq -e '.status == 200 and .page.component == "Overview"' <<< "$signed_in" > /dev/null ||
   fail "the operator did not read the overview: $(jq -c '{status, component: .page.component}' <<< "$signed_in")"
@@ -244,8 +217,8 @@ services:
       FERROSMART_KEYCLOAK_JWKS_URL: http://localhost:8080/smart/upstream-jwks
 YAML
 export FERROSMART_ISSUER=https://localhost/smart FERROSMART_CONSOLE_URL=https://localhost
-compose+=(-f "$root/compose.caddy.yaml" -f "$LANE_DIR/keycloak-behind-caddy.yaml")
-console_client "$FERROSMART_CONSOLE_URL"
+compose+=(-f "$here/compose.caddy.yaml" -f "$LANE_DIR/keycloak-behind-caddy.yaml")
+setup
 # The volumes an overlay up to 0.23.0 leaves behind, which belong to root.
 caddy_image=$("${compose[@]}" config --format json | jq -r '.services.caddy.image')
 for old in ferrosmart_caddy-data ferrosmart_caddy-roots; do
@@ -287,7 +260,7 @@ done
 "${compose[@]}" run --rm ferrosmart client apply /etc/ferrosmart/console.json \
   > "$LANE_DIR/apply-console-caddy.log" 2>&1 ||
   fail "the console's client was not applied behind Caddy ($LANE_DIR/apply-console-caddy.log)"
-signed_in=$(LAUNCH_USER=operator LAUNCH_PASSWORD=$(cat "$root/secrets/keycloak_user_password") \
+signed_in=$(LAUNCH_USER=operator LAUNCH_PASSWORD=$(cat "$here/secrets/keycloak_user_password") \
   "$root/scripts/idp/operator-sign-in.sh" keycloak "$FERROSMART_CONSOLE_URL" --sign-out)
 jq -e '.status == 200 and .page.component == "Overview"' <<< "$signed_in" > /dev/null ||
   fail "the operator did not read the overview behind Caddy: $(jq -c '{status, component: .page.component}' <<< "$signed_in")"
