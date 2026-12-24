@@ -137,6 +137,15 @@ test('the consent page says above the scopes that an app registered itself', asy
     await capture(page, 'consent-self-registered');
 });
 
+test('the consent page says above the scopes that the record was merged into another', async ({ page }) => {
+    await page.goto(challenge('mergedrecord'));
+    const notice = page.getByRole('status').filter({ hasText: 'merged into another one' });
+    await expect(notice).toContainText('Ward Board gets the old record, and it may not be complete.');
+    const [note, scopes] = [await notice.boundingBox(), await page.getByRole('checkbox').first().boundingBox()];
+    expect((note?.y ?? 0) + (note?.height ?? 0)).toBeLessThanOrEqual(scopes?.y ?? 0);
+    await capture(page, 'consent-merged-record');
+});
+
 test('the decision after a chosen patient says that an app registered itself', async ({ page }) => {
     await page.goto(challenge('selfpicker'));
     await page.getByRole('combobox', { name: 'Purpose of use' }).click();

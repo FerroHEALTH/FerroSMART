@@ -335,6 +335,8 @@ challenges.notallowed = { ...challenges.noscope, roles: [] };
 challenges.selflogin = { ...challenges.login, client: selfRegistered };
 // NOTE: docs/architecture.md 13.6 item 14, no remembered consent for an app that registered itself.
 challenges.selfconsent = { ...challenges.consent, client: selfRegistered, remember_allowed: false };
+// NOTE: docs/architecture.md 13.6 item 4, a patient's own record that was merged into another.
+challenges.mergedrecord = { ...challenges.consent, own_record_merged: true };
 challenges.selfpicker = { ...challenges.picker, client: selfRegistered, consent: true, remember_allowed: false };
 
 /** The last decision the console passed on: its path and its JSON body. */
