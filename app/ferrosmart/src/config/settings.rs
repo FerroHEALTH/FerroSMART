@@ -242,30 +242,11 @@ impl Config {
         if issuer.path().trim_end_matches('/') != self.server.base_path.as_str() {
             return Err(Error::IssuerPath);
         }
-        if section.access_token_lifetime.is_zero() {
-            return Err(Error::Zero {
-                key: "ferrosmart.access_token_lifetime",
-            });
-        }
+        some_lifetimes(section)?;
         // NOTE: SMART App Launch 2.2.0, App Launch, Response, access tokens SHOULD
         // have a valid lifetime no greater than one hour.
         if section.access_token_lifetime.get() > Duration::from_secs(3600) {
             return Err(Error::LongLifetime);
-        }
-        if section.refresh_idle.is_zero() {
-            return Err(Error::Zero {
-                key: "ferrosmart.refresh_idle",
-            });
-        }
-        if section.online_idle.is_zero() {
-            return Err(Error::Zero {
-                key: "ferrosmart.online_idle",
-            });
-        }
-        if section.role_access_lifetime.is_zero() {
-            return Err(Error::Zero {
-                key: "ferrosmart.role_access_lifetime",
-            });
         }
         if section.database.max_connections == 0 {
             return Err(Error::Zero {
@@ -341,6 +322,27 @@ impl Config {
             assertion_issuers,
         })
     }
+}
+
+/// Refuses a lifetime of `section` that is zero.
+fn some_lifetimes(section: &crate::config::FerroSmartSection) -> Result<(), Error> {
+    for (key, lifetime) in [
+        (
+            "ferrosmart.access_token_lifetime",
+            section.access_token_lifetime,
+        ),
+        ("ferrosmart.refresh_idle", section.refresh_idle),
+        ("ferrosmart.online_idle", section.online_idle),
+        (
+            "ferrosmart.role_access_lifetime",
+            section.role_access_lifetime,
+        ),
+    ] {
+        if lifetime.is_zero() {
+            return Err(Error::Zero { key });
+        }
+    }
+    Ok(())
 }
 
 /// Returns the User Access Brand `section` publishes over its FHIR bases,

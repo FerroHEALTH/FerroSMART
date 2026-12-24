@@ -35,7 +35,7 @@ use serde_json::{Map, Value};
 use crate::audit::{Event, Happening};
 use crate::authorize::{random, sha256};
 use crate::clients::{AuthMethod, Client, GrantType};
-use crate::config::settings::same_url;
+use crate::config::settings::{Settings, same_url};
 use crate::form::Params;
 use crate::server::AppState;
 use crate::store::Code;
@@ -392,16 +392,7 @@ pub(crate) async fn open(
         ),
         None => None,
     };
-    let login = code
-        .upstream_login
-        .as_deref()
-        .and_then(|sealed| UpstreamLogin::unsealed(sealed, value));
-    let upstream_login = refresh_token
-        .as_deref()
-        .zip(login)
-        .map(|(token, login)| login.sealed(token))
-        .transpose()
-        .map_err(|error| server_error("the grant could not be recorded", &error))?;
+    let upstream_login = resealed(code, value, refresh_token.as_deref())?;
     let context_value = Value::Object(context.clone());
     state
         .store()
@@ -432,19 +423,8 @@ pub(crate) async fn open(
         .await
         .map_err(|error| server_error("the grant could not be recorded", &error))?;
     if let (Some(access), Some(token)) = (access, &refresh_token) {
-        let idle = match access {
-            Access::Offline => settings.refresh_idle,
-            Access::Online => settings.online_idle,
-        };
-        let asked = code.roles.is_empty() || upstream_login.is_some();
-        let lifetime = if asked {
-            idle
-        } else {
-            idle.min(settings.role_access_lifetime)
-        };
-        let expires = jiff::Timestamp::now()
-            .as_second()
-            .saturating_add_unsigned(lifetime.as_secs());
+        let unasked = !code.roles.is_empty() && upstream_login.is_none();
+        let expires = first_lapse(settings, access, unasked);
         state
             .store()
             .issue_refresh(&sha256(token), &grant_id, expires)
@@ -464,6 +444,39 @@ pub(crate) async fn open(
         context,
         refresh_token,
     })
+}
+
+/// Returns what the provider is asked again with, which `code` holds sealed
+/// with its `value`, sealed with the grant's first refresh token `token`;
+/// none when the grant gets none, or the code holds none.
+fn resealed(code: &Code, value: &str, token: Option<&str>) -> Result<Option<String>, Refusal> {
+    let login = code
+        .upstream_login
+        .as_deref()
+        .and_then(|sealed| UpstreamLogin::unsealed(sealed, value));
+    token
+        .zip(login)
+        .map(|(token, login)| login.sealed(token))
+        .transpose()
+        .map_err(|error| server_error("the grant could not be recorded", &error))
+}
+
+/// Returns when the first refresh token of a grant with `access` lapses, in
+/// seconds since the epoch: unused, or sooner when the grant rests on roles
+/// `unasked`, that no provider can be asked about.
+fn first_lapse(settings: &Settings, access: Access, unasked: bool) -> i64 {
+    let idle = match access {
+        Access::Offline => settings.refresh_idle,
+        Access::Online => settings.online_idle,
+    };
+    let lifetime = if unasked {
+        idle.min(settings.role_access_lifetime)
+    } else {
+        idle
+    };
+    jiff::Timestamp::now()
+        .as_second()
+        .saturating_add_unsigned(lifetime.as_secs())
 }
 
 /// Returns the successor of the refresh token `presented` drawn with
