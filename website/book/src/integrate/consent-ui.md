@@ -174,6 +174,14 @@ to your UI from its picker step with a challenge that adds:
 - A search answers at most 20 `patients`, with `more` set when the server
   holds others. Say so and ask for a narrower search; never show 20 as the
   number found. `assigned_more` says the same of the assigned patients.
+- Say what each patient's record is. `active` is `false` for a record that is
+  not in active use (FHIR R4 `Patient.active`): show it as inactive; it can
+  be chosen. `merged` is `true` for a record that was merged into another and
+  must no longer be used (`Patient.link` of type `replaced-by`): show it, and
+  offer `merged_into`, the record to use in its place, instead. An accept that
+  names a merged record is refused with `access_denied`. `merged_into` is
+  `null` when the person may not see that record; say so. All three are `null`
+  at an openEHR server without a FHIR pairing, which does not say.
 - Where `purposes` lists more than one purpose of use, send `purpose` with
   the first search. FerroSMART keeps it for the request, and an accept
   naming another is refused.

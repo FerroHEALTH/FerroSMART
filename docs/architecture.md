@@ -3050,7 +3050,14 @@ specification governs.
    is "relative to the user's underlying permissions. If the underlying
    user has limited permissions, the client will face these same
    limitations" (`smart scopes-and-launch-context`). The chosen id is read again as them before it enters
-   the launch context, so a patient they may not see is never chosen. The
+   the launch context, so a patient they may not see is never chosen. A
+   record that is inactive (FHIR R4 `Patient.active`) is said to be so, and
+   one merged into another (`Patient.link` of type `replaced-by`, which "must
+   no longer be used") is shown with the record in use at the end of its
+   merges, followed as the person, and is refused when chosen; no record is
+   left out of a list, since a missing one reads as a patient who does not
+   exist (#1474, our own design). The patient index and the `fhirUser`
+   lookups pass over a merged record. The
    choice travels as an EHR launch's does: in the code's launch context,
    the grant's context map, the token response's `patient` and the access
    token's claim. At a FHIR server a request that also asks for

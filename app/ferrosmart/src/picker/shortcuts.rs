@@ -22,7 +22,7 @@ use url::Url;
 
 use super::openehr::{self, FoundEhr};
 use super::send::{Person, as_person};
-use super::{Access, Ask, Found, Listed, PickerError, fhir_ask, fhir_request};
+use super::{Access, Ask, Found, Listed, PickerError, fhir_request, record};
 use crate::authorize::consent;
 use crate::config::Assigned;
 use crate::server::AppState;
@@ -56,25 +56,14 @@ pub(super) async fn fhir(
     let recent = if recent.is_empty() {
         Vec::new()
     } else {
-        // NOTE: FHIR R4 search §3.1.1.4.1, `_id` matches a resource by its id, and
-        // a comma-separated list matches any of them (§3.1.1.4.6).
-        let mut url = super::patient_url(base, None).map_err(PickerError::Url)?;
-        url.query_pairs_mut()
-            .append_pair("_id", &recent.join(","))
-            .append_pair("_count", &recent.len().to_string());
-        let read = searched(
-            &as_person(
-                state,
-                pending,
-                from,
-                &fhir_ask(&url, base, Action::Query, super::PICKER_SCOPE),
-            )
-            .await?,
-        )?;
-        recent
+        let ids = recent.iter().map(String::as_str);
+        let read = record::by_ids(state, pending, from, base, ids).await?;
+        let mut shown: Vec<Found> = recent
             .iter()
-            .filter_map(|id| read.shown.iter().find(|found| &found.id == id).cloned())
-            .collect()
+            .filter_map(|id| read.iter().find(|found| &found.id == id).cloned())
+            .collect();
+        record::follow(state, pending, from, base, &mut shown).await?;
+        shown
     };
     let assigned = match (
         state.settings().assigned.get(base),
@@ -215,7 +204,9 @@ async fn assigned(
         purpose: None,
     };
     let person = Person::of(pending).ok_or(PickerError::Unreadable)?;
-    searched(&super::send::as_the(state, &person, from, &ask).await?)
+    let mut listed = searched(&super::send::as_the(state, &person, from, &ask).await?)?;
+    record::follow(state, pending, from, base, &mut listed.shown).await?;
+    Ok(listed)
 }
 
 /// The scope of the token the care-team search is sent with.

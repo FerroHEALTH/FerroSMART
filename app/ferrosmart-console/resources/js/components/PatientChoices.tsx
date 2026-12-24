@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
+    Button,
     Item,
     ItemActions,
     ItemContent,
@@ -10,6 +11,7 @@ import {
     PersonSummary,
     RadioGroup,
     RadioGroupItem,
+    StatusBadge,
     useFormat,
 } from '@ferrohealth/ui';
 import { useId } from 'react';
@@ -35,9 +37,17 @@ export function usePatientWords(): (patient: PatientShown) => { name: string; bi
     });
 }
 
+/** What a patient's record is, in words, when it is not simply in use. */
+export function RecordState({ patient }: Readonly<{ patient: PatientShown }>) {
+    const t = useConsoleMessages().picker;
+    if (patient.merged) return <StatusBadge tone="warn">{t.merged}</StatusBadge>;
+    return patient.inactive ? <StatusBadge tone="warn">{t.inactive}</StatusBadge> : null;
+}
+
 /**
  * The patients to choose from, one radio row each: the patient as every list names them, and their
- * identifier masked behind Reveal, which the console opens and logs.
+ * identifier masked behind Reveal, which the console opens and logs. A merged record is no choice: its
+ * row names the record to use in its place, and offers it.
  */
 export function PatientChoices({
     challenge,
@@ -68,6 +78,8 @@ export function PatientChoices({
             {patients.map((patient, index) => {
                 const id = `${prefix}-${index}`;
                 const shown = words(patient);
+                const into = patient.mergedInto;
+                const instead = into ? words(into) : null;
                 return (
                     <Item
                         key={patient.id}
@@ -77,12 +89,35 @@ export function PatientChoices({
                         className="data-checked:bg-muted"
                     >
                         <ItemMedia>
-                            <RadioGroupItem id={id} value={patient.id} aria-labelledby={`${id}-label`} />
+                            <RadioGroupItem
+                                id={id}
+                                value={patient.id}
+                                disabled={patient.merged}
+                                aria-labelledby={`${id}-label`}
+                            />
                         </ItemMedia>
                         <ItemContent>
                             <label id={`${id}-label`} htmlFor={id} className="cursor-pointer">
                                 <PersonSummary name={shown.name} birthDate={shown.birthDate} sex={shown.sex} />
+                                <RecordState patient={patient} />
                             </label>
+                            {patient.merged ? (
+                                <p className="text-sm text-muted-foreground">
+                                    {instead ? t.mergedInto(instead.name, instead.birthDate) : t.mergedUnseen}
+                                </p>
+                            ) : null}
+                            {into && instead ? (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    className="self-start"
+                                    aria-pressed={into.id === value}
+                                    onClick={() => onChange(into)}
+                                >
+                                    {t.useRecord(instead.name)}
+                                </Button>
+                            ) : null}
                         </ItemContent>
                         {patient.identifier ? (
                             <ItemActions>
