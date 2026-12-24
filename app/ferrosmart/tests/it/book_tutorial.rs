@@ -97,6 +97,10 @@ fn marker(line: &str) -> Option<&str> {
 
 /// What the page holds: its client document, the arguments its assertion
 /// command gives `ferrosmart`, and its marked requests, in order.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 type Page = (Value, Vec<String>, Vec<Step>);
 
 /// Reads the page.
