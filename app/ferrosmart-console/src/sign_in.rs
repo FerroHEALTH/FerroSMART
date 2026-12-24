@@ -34,9 +34,11 @@ pub const SIGNED_OUT: &str = "/signed-out";
 /// Where a request whose session ended lands.
 pub const EXPIRED: &str = "/session-expired";
 
-/// The pages around the sign-in: a stopped sign-in is the Inertia page
-/// `Auth/Stopped` whose props say why and whether to try again, and a console
-/// with no `[oidc]` answers `Auth/NotSetUp`, which names the book's page.
+/// The pages around the sign-in.
+///
+/// A stopped sign-in is the Inertia page `Auth/Stopped` whose props say why and
+/// whether to try again, and a console with no `[oidc]` answers
+/// `Auth/NotSetUp`, which names the book's page.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ConsolePages;
 
