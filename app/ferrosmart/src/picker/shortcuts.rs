@@ -21,7 +21,7 @@ use serde_json::Value;
 use url::Url;
 
 use super::openehr::{self, FoundEhr};
-use super::send::{Person, as_person};
+use super::send::Person;
 use super::{Access, Ask, Found, Listed, PickerError, fhir_request, record};
 use crate::authorize::consent;
 use crate::config::Assigned;

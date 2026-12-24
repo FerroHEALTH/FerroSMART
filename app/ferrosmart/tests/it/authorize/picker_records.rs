@@ -51,10 +51,15 @@ fn records() -> Vec<Value> {
 }
 
 impl wiremock::Respond for Records {
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn respond(&self, request: &wiremock::Request) -> ResponseTemplate {
         let records = records();
+        let is = |record: &Value, id: &str| record.get("id").and_then(Value::as_str) == Some(id);
         if let Some(id) = request.url.path().strip_prefix("/fhir/Patient/") {
-            let read = records.iter().find(|record| record["id"] == id);
+            let read = records.iter().find(|record| is(record, id));
             return read.map_or_else(
                 || ResponseTemplate::new(404),
                 |record| ResponseTemplate::new(200).set_body_json(record),
@@ -69,7 +74,7 @@ impl wiremock::Respond for Records {
             .iter()
             .enumerate()
             .filter(|(at, record)| match &ids {
-                Some(ids) => ids.split(',').any(|id| record["id"] == id),
+                Some(ids) => ids.split(',').any(|id| is(record, id)),
                 None => *at < 4,
             })
             .map(|(_, record)| json!({ "resource": record }))
@@ -126,6 +131,10 @@ async fn found(smart: &Smart, challenge: &str) -> std::collections::BTreeMap<Str
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_search_says_which_records_are_inactive_or_merged_and_into_what() {
     let (smart, _fhir, _, challenge) = picking().await;
     let found = found(&smart, &challenge).await;
