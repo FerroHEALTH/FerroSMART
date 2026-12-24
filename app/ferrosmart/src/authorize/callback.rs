@@ -190,8 +190,13 @@ pub(super) async fn complete(
         }
         return deny_unsigned(state, pending, short).await;
     }
+    // NOTE: docs/architecture.md §13.6 item 5, a role counts from the providers it names alone.
+    let Some(table) = state.settings().provider_roles.get(&upstream.name) else {
+        return Fault::Server.into_response();
+    };
     let signed_in = SignedIn {
         upstream,
+        table,
         wallet: provider.wallet(),
         identity,
         auth_time,
@@ -229,6 +234,8 @@ fn short_of(
 struct SignedIn<'a> {
     /// The provider's settings.
     upstream: &'a crate::upstream::Upstream,
+    /// The roles that count from the provider.
+    table: &'a RoleTable,
     /// The provider as an EUDI Wallet verifier, when it is one.
     wallet: Option<&'a crate::upstream::wallet::WalletLogin>,
     /// What the provider's login states.
@@ -375,16 +382,13 @@ async fn proceed(
 ) -> Response {
     let SignedIn {
         upstream,
+        table,
         identity,
         auth_time,
         acr,
         ..
     } = *signed_in;
     let held = ferrohealth_smart::roles::from_claims(&identity.claims, &upstream.role_claims);
-    // NOTE: docs/architecture.md §13.6 item 5, a role counts from the providers it names alone.
-    let Some(table) = state.settings().provider_roles.get(&upstream.name) else {
-        return Fault::Server.into_response();
-    };
     let subject = crate::upstream::pairwise(&identity.issuer, &identity.subject);
     let fhir_user = match fhir_user_of(state, pending, signed_in, &subject, from).await {
         Ok(fhir_user) => fhir_user,
