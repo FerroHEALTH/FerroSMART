@@ -81,7 +81,8 @@ RFC 7591 §3.2.2 error `invalid_redirect_uri` or `invalid_client_metadata`:
 - a `private_key_jwt` client registers exactly one of `jwks_uri` and
   `jwks`, and every key in the set carries `kty` and `kid` and the bare
   public members (`n` and `e`, `crv`, `x` and `y`, or for an ML-DSA `AKP`
-  key `alg` and `pub`), and no private part;
+  key `alg` and `pub`), each of the length its key type sets, and no
+  private part;
 - a `client_secret_basic` or `client_secret_post` client registers no JWK
   Set and never `client_credentials`, which SMART keeps for asymmetric
   clients;

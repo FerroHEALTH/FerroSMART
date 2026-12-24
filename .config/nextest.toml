@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: BUSL-1.1
+# The nextest configuration (https://nexte.st/docs/configuration/). A run goes
+# past a failed test, so it names every failure at once. A test that runs past
+# its slow-timeout period is reported as slow, and one that runs past
+# terminate-after periods is killed and fails by name, so a hang never holds a
+# runner (https://nexte.st/docs/features/slow-tests/). No specification governs
+# the limits: our own design.
+
+[profile.default]
+fail-fast = false
+slow-timeout = { period = "30s", terminate-after = 4 }

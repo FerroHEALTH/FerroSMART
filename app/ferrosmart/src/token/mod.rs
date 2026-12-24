@@ -189,7 +189,15 @@ pub async fn token(
     };
     let mut response = match answer {
         Ok(issued) => no_store(Json(issued.response).into_response()),
-        Err(refusal) => refusal.answer(&headers),
+        Err(refusal) => {
+            // NOTE: both are fixed texts of FerroSMART, so no value of the request is logged.
+            tracing::warn!(
+                error = refusal.error,
+                reason = refusal.description,
+                "a token request was refused"
+            );
+            refusal.answer(&headers)
+        }
     };
     if let Some(client_id) = client_id {
         allow_registered_origin(&state, &headers, &client_id, &mut response).await;
