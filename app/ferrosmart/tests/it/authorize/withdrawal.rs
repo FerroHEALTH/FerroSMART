@@ -76,10 +76,6 @@ async fn grants(smart: &Smart) -> i64 {
 }
 
 #[tokio::test]
-#[expect(
-    clippy::disallowed_types,
-    reason = "the test's fixtures and wire assertions are JSON"
-)]
 async fn an_app_disconnected_before_it_redeems_its_code_gets_no_grant() {
     let (smart, back) = launched().await;
     let subject: String = sqlx::query_scalar("SELECT subject FROM authorization_code")
@@ -98,10 +94,6 @@ async fn an_app_disconnected_before_it_redeems_its_code_gets_no_grant() {
 }
 
 #[tokio::test]
-#[expect(
-    clippy::disallowed_types,
-    reason = "the test's fixtures and wire assertions are JSON"
-)]
 async fn a_disconnect_leaves_another_app_s_code_alone() {
     let (smart, back) = launched().await;
     let subject: String = sqlx::query_scalar("SELECT subject FROM authorization_code")
@@ -121,10 +113,6 @@ async fn a_disconnect_leaves_another_app_s_code_alone() {
 }
 
 #[tokio::test]
-#[expect(
-    clippy::disallowed_types,
-    reason = "the test's fixtures and wire assertions are JSON"
-)]
 async fn a_code_on_a_remembered_consent_needs_that_consent_when_it_is_redeemed() {
     let (smart, back) = launched().await;
     let (subject, audience): (String, String) = sqlx::query_as(
