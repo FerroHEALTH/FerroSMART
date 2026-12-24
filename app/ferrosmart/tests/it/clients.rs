@@ -3,10 +3,17 @@
 
 //! What the client registry admits and refuses, each rule its own case.
 
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use ferrosmart::clients::{
     AuthMethod, Client, ClientError, ClientKeys, ClientMetadata, GrantType, Material, resolve,
 };
 use serde_json::{Value, json};
+
+/// Returns `count` invented octets as a JWK member writes them.
+fn octets(count: usize) -> String {
+    URL_SAFE_NO_PAD.encode(vec![1_u8; count])
+}
 
 /// Returns the client `section` registers.
 fn admit(section: &ClientMetadata) -> Result<Client, ClientError> {
@@ -66,9 +73,9 @@ fn a_backend_services_client_registers_its_jwk_set_by_url() {
 fn a_jwk_set_by_value_holds_bare_public_keys_with_kty_and_kid() {
     let set = json!({"keys": [
         {"kty": "RSA", "kid": "r1", "n": "AQAB", "e": "AQAB", "alg": "RS384"},
-        {"kty": "EC", "kid": "e1", "crv": "P-384", "x": "AA", "y": "AA"},
-        {"kty": "AKP", "kid": "m1", "alg": "ML-DSA-65", "pub": "AA"},
-        {"kty": "OKP", "kid": "o1", "crv": "Ed25519", "x": "AA"}
+        {"kty": "EC", "kid": "e1", "crv": "P-384", "x": octets(48), "y": octets(48)},
+        {"kty": "AKP", "kid": "m1", "alg": "ML-DSA-65", "pub": octets(1952)},
+        {"kty": "OKP", "kid": "o1", "crv": "Ed25519", "x": octets(32)}
     ]});
     let client = admit_with(&by_value(), &set).expect("admitted");
     assert!(matches!(&client.keys, Some(ClientKeys::Set(kept)) if *kept == set));
@@ -165,6 +172,52 @@ fn a_jwk_set_holding_a_private_member_is_refused_naming_the_member_never_its_val
         .err()
         .map_or_default(|error| format!("{error} {error:?}"));
     assert!(!shown.contains(secret), "no key value is shown: {shown}");
+}
+
+// NOTE: RFC 7518 §6.2.1.2, RFC 8037 §2 and RFC 9964 §3: a public key has the length its
+// curve or its parameter set fixes, and RFC 7515 §2 writes it base64url without padding.
+#[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+fn a_key_that_cannot_be_read_is_refused_by_its_place_and_never_by_its_value() {
+    let whole = octets(32);
+    let short = octets(31);
+    let padded = format!("{whole}=");
+    let ec = |x: &str, y: &str| json!({"kty": "EC", "kid": "e", "crv": "P-256", "x": x, "y": y});
+    for key in [
+        ec(&short, &whole),
+        ec(&whole, &short),
+        ec(&padded, &whole),
+        json!({"kty": "OKP", "kid": "o", "crv": "Ed25519", "x": short}),
+        json!({"kty": "AKP", "kid": "m", "alg": "ML-DSA-65", "pub": short}),
+    ] {
+        let refused = admit_with(&by_value(), &json!({"keys": [ec(&whole, &whole), key]}));
+        assert!(
+            matches!(&refused, Err(ClientError::Jwk { index: 1, rule, .. })
+                if *rule == "has a member of another form or length than its key type sets"),
+            "{key}: {refused:?}"
+        );
+        let shown = refused
+            .err()
+            .map_or_default(|error| format!("{error} {error:?}"));
+        assert!(!shown.contains(&short), "no key value is shown: {shown}");
+    }
+}
+
+// NOTE: RFC 7517 §5, a set may hold keys its reader does not support.
+#[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+fn a_key_of_a_curve_that_verifies_nothing_here_stays_in_the_set() {
+    let coordinate = octets(66);
+    let set = json!({"keys": [
+        {"kty": "EC", "kid": "other", "crv": "P-521", "x": coordinate, "y": coordinate}
+    ]});
+    assert!(admit_with(&by_value(), &set).is_ok());
 }
 
 #[test]
