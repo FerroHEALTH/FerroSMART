@@ -85,6 +85,12 @@ link reads the next page with the same parameters (FHIR R4 Bundle.link). Regulat
 2025/327 Art 9 gives a person access to who accessed their data; the
 endpoint lets an operator answer that without a database client.
 
+## Writing the records to a file
+
+`ferrosmart audit export --out <file>` writes every record to a new file, one
+`AuditEvent` a line, with no server running. Use it before an upgrade that
+starts on a new database ([keep the access log](upgrades.md#keep-the-access-log)).
+
 ## Forwarding to an Audit Record Repository
 
 With `[ferrosmart.audit.feed]`, the store is also an outbox: the
