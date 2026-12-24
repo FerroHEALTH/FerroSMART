@@ -32,7 +32,7 @@ use super::{Access, Ask, entries, fhir_request, is_fhir_id};
 use crate::config::{FhirUserLookupSection, LookupType};
 use crate::server::AppState;
 use crate::store::Pending;
-use crate::upstream::wallet::WalletUpstream;
+use crate::upstream::{Protocol, Upstream};
 use crate::wallet::pid::search_token;
 
 /// What the lookups found of the person.
@@ -67,16 +67,15 @@ impl Resolved {
 }
 
 /// Looks the person of `pending` up at the FHIR server the request to
-/// `audience` reads, by the lookups configured there and the upstream ID
-/// Token's `claims` or the PID's from `wallet`; `None` when no lookup is
-/// configured there.
+/// `audience` reads, by the lookups configured there for `upstream` and the
+/// `claims` of the login at it; `None` when no lookup is configured there.
 pub(crate) async fn resolve(
     state: &AppState,
     pending: &Pending,
     from: IpAddr,
     audience: &str,
     claims: &Map<String, Value>,
-    wallet: Option<&WalletUpstream>,
+    upstream: &Upstream,
 ) -> Option<Resolved> {
     let settings = state.settings();
     let base = match settings.pairings.get(audience) {
@@ -84,7 +83,7 @@ pub(crate) async fn resolve(
         None => audience,
     };
     let lookups = settings.fhir_user_lookups.get(base)?;
-    let Some(searches) = searches(lookups, claims, wallet) else {
+    let Some(searches) = searches(lookups, claims, upstream) else {
         return Some(Resolved::UnnamedCountry);
     };
     let mut found: Vec<String> = Vec::new();
@@ -131,28 +130,29 @@ pub(crate) async fn resolve(
     })
 }
 
-/// Returns the searches `lookups` make for the person of `claims`: the type
-/// and the `identifier` token of each. A PID from `wallet` is searched by
-/// its number alone, in its issuing country's system; `None` when lookups
-/// take the number and none searches that system.
+/// Returns the searches the lookups of `upstream` among `lookups` make for
+/// the person of `claims`: the type and the `identifier` token of each. A
+/// wallet's PID is searched by its number alone, in its issuing country's
+/// system; `None` when lookups take the number and none searches that system.
 fn searches(
     lookups: &[FhirUserLookupSection],
     claims: &Map<String, Value>,
-    wallet: Option<&WalletUpstream>,
+    upstream: &Upstream,
 ) -> Option<Vec<(LookupType, String)>> {
-    let Some(wallet) = wallet else {
+    let own = lookups.iter().filter(|lookup| {
+        let named = lookup.upstream.as_ref();
+        named.is_none_or(|name| name == &upstream.name)
+    });
+    let Protocol::Wallet(wallet) = &upstream.protocol else {
         return Some(
-            lookups
-                .iter()
-                .filter_map(|lookup| {
-                    let value = ferrohealth_smart::roles::claim_text(claims, &lookup.claim)?;
-                    Some((lookup.resource_type, search_token(&lookup.system, value)))
-                })
-                .collect(),
+            own.filter_map(|lookup| {
+                let value = ferrohealth_smart::roles::claim_text(claims, &lookup.claim)?;
+                Some((lookup.resource_type, search_token(&lookup.system, value)))
+            })
+            .collect(),
         );
     };
-    let mut by_number = lookups
-        .iter()
+    let mut by_number = own
         .filter(|lookup| lookup.claim == wallet.identifier_claim())
         .peekable();
     if by_number.peek().is_none() {

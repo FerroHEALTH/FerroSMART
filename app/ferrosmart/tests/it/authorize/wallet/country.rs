@@ -116,7 +116,7 @@ async fn one_number_of_two_countries_is_searched_in_the_issuing_country_s_system
 }
 
 #[test]
-fn a_lookup_by_the_wallet_s_number_names_a_system_the_wallet_names() {
+fn a_lookup_of_a_wallet_names_a_system_the_wallet_names() {
     let keys = Keys::new();
     let resolved = |systems: &str| {
         config(

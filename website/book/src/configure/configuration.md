@@ -142,13 +142,17 @@ When the identity provider sends no `fhirUser` claim, FerroSMART can find
 the person at a FHIR server by an identifier. Each
 `[[ferrosmart.resource.fhir_user_lookup]]` names a `resource_type`
 (`Practitioner`, `PractitionerRole`, `Patient`, `RelatedPerson` or
-`Person`), the upstream ID Token `claim` whose text is the identifier's
+`Person`), the `upstream` whose logins it is for, the upstream ID Token `claim` whose text is the identifier's
 value, and the identifier's `system`. FerroSMART searches
 `[base]/[resource_type]?identifier=[system]|[value]` as the person. One
 match across the tables is the person's `fhirUser`; none, several or a
 refused search leave it out, and the consent page tells the person their
 account is linked to no single record. A lookup on the FHIR base paired
-with an openEHR base also serves requests to that openEHR base. A login
+with an openEHR base also serves requests to that openEHR base. `upstream` is
+the `name` of a `[[ferrosmart.upstream]]`. Two providers may give two people
+the same number, so with more than one provider FerroSMART does not start
+until every lookup names its own, and a login is looked up by the lookups of
+its provider alone. A login
 with the EUDI Wallet is looked up by the PID's number alone, in the system
 its issuing country has in `identifier_systems`
 ([log in with the EUDI Wallet](../install/wallet.md)).
@@ -158,6 +162,7 @@ its issuing country has in `identifier_systems`
 base = "https://ehr.example.org/fhir"
 
 [[ferrosmart.resource.fhir_user_lookup]]
+upstream = "idp"
 resource_type = "Practitioner"
 claim = "staff_id"
 system = "urn:example:staff"

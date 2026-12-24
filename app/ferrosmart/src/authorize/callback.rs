@@ -512,9 +512,9 @@ async fn looked_up(
         ..pending.clone()
     };
     let claims = &signed_in.identity.claims;
-    let wallet = signed_in.wallet.map(WalletLogin::upstream);
+    let upstream = signed_in.upstream;
     let audience = &pending.audience;
-    let Some(resolved) = fhir_user::resolve(state, &asking, from, audience, claims, wallet).await
+    let Some(resolved) = fhir_user::resolve(state, &asking, from, audience, claims, upstream).await
     else {
         return Ok(None);
     };

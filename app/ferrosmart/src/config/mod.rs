@@ -347,6 +347,11 @@ pub struct PurposeSection {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct FhirUserLookupSection {
+    /// The name of the `[[ferrosmart.upstream]]` whose logins it looks up:
+    /// one identifier at two providers is two people. Required with more than
+    /// one provider; unset, the one there is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub upstream: Option<String>,
     /// The resource type searched.
     pub resource_type: LookupType,
     /// The upstream ID Token claim whose text is the identifier's value. A

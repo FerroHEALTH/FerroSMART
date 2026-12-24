@@ -3318,8 +3318,11 @@ specification governs.
    configured claim of the upstream ID token first; without it, from the
    `[[ferrosmart.resource.fhir_user_lookup]]` tables of the FHIR base the
    request reads (the request's own, or the one paired with its openEHR
-   base): each names a resource type, the upstream claim whose text is an
-   identifier's value and the identifier's system, and FerroSMART searches
+   base): each names the provider whose logins it is for, which may be left
+   out with one provider and is refused at load without with more, since two
+   providers may give two people one identifier, a resource type, the
+   upstream claim whose text is an identifier's value and the identifier's
+   system, and FerroSMART searches
    `[base]/[type]?identifier=[system]|[value]` (FHIR R4 search, token
    parameters) as the person, with the one scope of that type. Exactly one
    match across the tables is the `fhirUser`, relative to the request's
@@ -3611,6 +3614,7 @@ kind = "fhir"                                 # or "openehr"
 # system = "http://terminology.hl7.org/CodeSystem/v3-ActReason"
 # display = "Treatment"                       # the words the picker page shows
 # [[ferrosmart.resource.fhir_user_lookup]]    # FHIR only: find fhirUser when the provider sends none (13.6 item 9)
+# upstream = "idp"                             # the provider whose logins it is for; required with more than one
 # resource_type = "Practitioner"              # or PractitionerRole, Patient, RelatedPerson, Person
 # claim = "staff_id"                          # the upstream ID Token claim holding the identifier's value
 # system = "urn:example:staff"                # the identifier's system
@@ -5740,9 +5744,8 @@ lookup in the system of the PID's issuing country searches. A country with
 no system, or whose system no such lookup has, refuses the launch with
 `access_denied` and no search: the number names a person only together with
 the country (Implementing Regulation (EU) 2024/2977 Annex, as amended by
-2026/1731, §4.2 Table 8). A lookup by the identifier claim in a system the
-entry names for no country is refused at load, and a lookup by another
-claim is not made for a wallet login. The refusals are our own design.
+2026/1731, §4.2 Table 8). A lookup of a wallet by another claim, or in a
+system the entry names for no country, is refused at load. The refusals are our own design.
 
 **The configuration.** `access_certificate_file` (the access certificate
 and its path), `access_key_file` (its PKCS#8 P-256 key), and

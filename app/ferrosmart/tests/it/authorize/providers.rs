@@ -18,12 +18,18 @@ struct Two {
 impl Two {
     /// Starts the two providers and the server, with the UI.
     async fn start() -> Self {
+        Self::over("").await
+    }
+
+    /// Starts the server of [`Two::start`] over the `[[ferrosmart.resource]]`
+    /// tables `resource`.
+    async fn over(resource: &str) -> Self {
         let staff = Provider::start().await;
         let patients = Provider::start().await;
         let keys = Keys::new();
         let ui = interface(&keys, SCOPE, RESOURCE);
         let interaction = crate::interface::INTERACTION;
-        let interface = ui.ui.clients("");
+        let interface = ui.ui.clients(resource);
         let database = Database::create().await;
         let assertion = crate::support::upstream_assertion(keys.dir.path());
         let text = format!(
@@ -33,7 +39,7 @@ impl Two {
              fhir_user_claim = \"fhir_user\"\n{assertion}{ASSURANCE}\
              [[ferrosmart.upstream]]\nname = \"patients\"\nlabel = \"Patients\"\n\
              [ferrosmart.upstream.oidc]\nissuer = {:?}\nclient_id = {UPSTREAM_CLIENT:?}\n\
-             fhir_user_claim = \"fhir_user\"\n{assertion}{ASSURANCE}\
+             fhir_user_claim = \"fhir_user\"\n{assertion}{ASSURANCE}{resource}\
              [[ferrosmart.role]]\nname = \"clinician\"\nscopes = [\"user/Observation.rs\"]\n\
              [[client]]\nclient_id = \"app\"\nclient_name = \"Synthetic App\"\ntoken_endpoint_auth_method = \"none\"\n\
              redirect_uris = [{REDIRECT:?}]\ngrant_types = [\"authorization_code\", \"refresh_token\"]\n\
@@ -391,4 +397,124 @@ async fn a_back_channel_logout_ends_only_the_sessions_of_its_own_provider() {
     let (status, refused) = refresh(smart, next).await;
     assert_eq!(StatusCode::BAD_REQUEST, status, "{refused}");
     two.stop().await;
+}
+
+/// The system of the staff numbers of the provider `staff`.
+const STAFF_NUMBERS: &str = "urn:example:staff-numbers";
+
+/// The system of the numbers of the provider `patients`.
+const PATIENT_NUMBERS: &str = "urn:example:patient-numbers";
+
+/// Returns the lookup of `resource_type` by the claim `number` in `system`,
+/// for the logins at `upstream`.
+fn lookup(upstream: &str, resource_type: &str, system: &str) -> String {
+    format!(
+        "[[ferrosmart.resource.fhir_user_lookup]]\nupstream = {upstream:?}\n\
+         resource_type = {resource_type:?}\nclaim = \"number\"\nsystem = {system:?}\n"
+    )
+}
+
+/// Mounts the one `kind` resource `id` whose identifier is `number` in
+/// `system` at `fhir`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn holds(fhir: &MockServer, kind: &str, id: &str, (system, number): (&str, &str)) {
+    Mock::given(matchers::method("GET"))
+        .and(matchers::path(format!("/fhir/{kind}")))
+        .and(matchers::query_param(
+            "identifier",
+            format!("{system}|{number}"),
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "resourceType": "Bundle", "type": "searchset",
+            "entry": [{"resource": {"resourceType": kind, "id": id}}]
+        })))
+        .mount(fhir)
+        .await;
+}
+
+// NOTE: OpenID Connect Core 1.0 §5.7, a claim other than `sub` with `iss` identifies
+// nobody by itself, so one number at two providers is two people.
+#[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn one_number_at_two_providers_is_looked_up_as_two_people() {
+    let fhir = MockServer::start().await;
+    holds(&fhir, "Practitioner", "d-1", (STAFF_NUMBERS, "42")).await;
+    holds(&fhir, "Patient", "p-1", (PATIENT_NUMBERS, "42")).await;
+    let base = format!("{}/fhir", fhir.uri());
+    let resource = format!(
+        "[[ferrosmart.resource]]\nbase = {base:?}\n{}{}",
+        lookup("staff", "Practitioner", STAFF_NUMBERS),
+        lookup("patients", "Patient", PATIENT_NUMBERS)
+    );
+    let two = Two::over(&resource).await;
+    let smart = &two.smart;
+    let providers = [
+        ("staff", &smart.provider, "Practitioner/d-1"),
+        ("patients", &two.patients, "Patient/p-1"),
+    ];
+    for (name, provider, person) in providers {
+        let (_, headers, _) = smart.get(&authorize_path(&[("aud", &base)]), None).await;
+        let cookie = set_cookie(&headers);
+        let upstream = choose(smart, &cookie, name).await;
+        let nonce = param(&upstream, "nonce").expect("a nonce");
+        let claims = json!({
+            "sub": "synthetic-person", "nonce": nonce, "roles": ["clinician"], "number": "42"
+        });
+        provider.answer_claims(&claims).await;
+        let callback = format!(
+            "/callback?code=synthetic-upstream-code&state={}",
+            param(&upstream, "state").expect("a state")
+        );
+        let (status, _, page) = smart.get(&callback, Some(&cookie)).await;
+        assert_eq!(StatusCode::SEE_OTHER, status, "{name}: {page}");
+        let pending = smart.store.pending(&cookie).await.expect("reads");
+        assert_eq!(
+            Some(person),
+            pending.expect("the request").fhir_user.as_deref(),
+            "{name}"
+        );
+    }
+    let asked = fhir.received_requests().await.expect("recorded");
+    assert_eq!(2, asked.len(), "one search a login, never the other's");
+    two.stop().await;
+}
+
+#[test]
+fn a_lookup_names_its_provider_when_there_are_two() {
+    let keys = Keys::new();
+    let refused = |upstream: &str| {
+        let provider = |name: &str| {
+            format!(
+                "[[ferrosmart.upstream]]\nname = {name:?}\n[ferrosmart.upstream.oidc]\n\
+                 issuer = \"https://{name}.example.org\"\nclient_id = \"ferrosmart\"\n"
+            )
+        };
+        let text = format!(
+            "[ferrosmart]\nissuer = {ISSUER:?}\n[ferrosmart.database]\nurl = {:?}\n\
+             [[ferrosmart.resource]]\nbase = \"https://fhir.example.org\"\n\
+             [[ferrosmart.resource.fhir_user_lookup]]\n{upstream}claim = \"number\"\n\
+             system = {STAFF_NUMBERS:?}\n{}{}",
+            crate::support::UNREACHED_DATABASE,
+            provider("staff"),
+            provider("patients")
+        );
+        let refused = config(&text, &keys).resolve().expect_err("refused");
+        refused.to_string()
+    };
+    for upstream in ["", "upstream = \"another\"\n"] {
+        let said = refused(upstream);
+        assert!(said.contains("`fhir_user_lookup`"), "{said}");
+        assert!(said.contains("`upstream`"), "{said}");
+    }
+    let named = refused("upstream = \"staff\"\n");
+    assert!(
+        !named.contains("fhir_user_lookup"),
+        "refused for its missing keys alone: {named}"
+    );
 }

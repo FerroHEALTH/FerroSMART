@@ -56,6 +56,7 @@ identifier_systems = { XX = "https://id.example.org/national-number" }
 base = "https://ehr.example.org/fhir"
 
 [[ferrosmart.resource.fhir_user_lookup]]
+upstream = "wallet"
 resource_type = "Patient"
 claim = "personal_administrative_number"
 system = "https://id.example.org/national-number"
