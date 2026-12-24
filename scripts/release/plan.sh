@@ -32,6 +32,11 @@
 #       Prints the release tag of the same crate before <tag> by version
 #       order, read from `git ls-remote` of origin: a pushed tag counts
 #       whether or not its release published, and ancestry plays no part.
+#   plan.sh latest <tag>
+#       Prints `true` when the release of <tag> becomes the repository's
+#       latest: FerroSMART's, no pre-release, and no higher FerroSMART version
+#       among the tags of origin. Prints `false` for any other, so a crate
+#       never takes the place of the product.
 #   plan.sh crate <tag>
 #       Prints the crate or the server <tag> releases.
 #   plan.sh changelog <tag>
@@ -42,7 +47,7 @@
 #   plan.sh support-end <YYYY-MM-DD>
 #       Prints the month the support period of a release of that date ends.
 #   plan.sh --self-test
-#       Proves prev-tag's ordering, support-end's arithmetic and the reading
+#       Proves prev-tag's ordering, latest's choice, support-end's arithmetic and the reading
 #       of a README install line offline.
 #
 # The milestone check reads the tracker through gh (GH_TOKEN in CI, the
@@ -56,7 +61,7 @@ readonly SUPPORT_YEARS=5
 readonly SECURITY_URL='https://github.com/FerroHEALTH/FerroSMART/blob/main/SECURITY.md#supported-versions'
 
 usage() {
-  echo "usage: plan.sh checks <tag> [--notes <file>] | prev-tag <tag> | crate <tag> | changelog <tag> | notes <tag> <file> | support-end <YYYY-MM-DD> | --self-test" >&2
+  echo "usage: plan.sh checks <tag> [--notes <file>] | prev-tag <tag> | latest <tag> | crate <tag> | changelog <tag> | notes <tag> <file> | support-end <YYYY-MM-DD> | --self-test" >&2
   exit 2
 }
 
@@ -135,6 +140,33 @@ prev_tag() {
     return 1
   }
   printf '%s\n' "$prev"
+}
+
+# The repository's latest release.
+
+# is_latest TAG: reads tag names on stdin and prints whether TAG's release is
+# the repository's latest.
+is_latest() {
+  local tag="$1" version top
+  version="$(version_of "$tag")"
+  if [[ "$tag" != ferrosmart-v* || "$version" == *-* ]]; then
+    echo false
+    return
+  fi
+  top="$({
+    sed -nE 's/^ferrosmart-v([0-9]+\.[0-9]+\.[0-9]+)$/\1/p'
+    printf '%s\n' "$version"
+  } | sort -V | tail -n1)"
+  if [[ "$top" == "$version" ]]; then echo true; else echo false; fi
+}
+
+latest() {
+  local tag="$1" tags
+  tags="$(git ls-remote --tags --refs origin | sed 's#.*refs/tags/##')" || {
+    echo "::error::plan: the tags of origin cannot be read, so whether $tag is the latest release is unknown" >&2
+    return 1
+  }
+  is_latest "$tag" <<< "$tags"
 }
 
 # The support period.
@@ -516,6 +548,14 @@ self_test() {
   expect "the server's tags order apart from the crates'" "$got" "ferrosmart-v0.1.9"
   got="$(printf '%s\n' v0.6.0 ferrohealth-smart-v0.9.0 | order_prev ferrosmart-v0.1.0)"
   expect "the legacy v tags are not the server's" "$got" ""
+  local server=ferrosmart-v tags
+  tags="$(printf '%s\n' ${server}0.9.0 ${server}0.10.0 ${server}0.11.0-rc.1 ferrohealth-smart-v0.45.0 v0.6.0)"
+  expect "the server's highest version is the latest" "$(is_latest ${server}0.10.0 <<< "$tags")" "true"
+  expect "a server version above every tag" "$(is_latest ${server}0.10.1 <<< "$tags")" "true"
+  expect "an older server version, published again" "$(is_latest ${server}0.9.0 <<< "$tags")" "false"
+  expect "a pre-release of the server" "$(is_latest ${server}0.11.0-rc.1 <<< "$tags")" "false"
+  expect "a crate, however high" "$(is_latest ferrohealth-smart-v0.45.0 <<< "$tags")" "false"
+  expect "another crate" "$(is_latest ferrohealth-session-v0.46.0 <<< "$tags")" "false"
   expect "the crate of a server tag" "$(crate_of ferrosmart-v0.1.0)" "ferrosmart"
   expect "the version of a server tag" "$(version_of ferrosmart-v0.1.0-rc.1)" "0.1.0-rc.1"
   expect "the changelog of a server tag" "$(changelog_of ferrosmart-v0.1.0)" "app/ferrosmart/CHANGELOG.md"
@@ -582,6 +622,12 @@ main() {
     [[ "$#" -eq 2 ]] || usage
     valid_tag "$tag"
     prev_tag "$tag"
+    ;;
+  latest)
+    local tag="${2:-}"
+    [[ "$#" -eq 2 ]] || usage
+    valid_tag "$tag"
+    latest "$tag"
     ;;
   crate)
     local tag="${2:-}"

@@ -266,7 +266,10 @@ differences:
      pre-release, `<major>.<minor>` and `latest`, applied to the scanned
      digest.
   7. `finalize-release`: every promised asset is on the draft, then it is
-     published. The repository's latest release stays `ferrohealth-smart`'s.
+     published. It becomes the repository's latest release when it is no
+     pre-release and no higher FerroSMART version is tagged
+     (`scripts/release/plan.sh latest`), so `releases/latest/download/` serves
+     the newest `compose.yaml`. A crate's release never becomes the latest.
   8. `milestone`: the milestone titled as the tag closes once every leg
      succeeded.
 
