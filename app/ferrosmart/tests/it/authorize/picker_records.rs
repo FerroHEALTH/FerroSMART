@@ -131,10 +131,6 @@ async fn found(smart: &Smart, challenge: &str) -> std::collections::BTreeMap<Str
 }
 
 #[tokio::test]
-#[expect(
-    clippy::disallowed_types,
-    reason = "the test's fixtures and wire assertions are JSON"
-)]
 async fn a_search_says_which_records_are_inactive_or_merged_and_into_what() {
     let (smart, _fhir, _, challenge) = picking().await;
     let found = found(&smart, &challenge).await;
@@ -155,6 +151,10 @@ async fn a_search_says_which_records_are_inactive_or_merged_and_into_what() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_merged_record_is_no_choice_and_the_one_in_use_is() {
     let (smart, _fhir, cookie, challenge) = picking().await;
     let ui = smart.token("ui", "system/interaction").await;
@@ -177,6 +177,10 @@ async fn a_merged_record_is_no_choice_and_the_one_in_use_is() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn an_inactive_record_is_named_so_and_may_be_chosen() {
     let (smart, _fhir, cookie, challenge) = picking().await;
     let accepted = json!({ "patient": "inactive", "scope": "patient/Observation.rs" });
