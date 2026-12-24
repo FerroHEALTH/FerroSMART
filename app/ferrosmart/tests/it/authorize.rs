@@ -2742,6 +2742,7 @@ mod self_registered;
 mod token_exchange;
 mod userinfo;
 pub(crate) mod wallet;
+mod withdrawal;
 
 /// The capabilities FerroSMART supports with a FHIR resource server and a
 /// SMART style document configured, each with the case that exercises it

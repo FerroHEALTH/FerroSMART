@@ -3253,9 +3253,12 @@ specification governs.
    request that asks for more, or for another resource server, shows the
    page again (our own design). The management page (`management_endpoint`,
    `smart conformance`, Metadata) lists every app holding live access with
-   a Disconnect form: it forgets the remembered consent and revokes every
-   grant and token of the app about the person, with a `consent-withdrawn`
-   record, and leaves the registration standing; `offline_access` lasts "as
+   a Disconnect form: it ends every code the app has not redeemed, forgets the
+   remembered consent and revokes every grant and token of the app about the
+   person, with a `consent-withdrawn` record, and leaves the registration
+   standing. A code is redeemed and its grant recorded in one transaction, so
+   a Disconnect ends the code or the grant it opened, and a code on a
+   remembered consent is redeemed only while that consent stands; `offline_access` lasts "as
    long as the authorization server and end-user will allow" (`smart
    scopes`), so no app holds lasting access the person cannot end. Neither
    the registration nor a remembered consent answers for a public client

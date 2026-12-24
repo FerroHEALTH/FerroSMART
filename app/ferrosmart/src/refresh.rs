@@ -36,6 +36,7 @@ use crate::form::Params;
 use crate::server::AppState;
 use crate::store::Code;
 use crate::store::Transaction;
+use crate::store::authorization::Redemption;
 use crate::store::grant::{Access, GrantRecord, IdleUntil, NewGrant, Rotation, Successor};
 use crate::token::grants::admitted;
 use crate::token::mint::{Authentication, Grant, mint};
@@ -285,9 +286,13 @@ pub(crate) struct Opened {
     pub(crate) refresh_token: Option<String>,
 }
 
-/// Records the grant the code `code` opens for `client`, with its first
-/// refresh token when the person granted `offline_access` or
-/// `online_access` and the client registered the `refresh_token` grant.
+/// Redeems the code `code`, whose SHA-256 is `hash`, for `client`, and
+/// records the grant it opens, with its first refresh token when the person
+/// granted `offline_access` or `online_access` and the client registered the
+/// `refresh_token` grant.
+///
+/// Returns none when another request redeemed the code before, and refuses a
+/// code whose access was withdrawn as one that is unknown.
 ///
 /// `offline_access` wins over `online_access` when both are granted; an
 /// `online_access` grant needs the upstream session the person logged in
@@ -296,15 +301,102 @@ pub(crate) struct Opened {
 pub(crate) async fn open(
     state: &AppState,
     client: &Client,
-    code: &Code,
+    (hash, code): (&str, &Code),
     presented: &Presented,
-) -> Result<Opened, Refusal> {
+) -> Result<Option<Opened>, Refusal> {
     let settings = state.settings();
+    let context = launch_parameters(state, code)?;
+    let refreshes = client.grant_types.contains(&GrantType::RefreshToken);
+    let access = if !refreshes {
+        None
+    } else if holds(&code.scope, "offline_access") {
+        Some(Access::Offline)
+    } else if holds(&code.scope, "online_access") && code.upstream_session.is_some() {
+        Some(Access::Online)
+    } else {
+        None
+    };
+    let grant_id = random().map_err(|error| server_error("no grant id could be drawn", &error))?;
+    let context_value = Value::Object(context.clone());
+    let refresh = match access {
+        Some(access) => {
+            let value = random()
+                .map_err(|error| server_error("no refresh token could be drawn", &error))?;
+            let idle = match access {
+                Access::Offline => settings.refresh_idle,
+                Access::Online => settings.online_idle,
+            };
+            let expires = jiff::Timestamp::now()
+                .as_second()
+                .saturating_add_unsigned(idle.as_secs());
+            Some((sha256(&value), expires, value))
+        }
+        None => None,
+    };
+    let refresh_key = presented.refresh_key(client);
+    let opening = NewGrant {
+        id: &grant_id,
+        client_id: &client.client_id,
+        subject: &code.subject,
+        fhir_user: code
+            .fhir_user
+            .as_deref()
+            .filter(|_| holds(&code.scope, "fhirUser")),
+        audience: &code.audience,
+        scope: &code.scope,
+        context: &context_value,
+        auth_time: Some(code.auth_time),
+        access,
+        upstream_session: code
+            .upstream_session
+            .as_deref()
+            .filter(|_| access == Some(Access::Online)),
+        basis: code.basis.as_deref(),
+        roles: &code.roles,
+        acr: code.acr,
+        dpop_jkt: refresh_key.as_deref(),
+        person_claims: holds(&code.scope, "openid").then_some(&code.person_claims),
+    };
+    let redemption = state
+        .store()
+        .redeem(
+            hash,
+            &opening,
+            refresh
+                .as_ref()
+                .map(|(token, expires, _)| (token.as_str(), *expires)),
+        )
+        .await
+        .map_err(|error| server_error("the code could not be redeemed", &error))?;
+    match redemption {
+        Redemption::Opened => {}
+        Redemption::Used => return Ok(None),
+        Redemption::Withdrawn => return Err(invalid("the code is unknown or expired")),
+    }
+    tracing::info!(
+        target: "ferrosmart::audit",
+        event = "grant.opened",
+        client_id = %client.client_id,
+        grant = %grant_id,
+        access = access.map_or("none", Access::as_str),
+        "a grant was opened"
+    );
+    Ok(Some(Opened {
+        grant_id,
+        context,
+        refresh_token: refresh.map(|(_, _, value)| value),
+    }))
+}
+
+/// Returns the parameters the token responses of the code `code` carry: the
+/// deployment's style and the launch context.
+fn launch_parameters(state: &AppState, code: &Code) -> Result<Map<String, Value>, Refusal> {
+    let branding = &state.settings().branding;
     let mut context = Map::new();
-    if !settings.branding.smart_style_url.is_empty() {
+    if !branding.smart_style_url.is_empty() {
         context.insert(
             String::from("smart_style_url"),
-            Value::String(settings.branding.smart_style_url.clone()),
+            Value::String(branding.smart_style_url.clone()),
         );
     }
     // NOTE: SMART App Launch 2.2.0, Launch context arrives with your access_token:
@@ -326,78 +418,7 @@ pub(crate) async fn open(
             }
         }
     }
-    let refreshes = client.grant_types.contains(&GrantType::RefreshToken);
-    let access = if !refreshes {
-        None
-    } else if holds(&code.scope, "offline_access") {
-        Some(Access::Offline)
-    } else if holds(&code.scope, "online_access") && code.upstream_session.is_some() {
-        Some(Access::Online)
-    } else {
-        None
-    };
-    let grant_id = random().map_err(|error| server_error("no grant id could be drawn", &error))?;
-    let context_value = Value::Object(context.clone());
-    state
-        .store()
-        .create_grant(&NewGrant {
-            id: &grant_id,
-            client_id: &client.client_id,
-            subject: &code.subject,
-            fhir_user: code
-                .fhir_user
-                .as_deref()
-                .filter(|_| holds(&code.scope, "fhirUser")),
-            audience: &code.audience,
-            scope: &code.scope,
-            context: &context_value,
-            auth_time: Some(code.auth_time),
-            access,
-            upstream_session: code
-                .upstream_session
-                .as_deref()
-                .filter(|_| access == Some(Access::Online)),
-            basis: code.basis.as_deref(),
-            roles: &code.roles,
-            acr: code.acr,
-            dpop_jkt: presented.refresh_key(client).as_deref(),
-            person_claims: holds(&code.scope, "openid").then_some(&code.person_claims),
-        })
-        .await
-        .map_err(|error| server_error("the grant could not be recorded", &error))?;
-    let refresh_token = match access {
-        Some(access) => {
-            let value = random()
-                .map_err(|error| server_error("no refresh token could be drawn", &error))?;
-            let idle = match access {
-                Access::Offline => settings.refresh_idle,
-                Access::Online => settings.online_idle,
-            };
-            let expires = jiff::Timestamp::now()
-                .as_second()
-                .saturating_add_unsigned(idle.as_secs());
-            state
-                .store()
-                .issue_refresh(&sha256(&value), &grant_id, expires)
-                .await
-                .map_err(|error| server_error("the refresh token could not be recorded", &error))?;
-            Some(value)
-        }
-        None => None,
-    };
-    tracing::info!(
-        target: "ferrosmart::audit",
-        event = "grant.opened",
-        client_id = %client.client_id,
-        grant = %grant_id,
-        access = access.map_or("none", Access::as_str),
-        "a grant was opened"
-    );
-    Ok(Opened {
-        grant_id,
-        context,
-        refresh_token,
-    })
+    Ok(context)
 }
 
 /// Returns the successor of the refresh token `presented` drawn with
