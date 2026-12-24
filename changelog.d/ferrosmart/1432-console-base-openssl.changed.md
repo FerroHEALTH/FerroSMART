@@ -1,0 +1,1 @@
+- The console's image is built on a Node base with OpenSSL 4.0.5 (Wolfi's build of 22 December 2026), which holds the fixes of the OpenSSL advisory of that day. FerroSMART and its console use rustls; only the Node process that renders the pages is linked to OpenSSL, and it makes and accepts no TLS connection.
