@@ -7,7 +7,8 @@
 //! configuration the way `serve` would and exits, `healthcheck` asks the
 //! server on this host for its readiness, `client apply` writes client
 //! documents to the registry, `client secret` issues a confidential
-//! symmetric client a new secret, `subject` prints a person's pairwise
+//! symmetric client a new secret, `client assertion` signs a system's client
+//! assertion, `subject` prints a person's pairwise
 //! subject,
 //! and `upstream registration` prints what a provider must be configured
 //! with. No specification governs the command line: our own design, the
@@ -15,6 +16,8 @@
 
 use clap::{Parser, Subcommand};
 use ferrohealth_server::cli::{Common, ConfigArgs};
+
+use crate::assertion::LONGEST_SECONDS;
 
 /// The `ferrosmart` command line.
 #[derive(Debug, Parser, PartialEq, Eq)]
@@ -128,6 +131,29 @@ pub enum ClientCommand {
         /// The client.
         client_id: String,
     },
+    /// Signs one client assertion with a private key file and prints it: the
+    /// `client_assertion` of one request to the token endpoint. It reads no
+    /// configuration and asks no server.
+    Assertion {
+        /// The client, whose `client_id` is the assertion's `iss` and `sub`.
+        #[arg(long)]
+        client_id: String,
+        /// The private key, a PEM file: RSA, EC (P-256 or P-384), Ed25519 or
+        /// ML-DSA.
+        #[arg(long)]
+        key: std::path::PathBuf,
+        /// The `kid` the client registered the key under; its RFC 7638
+        /// thumbprint when not given.
+        #[arg(long)]
+        kid: Option<String>,
+        /// The server the assertion is for: its token endpoint, or its issuer.
+        #[arg(long)]
+        aud: String,
+        /// How many seconds it lives, at most 300.
+        #[arg(long, default_value_t = LONGEST_SECONDS,
+              value_parser = clap::value_parser!(u16).range(1..=i64::from(LONGEST_SECONDS)))]
+        seconds: u16,
+    },
 }
 
 #[cfg(test)]
@@ -139,6 +165,29 @@ mod tests {
     #[test]
     fn the_command_line_is_well_formed() {
         Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn an_assertion_lives_five_minutes_at_most() {
+        let parsed = |seconds: &str| {
+            Cli::try_parse_from([
+                "ferrosmart",
+                "client",
+                "assertion",
+                "--client-id",
+                "first-system",
+                "--key",
+                "key.pem",
+                "--aud",
+                "https://smart.example.org/token",
+                "--seconds",
+                seconds,
+            ])
+        };
+        assert!(parsed("300").is_ok(), "five minutes");
+        for refused in ["301", "0"] {
+            assert!(parsed(refused).is_err(), "{refused} seconds");
+        }
     }
 
     #[test]
