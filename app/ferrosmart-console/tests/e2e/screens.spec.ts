@@ -232,7 +232,8 @@ test('a merged record is no choice, and offers the one in use', async ({ page })
     await page.getByLabel('Name').fill('Sample');
     await page.getByRole('button', { name: 'Search', exact: true }).click();
     await expect(page.getByRole('radio', { name: /Alex Sampleton.*Inactive/ })).toBeEnabled();
-    await expect(page.getByRole('radio', { name: /Jordan Sample-Test.*Merged/ })).toBeDisabled();
+    await expect(page.getByRole('radio', { name: /Jordan Sample-Test/ })).toHaveCount(0);
+    await expect(page.getByText('Merged', { exact: true })).toBeVisible();
     await expect(page.getByText(/This record is now part of Jordan Sample, born/)).toBeVisible();
     await page.getByRole('button', { name: 'Use the record of Jordan Sample' }).click();
     await expect(page.getByRole('button', { name: 'Continue with Jordan Sample' })).toBeEnabled();

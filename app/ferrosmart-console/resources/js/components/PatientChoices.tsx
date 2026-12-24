@@ -89,15 +89,18 @@ export function PatientChoices({
                         className="data-checked:bg-muted"
                     >
                         <ItemMedia>
-                            <RadioGroupItem
-                                id={id}
-                                value={patient.id}
-                                disabled={patient.merged}
-                                aria-labelledby={`${id}-label`}
-                            />
+                            {patient.merged ? (
+                                <span className="size-4" aria-hidden="true" />
+                            ) : (
+                                <RadioGroupItem id={id} value={patient.id} aria-labelledby={`${id}-label`} />
+                            )}
                         </ItemMedia>
                         <ItemContent>
-                            <label id={`${id}-label`} htmlFor={id} className="cursor-pointer">
+                            <label
+                                id={`${id}-label`}
+                                htmlFor={patient.merged ? undefined : id}
+                                className={patient.merged ? undefined : 'cursor-pointer'}
+                            >
                                 <PersonSummary name={shown.name} birthDate={shown.birthDate} sex={shown.sex} />
                                 <RecordState patient={patient} />
                             </label>
