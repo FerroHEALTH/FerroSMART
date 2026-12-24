@@ -4,6 +4,7 @@
 /
 /#family
 /404.html
+/.well-known/security.txt
 /assets/brand/README.md
 /assets/brand/favicon-16.png
 /assets/brand/favicon-32.png

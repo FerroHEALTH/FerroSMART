@@ -19,6 +19,7 @@ import {
   opening,
   say,
   section,
+  stands,
   table,
   text,
   verdict,
@@ -154,7 +155,7 @@ const covers = (safe, uses) =>
     ],
     [
       'Encryption',
-      `Safe against quantum computers in ${safe} of ${uses} uses that a standard covers.`,
+      `Counted as safe against quantum computers: ${safe} of the ${uses} uses that a standard covers. The list says how each use is counted.`,
       [['Every use', `${GH}/blob/main/docs/post-quantum.md`]],
     ],
   ]);
@@ -282,7 +283,7 @@ export default async ({ record }) => {
         id: 'measured',
         body:
           text(
-            'Three public tests, run on FerroSMART: the Inferno test kit for SMART App Launch, and two for the European identity wallet.',
+            'Two public tests, run on FerroSMART: the Inferno test kit for SMART App Launch, and the OpenID Foundation’s for the European identity wallet. We check the attributes of that wallet ourselves.',
           ) +
           (await measured(badge)) +
           note(
@@ -334,10 +335,10 @@ export default async ({ record }) => {
         deep: true,
         body:
           say(`Release ${version}, <span class="whole">${day(published)}</span>.`) +
-          `<ul class="stands">
-<li>FerroSMART is not certified and has no CE marking. The test results we publish are our own.</li>
-<li>Free to test, and free for non-commercial use. A hospital that runs it for its patients, or a company in its business, needs a <a href="https://ferrohealth.eu/licence/">commercial licence</a>.</li>
-</ul>`,
+          stands([
+            'FerroSMART is not certified and has no CE marking. The test results we publish are our own.',
+            'Free to test, and free for non-commercial use. A hospital that runs it for its patients, or a company in its business, needs a <a href="https://ferrohealth.eu/licence/">commercial licence</a>.',
+          ]),
       }),
     ].join('\n'),
   };
