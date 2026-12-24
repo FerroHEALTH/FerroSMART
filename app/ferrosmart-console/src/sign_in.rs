@@ -46,12 +46,13 @@ impl Pages for ConsolePages {
         _parts: Parts,
         why: Stopped,
     ) -> impl Future<Output = axum::response::Response> + Send {
-        let page = match why {
-            Stopped::NotConfigured => inertia::render("Auth/NotSetUp", props! {}),
-            why => inertia::render(
+        let page = if matches!(why, Stopped::NotConfigured) {
+            inertia::render("Auth/NotSetUp", props! {})
+        } else {
+            inertia::render(
                 "Auth/Stopped",
                 props! { code => why.code(), retry => why.retry() },
-            ),
+            )
         }
         .with_status(why.status());
         std::future::ready(page.into_response().into_http())
