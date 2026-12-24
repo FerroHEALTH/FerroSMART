@@ -154,7 +154,7 @@ impl Saml {
              [ferrosmart.upstream.saml.claims]\nname = \"displayName\"\nroles = \"role\"\nfhir_user = \"fhirUser\"\n\
              [ferrosmart.upstream.assurance]\nlevels = {{ {strong:?} = {level:?} }}\n\
              {beside}\
-             [[ferrosmart.role]]\nname = \"clinician\"\nscopes = [\"user/Observation.rs\"]\n\
+             [[ferrosmart.role]]\nname = \"clinician\"\n{counts}scopes = [\"user/Observation.rs\"]\n\
              [[client]]\nclient_id = \"app\"\nclient_name = \"Synthetic App\"\ntoken_endpoint_auth_method = \"none\"\n\
              redirect_uris = [{REDIRECT:?}]\ngrant_types = [\"authorization_code\"]\n\
              scope = [\"openid\", \"fhirUser\", \"user/Observation.rs\"]\n{client}{interface}",
@@ -167,6 +167,11 @@ impl Saml {
                 written(dir, "decryption-certificate.pem", &decryption.certificate),
             idp_entity = kit::IDP,
             strong = kit::STRONG,
+            counts = if beside.is_empty() {
+                ""
+            } else {
+                "upstreams = [\"national\", \"staff\"]\n"
+            },
         );
         let settings = config(&crate::support::reach_every_base(&text), &keys)
             .resolve()

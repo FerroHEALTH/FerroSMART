@@ -205,7 +205,8 @@ FerroSMART as a SAML 2.0 service provider. Its keys are on
 
 ## `[[ferrosmart.role]]`
 
-The policy: what each role may be granted. The clients live in the
+The policy: what each role may be granted, by its `name`, its `scopes` and,
+with more than one identity provider, the `upstreams` it counts from. The clients live in the
 database, never in the configuration. [Clients, roles and consent](clients.md)
 describes both.
 

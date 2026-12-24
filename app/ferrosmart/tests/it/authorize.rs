@@ -393,11 +393,17 @@ impl Smart {
         } = over;
         let interaction = crate::interface::INTERACTION;
         let interface = ui.ui.clients(resource);
+        // NOTE: a case with more providers has its role count from each of them.
+        let others = settings
+            .split("[[ferrosmart.upstream]]\nname = ")
+            .skip(1)
+            .filter_map(|entry| entry.lines().next());
+        let counts: Vec<&str> = std::iter::once("\"idp\"").chain(others).collect();
         let text = format!(
             "[ferrosmart]\nissuer = {ISSUER:?}\n{settings}{interaction}[ferrosmart.database]\nurl = {:?}\n\
              [[ferrosmart.upstream]]\nname = \"idp\"\n[ferrosmart.upstream.oidc]\nissuer = {:?}\nclient_id = {UPSTREAM_CLIENT:?}\nfhir_user_claim = \"fhir_user\"\n{assertion}{ASSURANCE}\
              [ferrosmart.branding]\nsmart_style_url = {STYLE:?}\n{resource}\
-             [[ferrosmart.role]]\nname = \"clinician\"\nscopes = {role}\n\
+             [[ferrosmart.role]]\nname = \"clinician\"\nupstreams = [{counts}]\nscopes = {role}\n\
              [[client]]\nclient_id = \"app\"\nclient_name = \"Synthetic App\"\ntoken_endpoint_auth_method = \"none\"\n\
              client_uri = \"https://app.example.org/\"\nlogo_uri = \"https://cdn.example.org/app.png\"\n\
              policy_uri = \"https://app.example.org/privacy\"\ntos_uri = \"https://app.example.org/terms\"\n\
@@ -406,6 +412,7 @@ impl Smart {
             secrecy::ExposeSecret::expose_secret(&database.url),
             provider.server.uri(),
             listing = crate::support::resources_of(resource),
+            counts = counts.join(", "),
         );
         let settings = config(&text, &keys).resolve().expect("resolves");
         let store = Store::connect(&settings.database_url, 2)

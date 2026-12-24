@@ -89,6 +89,10 @@ pub(super) async fn standing(
         .upstream_login
         .as_deref()
         .and_then(|sealed| UpstreamLogin::unsealed(sealed, presented));
+    let table = kept
+        .as_ref()
+        .and_then(|login| settings.provider_roles.get(login.provider()))
+        .unwrap_or(&settings.roles);
     let answer = match &kept {
         Some(login) => timeout(UPSTREAM_TIMEOUT, login.ask(state.providers()))
             .await
@@ -107,11 +111,11 @@ pub(super) async fn standing(
     if now.is_none() && until <= jiff::Timestamp::now().as_second() {
         return Ok(Standing::Ended);
     }
-    let roles = still_held(&grant.roles, now.as_deref(), &settings.roles);
+    let roles = still_held(&grant.roles, now.as_deref(), table);
     if roles.is_empty() {
         return Ok(Standing::Ended);
     }
-    let scope = still_granted(&allowed, &grant.roles, &roles, &settings.roles);
+    let scope = still_granted(&allowed, &grant.roles, &roles, table);
     let upstream_login = login
         .map(|login| login.sealed(next))
         .transpose()

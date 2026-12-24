@@ -12,8 +12,6 @@
 //! life of a refresh token to the server; that it follows the roles is our
 //! own design (`docs/architecture.md` §13.6 item 15).
 
-use std::collections::BTreeMap;
-
 use aws_lc_rs::aead::{AES_256_GCM, Aad, NONCE_LEN, Nonce, RandomizedNonceKey};
 use aws_lc_rs::hkdf::{HKDF_SHA256, Salt};
 use base64::Engine as _;
@@ -22,6 +20,7 @@ use ferrohealth_secret::secret::Secret;
 use ferrohealth_smart::oidc::OidcError;
 use serde::{Deserialize, Serialize};
 
+use crate::config::role::RoleTable;
 use crate::store::Login;
 use crate::upstream::{Identity, Providers, Upstream};
 
@@ -79,6 +78,12 @@ impl UpstreamLogin {
             subject: identity.subject.clone(),
             refresh_token,
         })
+    }
+
+    /// Returns the provider's name in the configuration.
+    #[must_use]
+    pub fn provider(&self) -> &str {
+        &self.provider
     }
 
     /// Returns this sealed with a key derived from `holder`, a code or a
@@ -164,11 +169,7 @@ pub fn lasts(scope: &str) -> bool {
 /// Returns the roles of `before` the person still holds, each one `table`
 /// still names: `now` as the provider says it, or `before` when it does not.
 #[must_use]
-pub fn still_held(
-    before: &[String],
-    now: Option<&[String]>,
-    table: &BTreeMap<String, Vec<String>>,
-) -> Vec<String> {
+pub fn still_held(before: &[String], now: Option<&[String]>, table: &RoleTable) -> Vec<String> {
     before
         .iter()
         .filter(|role| table.contains_key(role.as_str()))
@@ -183,12 +184,7 @@ pub fn still_held(
 /// It is never a scope that was not there. A `patient/` scope no role ever gave them is
 /// their own record's and stays (`docs/architecture.md` §13.6 item 5).
 #[must_use]
-pub fn still_granted(
-    scope: &str,
-    before: &[String],
-    now: &[String],
-    table: &BTreeMap<String, Vec<String>>,
-) -> String {
+pub fn still_granted(scope: &str, before: &[String], now: &[String], table: &RoleTable) -> String {
     let given_by = |roles: &[String], scope: &str| {
         roles
             .iter()
@@ -233,9 +229,9 @@ mod tests {
         }
     }
 
-    fn table() -> BTreeMap<String, Vec<String>> {
+    fn table() -> RoleTable {
         let scopes = |scopes: &[&str]| scopes.iter().map(|&scope| scope.to_owned()).collect();
-        BTreeMap::from([
+        RoleTable::from([
             (
                 String::from("clinician"),
                 scopes(&["user/Observation.rs", "patient/Observation.rs"]),
@@ -277,7 +273,7 @@ mod tests {
         );
         assert_eq!(
             Vec::<String>::new(),
-            still_held(&before, None, &BTreeMap::new()),
+            still_held(&before, None, &RoleTable::new()),
             "a role the configuration names no more"
         );
     }

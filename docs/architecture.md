@@ -3169,7 +3169,10 @@ specification governs.
    result to differ from the request (`smart app-launch`, Obtain access
    token, Response) and requires the server's policy to win (`smart
    scopes-and-launch-context`, SMART's scopes are used to delegate access).
-   The mapping is content, never code. When the intersection leaves no
+   The mapping is content, never code. A role is a word its provider says,
+   so with more than one provider each role names the `upstreams` it counts
+   from, refused at load without, and the same word from any other counts for
+   nothing (our own design). When the intersection leaves no
    scope at all, FerroSMART draws a page that names the configured roles
    that would grant a requested scope the ceiling admits (or says the app
    asks for access the server does not give it), never a claim value, and
@@ -3742,6 +3745,7 @@ private_key_file = "/run/secrets/upstream-assertion.pem"
 
 [[ferrosmart.role]]                           # policy as content: what a role may be granted
 name = "clinician"
+upstreams = ["idp"]                           # the providers it counts from; required with more than one
 scopes = ["user/Observation.rs", "user/Patient.rs"]    # user/ and patient/ scopes only
 
 [ferrosmart.branding]                          # content, never code (13.15)

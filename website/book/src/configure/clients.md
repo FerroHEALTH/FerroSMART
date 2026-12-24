@@ -194,6 +194,19 @@ name = "clinician"
 scopes = ["user/Patient.rs", "user/Observation.rs", "patient/Observation.rs"]
 ```
 
+With more than one identity provider, a role also names the providers it
+counts from, by the `name` of their `[[ferrosmart.upstream]]`. The same word
+from any other provider counts for nothing, so a patients' provider cannot
+make somebody a clinician. FerroSMART does not start until each role names
+its own:
+
+```toml
+[[ferrosmart.role]]
+name = "clinician"
+upstreams = ["staff"]
+scopes = ["user/Patient.rs", "user/Observation.rs", "patient/Observation.rs"]
+```
+
 When none of the scopes an app asks for can be granted to the person,
 FerroSMART shows a page that names the roles that would grant one (or says
 the app asks for access this server does not give it), and its button

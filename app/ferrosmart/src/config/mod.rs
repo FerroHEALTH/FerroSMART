@@ -44,6 +44,7 @@
 pub mod assertion_issuer;
 pub mod error;
 pub mod onward;
+pub mod role;
 pub mod settings;
 
 use std::collections::BTreeMap;
@@ -261,6 +262,10 @@ pub struct AuditSection {
 pub struct RoleSection {
     /// The role, as the upstream role claims carry it.
     pub name: String,
+    /// The names of the `[[ferrosmart.upstream]]` providers it counts from:
+    /// the same word from any other counts for nothing. Required with more
+    /// than one provider; empty, the one there is.
+    pub upstreams: Vec<String>,
     /// The `user/` and `patient/` scopes a person holding it may be
     /// granted.
     pub scopes: Vec<String>,

@@ -26,6 +26,7 @@ use crate::audit::Connected;
 use crate::audit::exchanges::{Person, login};
 use crate::authorize::fault::Fault;
 use crate::clients::Client;
+use crate::config::role::RoleTable;
 use crate::form::Params;
 use crate::picker::patient_index::IndexRefusal;
 use crate::server::AppState;
@@ -380,6 +381,10 @@ async fn proceed(
         ..
     } = *signed_in;
     let held = ferrohealth_smart::roles::from_claims(&identity.claims, &upstream.role_claims);
+    // NOTE: docs/architecture.md §13.6 item 5, a role counts from the providers it names alone.
+    let Some(table) = state.settings().provider_roles.get(&upstream.name) else {
+        return Fault::Server.into_response();
+    };
     let subject = crate::upstream::pairwise(&identity.issuer, &identity.subject);
     let fhir_user = match fhir_user_of(state, pending, signed_in, &subject, from).await {
         Ok(fhir_user) => fhir_user,
@@ -399,7 +404,7 @@ async fn proceed(
         offered_scope: String::new(),
         auth_time,
         upstream_session,
-        roles: mapped(&held, &state.settings().roles),
+        roles: mapped(&held, table),
         person_claims: crate::store::PersonClaims::from_identity(identity),
         acr,
         ask_again: None,
@@ -434,7 +439,7 @@ async fn proceed(
         &pending.scope,
         &client,
         &held,
-        &state.settings().roles,
+        table,
         fhir_user,
         pending.launch_context.as_ref(),
         crate::picker::reach(state, &pending.audience),
@@ -443,7 +448,7 @@ async fn proceed(
         if let Err(error) = end_refused(state, pending).await {
             return crate::authorize::fault::server_error(error.as_ref());
         }
-        return no_scope(state, &client, &pending.scope, back);
+        return no_scope(table, &client, &pending.scope, back);
     }
     login.offered_scope = offered.join(" ");
     login.ask_again = UpstreamLogin::kept(upstream, identity, &login);
@@ -538,8 +543,8 @@ async fn looked_up(
 /// naming the roles that would grant one, whose way on sends the browser
 /// back with `access_denied` (RFC 6749 §4.1.2.1; the page first is our own
 /// design, `docs/architecture.md` §13.6 item 5).
-fn no_scope(state: &AppState, client: &Client, requested: &str, back: &Back) -> Response {
-    let roles = granting_roles(client, requested, &state.settings().roles);
+fn no_scope(table: &RoleTable, client: &Client, requested: &str, back: &Back) -> Response {
+    let roles = granting_roles(client, requested, table);
     tracing::info!(
         target: "ferrosmart::audit",
         event = "authorization.refused",
@@ -558,11 +563,7 @@ fn no_scope(state: &AppState, client: &Client, requested: &str, back: &Back) -> 
 
 /// Returns the configured roles, in name order, that grant at least one
 /// scope of `requested` the client's ceiling admits.
-fn granting_roles<'a>(
-    client: &Client,
-    requested: &str,
-    roles: &'a std::collections::BTreeMap<String, Vec<String>>,
-) -> Vec<&'a str> {
+fn granting_roles<'a>(client: &Client, requested: &str, roles: &'a RoleTable) -> Vec<&'a str> {
     let wanted: Vec<&str> = requested
         .split(' ')
         .filter(|scope| !scope.is_empty() && crate::scopes::admits(&client.scopes, scope))
@@ -684,7 +685,7 @@ async fn end_refused(
 /// names, sorted and once each: the roles FerroSMART maps, which the access
 /// token carries (RFC 9068 §2.2.3.1; `docs/architecture.md` §13.6 item 5).
 /// A role no table names is the provider's alone and stays there.
-fn mapped(held: &[String], roles: &std::collections::BTreeMap<String, Vec<String>>) -> Vec<String> {
+fn mapped(held: &[String], roles: &RoleTable) -> Vec<String> {
     held.iter()
         .filter(|role| roles.contains_key(role.as_str()))
         .cloned()

@@ -33,6 +33,7 @@ use crate::upstream::{
 };
 
 use crate::config::error::Error;
+use crate::config::role::{self, RoleTable};
 use crate::config::{AuditSection, BrandingSection, Config, KeysSection, SigningKeysSection};
 use crate::signing::SigningKeys;
 use crate::store::signing::Schedule;
@@ -101,7 +102,9 @@ pub struct Settings {
     /// is set.
     pub saml: Option<Arc<crate::upstream::saml::ServiceProviderSettings>>,
     /// The scopes each role may be granted.
-    pub roles: BTreeMap<String, Vec<String>>,
+    pub roles: RoleTable,
+    /// The roles that count from each provider, by the provider's name.
+    pub provider_roles: BTreeMap<String, RoleTable>,
     /// The least level of assurance every person's login reaches.
     pub assurance_minimum: crate::assurance::Floor,
     /// Whether every authorization request arrives pushed (RFC 9126 §4).
@@ -309,7 +312,8 @@ impl Config {
             recent_retention: section.picker.recent_retention.get(),
             upstreams: upstreams(&section.upstream, &keys, section.assurance_minimum, &issuer)?,
             saml: service_provider(section)?,
-            roles: roles(&section.role)?,
+            roles: role::roles(&section.role)?,
+            provider_roles: role::by_provider(&section.role, &section.upstream)?,
             assurance_minimum: section.assurance_minimum,
             require_pushed_authorization_requests: section.require_pushed_authorization_requests,
             name: section.name.clone(),
@@ -1297,40 +1301,4 @@ fn shares_key(one: &serde_json::Value, other: &serde_json::Value) -> bool {
     };
     let theirs = members(other);
     members(one).iter().any(|key| theirs.contains(key))
-}
-
-/// Returns the scopes of each role `sections` name: a role named once,
-/// each scope a `user/` or `patient/` scope token or an extension scope
-/// starting with `__` (SMART App Launch 2.2.0, Scopes and Launch Context,
-/// Extensibility), since a person's role grants a person's access, never a
-/// system's.
-fn roles(sections: &[crate::config::RoleSection]) -> Result<BTreeMap<String, Vec<String>>, Error> {
-    let mut roles = BTreeMap::new();
-    for section in sections {
-        if !ferrohealth_smart::roles::is_role(&section.name) {
-            return Err(Error::Role {
-                rule: "a role has no name, or one with a space",
-            });
-        }
-        let person = section.scopes.iter().all(|scope| {
-            ferrohealth_smart::scope::is_scope_token(scope)
-                && (scope.starts_with("user/")
-                    || scope.starts_with("patient/")
-                    || crate::scopes::is_extension(scope))
-        });
-        if !person {
-            return Err(Error::Role {
-                rule: "a role grants a scope other than a user/, patient/ or __ extension one",
-            });
-        }
-        if roles
-            .insert(section.name.clone(), section.scopes.clone())
-            .is_some()
-        {
-            return Err(Error::Role {
-                rule: "a role is named twice",
-            });
-        }
-    }
-    Ok(roles)
 }

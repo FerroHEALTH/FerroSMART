@@ -16,8 +16,15 @@ struct Two {
 }
 
 impl Two {
-    /// Starts the two providers and the server, with the UI.
+    /// Starts the two providers and the server, with the UI, where a
+    /// clinician of either provider counts.
     async fn start() -> Self {
+        Self::counting(&["staff", "patients"]).await
+    }
+
+    /// Starts the server of [`Two::start`] where a clinician counts from
+    /// `providers` alone.
+    async fn counting(providers: &[&str]) -> Self {
         let staff = Provider::start().await;
         let patients = Provider::start().await;
         let keys = Keys::new();
@@ -34,7 +41,7 @@ impl Two {
              [[ferrosmart.upstream]]\nname = \"patients\"\nlabel = \"Patients\"\n\
              [ferrosmart.upstream.oidc]\nissuer = {:?}\nclient_id = {UPSTREAM_CLIENT:?}\n\
              fhir_user_claim = \"fhir_user\"\n{assertion}{ASSURANCE}\
-             [[ferrosmart.role]]\nname = \"clinician\"\nscopes = [\"user/Observation.rs\"]\n\
+             [[ferrosmart.role]]\nname = \"clinician\"\nupstreams = {providers:?}\nscopes = [\"user/Observation.rs\"]\n\
              [[client]]\nclient_id = \"app\"\nclient_name = \"Synthetic App\"\ntoken_endpoint_auth_method = \"none\"\n\
              redirect_uris = [{REDIRECT:?}]\ngrant_types = [\"authorization_code\", \"refresh_token\"]\n\
              scope = [\"openid\", \"fhirUser\", \"user/Observation.rs\", \"online_access\"]\n\
@@ -391,4 +398,64 @@ async fn a_back_channel_logout_ends_only_the_sessions_of_its_own_provider() {
     let (status, refused) = refresh(smart, next).await;
     assert_eq!(StatusCode::BAD_REQUEST, status, "{refused}");
     two.stop().await;
+}
+
+// NOTE: docs/architecture.md §13.6 item 5, our own design: a role is a word its
+// provider says, and the patients' provider does not say who is a clinician.
+#[tokio::test]
+async fn a_role_from_a_provider_it_does_not_name_counts_for_nothing() {
+    let two = Two::counting(&["staff"]).await;
+    let smart = &two.smart;
+    let providers = [
+        ("staff", &smart.provider, true),
+        ("patients", &two.patients, false),
+    ];
+    for (name, provider, counts) in providers {
+        let (_, headers, _) = smart.get(&authorize_path(&[]), None).await;
+        let cookie = set_cookie(&headers);
+        let upstream = choose(smart, &cookie, name).await;
+        let (status, _, page) = answered(smart, provider, &upstream, &cookie).await;
+        assert_eq!(StatusCode::SEE_OTHER, status, "{name}: {page}");
+        let pending = smart.store.pending(&cookie).await.expect("reads");
+        let pending = pending.expect("the request");
+        let offered = pending.offered_scope.unwrap_or_default();
+        assert_eq!(
+            counts,
+            offered.contains("user/Observation.rs"),
+            "{name}: {offered}"
+        );
+        assert_eq!(counts, !pending.roles.is_empty(), "{name}");
+    }
+    two.stop().await;
+}
+
+#[test]
+fn a_role_names_its_providers_when_there_are_two() {
+    let keys = Keys::new();
+    let assertion = crate::support::upstream_assertion(keys.dir.path());
+    let provider = |name: &str| {
+        format!(
+            "[[ferrosmart.upstream]]\nname = {name:?}\n{ASSURANCE}[ferrosmart.upstream.oidc]\n\
+             issuer = \"https://{name}.example.org\"\nclient_id = \"ferrosmart\"\n{assertion}"
+        )
+    };
+    let two = format!("{}{}", provider("staff"), provider("patients"));
+    let resolved = |providers: &str, upstreams: &str| {
+        let text = format!(
+            "[ferrosmart]\nissuer = {ISSUER:?}\n{providers}[[ferrosmart.role]]\n\
+             name = \"clinician\"\n{upstreams}scopes = [\"user/Observation.rs\"]\n"
+        );
+        config(&text, &keys)
+            .resolve()
+            .map_err(|error| error.to_string())
+    };
+    for upstreams in ["", "upstreams = [\"another\"]\n"] {
+        let refused = resolved(&two, upstreams).expect_err("refused");
+        assert!(refused.contains("`upstreams`"), "{refused}");
+    }
+    assert!(resolved(&provider("staff"), "").is_ok(), "one provider");
+    let settings = resolved(&two, "upstreams = [\"staff\"]\n").expect("resolves");
+    let counted = |name: &str| settings.provider_roles[name].contains_key("clinician");
+    assert!(counted("staff"), "it counts from the provider it names");
+    assert!(!counted("patients"), "and from no other");
 }
