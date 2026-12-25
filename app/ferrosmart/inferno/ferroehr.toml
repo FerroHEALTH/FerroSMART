@@ -34,7 +34,7 @@ issuer = "https://smart.localhost:8443"
 
 # The lane's own setup client, which stores the template and the persons before
 # FerroSMART runs. The lane signs its tokens itself, with a key of this run.
-[auth.issuer.lane-setup]
+[auth.issuer.lane_setup]
 issuer = "https://lane-setup.invalid"
 audience = ["ferroehr-lane-setup"]
 jwks_file = "/lane/lane-client.jwks.json"

@@ -205,7 +205,7 @@ make_keys() {
 
 # An access token (RFC 9068 §2) of the lane's setup client at FerroEHR, which
 # stores the template and the persons before FerroSMART runs. FerroEHR trusts
-# the key it is signed with as the issuer `lane-setup` of ferroehr.toml.
+# the key it is signed with as the issuer `lane_setup` of ferroehr.toml.
 setup_token() {
   local now header claims
   b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
