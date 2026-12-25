@@ -346,8 +346,10 @@ run() {
 
   # FerroEHR reads the keys of FerroSMART now, and its operator grants the
   # bridge's client what the bridge's own list says a record's reader needs. The
-  # lane adds the one operation that no lane of that list has: this facade
-  # serves its Practitioner and Patient from FerroEHR's demographic store.
+  # lane adds the reading of parties, which no lane of that list has: the
+  # Practitioner a professional's fhirUser names is a party of FerroEHR, since
+  # FerroPIX holds patients alone, and the picker's search of a Patient by name
+  # is one the facade runs over that store.
   wait_for 'FerroEHR, with the keys of FerroSMART,' http://localhost:9080/health/readiness
   while IFS= read -r operation; do
     docker exec inferno-lane-ferroehr /usr/local/bin/ferroehr party-binding grant \
