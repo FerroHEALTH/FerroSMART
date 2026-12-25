@@ -4,12 +4,14 @@
 # waits are what its design asks; its change proves them.
 registration	template:r composition:c composition:r	commit_composition
 registration-answer	-	-
-laboratory	template:r composition:c composition:r	commit_composition
+laboratory	template:c template:r composition:c composition:r	commit_composition
+laboratory-code	-	-
 visit	template:r composition:c composition:r composition:u composition:d aql:s	commit_composition query_system_wide
 documents	template:r composition:c composition:r	commit_composition
 vaccinations	template:r composition:c composition:r	commit_composition
-fhir-in	template:r composition:c composition:r	commit_composition
+fhir-in	template:c template:r composition:c composition:r	commit_composition
 fhir-out	template:r composition:r aql:s	query_system_wide
-summary	template:r composition:r aql:s	query_system_wide access_demographic
+summary	template:r composition:r aql:s	query_system_wide
 merge	template:r composition:c composition:r aql:s	commit_composition query_system_wide
-merge-undone	template:r composition:r aql:s	query_system_wide
+merge-undone	-	-
+merge-undone-results	template:r composition:r aql:s	query_system_wide

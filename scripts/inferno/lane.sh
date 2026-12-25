@@ -46,8 +46,8 @@ pinned_image() {
   printf '%s\n' "$image"
 }
 
-# Field FIELD of what FerroBRIDGE needs in FerroEHR to read parties and a
-# record: the row `summary` of FerroBRIDGE's own list, whose field 2 holds the
+# Field FIELD of what FerroBRIDGE needs in FerroEHR to read a record: the row
+# `summary` of FerroBRIDGE's own list, whose field 2 holds the
 # SMART on openEHR permissions and field 3 the operations FerroEHR grants.
 bridge_rights() {
   local field=$1 rights
@@ -345,12 +345,14 @@ run() {
   SSL_CERT_FILE="$LANE_DIR/trust.pem" console_start "$LANE_DIR" https://smart.localhost:8443
 
   # FerroEHR reads the keys of FerroSMART now, and its operator grants the
-  # bridge's client what the bridge's own list says it needs.
+  # bridge's client what the bridge's own list says a record's reader needs. The
+  # lane adds the one operation that no lane of that list has: this facade
+  # serves its Practitioner and Patient from FerroEHR's demographic store.
   wait_for 'FerroEHR, with the keys of FerroSMART,' http://localhost:9080/health/readiness
   while IFS= read -r operation; do
     docker exec inferno-lane-ferroehr /usr/local/bin/ferroehr party-binding grant \
       --issuer https://smart.localhost:8443 --client-id inferno-bridge --operation "$operation" < /dev/null
-  done < <(bridge_rights 3)
+  done < <(bridge_rights 3 && echo access_demographic)
   status=$(curl -sS -o /dev/null -w '%{http_code}' "$cdr/definition/template/adl1.4")
   [[ "$status" = 401 ]] || { echo "lane: FerroEHR answered $status to a caller with no token, not 401" >&2; return 1; }
 

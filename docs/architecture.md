@@ -3920,8 +3920,9 @@ exchange the kit makes is TLS:
 - FerroEHR as FerroBRIDGE's CDR, with its sign-in on (#1480). It admits the
   tokens FerroSMART issues for its openEHR base, a third
   `[[ferrosmart.resource]]`, and grants FerroBRIDGE's client the operations
-  FerroBRIDGE's own list names (vendored under
-  `docs/specs/ferrobridge-family/`), so the picker and the kit reach a record
+  FerroBRIDGE's own list names for a reader of records (vendored under
+  `docs/specs/ferrobridge-family/`) and the reading of parties, which the
+  facade serves the persons from, so the picker and the kit reach a record
   only through a token of FerroSMART's at each step. And a database of the lane's PostgreSQL 19 as FerroBRIDGE's
   state store, which holds its identity map.
 - FerroPIX as FerroBRIDGE's identity source (#1050): the facade keys every
