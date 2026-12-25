@@ -24,7 +24,8 @@ max_connections = 4
 
 # The resource servers: FerroBRIDGE's FHIR R4 facade, with FerroEHR as its
 # CDR, whose SMART document describes this issuer, and FerroPIX's PIXm
-# Manager, which the facade and the lane reach as Backend Services clients.
+# Manager and FerroEHR's openEHR API, which the facade reaches as a Backend
+# Services client, as the lane reaches the first.
 [[ferrosmart.resource]]
 base = "https://bridge.localhost:9443/fhir"
 kind = "fhir"
@@ -32,6 +33,10 @@ kind = "fhir"
 [[ferrosmart.resource]]
 base = "https://pix.localhost:9543/fhir"
 kind = "fhir"
+
+[[ferrosmart.resource]]
+base = "http://localhost:9080/ferroehr/rest/openehr/v1"
+kind = "openehr"
 
 # The person logs in at Keycloak with the realm of
 # app/ferrosmart/examples/keycloak (docs/architecture.md §13.16).
@@ -59,7 +64,8 @@ scopes = ["user/Practitioner.rs", "patient/Patient.rs"]
 # symmetric app the lane's EHR launches, the lane itself, which registers
 # each EHR launch (`system/launch.c`), introspects (`system/introspect`) and
 # feeds FerroPIX the lane's patient (`system/Patient.cud`), and FerroBRIDGE,
-# which asks FerroPIX for the patient's pseudonym (`system/Patient.rs`).
+# which asks FerroPIX for the patient's pseudonym (`system/Patient.rs`) and
+# reads FerroEHR under the scopes the lane adds from FerroBRIDGE's own list.
 
 # The interaction UI every screen a person decides on is drawn by: the
 # FerroSMART console, whose back end calls the interaction API as its client
