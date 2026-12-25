@@ -138,6 +138,21 @@ for _ in $(seq 1 60); do
   sleep 2
 done
 [[ "$ready" = true ]] || fail "the console did not answer GET /up ($LANE_DIR/compose.log)"
+# NOTE: the book's tutorial, Your first system client: the setup service makes
+# the system's key and document, and the image signs its assertion (#1477).
+"${compose[@]}" run --rm -e FERROSMART_SETUP=first-system setup > "$LANE_DIR/setup-first-system.log" 2>&1 ||
+  fail "the setup service made no first system ($LANE_DIR/setup-first-system.log)"
+"${compose[@]}" run --rm ferrosmart client apply /etc/ferrosmart/first-system.json \
+  > "$LANE_DIR/apply-first-system.log" 2>&1 || fail "the first system was not applied ($LANE_DIR/apply-first-system.log)"
+assertion=$("${compose[@]}" run --rm ferrosmart client assertion --client-id first-system \
+  --key /etc/ferrosmart/first-system.pem --kid my-key-1 --aud http://localhost:8080/token \
+  2> "$LANE_DIR/assertion.log") || fail "the image signed no assertion ($LANE_DIR/assertion.log)"
+granted=$(curl -sS http://localhost:8080/token -d grant_type=client_credentials -d scope=system/Observation.rs \
+  -d resource=http://localhost:8090/fhir -d client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer \
+  -d "client_assertion=${assertion%$'\r'}" | jq -r '.scope // .error_description // .error')
+[[ "$granted" = system/Observation.rs ]] || fail "the first system got no token: $granted"
+echo "compose-launch: the first system client gets its token with an assertion the image signed"
+
 # The same job with a CA that did not sign the database's certificate in its
 # URL's sslrootcert (#1131): FerroSMART must refuse the store and name the
 # unknown issuer.

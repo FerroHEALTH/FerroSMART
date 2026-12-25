@@ -8,8 +8,9 @@
 //! The page marks its client document with `<!-- book-client -->` before a
 //! `json` fence, and each request with `<!-- book-request: NAME status=N
 //! [capture=VAR:/pointer] [expect=/pointer=JSON] ... -->` before an `http`
-//! fence. In a request, `$ASSERTION` is a fresh client assertion of the
-//! page's client and `$VAR` a value an earlier request captured. The case
+//! fence. In a request, `$ASSERTION` is what the page's own `ferrosmart client
+//! assertion` command, marked `<!-- book-assertion -->` before a `sh` fence,
+//! prints when the case runs it with its key, once for each, and `$VAR` a value an earlier request captured. The case
 //! starts the server at the quickstart's issuer and resource, so the page
 //! shows the addresses a reader runs. No specification governs the check:
 //! our own design.
@@ -40,6 +41,9 @@ const RESOURCE: &str = "http://localhost:8090/fhir";
 
 /// The `kid` the page's key carries.
 const KID: &str = "my-key-1";
+
+/// The key file the page's command names, in the container.
+const KEY_FILE: &str = "/etc/ferrosmart/first-system.pem";
 
 /// The fewest requests the page holds.
 const REQUESTS: usize = 6;
@@ -91,12 +95,20 @@ fn marker(line: &str) -> Option<&str> {
         .map(str::trim)
 }
 
-/// Returns the page's client document and its marked requests, in order.
+/// What the page holds: its client document, the arguments its assertion
+/// command gives `ferrosmart`, and its marked requests, in order.
 #[expect(
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-fn read_page() -> (Value, Vec<Step>) {
+type Page = (Value, Vec<String>, Vec<Step>);
+
+/// Reads the page.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+fn read_page() -> Page {
     let text = std::fs::read_to_string(
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../..")
@@ -105,12 +117,21 @@ fn read_page() -> (Value, Vec<Step>) {
     .expect("the tutorial page reads");
     let lines: Vec<&str> = text.lines().collect();
     let mut client = None;
+    let mut assertion = None;
     let mut steps = Vec::new();
     for (index, line) in lines.iter().enumerate() {
         if line.trim() == "<!-- book-client -->" {
             let document: Value =
                 serde_json::from_str(&fence(&lines, index, "json")).expect("the client is JSON");
             client = Some(document);
+            continue;
+        }
+        if line.trim() == "<!-- book-assertion -->" {
+            let command = fence(&lines, index, "sh");
+            let (_, arguments) = command
+                .split_once(" ferrosmart ")
+                .expect("the command runs ferrosmart");
+            assertion = Some(arguments.split_whitespace().map(str::to_owned).collect());
             continue;
         }
         let Some(spec) = marker(line) else {
@@ -146,37 +167,44 @@ fn read_page() -> (Value, Vec<Step>) {
         }
         steps.push(step);
     }
-    (client.expect("the page holds a client document"), steps)
+    (
+        client.expect("the page holds a client document"),
+        assertion.expect("the page holds an assertion command"),
+        steps,
+    )
+}
+
+/// Returns what `ferrosmart` prints for the page's assertion command
+/// `arguments`, with the key file `key` in the place of the container's.
+fn assertion(arguments: &[String], key: &std::path::Path) -> String {
+    let run = std::process::Command::new(env!("CARGO_BIN_EXE_ferrosmart"))
+        .args(arguments.iter().map(|argument| {
+            if argument == KEY_FILE {
+                key.as_os_str()
+            } else {
+                argument.as_ref()
+            }
+        }))
+        .output()
+        .expect("the binary runs");
+    let told = String::from_utf8_lossy(&run.stderr);
+    assert!(run.status.success(), "{told}");
+    let printed = String::from_utf8(run.stdout).expect("text");
+    let signed = printed.strip_suffix('\n').expect("one line");
+    assert_eq!(2, signed.matches('.').count(), "a JWT and nothing else");
+    assert!(!signed.contains(char::is_whitespace), "one line alone");
+    signed.to_owned()
 }
 
 /// Returns `request` with each `$VAR` of `values` and every `$ASSERTION`
-/// replaced, an assertion of `key` drawn fresh for each.
-#[expect(
-    clippy::disallowed_types,
-    reason = "the test's fixtures and wire assertions are JSON"
-)]
-fn filled(request: &str, values: &BTreeMap<String, String>, key: &AssertionKey) -> String {
+/// replaced, an assertion drawn fresh from `signed` for each.
+fn filled(request: &str, values: &BTreeMap<String, String>, signed: impl Fn() -> String) -> String {
     let mut text = request.to_owned();
     for (var, value) in values {
         text = text.replace(&format!("${var}"), value);
     }
     while text.contains("$ASSERTION") {
-        let now = jiff::Timestamp::now().as_second();
-        let mut jti = [0_u8; 16];
-        aws_lc_rs::rand::fill(&mut jti).expect("the random source draws");
-        let claims = json!({
-            "iss": "first-system",
-            "sub": "first-system",
-            "aud": format!("{ISSUER}/token"),
-            "exp": now + 120,
-            "jti": jti.iter().fold(String::new(), |mut text, byte| {
-                use std::fmt::Write as _;
-                write!(text, "{byte:02x}").expect("a String takes every write");
-                text
-            }),
-        });
-        let assertion = key.sign("JWT", &claims).expect("the assertion signs");
-        text = text.replacen("$ASSERTION", &assertion, 1);
+        text = text.replacen("$ASSERTION", &signed(), 1);
     }
     text
 }
@@ -226,14 +254,15 @@ fn captured(value: &Value, pointer: &str) -> String {
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn the_tutorial_runs_as_the_book_shows_it() {
-    let (mut client, steps) = read_page();
+    let (mut client, arguments, steps) = read_page();
     assert!(
         steps.len() >= REQUESTS,
         "{PAGE} holds {} marked requests, fewer than {REQUESTS}",
         steps.len()
     );
     let keys = Keys::new();
-    let pem = std::fs::read(ec_key(keys.dir.path(), "first-system.pem")).expect("the key reads");
+    let key_file = ec_key(keys.dir.path(), "first-system.pem");
+    let pem = std::fs::read(&key_file).expect("the key reads");
     let key = AssertionKey::from_pem(
         &pem,
         Some(ferrohealth_smart::jws::algorithm::Algorithm::Es384),
@@ -261,7 +290,9 @@ async fn the_tutorial_runs_as_the_book_shows_it() {
     let app = router(state);
     let mut values = BTreeMap::new();
     for step in &steps {
-        let request = request_of(&filled(&step.request, &values, &key));
+        let request = request_of(&filled(&step.request, &values, || {
+            assertion(&arguments, &key_file)
+        }));
         let response = app
             .clone()
             .oneshot(from_client(request))

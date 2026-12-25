@@ -3917,9 +3917,16 @@ exchange the kit makes is TLS:
   `docs/specs/ferrobridge-party/`). The lane stores that `PERSON` in
   FerroEHR before Keycloak starts, so the realm's `fhirUser` names a
   resource the facade really serves.
-- FerroEHR as FerroBRIDGE's CDR, answering it alone on the loopback
-  interface, and a database of the lane's PostgreSQL 19 as FerroBRIDGE's
-  state store, which holds its identity map.
+- FerroEHR as FerroBRIDGE's CDR, with its sign-in on (#1480). It admits the
+  tokens FerroSMART issues for its openEHR base, a third
+  `[[ferrosmart.resource]]`, and grants FerroBRIDGE's client the operations
+  FerroBRIDGE's own list names for a reader of records (vendored under
+  `docs/specs/ferrobridge-family/`) and the reading of parties: the
+  Practitioner a `fhirUser` names is one, since FerroPIX holds patients
+  alone, and the picker's search of a Patient by name runs over them. So the
+  picker and the kit reach a record only through a token of FerroSMART's at
+  each step. A database of the lane's PostgreSQL 19 is FerroBRIDGE's state
+  store, which holds its identity map.
 - FerroPIX as FerroBRIDGE's identity source (#1050): the facade keys every
   EHR by the patient's pseudonym, which it asks of FerroPIX's PIXm 3.1.0
   Manager over ITI-83 (§2:3.83.4.1.2) as its own Backend Services client,

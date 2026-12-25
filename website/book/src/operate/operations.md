@@ -18,6 +18,7 @@ running a database well.
 | `ferrosmart healthcheck` | Asks the server on loopback for `GET /health/readiness` and exits 0 only on `200`; the image's `HEALTHCHECK` |
 | `ferrosmart client apply <file>...` | Writes each file's client document to the registry, creating the client or replacing the one with its `client_id`, each change with its audit record ([the client registry](../configure/clients.md#the-client-registry)) |
 | `ferrosmart client secret <client_id>` | Issues a confidential client that authenticates with a secret a new one, stores its Argon2id hash, records the change and prints the secret once (RFC 7591 §3.2.1) |
+| `ferrosmart client assertion --client-id <id> --key <file> --aud <url>` | Signs one client assertion with a private key file and prints it, for a request to the token endpoint by hand ([your first system client](../tutorial/first-system-client.md)); `--kid` names the key as the client registered it, and it lives five minutes at most. It reads no configuration and asks no server |
 | `ferrosmart subject --upstream <name> --sub <sub>` | Prints the FerroSMART `sub` of the person whose subject at the provider `<name>` is `<sub>`: the identifier a resource server binds the person by |
 | `ferrosmart audit export --out <file>` | Writes every audit record to a new file readable by its owner alone, one FHIR `AuditEvent` a line, oldest first ([keep the access log](upgrades.md#keep-the-access-log)); it reads the database as it is and migrates nothing |
 | `ferrosmart key generate --out <file>` | Writes a fresh ML-DSA private key (`--algorithm`, `ML-DSA-65` by default) as PKCS#8 PEM to a new file readable by its owner alone, such as the key of `[ferrosmart.backend.keys]`; it reads no configuration |
@@ -61,8 +62,9 @@ PostgreSQL advisory lock, so replicas starting together migrate once. Every
 minute each replica deletes the expired assertion ids, token records and
 launches, and the grants an hour old with no token left.
 
-Back up the database as you back up any PostgreSQL. Losing it ends every
-grant: people log in again and apps receive new tokens.
+[Back up](backup.md) the database together with the key files and the
+configuration. Without it the registered clients, everything people allowed and
+the access log are gone.
 [Deploy for production](deploy.md) covers the proxy, TLS and replicas, and
 [upgrade FerroSMART](upgrades.md) the release-to-release steps.
 
