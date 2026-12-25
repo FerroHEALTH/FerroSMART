@@ -203,28 +203,45 @@ make_keys() {
   chmod 0644 "$dir"/*.key "$dir"/*.pem
 }
 
-# The first administrator of FerroEHR: a password for this run in
-# LANE_DIR/ehr-admin and its Argon2id hash (RFC 9106) in LANE_DIR/ehr-admin.phc,
-# derived by the PostgreSQL image's OpenSSL, since the runner's is too old.
-make_ehr_admin() {
-  local password salt hash
-  password=$(openssl rand -hex 16)
-  salt=$(openssl rand -hex 8)
-  hash=$(docker run --rm "$(pinned_image 'PostgreSQL test image')" openssl kdf -keylen 32 \
-    -kdfopt "pass:$password" -kdfopt "salt:$salt" -kdfopt iter:2 -kdfopt memcost:19456 -kdfopt lanes:1 \
-    -binary ARGON2ID | openssl base64 -A | tr -d '=')
-  printf '%s' "$password" > "$LANE_DIR/ehr-admin"
-  printf '$argon2id$v=19$m=19456,t=2,p=1$%s$%s' \
-    "$(printf '%s' "$salt" | openssl base64 -A | tr -d '=')" "$hash" > "$LANE_DIR/ehr-admin.phc"
-  chmod 0644 "$LANE_DIR/ehr-admin.phc"
+# An access token (RFC 9068 §2) of the lane's setup client at FerroEHR, which
+# stores the template and the persons before FerroSMART runs. FerroEHR trusts
+# the key it is signed with as the issuer `lane-setup` of ferroehr.toml.
+setup_token() {
+  local now header claims
+  b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+  now=$(date +%s)
+  header=$(printf '{"alg":"RS384","typ":"at+jwt","kid":"lane"}' | b64url)
+  claims=$(jq -cjn --argjson now "$now" --arg jti "$(openssl rand -hex 16)" '{
+    iss: "https://lane-setup.invalid", aud: "ferroehr-lane-setup", sub: "lane-setup", client_id: "lane-setup",
+    scope: "system/template-*.cr", iat: $now, exp: ($now + 240), jti: $jti}' | b64url)
+  printf '%s.%s.%s' "$header" "$claims" \
+    "$(printf '%s.%s' "$header" "$claims" | openssl dgst -sha384 -sign "$LANE_DIR/lane-client.pem" -binary | b64url)"
 }
 
-# Stores FILE of the media type TYPE at PATH of FerroEHR as its administrator
+# Grants CLIENT of ISSUER the operation OPERATION in FerroEHR, as its operator.
+ehr_grant() {
+  local issuer=$1 client=$2 operation=$3
+  docker exec inferno-lane-ferroehr /usr/local/bin/ferroehr party-binding grant \
+    --issuer "$issuer" --client-id "$client" --operation "$operation" < /dev/null
+}
+
+# Keeps the log of every container of the lane in LANE_DIR, and prints the end
+# of each when the lane fails.
+keep_logs() {
+  local status=$? name
+  for name in kit ferroehr keycloak ferropix ferrobridge; do
+    docker logs "inferno-lane-$name" > "$LANE_DIR/$name.log" 2>&1 || continue
+    [[ "$status" -eq 0 ]] || { echo "lane: the end of the log of $name:"; tail -n 30 "$LANE_DIR/$name.log"; } >&2
+  done
+  return "$status"
+}
+
+# Stores FILE of the media type TYPE at PATH of FerroEHR as the setup client
 # and prints the answer's headers; a refusal prints what FerroEHR said.
 ehr_store() {
   local type=$1 file=$2 path=$3
   if ! curl -sS --fail-with-body -D "$LANE_DIR/ehr-headers" -o "$LANE_DIR/ehr-answer" -X POST \
-    -u "admin:$(cat "$LANE_DIR/ehr-admin")" -H "Content-Type: $type" -H 'Prefer: return=minimal' \
+    -H "Authorization: Bearer $(setup_token)" -H "Content-Type: $type" -H 'Prefer: return=minimal' \
     --data-binary "@$file" "$cdr/$path"; then
     echo "lane: FerroEHR refused ${file##*/}: $(head -c 2000 "$LANE_DIR/ehr-answer")" >&2
     return 1
@@ -253,12 +270,12 @@ run() {
   local pix=https://pix.localhost:9543
   mkdir -p "$LANE_DIR/mappings"
   check
+  trap keep_logs EXIT
   echo "lane: $("$root/target/debug/ferrosmart" --version)"
   for item in 'FerroEHR resource server image' 'FerroBRIDGE FHIR server image' 'FerroPIX identity source image'; do
     echo "lane: $(pinned_image "$item")"
   done
   make_keys "$LANE_DIR"
-  make_ehr_admin
   bridge_scope=$(bridge_rights 2 | sed -E 's|^([a-z]+):([cruds])$|system/\1-*.\2|' | paste -sd ' ' -)
   cp "$vendored"/app/ferrobridge-server/tests/it/fixtures_demographic/*.yml "$LANE_DIR/mappings/"
   echo '127.0.0.1 smart.localhost bridge.localhost pix.localhost' | sudo tee -a /etc/hosts > /dev/null
@@ -274,8 +291,8 @@ run() {
   chmod 0644 "$LANE_DIR/state-url" "$LANE_DIR/pix-db-url"
 
   # 1. FerroEHR, holding the PERSONs the facade serves as the person's
-  #    Practitioner and as the Patient the picker finds, stored by its first
-  #    administrator. It reads FerroSMART's keys once FerroSMART runs.
+  #    Practitioner and as the Patient the picker finds, stored by the
+  #    lane's setup client. It reads FerroSMART's keys once FerroSMART runs.
   docker run -d --name inferno-lane-ferroehr --network host \
     -v "$lane/ferroehr.toml:/etc/ferroehr/ferroehr.toml:ro" -v "$LANE_DIR:/lane:ro" \
     -e FERROEHR_CONFIG=/etc/ferroehr/ferroehr.toml \
@@ -283,6 +300,7 @@ run() {
     -e FERROEHR__USAGE_REPORT__ENABLED=false --add-host smart.localhost:127.0.0.1 \
     "$(pinned_image 'FerroEHR resource server image')" > /dev/null
   wait_for FerroEHR http://localhost:9080/health/liveness
+  ehr_grant https://lane-setup.invalid lane-setup access_demographic
   ehr_store application/xml "$vendored/tools/ferrobridge-testkit/fixtures/opt/person.opt" \
     definition/template/adl1.4 > /dev/null
   person=$(ehr_store application/json "$lane/practitioner-person.json" demographic/person |
@@ -352,8 +370,7 @@ run() {
   # is one the facade runs over that store.
   wait_for 'FerroEHR, with the keys of FerroSMART,' http://localhost:9080/health/readiness
   while IFS= read -r operation; do
-    docker exec inferno-lane-ferroehr /usr/local/bin/ferroehr party-binding grant \
-      --issuer https://smart.localhost:8443 --client-id inferno-bridge --operation "$operation" < /dev/null
+    ehr_grant https://smart.localhost:8443 inferno-bridge "$operation"
   done < <(bridge_rights 3 && echo access_demographic)
   status=$(curl -sS -o /dev/null -w '%{http_code}' "$cdr/definition/template/adl1.4")
   [[ "$status" = 401 ]] || { echo "lane: FerroEHR answered $status to a caller with no token, not 401" >&2; return 1; }
@@ -423,9 +440,6 @@ run() {
   docker exec inferno-lane-kit bundle exec inferno execute_script --allow-commands /lane/smart_stu2_2.yaml \
     2> "$LANE_DIR/execute.log" && status=0 || status=$?
   cat "$LANE_DIR/execute.log"
-  for name in kit ferroehr keycloak ferropix ferrobridge; do
-    docker logs "inferno-lane-$name" > "$LANE_DIR/$name.log" 2>&1 || true
-  done
   session=$(grep -oE 'Session created: [A-Za-z0-9_-]+' "$LANE_DIR/execute.log" | head -1 | cut -d' ' -f3 || true)
   if [[ -n "$session" ]]; then
     docker exec inferno-lane-kit bundle exec inferno session results "$session" > "$LANE_DIR/results.json"
