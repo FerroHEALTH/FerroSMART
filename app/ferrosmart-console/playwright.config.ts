@@ -6,6 +6,18 @@ import { defineConfig, devices } from '@playwright/test';
 // The console over the stub FerroSMART of `tests/e2e/smart.ts`, which answers one invented challenge
 // of each kind. It runs in CI only: no browser runs on a shared machine. The screenshots under
 // `screens/` are the pages a reviewer checks against the design.
+/** The environment of a console on `port` over the configuration `file`. */
+const consoleOn = (port: string, file: string) => ({
+    APP_ENV: 'production',
+    APP_DEBUG: 'false',
+    APP_URL: `http://127.0.0.1:${port}`,
+    APP_KEY: 'base64:c3ludGhldGljLXNjcmVlbnMta2V5LTMyLWJ5dGVzISE=',
+    SERVER_HOST: '127.0.0.1',
+    SERVER_PORT: port,
+    INERTIA_SSR: 'true',
+    FERROSMART_CONSOLE_CONFIG: file,
+});
+
 export default defineConfig({
     testDir: 'tests/e2e',
     outputDir: 'test-results/playwright',
@@ -52,16 +64,15 @@ export default defineConfig({
             url: 'http://127.0.0.1:8000/up',
             timeout: 600_000,
             reuseExistingServer: false,
-            env: {
-                APP_ENV: 'production',
-                APP_DEBUG: 'false',
-                APP_URL: 'http://127.0.0.1:8000',
-                APP_KEY: 'base64:c3ludGhldGljLXNjcmVlbnMta2V5LTMyLWJ5dGVzISE=',
-                SERVER_HOST: '127.0.0.1',
-                SERVER_PORT: '8000',
-                INERTIA_SSR: 'true',
-                FERROSMART_CONSOLE_CONFIG: 'tests/e2e/console.toml',
-            },
+            env: consoleOn('8000', 'tests/e2e/console.toml'),
+        },
+        // The console with no operator sign-in, for its first page alone.
+        {
+            command: 'cargo run --locked -p ferrosmart-console',
+            url: 'http://127.0.0.1:8001/up',
+            timeout: 600_000,
+            reuseExistingServer: false,
+            env: consoleOn('8001', 'tests/e2e/no-sign-in.toml'),
         },
     ],
 });

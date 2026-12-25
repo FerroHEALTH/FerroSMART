@@ -214,6 +214,11 @@ export const nl: ConsoleMessages = {
         line: 'Het duurde langer dan 10 minuten of was al afgerond. Er is niets gedeeld.',
         hint: 'Geef de referentie aan de servicedesk als dit vaker gebeurt.',
     },
+    notSetUp: {
+        title: 'Er is geen inlog ingesteld voor beheerders',
+        line: 'Deze console toont mensen de pagina’s van hun eigen inlog. Koppel eerst een inlogdienst om hier zelf in te loggen.',
+        guide: 'Zo stelt u dit in',
+    },
     unavailable: {
         title: 'FerroSMART is niet bereikbaar',
         unreachable: 'Uw inlog kon niet verder. Probeer het zo opnieuw.',

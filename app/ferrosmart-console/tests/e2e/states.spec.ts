@@ -35,6 +35,16 @@ test('an unused server says what comes first', async ({ page }) => {
     }
 });
 
+test('a console with no sign-in says so and names the page of the book', async ({ page }) => {
+    await page.goto('http://127.0.0.1:8001/');
+    await expect(page.getByRole('heading', { level: 1, name: 'No sign-in is set up for operators' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'How to set it up' })).toHaveAttribute(
+        'href',
+        'https://ferrosmart.eu/docs/operate/console.html#turn-on-the-sign-in',
+    );
+    await captureState(page, 'no-sign-in');
+});
+
 test('an operator without the scope reads that FerroSMART refused', async ({ page }) => {
     await signIn(page, 'refused');
     await page.goto('/apps');

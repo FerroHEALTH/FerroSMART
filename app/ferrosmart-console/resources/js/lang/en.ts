@@ -212,6 +212,11 @@ export const en = {
         line: 'It took longer than 10 minutes or was already finished. Nothing was shared.',
         hint: 'Give the reference to the service desk if this keeps happening.',
     },
+    notSetUp: {
+        title: 'No sign-in is set up for operators',
+        line: 'This console can show people the pages of their own sign-in. To sign in here yourself, connect it to an identity provider first.',
+        guide: 'How to set it up',
+    },
     unavailable: {
         title: 'FerroSMART is not available',
         unreachable: 'Your sign-in could not continue. Try again in a moment.',
