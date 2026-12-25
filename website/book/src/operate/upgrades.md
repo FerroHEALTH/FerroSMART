@@ -62,9 +62,12 @@ The audit records say who logged in, which app got access to whose data, and
 which patients were looked up. How long you keep them is for your own rules and
 your national law. For access to a person's electronic health data, Regulation
 (EU) 2025/327 Art 9(2) has who accessed what and when available to that person
-for at least three years; the article applies from 26 March 2029 (Art 105). The
-records go with the old database, so write them to a file first. The command is in the new release and reads the
-database of the old one, which it leaves as it is:
+for at least three years. The article applies from 26 March 2029 to the first
+categories of data and from 26 March 2031 to the others (Art 105).
+
+The records go with the old database, so write them to a file first. The
+command is in the new release and reads the database of the old one, which it
+leaves as it is:
 
 ```sh
 ferrosmart --config ferrosmart.toml audit export --out access-log.ndjson

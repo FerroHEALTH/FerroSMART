@@ -128,11 +128,14 @@ Works on the registered clients
 Usage: ferrosmart client [OPTIONS] <COMMAND>
 
 Commands:
-  apply   Writes each file's client document to the registry, creating the client or replacing the
-          one with its `client_id`
-  secret  Issues the confidential symmetric client `client_id` a new secret and prints it once (RFC
-          7591 §3.2.1)
-  help    Print this message or the help of the given subcommand(s)
+  apply      Writes each file's client document to the registry, creating the client or replacing
+             the one with its `client_id`
+  secret     Issues the confidential symmetric client `client_id` a new secret and prints it once
+             (RFC 7591 §3.2.1)
+  assertion  Signs one client assertion with a private key file and prints it: the
+             `client_assertion` of one request to the token endpoint. It reads no configuration and
+             asks no server
+  help       Print this message or the help of the given subcommand(s)
 
 Options:
       --config <PATH>
@@ -186,6 +189,42 @@ Options:
 
       --set <KEY=VALUE>
           One configuration key set over the file and the environment, as `key=value`; repeatable
+
+  -h, --help
+          Print help
+```
+
+## `ferrosmart client assertion`
+
+```text
+Signs one client assertion with a private key file and prints it: the `client_assertion` of one
+request to the token endpoint. It reads no configuration and asks no server
+
+Usage: ferrosmart client assertion [OPTIONS] --client-id <CLIENT_ID> --key <KEY> --aud <AUD>
+
+Options:
+      --client-id <CLIENT_ID>
+          The client, whose `client_id` is the assertion's `iss` and `sub`
+
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --key <KEY>
+          The private key, a PEM file: RSA, EC (P-256 or P-384), Ed25519 or ML-DSA
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+      --kid <KID>
+          The `kid` the client registered the key under; its RFC 7638 thumbprint when not given
+
+      --aud <AUD>
+          The server the assertion is for: its token endpoint, or its issuer
+
+      --seconds <SECONDS>
+          How many seconds it lives, at most 300
+          
+          [default: 300]
 
   -h, --help
           Print help

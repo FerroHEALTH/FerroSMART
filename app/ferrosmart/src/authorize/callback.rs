@@ -451,7 +451,9 @@ async fn proceed(
         // own record is the context, read for them, with no picker.
         if let Some(id) = &own {
             return match state.store().pending(&pending.id).await {
-                Ok(Some(signed_in)) => crate::picker::own_record(state, &signed_in, from, id).await,
+                Ok(Some(signed_in)) => {
+                    Box::pin(crate::picker::own_record(state, &signed_in, from, id)).await
+                }
                 Ok(None) => Fault::Lapsed.into_response(),
                 Err(error) => crate::authorize::fault::server_error(&error),
             };

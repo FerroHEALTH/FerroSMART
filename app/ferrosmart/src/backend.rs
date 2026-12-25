@@ -25,9 +25,9 @@
 use std::net::{IpAddr, Ipv4Addr};
 
 use http::{HeaderMap, HeaderValue, header};
-use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::assertion::Statement;
 use crate::clients::{AuthMethod, Client, ClientKeys, GrantType};
 use crate::config::settings::Backend;
 use crate::discovery::TOKEN_ROUTE;
@@ -40,7 +40,7 @@ pub const SCOPE: &str = "system/Patient.rs";
 /// How long FerroSMART's client assertion lives, within the five minutes
 /// SMART App Launch 2.2.0, Client Authentication: Asymmetric, allows. No
 /// specification governs the value: our own design.
-const ASSERTION_SECONDS: i64 = 60;
+const ASSERTION_SECONDS: u16 = 60;
 
 /// Why FerroSMART could not obtain its Backend Services token.
 #[derive(Debug, thiserror::Error)]
@@ -57,9 +57,6 @@ pub enum BackendError {
     /// The assertion could not be signed.
     #[error("the client assertion could not be signed")]
     Sign(#[source] ferrohealth_smart::client::assertion::AssertionError),
-    /// No assertion id could be drawn.
-    #[error("no assertion id could be drawn")]
-    Random(#[source] aws_lc_rs::error::Unspecified),
     /// The token request could not be recorded.
     #[error("the token request could not be recorded")]
     Record(#[source] crate::audit::RecordFailure),
@@ -82,23 +79,6 @@ pub(crate) struct Token {
     pub(crate) client_id: String,
 }
 
-/// The claims of FerroSMART's client assertion (RFC 7523 §3).
-#[derive(Debug, Serialize)]
-struct AssertionClaims<'a> {
-    /// The client.
-    iss: &'a str,
-    /// The client.
-    sub: &'a str,
-    /// The token endpoint.
-    aud: &'a str,
-    /// The expiry.
-    exp: i64,
-    /// The issue time.
-    iat: i64,
-    /// The assertion's id.
-    jti: &'a str,
-}
-
 /// Returns a Backend Services token for `audience`, requested from the
 /// token endpoint as any backend client requests one.
 ///
@@ -110,24 +90,14 @@ pub(crate) async fn token(state: &AppState, audience: &str) -> Result<Token, Bac
     let backend = configured(state)?;
     client(state).await?;
     let settings = state.settings();
-    let now = jiff::Timestamp::now().as_second();
-    let jti = crate::authorize::random().map_err(BackendError::Random)?;
     let token_url = settings.endpoint(TOKEN_ROUTE);
-    let claims = AssertionClaims {
-        iss: &backend.client_id,
-        sub: &backend.client_id,
-        aud: &token_url,
-        exp: now.saturating_add(ASSERTION_SECONDS),
-        iat: now,
-        jti: &jti,
+    let statement = Statement {
+        client_id: &backend.client_id,
+        audience: &token_url,
+        seconds: ASSERTION_SECONDS,
     };
-    // NOTE: SMART App Launch 2.2.0, Client Authentication: Asymmetric, the
-    // assertion's header names `typ` `JWT` and the `kid` of the signing key.
-    let assertion = backend
-        .keys
-        .current()
-        .sign("JWT", &claims)
-        .map_err(BackendError::Sign)?;
+    let assertion =
+        crate::assertion::sign(backend.keys.current(), &statement).map_err(BackendError::Sign)?;
     let body = url::form_urlencoded::Serializer::new(String::new())
         .append_pair("grant_type", "client_credentials")
         .append_pair("scope", SCOPE)

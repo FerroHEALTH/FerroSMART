@@ -1,16 +1,19 @@
 # SPDX-FileCopyrightText: Cadasto B.V.
 # SPDX-License-Identifier: BUSL-1.1
 
-# FerroEHR as the CDR behind FerroBRIDGE in the Inferno lane (#520). It holds
-# the PERSON the facade serves as the person's Practitioner and answers on
-# the loopback interface to FerroBRIDGE alone, so it checks no caller: the
-# lane tests FerroSMART, and the CDR is the facade's store.
+# FerroEHR as the CDR behind FerroBRIDGE in the Inferno lane (#520), with its
+# sign-in on (#1480). It holds the PERSON the facade serves as the person's
+# Practitioner, and it admits the tokens FerroSMART issues for it. What a
+# client may do is a grant FerroEHR holds itself: scripts/inferno/lane.sh gives
+# FerroBRIDGE's client the operations of FerroBRIDGE's own list and no other.
+# The lane makes the files under /lane this file names for each run.
 
 [deployment]
 profile = "sandbox"
 
 [server]
 listen = "127.0.0.1:9080"
+public_base_url = "http://localhost:9080"
 
 [record]
 subject_index = "local"
@@ -20,5 +23,21 @@ subject_index = "local"
 [authz.party_binding]
 provider = { issuer = "urn:oid:2.999.7.9", id = "inferno-lane" }
 
-[auth]
-enabled = false
+# The operations a grant may carry here.
+[authz.grants]
+allowed = ["query_system_wide", "access_demographic"]
+
+# The audience of every token of FerroSMART is FerroEHR's openEHR base under
+# public_base_url.
+[auth.issuer.ferrosmart]
+issuer = "https://smart.localhost:8443"
+
+# The lane's own setup client, which stores the template and the persons before
+# FerroSMART runs. The lane signs its tokens itself, with a key of this run.
+[auth.issuer.lane_setup]
+issuer = "https://lane-setup.invalid"
+audience = ["ferroehr-lane-setup"]
+jwks_file = "/lane/lane-client.jwks.json"
+
+[auth.tls]
+trust_roots_without_revocation_file = "/lane/ca.crt"
