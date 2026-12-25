@@ -598,3 +598,47 @@ async fn a_refresh_naming_a_resource_the_grant_does_not_reach_is_invalid_target(
     server_fhir.stop().await;
     server.stop().await;
 }
+
+/// Returns the statements the book has an operator run on a restored database,
+/// the `sql` block after the marker `<!-- book-restore -->`.
+fn restore_statements() -> String {
+    let page = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../website/book/src/operate/backup.md");
+    let text = std::fs::read_to_string(page).expect("the page reads");
+    let (_, after) = text
+        .split_once("<!-- book-restore -->")
+        .expect("the page marks the statements");
+    let (_, block) = after.split_once("```sql").expect("a sql block follows");
+    let (statements, _) = block.split_once("```").expect("the block closes");
+    statements.to_owned()
+}
+
+// NOTE: no specification governs a restore: our own design. A backup holds the
+// grants and consents that were ended after it was made (#1488).
+#[tokio::test]
+async fn the_book_s_restore_step_ends_every_grant_and_consent_and_keeps_the_clients() {
+    use sqlx::Connection as _;
+    let (server, _, token) = offline().await;
+    let mut tx = server.store.begin().await.expect("begins");
+    tx.remember("alice", "app", RESOURCE, GRANTED)
+        .await
+        .expect("remembered");
+    commit(tx).await;
+    assert_eq!(json!(true), server.introspect(&token).await["active"]);
+
+    let mut connection = sqlx::PgConnection::connect(&server.database_url())
+        .await
+        .expect("connects");
+    sqlx::raw_sql(sqlx::AssertSqlSafe(restore_statements()))
+        .execute(&mut connection)
+        .await
+        .expect("the statements run");
+
+    let answer = server.post("/token", &public(&token, None), None).await;
+    assert_eq!(json!("invalid_grant"), refused(&answer));
+    let consent = server.store.remembered("alice", "app", RESOURCE).await;
+    assert_eq!(None, consent.expect("reads"));
+    let client = server.store.client("app").await.expect("reads");
+    assert!(client.is_some(), "the clients stay");
+    server.stop().await;
+}

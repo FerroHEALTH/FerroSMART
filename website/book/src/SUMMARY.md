@@ -29,6 +29,7 @@
 - [Register clients and roles](configure/clients.md)
 - [Rotate keys](operate/keys.md)
 - [Operate and monitor](operate/operations.md)
+- [Back up and restore](operate/backup.md)
 - [Use the operator console](operate/console.md)
 - [Run a console's sessions](operate/console-sessions.md)
 
