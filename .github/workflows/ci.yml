@@ -991,6 +991,8 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm audit --omit=dev --audit-level=high
       - uses: ./.github/actions/setup-rust
+        with:
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       # Built ahead so the 10-minute server timeout covers the start alone.
