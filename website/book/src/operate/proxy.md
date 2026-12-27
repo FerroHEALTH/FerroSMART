@@ -65,7 +65,8 @@ An nginx, a load balancer or a Kubernetes ingress has to do the same:
 - Pass the `Host` header on unchanged. The console refuses a host that is
   not the one of `APP_URL`.
 - Set `X-Forwarded-For` and `X-Forwarded-Proto`, and drop what the client
-  sent under those names.
+  sent under those names. The console reads no other
+  forwarded header.
 - Be the only way in. Keep the console's port and FerroSMART's port off
   every network a client can reach, because the hop behind the proxy is
   plain HTTP and carries session cookies.
