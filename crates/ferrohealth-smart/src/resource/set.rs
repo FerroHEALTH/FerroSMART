@@ -7,8 +7,7 @@
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
-use std::sync::PoisonError;
-use std::time::Instant;
+use std::time::Duration;
 
 use crate::jws::JwsError;
 use crate::refusal::Reason;
@@ -20,13 +19,8 @@ use crate::resource::ResourceError;
 use crate::resource::ResourceServer;
 use crate::resource::Settings;
 use crate::resource::Verifier;
+use crate::resource::start::StartError;
 use crate::sender::Binding;
-
-/// The first wait after a failed background read of an issuer.
-const READ_BACKOFF_FIRST: std::time::Duration = std::time::Duration::from_secs(1);
-
-/// The longest wait between two background reads of an issuer.
-const READ_BACKOFF_MAX: std::time::Duration = std::time::Duration::from_mins(1);
 
 impl LazyResourceServer {
     /// Returns this server reading a clinical scope's resource type against
@@ -76,60 +70,39 @@ impl LazyResourceServer {
     /// Returns [`Rejection::Unread`] when the read fails, or failed within
     /// the refresh interval.
     pub async fn server(&self) -> Result<&Arc<ResourceServer>, Rejection> {
-        if let Some(server) = self.server.get() {
-            return Ok(server);
-        }
-        let interval = self.settings.jwks_refresh_interval;
-        let recent = self
-            .failed
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .as_ref()
-            .filter(|(at, _)| at.elapsed() < interval)
-            .map(|(_, source)| Arc::clone(source));
-        if let Some(source) = recent {
-            return Err(Rejection::Unread { source });
-        }
-        self.read().await
-    }
-
-    /// Reads the issuer until a read succeeds, waiting a bounded back-off
-    /// after each failed read: one second, doubling to one minute.
-    ///
-    /// A product runs it beside its listener, so the issuer is read before
-    /// its first token and the product starts whether or not the issuer is
-    /// up ([`IssuerSet::read_in_background`]). No specification governs the
-    /// back-off: our own design.
-    pub async fn read_until_read(&self) {
-        let mut wait = READ_BACKOFF_FIRST;
-        while self.read().await.is_err() {
-            tokio::time::sleep(wait).await;
-            wait = wait.saturating_mul(2).min(READ_BACKOFF_MAX);
-        }
-    }
-
-    /// Reads the issuer's metadata and key set, once a read succeeded
-    /// answering the server it read.
-    async fn read(&self) -> Result<&Arc<ResourceServer>, Rejection> {
         self.server
-            .get_or_try_init(|| async {
-                let mut server = ResourceServer::discover(self.settings.clone()).await?;
-                server.resource_types.clone_from(&self.resource_types);
-                server.extensions = self.extensions.clone();
-                Ok(Arc::new(server))
-            })
+            .for_token(
+                &self.settings.issuer,
+                self.settings.jwks_refresh_interval,
+                || self.discover(),
+            )
             .await
-            .map_err(|source: ResourceError| {
-                let source = Arc::new(source);
-                tracing::warn!(
-                    issuer = %self.settings.issuer,
-                    error = %source,
-                    "the issuer's metadata or key set could not be read; its tokens answer 503"
-                );
-                *self.failed.lock().unwrap_or_else(PoisonError::into_inner) =
-                    Some((Instant::now(), Arc::clone(&source)));
-                Rejection::Unread { source }
-            })
+    }
+
+    /// Reads the issuer while the product starts, reading again for at most
+    /// `patience` while the authorization server is not up.
+    ///
+    /// The waits grow from one second to one minute. Until the read
+    /// succeeds, a token is refused `503` and [`Self::is_read`] is `false`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the [`StartError`] of a failure that waiting does not mend
+    /// ([`ResourceError::is_not_up`]) at once, and of the last failure once
+    /// `patience` is over.
+    pub async fn read_at_start(&self, patience: Duration) -> Result<(), StartError> {
+        self.server
+            .at_start(&self.settings.issuer, patience, || self.discover())
+            .await
+    }
+
+    /// Reads the issuer's metadata and key set and returns the server they
+    /// make.
+    async fn discover(&self) -> Result<ResourceServer, ResourceError> {
+        let mut server = ResourceServer::discover(self.settings.clone()).await?;
+        server.resource_types.clone_from(&self.resource_types);
+        server.extensions = self.extensions.clone();
+        Ok(server)
     }
 
     /// Returns the caller `token` authenticates, reading the issuer first
@@ -190,6 +163,9 @@ pub(super) enum Trusted {
     /// An issuer whose tokens are introspected (RFC 7662).
     #[cfg(feature = "fetch")]
     Introspected(Arc<crate::resource::introspection::Introspector>),
+    /// An issuer whose tokens are introspected once its metadata is read.
+    #[cfg(feature = "fetch")]
+    LazyIntrospected(Arc<crate::resource::introspection::lazy::LazyIntrospector>),
 }
 
 impl Trusted {
@@ -200,7 +176,20 @@ impl Trusted {
             Self::Ready(server) => Some(server),
             Self::Lazy(lazy) => lazy.get(),
             #[cfg(feature = "fetch")]
-            Self::Introspected(_) => None,
+            Self::Introspected(_) | Self::LazyIntrospected(_) => None,
+        }
+    }
+
+    /// Returns whether the issuer has been read, so its tokens can be
+    /// checked.
+    fn is_read(&self) -> bool {
+        match self {
+            Self::Ready(_) => true,
+            Self::Lazy(lazy) => lazy.get().is_some(),
+            #[cfg(feature = "fetch")]
+            Self::Introspected(_) => true,
+            #[cfg(feature = "fetch")]
+            Self::LazyIntrospected(lazy) => lazy.get().is_some(),
         }
     }
 
@@ -209,7 +198,7 @@ impl Trusted {
         match self {
             Self::Ready(_) | Self::Lazy(_) => false,
             #[cfg(feature = "fetch")]
-            Self::Introspected(_) => true,
+            Self::Introspected(_) | Self::LazyIntrospected(_) => true,
         }
     }
 }
@@ -254,6 +243,22 @@ impl IssuerSet {
         self
     }
 
+    /// Returns this set trusting the issuer of `introspector` as
+    /// [`IssuerSet::with_introspector`] does, its metadata read while the
+    /// product starts or on its first token.
+    #[cfg(feature = "fetch")]
+    #[must_use]
+    pub fn with_lazy_introspector(
+        mut self,
+        introspector: Arc<crate::resource::introspection::lazy::LazyIntrospector>,
+    ) -> Self {
+        self.servers.insert(
+            introspector.settings().issuer.clone(),
+            Trusted::LazyIntrospected(introspector),
+        );
+        self
+    }
+
     /// Returns the server of `issuer`, when the set trusts it and its
     /// metadata and key set have been read.
     #[must_use]
@@ -267,28 +272,70 @@ impl IssuerSet {
     /// our own design).
     #[must_use]
     pub fn is_ready(&self) -> bool {
-        !self
-            .servers
-            .values()
-            .any(|trusted| matches!(trusted, Trusted::Lazy(lazy) if !lazy.is_read()))
+        self.servers.values().all(Trusted::is_read)
     }
 
-    /// Spawns, for each issuer read on its first token and not read yet, a
-    /// task that reads it with the bounded back-off of
-    /// [`LazyResourceServer::read_until_read`], and returns the tasks.
+    /// Runs `serve`, the product's listener, and beside it reads every
+    /// issuer that has not been read, each again for at most `patience`
+    /// while its authorization server is not up.
     ///
-    /// A product calls it once at start, inside its Tokio runtime, and
-    /// answers its readiness route with [`IssuerSet::is_ready`].
-    #[must_use]
-    pub fn read_in_background(&self) -> Vec<tokio::task::JoinHandle<()>> {
-        self.servers
-            .values()
-            .filter_map(|trusted| match trusted {
-                Trusted::Lazy(lazy) if !lazy.is_read() => Some(Arc::clone(lazy)),
-                _ => None,
-            })
-            .map(|lazy| tokio::spawn(async move { lazy.read_until_read().await }))
-            .collect()
+    /// This is how a product starts. It listens from the first moment, so it
+    /// answers liveness while it waits; [`IssuerSet::is_ready`] is the answer
+    /// of its readiness route, and a token of an unread issuer is refused
+    /// `503`. A wrong answer stops `serve` and ends the start.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first [`StartError`] of an issuer: at once for a failure
+    /// that waiting does not mend ([`ResourceError::is_not_up`]), and the
+    /// last one once `patience` is over.
+    pub async fn serve_while_reading<S: Future>(
+        &self,
+        patience: Duration,
+        serve: S,
+    ) -> Result<S::Output, StartError> {
+        let mut serve = std::pin::pin!(serve);
+        let mut read = std::pin::pin!(self.read_at_start(patience));
+        let mut reading = true;
+        std::future::poll_fn(|context| {
+            if reading && let std::task::Poll::Ready(read) = read.as_mut().poll(context) {
+                read?;
+                reading = false;
+            }
+            serve.as_mut().poll(context).map(Ok)
+        })
+        .await
+    }
+
+    /// Reads every issuer that has not been read, side by side.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first [`StartError`] of an issuer, the others then left
+    /// unread.
+    async fn read_at_start(&self, patience: Duration) -> Result<(), StartError> {
+        let mut reads = tokio::task::JoinSet::new();
+        for trusted in self.servers.values().filter(|trusted| !trusted.is_read()) {
+            match trusted {
+                Trusted::Lazy(lazy) => {
+                    let lazy = Arc::clone(lazy);
+                    reads.spawn(async move { lazy.read_at_start(patience).await });
+                }
+                #[cfg(feature = "fetch")]
+                Trusted::LazyIntrospected(lazy) => {
+                    let lazy = Arc::clone(lazy);
+                    reads.spawn(async move { lazy.read_at_start(patience).await });
+                }
+                _ => {}
+            }
+        }
+        while let Some(read) = reads.join_next().await {
+            match read {
+                Ok(read) => read?,
+                Err(ended) => std::panic::resume_unwind(ended.into_panic()),
+            }
+        }
+        Ok(())
     }
 
     /// Returns how many issuers the set trusts.
@@ -391,6 +438,13 @@ impl IssuerSet {
             #[cfg(feature = "fetch")]
             Trusted::Introspected(introspector) => {
                 introspector.authenticate_bound(token, binding).await
+            }
+            #[cfg(feature = "fetch")]
+            Trusted::LazyIntrospected(lazy) => {
+                lazy.introspector()
+                    .await?
+                    .authenticate_bound(token, binding)
+                    .await
             }
         }
     }

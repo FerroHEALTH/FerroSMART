@@ -14,6 +14,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.46.0] - Unreleased
+
 ## [0.45.0] - 2026-12-18
 
 A console moves from `=0.44.0` to `=0.45.0`. The crate no longer depends on

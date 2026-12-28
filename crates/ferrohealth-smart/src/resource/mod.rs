@@ -41,6 +41,7 @@ mod rules;
 mod server;
 mod set;
 mod settings;
+pub mod start;
 mod token;
 mod verdict;
 
@@ -49,9 +50,7 @@ use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
-use std::sync::Mutex;
 use std::time::Duration;
-use std::time::Instant;
 
 use crate::jws::algorithm::Algorithm;
 use http::Extensions;
@@ -146,6 +145,13 @@ pub enum ResourceError {
     /// rule.
     #[error(transparent)]
     Discovery(#[from] DiscoveryError),
+    /// The introspection check of an issuer could not be set up.
+    #[cfg(feature = "fetch")]
+    #[error(transparent)]
+    Introspection {
+        /// Why.
+        source: Box<introspection::IntrospectionError>,
+    },
     /// The settings admit no algorithm at all.
     #[error("the settings admit no signature algorithm")]
     NoAlgorithm,
@@ -272,6 +278,24 @@ pub enum ResourceError {
     },
 }
 
+impl ResourceError {
+    /// Returns whether the authorization server is not up, so the same read
+    /// can succeed a moment later: [`DiscoveryError::is_not_up`] of the
+    /// metadata, or a key set that answered `502`, `503` or `504`.
+    #[must_use]
+    pub fn is_not_up(&self) -> bool {
+        match self {
+            Self::Discovery(error) => error.is_not_up(),
+            #[cfg(feature = "fetch")]
+            Self::Introspection { source } => {
+                matches!(&**source, introspection::IntrospectionError::Discovery(error) if error.is_not_up())
+            }
+            Self::KeySetStatus { status, .. } => crate::metadata::is_not_up(*status),
+            _ => false,
+        }
+    }
+}
+
 /// The resource types a clinical scope may name, when a product holds a
 /// table.
 type ResourceTypes = Arc<dyn Fn(&str) -> bool + Send + Sync>;
@@ -356,10 +380,7 @@ pub struct LazyResourceServer {
     /// The product's values copied onto every caller this server admits.
     extensions: Extensions,
     /// The resource server, once a read succeeded.
-    server: tokio::sync::OnceCell<Arc<ResourceServer>>,
-    /// When the last read failed and why, so the next is not made inside
-    /// the refresh interval.
-    failed: Mutex<Option<(Instant, Arc<ResourceError>)>>,
+    server: start::FirstRead<ResourceServer>,
 }
 
 impl std::fmt::Debug for LazyResourceServer {

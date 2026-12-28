@@ -128,7 +128,7 @@ x509-parser = { workspace = true, optional = true }
 [dev-dependencies]
 serde_json.workspace = true
 http-body-util.workspace = true
-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net", "io-util"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net", "io-util", "test-util"] }
 tracing-subscriber.workspace = true
 tower = { workspace = true, features = ["util"] }
 axum = { workspace = true, features = ["http1", "json", "matched-path", "tokio"] }
