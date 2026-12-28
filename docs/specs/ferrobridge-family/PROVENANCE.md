@@ -7,7 +7,7 @@ Vendored verbatim by `scripts/vendor/ferrobridge-family.sh`. Never
 edit a file here: change the pin in docs/VERSIONS.md and re-run the script.
 
 - Source: <https://github.com/FerroHEALTH/FerroBRIDGE>
-- Pin: commit `1de48edd4f20c30b3b7bfb2597d2d601c2e35c3e` (2026-12-28T03:58:47Z)
+- Pin: commit `76beeb0721cdc618c0c8a5b08dc920946fbff1e4` (2026-12-28T19:26:30Z)
 - Fetched: 2026-12-28, each file from raw.githubusercontent.com at the commit
   and checked against the git blob id the commit records
 - Licence: the Business Source License 1.1 (`LICENSE`), the Licensor of
