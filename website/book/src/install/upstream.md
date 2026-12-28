@@ -86,7 +86,16 @@ and has the type `client-authentication+jwt`, as RFC 10070 §4 requires.
 Keycloak and ZITADEL accept this by their source code. Entra ID and Okta
 document the token endpoint URL as `aud`. RFC 10070 §6 expects a client
 that follows the update to work with them too, but no live tenant has
-shown it. Try it on your own tenant first.
+shown it. Try it on your own tenant first. If the provider refuses the
+assertion, you have two ways out, and neither has been tried on a live
+tenant:
+
+- Name a secret in `[ferrosmart.upstream.oidc.client_secret_basic]`. A
+  secret carries no audience.
+- Set `audience` in `[ferrosmart.upstream.oidc.private_key_jwt]` to the
+  value the provider's documentation gives. This departs from RFC 10070 §4,
+  which has the issuer as the only audience, so FerroSMART never takes the
+  value from the provider's metadata.
 
 Every provider below is described in the same shape: login, client
 authentication, `fhirUser`, roles, and how the setup is tested.
@@ -227,6 +236,12 @@ group, rather than each person, needs a paid Microsoft Entra ID licence
 (P1 or higher) is not stated in the Microsoft pages FerroSMART vendors, so
 check your tenant's licence before you plan on group assignment.
 
+Microsoft's page on certificate credentials gives
+`https://login.microsoftonline.com/<tenant id>/oauth2/v2.0/token` as the
+audience of an assertion. FerroSMART sends the issuer. If your tenant refuses
+it, use a client secret, which needs no audience, or set `audience` to that
+value ([What every provider needs](#what-every-provider-needs)).
+
 The `entra` preset holds the scopes `openid profile`, the claims
 `extn.fhirUser` and `roles`, and `PS256`.
 
@@ -266,6 +281,12 @@ publishes.
 | `fhirUser` | a custom claim `fhir_user` in the ID Token, always, reading the person's `fhirUser` profile attribute |
 | Roles | a groups claim `groups` in the ID Token, always, filtered to FerroSMART's role groups; the group `clinician`, assigned to the app integration |
 | Tested by | no live tenant; a contract test that runs the example against a stub of the documents Okta publishes |
+
+Okta's page on client authentication names the token endpoint URL as the
+audience of an assertion. FerroSMART sends the issuer. If your org refuses it,
+use a client secret, which needs no audience, or set `audience` to your
+authorization server's token endpoint
+([What every provider needs](#what-every-provider-needs)).
 
 The `okta` preset holds the scopes `openid profile`, the claims
 `fhir_user` and `groups`, and `RS256`.

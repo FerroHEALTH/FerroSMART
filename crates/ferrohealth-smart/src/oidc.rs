@@ -442,6 +442,9 @@ pub struct RelyingParty {
     algorithms: Vec<Algorithm>,
     clock_skew: Duration,
     trusted_audiences: Vec<String>,
+    /// The audience of the client assertion, when the deployment names
+    /// another than the provider's issuer.
+    assertion_audience: Option<String>,
 }
 
 impl fmt::Debug for RelyingParty {
@@ -492,6 +495,7 @@ impl RelyingParty {
             ],
             clock_skew: Duration::from_secs(60),
             trusted_audiences: Vec::new(),
+            assertion_audience: None,
         }
     }
 
@@ -516,6 +520,19 @@ impl RelyingParty {
     #[must_use]
     pub fn with_private_key_jwt(mut self, key: AssertionKey) -> Self {
         self.auth = ClientAuth::PrivateKeyJwt(Box::new(key));
+        self
+    }
+
+    /// Names `audience` as the sole `aud` of the client assertion in place of
+    /// the provider's issuer identifier, for a provider whose documentation
+    /// demands another value.
+    ///
+    /// It departs from RFC 10070 §4, so the value comes from the
+    /// deployment's own settings and never from the provider's metadata: an
+    /// audience the provider chooses is the attack that rule closes.
+    #[must_use]
+    pub fn with_assertion_audience(mut self, audience: impl Into<String>) -> Self {
+        self.assertion_audience = Some(audience.into());
         self
     }
 
@@ -951,12 +968,14 @@ impl RelyingParty {
                 }
                 ClientAuth::SecretBasic(_) => {}
                 ClientAuth::PrivateKeyJwt(key) => {
-                    // NOTE: RFC 10070 §4: the issuer identifier is the sole `aud`;
+                    // NOTE: RFC 10070 §4: the issuer identifier is the sole `aud` by default;
                     // RFC 7521 §4.2 lets the client name itself beside the assertion.
                     let assertion = key
                         .assertion(
                             &self.client_id,
-                            &self.provider.issuer,
+                            self.assertion_audience
+                                .as_deref()
+                                .unwrap_or(&self.provider.issuer),
                             crate::client::CLIENT_AUTHENTICATION_TYP,
                         )
                         .map_err(|source| OidcError::Assertion { source })?;
