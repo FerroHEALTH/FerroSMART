@@ -330,6 +330,25 @@ test('a launch from the EHR says which patient it is for on every step', async (
     await captureState(page, 'consent-ehr-launch');
 });
 
+test('the pages where a person decides about an app speak Dutch', async ({ page }) => {
+    await page.goto(challenge('login'));
+    await page.getByRole('combobox').click();
+    await page.getByRole('option', { name: 'Nederlands' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Inloggen bij Ward Board' })).toBeVisible();
+    await page.goto(challenge('manage'));
+    await expect(page.getByRole('heading', { level: 1, name: 'Verbonden apps' })).toBeVisible();
+    await expect(page.getByText('wat die al heeft stopt binnen 5 minuten.')).toBeVisible();
+    await captureState(page, 'connected-apps-dutch');
+    await page.getByRole('button', { name: 'Verbreken' }).nth(1).click();
+    await expect(page.getByText('Toegang die de app al heeft stopt binnen 5 minuten.')).toBeVisible();
+    await captureState(page, 'connected-apps-disconnect-dutch');
+    await page.goto(challenge('ehrlaunch'));
+    await page.getByRole('radio', { name: /Inpatient stay/ }).check();
+    await page.getByRole('button', { name: 'Doorgaan', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: /toegang geven tot uw gegevens\?$/ })).toBeVisible();
+    await captureState(page, 'consent-ehr-launch-dutch');
+});
+
 test('the wallet sign-in waits for the wallet on this device', async ({ page }) => {
     await page.goto(challenge('wallet'));
     await expect(page.getByRole('heading', { level: 1, name: 'Sign in with your EUDI Wallet' })).toBeVisible();
