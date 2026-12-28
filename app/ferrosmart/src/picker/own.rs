@@ -27,7 +27,7 @@ use serde_json::Value;
 
 use super::record::{MERGES, Merged, id_at, merged};
 use super::send::{self, Person};
-use super::{PickerError, fetch_patient, fhir_ask, own_patient, patient_url};
+use super::{PickerError, fhir_ask, patient_url};
 use crate::server::AppState;
 use crate::store::Pending;
 
@@ -99,37 +99,6 @@ pub(super) fn told(pending: &Pending, followed: bool) {
         outcome = if followed { "followed" } else { "kept" },
         "the person's account names a record that was merged into another"
     );
-}
-
-/// Returns whether the launch of `pending` holds the person's own record
-/// although it was merged into another, read again now, or `None` when it could
-/// not be read: what the person is told never stops their consent.
-pub(super) async fn merged_in_context(
-    state: &AppState,
-    pending: &Pending,
-    from: IpAddr,
-) -> Option<bool> {
-    let context = pending.launch_context.as_ref();
-    let chosen = context.and_then(|context| context.patient.as_deref());
-    let own = own_patient(state, &pending.audience, pending.fhir_user.as_deref());
-    let Some(id) = own.filter(|own| chosen == Some(*own)) else {
-        return Some(false);
-    };
-    let base = match state.settings().pairings.get(&pending.audience) {
-        Some(pairing) => pairing.fhir_base.as_str(),
-        None => &pending.audience,
-    };
-    match fetch_patient(state, pending, from, base, id).await {
-        Ok(patient) => Some(merged(&patient).is_some()),
-        Err(error) => {
-            // Its causes may name the address read, and with it the patient.
-            tracing::warn!(
-                error = %error,
-                "the person's own record could not be read again for the consent"
-            );
-            None
-        }
-    }
 }
 
 /// Returns `fhir_user`, which ends in the id of a `Patient`, naming the

@@ -69,7 +69,8 @@ impl wiremock::Respond for Fhir {
             }
             let patient = json!({
                 "resourceType": "Patient", "id": "p-1",
-                "name": [{"given": ["Synthetic"], "family": "Patient"}]
+                "name": [{"given": ["Synthetic"], "family": "Patient"}],
+                "birthDate": "1970-01-01", "gender": "other"
             });
             if path.ends_with("/Patient/p-1") {
                 return ResponseTemplate::new(200).set_body_json(patient);
