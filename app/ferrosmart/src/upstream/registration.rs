@@ -196,6 +196,9 @@ fn oidc_lines(
                 format!("private_key_jwt, signed {}", effective.algorithm),
             ));
             lines.push(("JWK Set URL", at(crate::discovery::UPSTREAM_JWKS_ROUTE)));
+            if let Some(audience) = jwt.as_ref().and_then(|jwt| jwt.audience.as_ref()) {
+                lines.push(("assertion audience", audience.clone()));
+            }
             if let Some(path) = jwt.as_ref().and_then(|jwt| jwt.certificate_file.as_ref()) {
                 lines.push(("certificate", path.display().to_string()));
             }

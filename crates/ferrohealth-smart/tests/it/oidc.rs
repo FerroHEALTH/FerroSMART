@@ -976,105 +976,115 @@ fn p256_jwk(point: &[u8]) -> serde_json::Value {
     })
 }
 
+// NOTE: no specification governs an audience beside the issuer: our own design (#1475), for a
+// provider whose documentation demands one.
 #[tokio::test]
 #[expect(
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-async fn a_private_key_jwt_client_sends_a_fresh_assertion_at_every_call() {
-    let key = ec_key("op-1", Algorithm::Es256);
-    let (issuer, client) = unauthenticated(&key).await;
-    let pair = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).expect("a P-256 key");
-    let certificate = rcgen::CertificateParams::new(vec![String::from("smart.example.org")])
-        .expect("parameters")
-        .self_signed(&pair)
-        .expect("a certificate");
-    let signer = AssertionKey::from_pem(pair.serialize_pem().as_bytes(), None, None)
-        .expect("a key")
-        .with_certificate(certificate.pem().as_bytes())
-        .expect("the certificate names the key");
-    let public = p256_jwk(pair.public_key_raw());
-    let client = client.with_private_key_jwt(signer);
-    let request = client.authorization_request().expect("a sign-in is minted");
-    let pending = request.pending;
-    let token = id_token(&issuer, &key, pending.nonce());
-    Mock::given(matchers::method("POST"))
-        .and(matchers::path(TOKEN_PATH))
-        .and(matchers::body_string_contains(
-            "client_assertion_type=urn%3Aietf%3Aparams%3Aoauth%3Aclient-assertion-type%3Ajwt-bearer",
-        ))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-            "access_token": "synthetic-access-1", "token_type": "Bearer", "id_token": token
-        })))
-        .mount(&issuer.server)
-        .await;
-    Mock::given(matchers::method("POST"))
-        .and(matchers::path("/revoke"))
-        .respond_with(ResponseTemplate::new(200))
-        .mount(&issuer.server)
-        .await;
-    client
-        .exchange(
-            &pending,
-            &Callback::granted("synthetic-code", pending.state()),
-        )
-        .await
-        .expect("the sign-in completes");
-    client
-        .revoke(
-            &Secret::new("synthetic-access-1"),
-            TokenTypeHint::AccessToken,
-        )
-        .await
-        .expect("the provider revokes the token");
-
-    let sent: Vec<_> = forms(&issuer, TOKEN_PATH)
-        .await
-        .into_iter()
-        .chain(forms(&issuer, "/revoke").await)
-        .collect();
-    assert_eq!(2, sent.len(), "the exchange and the revocation");
-    let mut ids = Vec::new();
-    for form in &sent {
-        assert_eq!(Some(CLIENT), form.get("client_id").map(String::as_str));
-        let assertion = form.get("client_assertion").expect("an assertion");
-        let header = crate::support::header(assertion);
-        assert_eq!(Some("client-authentication+jwt"), header.typ.as_deref());
-        let thumbprint = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, certificate.der());
-        assert_eq!(
-            Some(base64::Engine::encode(
-                &base64::engine::general_purpose::URL_SAFE_NO_PAD,
-                thumbprint.as_ref()
-            )),
-            header.x5t_s256
-        );
-        assert_eq!(Algorithm::Es256, header.alg);
-        let claims = crate::support::verified(assertion, &public);
-        Validation::default()
-            .with_audiences([issuer.uri()])
-            .with_issuer(CLIENT)
-            .with_required(&["exp", "sub"])
-            .check(&claims)
-            .expect("the assertion verifies, for the issuer");
-        assert_eq!(
-            serde_json::json!(issuer.uri()),
-            claims["aud"],
-            "the issuer identifier as the sole audience, a string"
-        );
-        assert_eq!(serde_json::json!(CLIENT), claims["sub"]);
-        ids.push(claims["jti"].as_str().expect("a jti").to_owned());
-    }
-    assert_ne!(ids[0], ids[1], "one assertion per request");
-    assert!(
-        issuer
-            .server
-            .received_requests()
+async fn a_private_key_jwt_client_sends_a_fresh_assertion_for_one_audience_at_every_call() {
+    for named in [None, Some("https://op.example.org/oauth2/v2.0/token")] {
+        let key = ec_key("op-1", Algorithm::Es256);
+        let (issuer, client) = unauthenticated(&key).await;
+        let pair =
+            rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).expect("a P-256 key");
+        let certificate = rcgen::CertificateParams::new(vec![String::from("smart.example.org")])
+            .expect("parameters")
+            .self_signed(&pair)
+            .expect("a certificate");
+        let signer = AssertionKey::from_pem(pair.serialize_pem().as_bytes(), None, None)
+            .expect("a key")
+            .with_certificate(certificate.pem().as_bytes())
+            .expect("the certificate names the key");
+        let public = p256_jwk(pair.public_key_raw());
+        let mut client = client.with_private_key_jwt(signer);
+        if let Some(named) = named {
+            client = client.with_assertion_audience(named);
+        }
+        let audience = named.map_or_else(|| issuer.uri(), str::to_owned);
+        let request = client.authorization_request().expect("a sign-in is minted");
+        let pending = request.pending;
+        let token = id_token(&issuer, &key, pending.nonce());
+        Mock::given(matchers::method("POST"))
+            .and(matchers::path(TOKEN_PATH))
+            .and(matchers::body_string_contains(
+                "client_assertion_type=urn%3Aietf%3Aparams%3Aoauth%3Aclient-assertion-type%3Ajwt-bearer",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "access_token": "synthetic-access-1", "token_type": "Bearer", "id_token": token
+            })))
+            .mount(&issuer.server)
+            .await;
+        Mock::given(matchers::method("POST"))
+            .and(matchers::path("/revoke"))
+            .respond_with(ResponseTemplate::new(200))
+            .mount(&issuer.server)
+            .await;
+        client
+            .exchange(
+                &pending,
+                &Callback::granted("synthetic-code", pending.state()),
+            )
             .await
-            .unwrap_or_default()
-            .iter()
-            .all(|request| !request.headers.contains_key("authorization")),
-        "no secret beside the assertion"
-    );
+            .expect("the sign-in completes");
+        client
+            .revoke(
+                &Secret::new("synthetic-access-1"),
+                TokenTypeHint::AccessToken,
+            )
+            .await
+            .expect("the provider revokes the token");
+
+        let sent: Vec<_> = forms(&issuer, TOKEN_PATH)
+            .await
+            .into_iter()
+            .chain(forms(&issuer, "/revoke").await)
+            .collect();
+        assert_eq!(2, sent.len(), "the exchange and the revocation");
+        let mut ids = Vec::new();
+        for form in &sent {
+            assert_eq!(Some(CLIENT), form.get("client_id").map(String::as_str));
+            let assertion = form.get("client_assertion").expect("an assertion");
+            let header = crate::support::header(assertion);
+            assert_eq!(Some("client-authentication+jwt"), header.typ.as_deref());
+            let thumbprint =
+                aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, certificate.der());
+            assert_eq!(
+                Some(base64::Engine::encode(
+                    &base64::engine::general_purpose::URL_SAFE_NO_PAD,
+                    thumbprint.as_ref()
+                )),
+                header.x5t_s256
+            );
+            assert_eq!(Algorithm::Es256, header.alg);
+            let claims = crate::support::verified(assertion, &public);
+            Validation::default()
+                .with_audiences([audience.clone()])
+                .with_issuer(CLIENT)
+                .with_required(&["exp", "sub"])
+                .check(&claims)
+                .expect("the assertion verifies, for its audience");
+            assert_eq!(
+                serde_json::json!(audience),
+                claims["aud"],
+                "one sole audience, a string"
+            );
+            assert_eq!(serde_json::json!(CLIENT), claims["sub"]);
+            ids.push(claims["jti"].as_str().expect("a jti").to_owned());
+        }
+        assert_ne!(ids[0], ids[1], "one assertion per request");
+        assert!(
+            issuer
+                .server
+                .received_requests()
+                .await
+                .unwrap_or_default()
+                .iter()
+                .all(|request| !request.headers.contains_key("authorization")),
+            "no secret beside the assertion"
+        );
+    }
 }
 
 /// Signs the console in at `issuer` with `client` and returns the sign-in.
