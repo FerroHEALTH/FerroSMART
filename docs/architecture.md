@@ -3654,6 +3654,7 @@ levels = { "urn:idp:loa:substantial" = "substantial", "urn:idp:loa:high" = "high
 # [ferrosmart.upstream.oidc.private_key_jwt]       # private_key_jwt, taken when no table names another (13.22)
 # algorithm = "RS256"                         # the one the provider's registration names; the preset's, else RS256
 # certificate_file = "/run/secrets/upstream-assertion.crt"   # for a provider that knows the key by its certificate
+# audience = "https://..."                    # the provider's issuer when unset; another only where its documentation demands one (13.22)
 
 [ferrosmart.upstream.oidc.private_key_jwt.keys]    # the assertion ring, apart from the token keys
 private_key_file = "/run/secrets/upstream-assertion.pem"
@@ -4503,6 +4504,10 @@ providers stand on it differently:
   URL and do not mention RFC 10070. Both rest on RFC 10070 §6. No real
   tenant has shown that either takes the issuer, and no such test is planned
   (FerroHEALTH/FerroSMART#620, closed by the owner).
+- For a provider that refuses the issuer, the operator names another sole
+  `aud` in `private_key_jwt.audience` (#1475). It departs from `rfc10070 §4`,
+  so it is never taken from the provider's metadata, and neither a preset nor
+  the code sets it for a vendor.
 
 `algorithm` is the one the provider's registration names (`rfc7518 §3.1`;
 the preset's, else RS256), and the ring's keys are read to sign with it. `kid`
