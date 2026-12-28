@@ -23,6 +23,8 @@
     reason = "an introspection response is a JSON object whose members take any JSON type (RFC 7662 section 2.2)"
 )]
 
+pub mod lazy;
+
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::Mutex;

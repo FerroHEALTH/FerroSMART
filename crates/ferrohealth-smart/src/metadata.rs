@@ -331,6 +331,62 @@ pub enum DiscoveryError {
     },
 }
 
+impl DiscoveryError {
+    /// Returns whether the authorization server is not up, so the same
+    /// request can succeed a moment later: it could not be reached, its
+    /// connection was cut, the time was over, or it answered `502`, `503` or
+    /// `504` (RFC 9110 §15.6). A certificate that does not hold is none of
+    /// these.
+    #[must_use]
+    pub fn is_not_up(&self) -> bool {
+        match self {
+            #[cfg(feature = "fetch")]
+            Self::Transport { source, .. } => source.is_timeout() || is_unreached(source),
+            Self::Status { status, .. } => is_not_up(*status),
+            _ => false,
+        }
+    }
+}
+
+/// Returns whether `status` is one a server, or the proxy before it, answers
+/// while the server is not up: `502`, `503` or `504` (RFC 9110 §15.6).
+pub(crate) fn is_not_up(status: StatusCode) -> bool {
+    matches!(
+        status,
+        StatusCode::BAD_GATEWAY | StatusCode::SERVICE_UNAVAILABLE | StatusCode::GATEWAY_TIMEOUT
+    )
+}
+
+/// Returns whether `error` is a connection that was not made or was cut,
+/// and not one TLS refused.
+#[cfg(feature = "fetch")]
+fn is_unreached(error: &reqwest::Error) -> bool {
+    let mut cut = error.is_connect();
+    let mut cause = std::error::Error::source(error);
+    while let Some(error) = cause {
+        if error.is::<rustls::Error>() {
+            return false;
+        }
+        let io = error.downcast_ref::<std::io::Error>();
+        cut |= io.is_some_and(|io| {
+            matches!(
+                io.kind(),
+                std::io::ErrorKind::ConnectionReset
+                    | std::io::ErrorKind::ConnectionAborted
+                    | std::io::ErrorKind::BrokenPipe
+                    | std::io::ErrorKind::UnexpectedEof
+            )
+        });
+        // NOTE: std::io::Error::source answers the source of the error it
+        // wraps, so the wrapped error itself is read with `get_ref`.
+        cause = match io.and_then(std::io::Error::get_ref) {
+            Some(wrapped) => Some(wrapped),
+            None => error.source(),
+        };
+    }
+    cut
+}
+
 /// Checks that `found`, the `issuer` a metadata document names, is
 /// `expected`, the issuer identifier its location was built from.
 ///
