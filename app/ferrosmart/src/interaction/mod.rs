@@ -449,9 +449,7 @@ async fn challenge(answering: Answering) -> Result<Response, InteractionError> {
     }
     let offer = offered(&held.pending);
     let client = consent_only(&held)?.clone();
-    let consent = standing(&state, &asked(&held, &client, &offer))
-        .await?
-        .is_none();
+    let basis = standing(&state, &asked(&held, &client, &offer)).await?;
     let shown = choice::shown(&state, &held.pending, from)
         .await
         .map_err(ChoiceError::Picker)?;
@@ -478,7 +476,8 @@ async fn challenge(answering: Answering) -> Result<Response, InteractionError> {
     let consent_text = &state.settings().branding.consent_text;
     let mut document = json!({
         "kind": Kind::Consent.as_str(),
-        "consent": consent,
+        "consent": basis.is_none(),
+        "basis": basis.map(crate::authorize::consent::Basis::code),
         "client": client_document(&client, &pending.redirect_uri),
         "person": { "name": pending.display_name },
         "aud": pending.audience,

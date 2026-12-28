@@ -171,12 +171,43 @@ pub async fn shown(
     Ok(json!({
         "needs": needed.names(),
         "patient": pending.launch_context.as_ref().and_then(|context| context.patient.as_deref()),
+        "patient_details": in_context(state, pending, from).await,
         "purpose": pending.purpose_of_use,
         "purposes": purposes,
         "patients": patients,
         "search_by": search_by,
         "own_record_merged": own::merged_in_context(state, pending, from).await,
     }))
+}
+
+/// Returns the display fields of the patient already in the context of
+/// `pending`, read as the person, without their identifier.
+///
+/// It is null with no patient in context, and for one the person's read
+/// does not return: the decision needs no name, so the UI says that the
+/// patient could not be named (our own design).
+async fn in_context(state: &AppState, pending: &Pending, from: IpAddr) -> Value {
+    let context = pending.launch_context.as_ref();
+    let Some(id) = context.and_then(|context| context.patient.as_deref()) else {
+        return Value::Null;
+    };
+    let pairing = state.settings().pairings.get(&pending.audience);
+    if !is_fhir_id(id) || by_subject_id(state, &pending.audience) {
+        return Value::Null;
+    }
+    let base = pairing.map_or(pending.audience.as_str(), |pairing| &pairing.fhir_base);
+    match super::fetch_patient(state, pending, from, base, id).await {
+        Ok(resource) => super::found(&resource).map_or(Value::Null, |found| {
+            patient(&Found {
+                identifier: None,
+                ..found
+            })
+        }),
+        Err(error) => {
+            tracing::warn!(%error, "the patient in context could not be read for the consent");
+            Value::Null
+        }
+    }
 }
 
 /// Returns whether a patient at `audience` is looked up by their openEHR

@@ -185,7 +185,7 @@ mod tests {
     fn found(id: &str, merged: Option<&str>) -> Found {
         Found {
             id: id.to_owned(),
-            name: String::from("Jordan Sample"),
+            name: Some(String::from("Jordan Sample")),
             birth_date: None,
             gender: None,
             identifier: None,

@@ -421,6 +421,8 @@ pub struct ConsentChallenge {
     /// Whether the person decides the consent; false when a basis of 13.6
     /// item 6 already answers it.
     pub consent: bool,
+    /// What answers it then, when the person does not.
+    pub basis: Option<Basis>,
     /// The app that asked.
     pub client: ClientDisplay,
     /// The person.
@@ -448,8 +450,11 @@ pub struct ConsentChallenge {
     pub consent_text: Option<String>,
     /// What the accept must still choose.
     pub needs: Vec<Need>,
-    /// The patient already in context, whose encounter is still needed.
+    /// The patient already in context: the one an EHR launch names, or the
+    /// person's own record.
     pub patient: Option<PatientId>,
+    /// Who that patient is, when the person's read returned them.
+    pub patient_details: Option<Patient>,
     /// The purpose of use the request kept.
     pub purpose: Option<String>,
     /// The purposes of use the resource server lists.
@@ -458,6 +463,18 @@ pub struct ConsentChallenge {
     pub patients: Option<Shortcuts>,
     /// What a patients search may name.
     pub search_by: Vec<SearchBy>,
+}
+
+/// What answers a consent the person is not asked (13.6 item 6).
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all(deserialize = "kebab-case", serialize = "camelCase"))]
+pub enum Basis {
+    /// A consent the person remembered.
+    Remembered,
+    /// The app's registration by an administrator.
+    Administrative,
+    /// The app is the organisation's own.
+    FirstParty,
 }
 
 /// The person of a management visit. Their name and subject are claims of
@@ -487,6 +504,15 @@ pub enum Access {
     Online,
 }
 
+/// What an app may do at one resource server.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct Server {
+    /// The resource server's address.
+    pub aud: String,
+    /// The scopes given, in the visit's language.
+    pub scopes: Vec<OfferedScope>,
+}
+
 /// An app a person allowed, as a management visit lists it.
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 pub struct ConnectedApp {
@@ -494,8 +520,10 @@ pub struct ConnectedApp {
     pub client_id: String,
     /// The app's name.
     pub client_name: String,
-    /// The scopes given, in the visit's language.
-    pub scopes: Vec<OfferedScope>,
+    /// Whether the person remembered a consent for it.
+    pub remembered: bool,
+    /// What it may do, by resource server.
+    pub servers: Vec<Server>,
     /// The refresh access it holds now, if any.
     pub access: Option<Access>,
     /// Whether it holds its access on its registration.
@@ -515,6 +543,9 @@ pub struct ManageChallenge {
     pub apps: Vec<ConnectedApp>,
     /// How many recent patients the person keeps.
     pub recent_patients: u32,
+    /// How long an access token lasts, in seconds: a disconnected app may
+    /// use the one it holds until then.
+    pub access_token_lifetime: u32,
 }
 
 /// A change on a management visit.

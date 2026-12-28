@@ -1691,6 +1691,7 @@ async fn a_remembered_consent_answers_again_until_it_is_withdrawn() {
     let shown = smart.shown(&manage).await;
     assert_eq!(json!("manage"), shown["kind"]);
     assert_eq!(json!("Synthetic App"), shown["apps"][0]["client_name"]);
+    assert_eq!(json!(false), shown["apps"][0]["remembered"], "{shown}");
     // NOTE: docs/architecture.md §13.6 item 9, the person sees their own
     // pairwise sub, the one `ferrosmart subject` prints (#733).
     let own = ferrosmart::upstream::pairwise(&smart.provider.server.uri(), "synthetic-person");
