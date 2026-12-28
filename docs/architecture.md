@@ -186,10 +186,16 @@ answers that token `503` (3.7) and is not repeated inside
 specification governs when the key set is first read: our own design,
 FerroFED's, moved into the crate (#55). So a product never depends on
 start order (#734): it builds every issuer with `ResourceServer::lazy`,
-calls `IssuerSet::read_in_background` once at start, which reads each
-unread issuer with a bounded back-off (one second, doubling to one
-minute), and answers its readiness route with `IssuerSet::is_ready`, not
-ready until every issuer is read. A token of an unread issuer is refused
+runs its listener through `IssuerSet::serve_while_reading`, which reads each
+unread issuer beside it, and answers its readiness route with `IssuerSet::is_ready`, not
+ready until every issuer is read. An authorization server that is not up (a
+connection that is not made or is cut, a timeout, `502`, `503` or `504`) is
+read again for at most the patience the product gives, after waits that grow
+from one second to one minute. Any other failure waiting does not mend, such
+as another issuer in the metadata, a certificate that does not hold or `404`,
+so it ends the start at once (#1490). An introspected issuer built with `Introspector::lazy`
+is read the same way, so a product listens, answers liveness and is not ready
+while any of its issuers is not up. A token of an unread issuer is refused
 `503` with the reason code `issuer-unread` (`Rejection::Unread`). A
 configuration error (a malformed or plain-HTTP issuer, an unknown key, a
 symmetric algorithm) still refuses the start, because `lazy` checks the

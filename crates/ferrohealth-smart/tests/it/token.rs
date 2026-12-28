@@ -989,7 +989,7 @@ async fn a_lazy_server_recovers_once_the_issuer_answers() -> Result<(), Box<dyn 
 // NOTE: no specification governs when an issuer is read: our own design (#734),
 // the product starts before its issuer and is not ready until it is read.
 #[tokio::test]
-async fn a_late_issuer_is_read_in_the_background_and_the_set_turns_ready()
+async fn a_late_issuer_is_read_at_the_start_and_the_set_turns_ready()
 -> Result<(), Box<dyn StdError>> {
     let key = ec_key("k1", Algorithm::Es256);
     let issuer = Issuer::bare().await;
@@ -1006,36 +1006,86 @@ async fn a_late_issuer_is_read_in_the_background_and_the_set_turns_ready()
         .mount_metadata("/.well-known/oauth-authorization-server")
         .await;
     issuer.mount_keys(&[&key], None).await;
-    for task in set.read_in_background() {
-        tokio::time::timeout(Duration::from_secs(10), task).await??;
-    }
+    set.serve_while_reading(Duration::ZERO, crate::support::until_ready(&set))
+        .await?;
     assert!(set.is_ready(), "ready once every issuer is read");
-    assert!(set.read_in_background().is_empty(), "nothing left to read");
+    set.serve_while_reading(Duration::ZERO, tokio::task::yield_now())
+        .await?;
+    assert_eq!(
+        2,
+        issuer
+            .reads("/.well-known/oauth-authorization-server")
+            .await,
+        "one read for the refused token, one at the start, and none after it"
+    );
     let caller = set.verify(&token).await?;
     assert_eq!("synthetic-client-sub", caller.subject());
     Ok(())
 }
 
 #[tokio::test]
-async fn an_unreachable_issuer_is_read_again_with_back_off_and_the_set_stays_not_ready()
+async fn a_wrong_issuer_ends_the_start_at_once_and_the_set_stays_not_ready()
 -> Result<(), Box<dyn StdError>> {
     let issuer = Issuer::bare().await;
     let lazy = Arc::new(ResourceServer::lazy(issuer.settings())?);
     let set = IssuerSet::new().with_lazy(Arc::clone(&lazy));
-    let tasks = set.read_in_background();
-    assert_eq!(1, tasks.len());
-    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let refused = set
+        .serve_while_reading(Duration::MAX, std::future::pending::<()>())
+        .await
+        .expect_err("404 is no metadata, and the listener ends with it");
+    assert_eq!(refused.issuer, issuer.settings().issuer);
+    assert!(!refused.source.is_not_up(), "{refused:?}");
     assert!(!set.is_ready(), "still not ready");
-    let reads = issuer
-        .reads("/.well-known/oauth-authorization-server")
-        .await;
-    assert!(
-        (2..=3).contains(&reads),
-        "a read, a one-second wait, a second read: {reads}"
+    assert_eq!(
+        1,
+        issuer
+            .reads("/.well-known/oauth-authorization-server")
+            .await,
+        "a wrong answer is not asked for again"
     );
-    for task in tasks {
-        task.abort();
+    Ok(())
+}
+
+// NOTE: RFC 9110 §15.6, 502, 503 and 504 are the answers of a gateway or a
+// server that cannot answer for now.
+#[tokio::test]
+async fn an_issuer_that_is_not_up_is_told_from_a_wrong_answer() -> Result<(), Box<dyn StdError>> {
+    for (status, not_up) in [
+        (502, true),
+        (503, true),
+        (504, true),
+        (404, false),
+        (403, false),
+        (500, false),
+    ] {
+        let issuer = Issuer::bare().await;
+        wiremock::Mock::given(wiremock::matchers::any())
+            .respond_with(wiremock::ResponseTemplate::new(status))
+            .mount(&issuer.server)
+            .await;
+        let failed = ResourceServer::discover(issuer.settings())
+            .await
+            .expect_err("no metadata");
+        assert_eq!(not_up, failed.is_not_up(), "{status}: {failed:?}");
     }
+    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+    let mut settings = Issuer::bare().await.settings();
+    settings.issuer = format!("http://{}", listener.local_addr()?);
+    drop(listener);
+    let refused = ResourceServer::discover(settings)
+        .await
+        .expect_err("nothing listens");
+    assert!(refused.is_not_up(), "a refused connection: {refused:?}");
+    let private = crate::tls::start_issuer(serde_json::json!("no key")).await;
+    let mut settings = Issuer::bare().await.settings();
+    settings.issuer = private.issuer;
+    let untrusted = ResourceServer::discover(settings)
+        .await
+        .expect_err("no trust root holds its certificate");
+    assert!(
+        !untrusted.is_not_up(),
+        "a certificate that does not hold: {untrusted:?}"
+    );
     Ok(())
 }
 

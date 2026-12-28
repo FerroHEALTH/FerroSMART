@@ -388,3 +388,11 @@ fn two_temporary_files_of_one_name_are_two_files() {
         b"second"
     );
 }
+
+/// Waits until every issuer of `set` has been read, as a listener that
+/// serves until then.
+pub(crate) async fn until_ready(set: &ferrohealth_smart::resource::IssuerSet) {
+    while !set.is_ready() {
+        tokio::task::yield_now().await;
+    }
+}
