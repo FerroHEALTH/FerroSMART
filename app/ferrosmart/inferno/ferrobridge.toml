@@ -85,6 +85,12 @@ lookup_key_file = "/lane/state-lookup.key"
 id = "lane"
 key_file = "/lane/state-seal.key"
 
+# The key that seals under which patient number a composition came in. The
+# facade does not start without it.
+[[state.numbers.keys]]
+id = "lane"
+key_file = "/lane/state-numbers.key"
+
 [operations]
 enabled = false
 

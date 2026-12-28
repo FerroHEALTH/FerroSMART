@@ -190,9 +190,9 @@ make_keys() {
   "$root/target/debug/ferrosmart" key generate --out "$dir/backend.pem"
   client_key "$dir" lane-client lane
   client_key "$dir" bridge-client bridge
-  # The base64 of 32 random bytes, the form FerroBRIDGE's [state.seal] keys
+  # The base64 of 32 random bytes, the form FerroBRIDGE's [state] keys
   # and FerroPIX's db.data_key_file take.
-  for name in state-seal state-lookup pix-data; do
+  for name in state-seal state-lookup state-numbers pix-data; do
     openssl rand -base64 32 | tr -d '\n' > "$dir/$name.key"
   done
   # The public half of the kit's verification keys, its registered JWK Set.
