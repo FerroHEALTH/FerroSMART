@@ -22,7 +22,7 @@
 //! takes (RFC 8707 §2.2, `docs/architecture.md` §13.6 item 11). A grant
 //! never holds more than its client's ceiling allows now, and one that rests
 //! on its person's roles stands only while they hold them
-//! ([`roles`], `docs/architecture.md` §13.6 item 15).
+//! (`docs/architecture.md` §13.6 item 15).
 
 #![expect(
     clippy::disallowed_types,
