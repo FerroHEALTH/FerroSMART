@@ -12,6 +12,57 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-29
+
+This release holds one security repair, in the token exchange. It concerns you
+when a client of yours, such as FerroBRIDGE, holds the token exchange grant:
+the advisory under Security says what you can do until you upgrade.
+
+**The upgrade**
+
+From 0.26.1, replace the replicas one at a time; no stop is needed. The
+database stays as it is, nobody signs in again, and your configuration needs no
+change. With the quickstart, take the new files and run `setup` once more before
+`up`. The repair holds at each replica as it starts, so finish the round. An
+exchanged token given out before it lives five minutes at most.
+
+From an older release the upgrade needs a stop and ends every running access.
+The steps are under "To 0.26.1" on the book's
+[upgrade page](https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.27.0/website/book/src/operate/upgrades.md#to-0261),
+with 0.27.0 in the place of 0.26.1.
+
+**Consent through FerroBRIDGE**
+
+FerroSMART can now issue the write a person's consent needs in the CDR, to a
+server you list in `[ferrosmart.token_exchange] consent_writers`. Nobody is
+listed by default. FerroBRIDGE has to ask for that write, which is
+FerroHEALTH/FerroBRIDGE#3777; until a release of it does, a person gives no
+consent through the two together.
+
+### Added
+
+- `[ferrosmart.token_exchange] consent_writers` lists the clients that may exchange a person's token for one with `composition-*.cru`, the scope a FHIR server needs to write a person's consent into the CDR as them. It is empty by default, and the client's own `scope` has to list the write too. The request has to name the scope, and the person's token has to hold a write on `Consent`; anything else is `invalid_scope`. The scope lets its holder write any composition the person may write, so list a server and never an app in a browser (#1511)
+
+### Changed
+
+- The quickstart registers its own clients: after `setup`, one `up` starts
+  FerroSMART, its console and, with the Keycloak file, a sign-in for an operator.
+  For a quickstart you already run, take the new files and run `setup` once more
+  before `up`; it keeps the secrets that are there. The console of a server with
+  no sign-in for operators says so on its first page and names the page of the
+  book (#1478).
+- The console image holds no npm, node-gyp and busybox any more, and so no
+  shell: `docker exec` runs `ferrosmart-console` and `node` in it (#1523).
+
+### Security
+
+Shipped with functional changes because: `main` already held the changes to the quickstart and the console image when the fault was found, no maintenance branch of 0.26.1 exists, and the write for consent changes the same rule of the token exchange.
+
+- Only a scope that reads admits an exchange for reads (GHSA-85x8-pfpr-jf27): a
+  scope whose permissions hold `r`, or v1 `read` or `*`. A token whose scopes
+  only write is refused with `invalid_scope`, and a trusted issuer's assertion of
+  a professional whose grant only writes with `invalid_grant` (#1526).
+
 ## [0.26.1] - 2026-12-29
 
 This release holds seven security repairs. Upgrade as soon as you can: the
@@ -2152,7 +2203,8 @@ Shipped with functional changes because: the `url` fix is a lockfile move on `ma
   read its token response (SMART App Launch 2.2.0, Considerations for CORS
   support). Every other origin gets no CORS header (#560).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.26.1...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.27.0...HEAD
+[0.27.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.26.1...ferrosmart-v0.27.0
 [0.26.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.26.0...ferrosmart-v0.26.1
 [0.26.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.25.0...ferrosmart-v0.26.0
 [0.25.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.24.0...ferrosmart-v0.25.0
