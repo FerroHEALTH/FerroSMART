@@ -16,7 +16,7 @@
     reason = "a wallet request or presentation is JSON whose members take any JSON type (OpenID for Verifiable Presentations 1.0)"
 )]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -488,6 +488,14 @@ fn names_the_person(section: &WalletSection) -> Result<(), WalletConfigError> {
                 "`identifier_systems` maps an alpha-2 country code to an absolute URI",
             ));
         }
+    }
+    // NOTE: Implementing Regulation (EU) 2024/2977 Annex, as amended by 2026/1731,
+    // §4.2 Table 8: a number names a person only together with the issuing country.
+    let systems: BTreeSet<&String> = section.identifier_systems.values().collect();
+    if systems.len() < section.identifier_systems.len() {
+        return Err(WalletConfigError::Rule(
+            "`identifier_systems` names a system for one country alone",
+        ));
     }
     // NOTE: FHIR R4 datatypes, code: no leading or trailing whitespace, none doubled.
     let kind = &section.identifier_type;

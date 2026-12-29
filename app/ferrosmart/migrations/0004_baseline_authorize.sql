@@ -116,7 +116,13 @@ CREATE TABLE authorization_code (
     acr text CONSTRAINT authorization_code_acr_check
         CHECK (acr IN ('low', 'substantial', 'high')),
     -- The same, sealed with a key only the code derives.
-    upstream_login text
+    upstream_login text,
+    -- The provider the person logged in at, by its name in the configuration.
+    upstream_provider text,
+    -- Whether the patient of the launch is the person themselves.
+    own_patient boolean NOT NULL DEFAULT false,
+    -- The grant the code opened, which a second use of the code revokes.
+    grant_id text
 );
 CREATE INDEX authorization_code_expires_at ON authorization_code (expires_at);
 

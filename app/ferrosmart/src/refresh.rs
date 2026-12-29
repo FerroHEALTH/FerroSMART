@@ -78,22 +78,19 @@ pub(crate) async fn refresh(
         target,
         asks,
     } = requested(state, &client, form, &hash, presented).await?;
-    let turn = if asks {
-        Some(roles::turn(state).await?)
-    } else {
-        None
+    let answer = match &asks {
+        Some(provider) => roles::asked(state, provider, token).await?,
+        None => roles::Answer::Stands(None),
     };
-    let (grant, successor) = redeem(
-        state,
-        &client,
-        token,
-        &hash,
+    let redeeming = Redeeming {
+        client: &client,
+        presented: token,
+        hash: &hash,
+        scope: &scope,
         from,
-        rotates(&client, &confirmation),
-    )
-    .await?;
-    drop(turn);
-    let scope = still(&scope, &grant.scope)?;
+        rotates: rotates(&client, &confirmation),
+    };
+    let (grant, successor, scope) = redeem(state, redeeming, answer).await?;
     let context = grant.context.as_object().cloned().unwrap_or_default();
     let fhir_user = grant
         .fhir_user
@@ -134,18 +131,41 @@ fn rotates(client: &Client, confirmation: &Confirmation) -> bool {
     client.auth_method == AuthMethod::None || confirmation.is_empty()
 }
 
-/// Redeems the refresh token `presented`, whose SHA-256 is `hash`, for
-/// `client` in one transaction committed with its record, and returns the
-/// grant it is under with the successor to answer, or none when the token
-/// is kept because it `rotates` not.
+/// A refresh token to redeem.
+struct Redeeming<'a> {
+    /// The client that sent it.
+    client: &'a Client,
+    /// The refresh token.
+    presented: &'a str,
+    /// Its SHA-256.
+    hash: &'a str,
+    /// The scope the request asks for.
+    scope: &'a str,
+    /// Where the request came from.
+    from: std::net::IpAddr,
+    /// Whether the token is rotated, or kept.
+    rotates: bool,
+}
+
+/// Redeems a refresh token in one transaction committed with its record, and
+/// returns the grant it is under, the successor to answer, or none when the
+/// token is kept, and the scope asked for that is left after `answer`.
+///
+/// A refresh that is left no scope is refused before the token is used, so
+/// the app can ask for the rest with it.
 async fn redeem(
     state: &AppState,
-    client: &Client,
-    presented: &str,
-    hash: &str,
-    from: std::net::IpAddr,
-    rotates: bool,
-) -> Result<(Box<GrantRecord>, Option<String>), Refusal> {
+    redeeming: Redeeming<'_>,
+    answer: roles::Answer,
+) -> Result<(Box<GrantRecord>, Option<String>, String), Refusal> {
+    let Redeeming {
+        client,
+        presented,
+        hash,
+        scope,
+        from,
+        rotates,
+    } = redeeming;
     let salt = random().map_err(|error| server_error("no refresh token could be drawn", &error))?;
     let successor = derived(presented, &salt);
     let successor_hash = sha256(&successor);
@@ -193,7 +213,7 @@ async fn redeem(
             let (id, subject) = (grant.id.clone(), grant.subject.clone());
             let next = successor.as_deref().unwrap_or(presented);
             let standing =
-                roles::standing(state, client, &mut tx, grant, (presented, next)).await?;
+                roles::standing(state, client, &mut tx, grant, answer, (presented, next)).await?;
             let roles::Standing::Holds(grant) = standing else {
                 tx.revoke_grant(&id)
                     .await
@@ -202,12 +222,14 @@ async fn redeem(
                 commit(state, tx, &ended).await?;
                 return Err(invalid("the access was withdrawn"));
             };
+            let scope = still(scope, &grant.scope)?;
             commit(state, tx, &happening(event, Some(subject.as_str()), &id)).await?;
-            Ok((grant, successor))
+            Ok((grant, successor, scope))
         }
         // NOTE: our own design (docs/architecture.md §13.6 item 11): a retry or a
         // race within the window gets the successor the first answer carried.
         Rotation::Repeated { grant, salt } => {
+            let scope = still(scope, &grant.scope)?;
             commit(
                 state,
                 tx,
@@ -218,7 +240,7 @@ async fn redeem(
                 ),
             )
             .await?;
-            Ok((grant, Some(derived(presented, &salt))))
+            Ok((grant, Some(derived(presented, &salt)), scope))
         }
         Rotation::Reused { grant_id } => {
             commit(state, tx, &happening(Event::RefreshReused, None, &grant_id)).await?;
@@ -237,8 +259,8 @@ struct Requested {
     scope: String,
     /// The resource server its `resource` names.
     target: Option<String>,
-    /// Whether the grant's provider is asked about its person.
-    asks: bool,
+    /// The provider that is asked about the grant's person, if any.
+    asks: Option<String>,
 }
 
 /// Returns the scopes of `scope` the grant still holds in `granted`, once
@@ -287,7 +309,8 @@ async fn requested(
     }
     let asks = granted
         .as_ref()
-        .is_some_and(|record| record.grant.upstream_login.is_some());
+        .filter(|record| record.active && record.grant.upstream_login.is_some())
+        .and_then(|record| record.grant.upstream_provider.clone());
     let granted = granted.map(|record| (record.grant.scope, record.grant.audience));
     let mut scope = match (&granted, form.get("scope")) {
         (Some((granted, _)), Some(requested)) => narrowed(granted, requested)?,
@@ -404,6 +427,8 @@ pub(crate) async fn open(
         dpop_jkt: refresh_key.as_deref(),
         person_claims: holds(&code.scope, "openid").then_some(&code.person_claims),
         upstream_login: refresh.as_ref().and_then(|(_, _, login)| login.as_deref()),
+        upstream_provider: code.upstream_provider.as_deref(),
+        own_patient: code.own_patient,
     };
     let first = refresh
         .as_ref()

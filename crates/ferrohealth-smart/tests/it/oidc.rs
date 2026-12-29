@@ -752,23 +752,26 @@ async fn a_person_is_asked_about_again_by_their_subject() {
             .await;
     }
     let token = Secret::new("synthetic-refresh-1");
-    let asked = client
-        .person_now(&token, "synthetic-operator")
-        .await
-        .expect("the provider answers");
+    let renewed = client.renew(&token).await.expect("the sign-in stands");
     assert_eq!(
         Some("synthetic-refresh-2"),
-        asked.refresh_token.as_ref().map(Secret::expose)
+        renewed.refresh_token.as_ref().map(Secret::expose)
     );
+    let asked = client
+        .person_now(&renewed, "synthetic-operator")
+        .await
+        .expect("the provider answers");
     let claims = asked.claims.expect("the ID Token's claims");
     assert_eq!(serde_json::json!(["clinician"]), claims.other["roles"]);
-    let other = client.person_now(&token, "synthetic-operator").await;
+    let renewed = client.renew(&token).await.expect("the sign-in stands");
+    let other = client.person_now(&renewed, "synthetic-operator").await;
     assert!(
         matches!(other, Err(OidcError::RefreshedSubject)),
         "{other:?}"
     );
+    let renewed = client.renew(&token).await.expect("the sign-in stands");
     let silent = client
-        .person_now(&token, "synthetic-operator")
+        .person_now(&renewed, "synthetic-operator")
         .await
         .expect("the provider answers");
     assert!(silent.claims.is_none() && silent.userinfo.is_none());

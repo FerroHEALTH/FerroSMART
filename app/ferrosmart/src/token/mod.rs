@@ -45,7 +45,7 @@ use crate::audit::{self, Connected};
 use crate::discovery::TOKEN_ROUTE;
 use crate::form::Params;
 use crate::server::AppState;
-use crate::store::IssuedToken;
+use crate::store::{IssuedToken, StoreError};
 
 /// The `client_assertion_type` of a JWT client assertion (RFC 7523 §2.2).
 pub const JWT_BEARER: &str = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
@@ -264,8 +264,19 @@ pub(crate) async fn answered(
             .and_then(|value| value.to_str().ok()),
         body,
     };
-    commit(state, &answer, &request).await?;
-    Ok(answer)
+    match commit(state, &answer, &request).await {
+        // NOTE: RFC 6749 §5.2, invalid_grant: the access was withdrawn while the token
+        // was made, so nothing of it is sent.
+        Err(audit::RecordFailure::Store(StoreError::GrantEnded)) => {
+            let refused = Err(Refusal {
+                error: "invalid_grant",
+                description: "the access was withdrawn",
+            });
+            commit(state, &refused, &request).await?;
+            Ok(refused)
+        }
+        recorded => recorded.map(|()| answer),
+    }
 }
 
 /// Commits the record of `request` answered `answer`: an issued token

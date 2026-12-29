@@ -9,7 +9,7 @@ use sqlx::Row as _;
 use sqlx::types::Json;
 
 use crate::launch::context::Context;
-use crate::store::grant::{NewGrant, insert_grant, insert_refresh};
+use crate::store::grant::{NewGrant, insert_grant, insert_refresh, revoke_in, revoke_refresh};
 use crate::store::{
     Asking, Code, Login, Pending, PersonClaims, Prompt, Purpose, Store, StoreError, Transaction,
 };
@@ -297,7 +297,7 @@ impl Store {
             "SELECT client_id, redirect_uri, code_challenge, dpop_jkt, audience, subject, fhir_user, scope, \
              nonce, auth_time, extract(epoch FROM expires_at)::bigint AS expires, upstream_session, \
              redeemed_at IS NOT NULL AS redeemed, launch_context, roles, \
-             basis, person_claims, acr, upstream_login FROM authorization_code \
+             basis, person_claims, acr, upstream_login, upstream_provider, own_patient FROM authorization_code \
              WHERE code_hash = $1 AND expires_at > now()",
         )
         .bind(hash)
@@ -324,6 +324,8 @@ impl Store {
                     person_claims: person_claims(&row)?,
                     acr: level(&row, "acr")?,
                     upstream_login: row.try_get("upstream_login")?,
+                    upstream_provider: row.try_get("upstream_provider")?,
+                    own_patient: row.try_get("own_patient")?,
                 },
                 row.try_get("redeemed")?,
             ))
@@ -351,13 +353,14 @@ impl Store {
         // NOTE: no specification governs this: our own design, the code's row lock orders a
         // redemption and a withdrawal, so a withdrawal ends the code or sees its grant.
         let redeemed = sqlx::query(
-            "UPDATE authorization_code c SET redeemed_at = now() \
+            "UPDATE authorization_code c SET redeemed_at = now(), grant_id = $2 \
              WHERE c.code_hash = $1 AND c.redeemed_at IS NULL \
              AND (c.basis IS DISTINCT FROM 'remembered' OR EXISTS (SELECT 1 FROM consent k \
                WHERE k.subject = c.subject AND k.client_id = c.client_id \
                AND k.audience = c.audience))",
         )
         .bind(hash)
+        .bind(grant.id)
         .execute(&mut *tx)
         .await?;
         if redeemed.rows_affected() == 0 {
@@ -403,9 +406,10 @@ impl Transaction {
         sqlx::query(
             "INSERT INTO authorization_code (code_hash, client_id, redirect_uri, code_challenge, \
              audience, subject, fhir_user, scope, nonce, auth_time, expires_at, upstream_session, \
-             launch_context, roles, basis, person_claims, acr, dpop_jkt, upstream_login) \
+             launch_context, roles, basis, person_claims, acr, dpop_jkt, upstream_login, \
+             upstream_provider, own_patient) \
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, to_timestamp($11), $12, $13, \
-             $14, $15, $16, $17, $18, $19)",
+             $14, $15, $16, $17, $18, $19, $20, $21)",
         )
         .bind(hash)
         .bind(&code.client_id)
@@ -426,24 +430,38 @@ impl Transaction {
         .bind(code.acr.map(AssuranceLevel::as_str))
         .bind(&code.dpop_jkt)
         .bind(&code.upstream_login)
+        .bind(&code.upstream_provider)
+        .bind(code.own_patient)
         .execute(&mut *self.tx)
         .await?;
         Ok(())
     }
-    /// Revokes every access token issued for the code whose SHA-256 is
-    /// `hash` ("SHOULD revoke (when possible) all access tokens and refresh
+    /// Revokes the grant the code whose SHA-256 is `hash` opened, with every
+    /// token under it, and returns how many access tokens the code gave ("SHOULD revoke (when possible) all access tokens and refresh
     /// tokens previously issued based on that authorization code", OAuth 2.1
     /// draft §4.1.3).
     ///
     /// # Errors
-    /// Returns [`StoreError::Database`] when the statement fails.
+    /// Returns [`StoreError::Database`] when a statement fails.
     pub async fn revoke_code(&mut self, hash: &str) -> Result<u64, StoreError> {
+        let opened: Option<Option<String>> =
+            sqlx::query_scalar("SELECT grant_id FROM authorization_code WHERE code_hash = $1")
+                .bind(hash)
+                .fetch_optional(&mut *self.tx)
+                .await?;
+        let opened = opened.flatten();
+        if let Some(grant_id) = &opened {
+            revoke_refresh(&mut self.tx, grant_id).await?;
+        }
         let done = sqlx::query(
             "UPDATE access_token SET revoked_at = now() WHERE code_hash = $1 AND revoked_at IS NULL",
         )
         .bind(hash)
         .execute(&mut *self.tx)
         .await?;
+        if let Some(grant_id) = &opened {
+            revoke_in(&mut self.tx, grant_id).await?;
+        }
         Ok(done.rows_affected())
     }
 }

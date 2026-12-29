@@ -191,6 +191,8 @@ async fn granted(smart: &Smart, subject: &str, id: &str, (audience, scope): (&st
             dpop_jkt: None,
             person_claims: None,
             upstream_login: None,
+            upstream_provider: None,
+            own_patient: false,
         })
         .await
         .expect("the grant is recorded");

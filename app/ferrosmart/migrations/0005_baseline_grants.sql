@@ -35,7 +35,13 @@ CREATE TABLE authorization_grant (
         CHECK (jsonb_typeof(person_claims) = 'object'),
     -- What the provider is asked about the person's roles with at a refresh,
     -- sealed with a key only the grant's live refresh token derives.
-    upstream_login text
+    upstream_login text,
+    -- The provider the person logged in at, whose roles alone count.
+    upstream_provider text,
+    -- Whether the patient of the launch is the person themselves.
+    own_patient boolean NOT NULL DEFAULT false,
+    -- When the provider last named the person's roles, the login first.
+    confirmed_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX authorization_grant_first_party ON authorization_grant (client_id)
     WHERE basis = 'first-party';

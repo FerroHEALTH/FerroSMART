@@ -80,6 +80,9 @@ pub enum StoreError {
     /// An audited write was to commit without its audit record.
     #[error("an audited write has no audit record")]
     Unrecorded,
+    /// The grant a token was to be recorded under was revoked before.
+    #[error("the grant of the token was revoked")]
+    GrantEnded,
     /// A signing key's row holds a state the server never writes.
     #[error("the signing key `{kid}` holds a state the server never writes")]
     CorruptKey {
@@ -943,6 +946,10 @@ pub struct Code {
     pub acr: Option<AssuranceLevel>,
     /// What the provider is asked again with, sealed with the code.
     pub upstream_login: Option<String>,
+    /// The provider the person logged in at, by its name.
+    pub upstream_provider: Option<String>,
+    /// Whether the patient of the launch is the person themselves.
+    pub own_patient: bool,
 }
 
 /// Inserts the access token `token` through `executor`, a pool or a
@@ -1040,11 +1047,25 @@ impl Transaction {
         Ok(())
     }
 
-    /// Records the access token `token`.
+    /// Records the access token `token`, whose grant is not revoked.
     ///
     /// # Errors
-    /// Returns [`StoreError::Database`] when the statement fails.
+    /// Returns [`StoreError::GrantEnded`] under a revoked grant, and
+    /// [`StoreError::Database`] when a statement fails.
     pub async fn insert_token(&mut self, token: &IssuedToken<'_>) -> Result<(), StoreError> {
+        if let Some(grant_id) = token.grant_id {
+            // NOTE: PostgreSQL 18, 13.3.2 Row-Level Locks: the shared lock waits for a
+            // revocation under way, and one that comes later finds this token.
+            let live = sqlx::query(
+                "SELECT 1 FROM authorization_grant WHERE id = $1 AND revoked_at IS NULL FOR SHARE",
+            )
+            .bind(grant_id)
+            .fetch_optional(&mut *self.tx)
+            .await?;
+            if live.is_none() {
+                return Err(StoreError::GrantEnded);
+            }
+        }
         insert_token(&mut *self.tx, token).await
     }
 }

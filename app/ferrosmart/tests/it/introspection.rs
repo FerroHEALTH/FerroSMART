@@ -393,6 +393,8 @@ impl Server {
                 dpop_jkt: None,
                 person_claims: None,
                 upstream_login: None,
+                upstream_provider: None,
+                own_patient: false,
             })
             .await
             .expect("recorded");
@@ -485,6 +487,8 @@ impl Server {
                     dpop_jkt: None,
                     person_claims: None,
                     upstream_login: None,
+                    upstream_provider: None,
+                    own_patient: false,
                 })
                 .await
                 .expect("recorded");
@@ -783,6 +787,8 @@ async fn a_person_s_token_answers_their_mapped_roles() {
             dpop_jkt: None,
             person_claims: None,
             upstream_login: None,
+            upstream_provider: None,
+            own_patient: false,
         })
         .await
         .expect("recorded");

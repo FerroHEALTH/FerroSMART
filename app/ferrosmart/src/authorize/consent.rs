@@ -340,6 +340,13 @@ pub(super) async fn approve(
         person_claims: pending.person_claims.granted(&scope),
         acr: pending.acr,
         upstream_login,
+        upstream_provider: pending.upstream_provider.clone(),
+        own_patient: crate::picker::own_patient(
+            state,
+            &pending.audience,
+            pending.fhir_user.as_deref(),
+        )
+        .is_some(),
         scope,
     };
     if let Err(error) = issue_code(state, &hash, &grant, basis, from, through).await {

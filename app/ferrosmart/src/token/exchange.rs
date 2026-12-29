@@ -491,7 +491,9 @@ mod tests {
             acr: None,
             dpop_jkt: None,
             upstream_login: None,
-            created_at: 0,
+            upstream_provider: None,
+            own_patient: false,
+            confirmed_at: 0,
         }
     }
 

@@ -82,6 +82,10 @@ pub struct NewGrant<'a> {
     /// What the provider is asked again with at a refresh, sealed with the
     /// grant's refresh token.
     pub upstream_login: Option<&'a str>,
+    /// The provider the person logged in at, by its name.
+    pub upstream_provider: Option<&'a str>,
+    /// Whether the patient of the launch is the person themselves.
+    pub own_patient: bool,
 }
 
 /// What introspection reads of a grant.
@@ -114,19 +118,32 @@ pub struct GrantRecord {
     /// What the provider is asked again with, sealed with the live refresh
     /// token.
     pub upstream_login: Option<String>,
-    /// When it was made, in seconds since the epoch.
-    pub created_at: i64,
+    /// The provider the person logged in at, by its name.
+    pub upstream_provider: Option<String>,
+    /// Whether the patient of the launch is the person themselves.
+    pub own_patient: bool,
+    /// When the provider last named the person's roles, the login first, in
+    /// seconds since the epoch.
+    pub confirmed_at: i64,
 }
 
 impl GrantRecord {
+    /// Returns whether the grant stands at `now` without asking about its
+    /// person: they hold no role, or the provider named their roles within
+    /// the last `lifetime` seconds.
+    #[must_use]
+    pub const fn stands_unasked(&self, lifetime: u64, now: i64) -> bool {
+        self.roles.is_empty() || self.confirmed_at.saturating_add_unsigned(lifetime) > now
+    }
+
     /// Returns when lasting access under the grant ends for want of an
-    /// answer about the person's roles, `lifetime` seconds after it was
-    /// made; none for a person with no role, or one the provider can be
-    /// asked about.
+    /// answer about the person's roles, `lifetime` seconds after they were
+    /// last confirmed; none for a person with no role, or one the provider
+    /// can be asked about.
     #[must_use]
     pub fn unasked_until(&self, lifetime: u64) -> Option<i64> {
         (!self.roles.is_empty() && self.upstream_login.is_none())
-            .then(|| self.created_at.saturating_add_unsigned(lifetime))
+            .then(|| self.confirmed_at.saturating_add_unsigned(lifetime))
     }
 }
 
@@ -236,7 +253,8 @@ const GRANT_COLUMNS: &str = "g.id AS g_id, g.client_id AS g_client_id, g.subject
     g.fhir_user AS g_fhir_user, g.audience AS g_audience, g.scope AS g_scope, g.context AS g_context, \
     g.access AS g_access, g.roles AS g_roles, g.auth_time AS g_auth_time, g.acr AS g_acr, \
     g.dpop_jkt AS g_dpop_jkt, g.upstream_login AS g_upstream_login, \
-    extract(epoch FROM g.created_at)::bigint AS g_created";
+    g.upstream_provider AS g_upstream_provider, g.own_patient AS g_own_patient, \
+    extract(epoch FROM g.confirmed_at)::bigint AS g_confirmed";
 
 /// Inserts the grant `grant` through `executor`, a pool or a transaction.
 pub(super) async fn insert_grant<'e, E: sqlx::PgExecutor<'e>>(
@@ -246,8 +264,8 @@ pub(super) async fn insert_grant<'e, E: sqlx::PgExecutor<'e>>(
     sqlx::query(
         "INSERT INTO authorization_grant (id, client_id, subject, fhir_user, audience, scope, \
          context, auth_time, access, upstream_session, roles, basis, acr, dpop_jkt, person_claims, \
-         upstream_login) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)",
+         upstream_login, upstream_provider, own_patient) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)",
     )
     .bind(grant.id)
     .bind(grant.client_id)
@@ -265,6 +283,8 @@ pub(super) async fn insert_grant<'e, E: sqlx::PgExecutor<'e>>(
     .bind(grant.dpop_jkt)
     .bind(grant.person_claims.map(sqlx::types::Json))
     .bind(grant.upstream_login)
+    .bind(grant.upstream_provider)
+    .bind(grant.own_patient)
     .execute(executor)
     .await?;
     Ok(())
@@ -410,6 +430,24 @@ impl Store {
         .transpose()
     }
 
+    /// Holds the refresh token whose SHA-256 is `hash` against every other
+    /// use of it; none unless it is live.
+    ///
+    /// # Errors
+    /// Returns [`StoreError::Database`] when a statement fails and
+    /// [`StoreError::Corrupt`] for a row the server never writes.
+    pub async fn hold_refresh(&self, hash: &str) -> Result<Option<Held>, StoreError> {
+        let mut tx = self.pool.begin().await?;
+        let Some(row) = locked(&mut tx, hash).await? else {
+            return Ok(None);
+        };
+        if !row.try_get::<bool, _>("active")? {
+            return Ok(None);
+        }
+        let grant = read_grant(&row)?;
+        Ok(Some(Held { tx, grant }))
+    }
+
     /// Records the upstream login `session` of the person `subject` at the
     /// provider `issuer`, with the provider's session id `sid` when its ID
     /// Token carried one.
@@ -480,31 +518,99 @@ fn read_grant(row: &sqlx::postgres::PgRow) -> Result<GrantRecord, StoreError> {
         })?,
         dpop_jkt: row.try_get("g_dpop_jkt")?,
         upstream_login: row.try_get("g_upstream_login")?,
-        created_at: row.try_get("g_created")?,
+        upstream_provider: row.try_get("g_upstream_provider")?,
+        own_patient: row.try_get("g_own_patient")?,
+        confirmed_at: row.try_get("g_confirmed")?,
         id,
     })
 }
 
-/// Revokes the grant `grant_id` with every token under it inside `tx`, and
-/// returns whether the grant was live.
-pub(super) async fn revoke_in(
+/// Revokes the refresh tokens of the grant `grant_id` inside `tx`.
+pub(super) async fn revoke_refresh(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     grant_id: &str,
-) -> Result<bool, StoreError> {
-    let revoked = sqlx::query(
-        "UPDATE authorization_grant SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL",
-    )
-    .bind(grant_id)
-    .execute(&mut **tx)
-    .await?;
+) -> Result<(), StoreError> {
     sqlx::query(
         "UPDATE refresh_token SET revoked_at = now() WHERE grant_id = $1 AND revoked_at IS NULL",
     )
     .bind(grant_id)
     .execute(&mut **tx)
     .await?;
+    Ok(())
+}
+
+/// Locks the refresh token whose SHA-256 is `hash` in `tx`, and returns its
+/// row joined with its grant, as `used`, `active` and the grant's columns.
+async fn locked(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    hash: &str,
+) -> Result<Option<sqlx::postgres::PgRow>, StoreError> {
+    // NOTE: PostgreSQL 18, 13.2.1 Read Committed: a statement that waited for the lock
+    // reads the grant as it was before, so the grant is read by the next one.
+    sqlx::query("SELECT 1 FROM refresh_token WHERE token_hash = $1 FOR UPDATE")
+        .bind(hash)
+        .fetch_optional(&mut **tx)
+        .await?;
+    let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "SELECT r.used_at IS NOT NULL AS used, ({LIVE_REFRESH}) AS active, \
+         {GRANT_COLUMNS} \
+         FROM refresh_token r JOIN authorization_grant g ON g.id = r.grant_id \
+         LEFT JOIN upstream_session s ON s.id = g.upstream_session \
+         WHERE r.token_hash = $1"
+    )))
+    .bind(hash)
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(row)
+}
+
+/// A live refresh token held against every other use of it, while the
+/// provider is asked about its person.
+#[derive(Debug)]
+pub struct Held {
+    /// The transaction that holds the token's row.
+    tx: sqlx::Transaction<'static, sqlx::Postgres>,
+    /// The grant the token is under.
+    pub grant: GrantRecord,
+}
+
+impl Held {
+    /// Records `upstream_login`, what the provider is asked with next,
+    /// sealed, and lets the token go.
+    ///
+    /// # Errors
+    /// Returns [`StoreError::Database`] when a statement fails.
+    pub async fn keep(mut self, upstream_login: &str) -> Result<(), StoreError> {
+        sqlx::query("UPDATE authorization_grant SET upstream_login = $2 WHERE id = $1")
+            .bind(&self.grant.id)
+            .bind(upstream_login)
+            .execute(&mut *self.tx)
+            .await?;
+        self.tx.commit().await?;
+        Ok(())
+    }
+}
+
+/// Revokes the grant `grant_id` with every token under it inside `tx`, and
+/// returns whether the grant was live.
+///
+/// The refresh tokens go first and the grant last, the order a refresh
+/// takes their locks in, so it waits for a refresh under way and then ends
+/// what that one left.
+pub(super) async fn revoke_in(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    grant_id: &str,
+) -> Result<bool, StoreError> {
+    revoke_refresh(tx, grant_id).await?;
     sqlx::query(
         "UPDATE access_token SET revoked_at = now() WHERE grant_id = $1 AND revoked_at IS NULL",
+    )
+    .bind(grant_id)
+    .execute(&mut **tx)
+    .await?;
+    let revoked = sqlx::query(
+        "UPDATE authorization_grant SET revoked_at = now(), upstream_login = NULL \
+         WHERE id = $1 AND revoked_at IS NULL",
     )
     .bind(grant_id)
     .execute(&mut **tx)
@@ -572,17 +678,7 @@ impl Transaction {
         successor: Option<Successor<'_>>,
         idle: IdleUntil,
     ) -> Result<Rotation, StoreError> {
-        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
-            "SELECT r.used_at IS NOT NULL AS used, ({LIVE_REFRESH}) AS active, \
-             {GRANT_COLUMNS} \
-             FROM refresh_token r JOIN authorization_grant g ON g.id = r.grant_id \
-             LEFT JOIN upstream_session s ON s.id = g.upstream_session \
-             WHERE r.token_hash = $1 FOR UPDATE OF r"
-        )))
-        .bind(hash)
-        .fetch_optional(&mut *self.tx)
-        .await?;
-        let Some(row) = row else {
+        let Some(row) = locked(&mut self.tx, hash).await? else {
             return Ok(Rotation::Invalid);
         };
         let grant = read_grant(&row)?;
@@ -639,9 +735,10 @@ impl Transaction {
         .await?;
         Ok(Rotation::Rotated(Box::new(grant)))
     }
+
     /// Records what the grant `grant_id` holds once its person was asked
     /// about again: `roles`, `scope`, and what the provider is asked with next,
-    /// sealed.
+    /// sealed; `confirmed` when the provider named the roles.
     ///
     /// # Errors
     /// Returns [`StoreError::Database`] when the statement fails.
@@ -651,15 +748,17 @@ impl Transaction {
         roles: &[String],
         scope: &str,
         upstream_login: Option<&str>,
+        confirmed: bool,
     ) -> Result<(), StoreError> {
         sqlx::query(
-            "UPDATE authorization_grant SET roles = $2, scope = $3, upstream_login = $4 \
-             WHERE id = $1",
+            "UPDATE authorization_grant SET roles = $2, scope = $3, upstream_login = $4, \
+             confirmed_at = CASE WHEN $5 THEN now() ELSE confirmed_at END WHERE id = $1",
         )
         .bind(grant_id)
         .bind(roles)
         .bind(scope)
         .bind(upstream_login)
+        .bind(confirmed)
         .execute(&mut *self.tx)
         .await?;
         Ok(())

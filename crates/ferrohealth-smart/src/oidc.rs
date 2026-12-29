@@ -798,33 +798,49 @@ impl RelyingParty {
         })
     }
 
-    /// Asks the provider who the person `subject` of an earlier sign-in is
-    /// now: refreshes with `refresh_token` (RFC 6749 §6) and returns the
-    /// claims of the ID Token the answer carries, checked, and of the
-    /// UserInfo Response, each absent when the provider gives none.
+    /// Renews an earlier sign-in with its `refresh_token` (RFC 6749 §6), to
+    /// ask with [`RelyingParty::person_now`] who the person is now.
+    ///
+    /// The provider may have spent `refresh_token`: keep the one of the
+    /// answer before anything else is asked.
     ///
     /// # Errors
     ///
     /// As [`RelyingParty::refresh`], where [`OidcError::Refused`] carrying
-    /// `invalid_grant` says the sign-in ended at the provider; the ID
-    /// Token's errors of [`RelyingParty::exchange`] and
-    /// [`OidcError::RefreshedSubject`] for another person's; and the errors
-    /// of [`RelyingParty::userinfo`].
-    pub async fn person_now(
-        &self,
-        refresh_token: &Secret,
-        subject: &str,
-    ) -> Result<PersonNow, OidcError> {
+    /// `invalid_grant` says the sign-in ended at the provider.
+    pub async fn renew(&self, refresh_token: &Secret) -> Result<Renewed, OidcError> {
         let grant = [
             ("grant_type", "refresh_token"),
             ("refresh_token", refresh_token.expose()),
         ];
         let tokens = self.token_request(&grant).await?;
+        Ok(Renewed {
+            refresh_token: tokens.refresh_token.map(Secret::new),
+            identity: tokens.id_token.map(Secret::new),
+            access_token: Secret::new(tokens.access_token),
+        })
+    }
+
+    /// Returns what the provider says of the person `subject` of an earlier
+    /// sign-in, `renewed` now: the claims of the ID Token it answered with,
+    /// checked, and of the UserInfo Response, each absent when the provider
+    /// gives none.
+    ///
+    /// # Errors
+    ///
+    /// The ID Token's errors of [`RelyingParty::exchange`],
+    /// [`OidcError::RefreshedSubject`] for another person's, and the errors
+    /// of [`RelyingParty::userinfo`].
+    pub async fn person_now(
+        &self,
+        renewed: &Renewed,
+        subject: &str,
+    ) -> Result<PersonNow, OidcError> {
         // NOTE: OpenID Connect Core 1.0 §12.2: the `sub` MUST be the original's, and
         // a `nonce` SHOULD NOT be there, so none is asked for.
-        let claims = match &tokens.id_token {
+        let claims = match &renewed.identity {
             Some(id_token) => {
-                let claims = self.checked_id_token(id_token).await?;
+                let claims = self.checked_id_token(id_token.expose()).await?;
                 if claims.subject != subject {
                     return Err(OidcError::RefreshedSubject);
                 }
@@ -832,11 +848,9 @@ impl RelyingParty {
             }
             None => None,
         };
-        let access_token = Secret::new(tokens.access_token);
         Ok(PersonNow {
-            userinfo: self.userinfo_about(&access_token, subject).await?,
+            userinfo: self.userinfo_about(&renewed.access_token, subject).await?,
             claims,
-            refresh_token: tokens.refresh_token.map(Secret::new),
         })
     }
 
@@ -1438,6 +1452,19 @@ impl fmt::Debug for Refreshed {
     }
 }
 
+/// A sign-in the provider renewed ([`RelyingParty::renew`]).
+#[derive(Debug)]
+#[non_exhaustive]
+pub struct Renewed {
+    /// The rotated refresh token, when the provider issued one; the old one
+    /// may be spent.
+    pub refresh_token: Option<Secret>,
+    /// The ID Token of the answer, not checked yet.
+    identity: Option<Secret>,
+    /// The access token, which the UserInfo Endpoint is asked with.
+    access_token: Secret,
+}
+
 /// What the provider says of a person who signed in earlier
 /// ([`RelyingParty::person_now`]).
 #[non_exhaustive]
@@ -1446,9 +1473,6 @@ pub struct PersonNow {
     pub claims: Option<IdTokenClaims>,
     /// The UserInfo Response, when the provider publishes the endpoint.
     pub userinfo: Option<serde_json::Map<String, serde_json::Value>>,
-    /// The rotated refresh token, when the provider issued one; the old one
-    /// is then spent.
-    pub refresh_token: Option<Secret>,
 }
 
 impl fmt::Debug for PersonNow {

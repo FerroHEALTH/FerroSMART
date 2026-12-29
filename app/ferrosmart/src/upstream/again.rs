@@ -17,12 +17,12 @@ use aws_lc_rs::hkdf::{HKDF_SHA256, Salt};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use ferrohealth_secret::secret::Secret;
-use ferrohealth_smart::oidc::OidcError;
+use ferrohealth_smart::oidc::{OidcError, Renewed};
 use serde::{Deserialize, Serialize};
 
 use crate::config::role::RoleTable;
 use crate::store::Login;
-use crate::upstream::{Identity, Providers, Upstream};
+use crate::upstream::{Identity, LoginProvider, Providers, Upstream};
 
 /// What the sealing key is derived for, apart from any other use of the
 /// value it is derived from.
@@ -52,18 +52,20 @@ impl std::fmt::Debug for UpstreamLogin {
 #[error("the upstream login could not be sealed")]
 pub struct SealError;
 
-/// What the provider said of the person.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Answer {
+/// What the provider answered to renewing a login.
+#[derive(Debug)]
+pub enum Renewal {
     /// The login still stands there.
     Stands {
-        /// The roles the person holds now; none when the answer does not say.
-        roles: Option<Vec<String>>,
-        /// What the provider is asked with next.
-        login: UpstreamLogin,
+        /// What the provider is asked with next, when that changed.
+        next: Option<UpstreamLogin>,
+        /// The answer, which tells who the person is now.
+        renewed: Renewed,
     },
     /// The login ended at the provider.
     Ended,
+    /// The configuration names the provider no more, or it cannot be asked.
+    Unaskable,
 }
 
 impl UpstreamLogin {
@@ -78,12 +80,6 @@ impl UpstreamLogin {
             subject: identity.subject.clone(),
             refresh_token,
         })
-    }
-
-    /// Returns the provider's name in the configuration.
-    #[must_use]
-    pub fn provider(&self) -> &str {
-        &self.provider
     }
 
     /// Returns this sealed with a key derived from `holder`, a code or a
@@ -114,30 +110,53 @@ impl UpstreamLogin {
         serde_json::from_slice(text).ok()
     }
 
-    /// Asks the provider among `providers` about the person again; none when
-    /// the configuration names it no more, or it cannot be asked.
+    /// Renews the login at the provider among `providers` that issued it.
     ///
     /// # Errors
     /// Returns the [`OidcError`] of a provider that could not be reached or
-    /// whose answer does not check, which says nothing about the person.
-    pub async fn ask(&self, providers: &Providers) -> Result<Option<Answer>, OidcError> {
+    /// failed, which says nothing about the person.
+    pub async fn renew(&self, providers: &Providers) -> Result<Renewal, OidcError> {
+        let Some(party) = providers
+            .named(&self.provider)
+            .and_then(LoginProvider::oidc)
+        else {
+            return Ok(Renewal::Unaskable);
+        };
+        let renewed = match party.renew(&Secret::new(self.refresh_token.clone())).await {
+            Ok(renewed) => renewed,
+            // NOTE: RFC 6749 §5.2, invalid_grant: the refresh token "is invalid,
+            // expired, revoked", so the login it stands for is over.
+            Err(error) if error.oauth_error() == Some("invalid_grant") => {
+                return Ok(Renewal::Ended);
+            }
+            Err(error) => return Err(error),
+        };
+        let next = renewed.refresh_token.as_ref().map(|token| Self {
+            refresh_token: token.expose().to_owned(),
+            ..self.clone()
+        });
+        Ok(Renewal::Stands { next, renewed })
+    }
+
+    /// Returns the roles the person of the login holds now, as `renewed`
+    /// tells; none when the answer carries no ID Token and its UserInfo
+    /// Response names no role.
+    ///
+    /// # Errors
+    /// Returns the [`OidcError`] of an answer that does not check or a
+    /// provider that failed, which says nothing about the person.
+    pub async fn roles_now(
+        &self,
+        providers: &Providers,
+        renewed: &Renewed,
+    ) -> Result<Option<Vec<String>>, OidcError> {
         let Some(provider) = providers.named(&self.provider) else {
             return Ok(None);
         };
         let Some(party) = provider.oidc() else {
             return Ok(None);
         };
-        let token = Secret::new(self.refresh_token.clone());
-        let now = match party.person_now(&token, &self.subject).await {
-            Ok(now) => now,
-            // NOTE: RFC 6749 §5.2, invalid_grant: the refresh token "is invalid,
-            // expired, revoked", so the login it stands for is over.
-            Err(error) if error.oauth_error() == Some("invalid_grant") => {
-                return Ok(Some(Answer::Ended));
-            }
-            Err(error) => return Err(error),
-        };
-        let role_claims = &provider.upstream().role_claims;
+        let now = party.person_now(renewed, &self.subject).await?;
         let said = now.claims.is_some();
         let mut claims = now.claims.map_or_default(|claims| claims.other);
         for (name, value) in now.userinfo.unwrap_or_default() {
@@ -145,16 +164,8 @@ impl UpstreamLogin {
         }
         // NOTE: OpenID Connect Core 1.0 §12.2: the answer might carry no ID Token, and
         // the UserInfo Response alone says a person has no role only by naming some.
-        let held = ferrohealth_smart::roles::from_claims(&claims, role_claims);
-        let roles = (said || !held.is_empty()).then_some(held);
-        let login = Self {
-            refresh_token: now.refresh_token.map_or_else(
-                || self.refresh_token.clone(),
-                |token| token.expose().to_owned(),
-            ),
-            ..self.clone()
-        };
-        Ok(Some(Answer::Stands { roles, login }))
+        let held = ferrohealth_smart::roles::from_claims(&claims, &provider.upstream().role_claims);
+        Ok((said || !held.is_empty()).then_some(held))
     }
 }
 
@@ -181,13 +192,13 @@ pub fn still_held(before: &[String], now: Option<&[String]>, table: &RoleTable) 
 /// Returns what is left of `scope`, granted to a person holding `before`,
 /// now that they hold `now`, by the scopes `table` gives each role.
 ///
-/// It is never a scope that was not there. A `patient/` scope no role ever gave them is
-/// their own record's and stays (`docs/architecture.md` §13.6 item 5).
+/// It is never a scope that was not there. A `patient/` scope no role gives
+/// stays only where the patient is the person themselves, `own_patient`
+/// (`docs/architecture.md` §13.6 item 5).
 #[must_use]
-pub fn still_granted(scope: &str, before: &[String], now: &[String], table: &RoleTable) -> String {
-    let given_by = |roles: &[String], scope: &str| {
-        roles
-            .iter()
+pub fn still_granted(scope: &str, now: &[String], table: &RoleTable, own_patient: bool) -> String {
+    let given = |scope: &str| {
+        now.iter()
             .filter_map(|role| table.get(role))
             .any(|scopes| crate::scopes::admits(scopes, scope))
     };
@@ -195,9 +206,9 @@ pub fn still_granted(scope: &str, before: &[String], now: &[String], table: &Rol
         .split(' ')
         .filter(|scope| {
             if scope.starts_with("patient/") {
-                given_by(now, scope) || !given_by(before, scope)
+                own_patient || given(scope)
             } else if scope.starts_with("user/") || crate::scopes::is_extension(scope) {
-                given_by(now, scope)
+                given(scope)
             } else {
                 true
             }
@@ -284,14 +295,20 @@ mod tests {
         let before = roles(&["clinician", "pharmacist"]);
         assert_eq!(
             "openid user/Observation.rs offline_access",
-            still_granted(scope, &before, &roles(&["clinician"]), &table())
+            still_granted(scope, &roles(&["clinician"]), &table(), false)
         );
-        assert_eq!(scope, still_granted(scope, &before, &before, &table()));
+        assert_eq!(scope, still_granted(scope, &before, &table(), false));
         let patient = "patient/Observation.rs patient/Condition.rs";
+        let clinician = roles(&["clinician"]);
         assert_eq!(
-            "patient/Condition.rs",
-            still_granted(patient, &before, &roles(&["pharmacist"]), &table()),
-            "their own record's scope, which no role gave"
+            "patient/Observation.rs",
+            still_granted(patient, &clinician, &table(), false),
+            "a scope the table gives no role any more"
+        );
+        assert_eq!(
+            patient,
+            still_granted(patient, &clinician, &table(), true),
+            "the person's own record"
         );
     }
 }

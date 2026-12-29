@@ -220,14 +220,6 @@ impl Transaction {
             .execute(&mut *self.tx)
             .await?;
         sqlx::query(
-            "UPDATE access_token SET revoked_at = now() \
-             WHERE subject = $1 AND client_id = $2 AND revoked_at IS NULL",
-        )
-        .bind(subject)
-        .bind(client_id)
-        .execute(&mut *self.tx)
-        .await?;
-        sqlx::query(
             "UPDATE refresh_token SET revoked_at = now() WHERE revoked_at IS NULL AND grant_id IN \
              (SELECT id FROM authorization_grant WHERE subject = $1 AND client_id = $2)",
         )
@@ -235,8 +227,16 @@ impl Transaction {
         .bind(client_id)
         .execute(&mut *self.tx)
         .await?;
+        sqlx::query(
+            "UPDATE access_token SET revoked_at = now() \
+             WHERE subject = $1 AND client_id = $2 AND revoked_at IS NULL",
+        )
+        .bind(subject)
+        .bind(client_id)
+        .execute(&mut *self.tx)
+        .await?;
         let grants = sqlx::query(
-            "UPDATE authorization_grant SET revoked_at = now() \
+            "UPDATE authorization_grant SET revoked_at = now(), upstream_login = NULL \
              WHERE subject = $1 AND client_id = $2 AND revoked_at IS NULL",
         )
         .bind(subject)
