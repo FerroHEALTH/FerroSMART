@@ -421,6 +421,10 @@ want="$(pin_digest "FerroSMART console image base")"
 [[ -n "$want" ]] || fail "docs/VERSIONS.md pins no FerroSMART console image base digest"
 grep -qF "@$want" docker/ferrosmart-console/Dockerfile ||
   fail "docker/ferrosmart-console/Dockerfile is not built on the base $want"
+want="$(pin_digest "FerroSMART console image trimming stage")"
+[[ -n "$want" ]] || fail "docs/VERSIONS.md pins no FerroSMART console image trimming stage digest"
+grep -qF "@$want" docker/ferrosmart-console/Dockerfile ||
+  fail "docker/ferrosmart-console/Dockerfile does not trim its base in $want"
 # The base's Node.js major is the console's, which scripts/ci/node-major.sh
 # holds the pinned base to in CI (#1366).
 want="$(grep -oE 'the Node\.js [0-9]+ runtime' <<< "$(corpus_pin_cell "FerroSMART console image base")" | grep -oE '[0-9]+' | head -n1 || true)"

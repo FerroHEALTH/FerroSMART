@@ -46,4 +46,5 @@ quickstart_images() (
     docker build --quiet -f "$tree/docker/$package/Dockerfile" \
       -t "ghcr.io/ferrohealth/$package:$tag" "$tree" > /dev/null
   done
+  "$tree/scripts/ci/console-image.sh" "ghcr.io/ferrohealth/ferrosmart-console:$tag"
 )

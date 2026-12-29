@@ -1,10 +1,11 @@
 # syntax=docker/dockerfile:1
 # SPDX-FileCopyrightText: Cadasto B.V.
 # SPDX-License-Identifier: BUSL-1.1
-# The FerroSMART console image: one static binary on Chainguard's Node.js, per
-# platform, with the pages' bundle (public/), the root view
+# The FerroSMART console image: one static binary on Chainguard's Node.js
+# without npm, node-gyp and busybox, per platform, with the pages' bundle (public/), the root view
 # (resources/views/) and the server-rendering bundle (bootstrap/ssr/) it
-# serves beside it under /app. Nothing is compiled here. The image runs as
+# serves beside it under /app. Nothing is compiled here, and nothing of the
+# target platform runs, so one runner builds both. The image runs as
 # two containers that share one network namespace: the console, its
 # entrypoint, and the Inertia SSR server, `node /app/bootstrap/ssr/app.js`
 # on 127.0.0.1:13714, which renders every page to HTML before it is sent,
@@ -22,11 +23,31 @@
 # ca-certificates, an /etc/passwd carrying the nonroot user (uid 65532) and
 # no package manager. Wolfi ships fixed packages within days, so the pinned
 # digest scans clean where a Debian base carries findings Debian does not fix
-# (FerroHEALTH/FerroSMART#1361); the cost is busybox and npm in the image,
-# which distroless leaves out. docs/VERSIONS.md pins it, scripts/checks/versions.sh
+# (FerroHEALTH/FerroSMART#1361). docs/VERSIONS.md pins it, scripts/checks/versions.sh
 # holds this file to that row, and Dependabot moves the digest.
 # https://images.chainguard.dev/directory/image/node/overview
-FROM cgr.dev/chainguard/node:latest@sha256:707831aeb4f176a0acc04436a846375386fed235be646d51828ba1cce53afa52
+FROM cgr.dev/chainguard/node:latest@sha256:707831aeb4f176a0acc04436a846375386fed235be646d51828ba1cce53afa52 AS node
+
+# The console's binary and Node.js start no other program, so the packages
+# that hold npm, node-gyp and busybox go (FerroHEALTH/FerroSMART#1523). apk of
+# Wolfi's own base, on the platform of the runner, takes them out of the
+# target's tree with their files, their SBOMs and their rows in the package
+# list a scanner reads. It runs no script of theirs and asks no network, and
+# what remains is the pinned base's. The links to busybox belong to no package.
+FROM --platform=$BUILDPLATFORM cgr.dev/chainguard/wolfi-base:latest@sha256:046a67617955321254c25dcffa15f1e0d237249e244286edebf0e3a4ea526a22 AS trimmed
+COPY --from=node / /rootfs
+RUN set -eu; \
+  apk --root /rootfs info > /tmp/packages; \
+  gone="$(grep -E '^(npm(-[0-9]+)?|node-gyp|busybox)$' /tmp/packages)"; \
+  apk --root /rootfs --no-network --no-scripts --no-commit-hooks del $gone; \
+  for link in /rootfs/usr/bin/*; do \
+    if [ "$(readlink "$link")" = /bin/busybox ]; then rm "$link"; fi; \
+  done
+
+FROM scratch
+COPY --from=trimmed /rootfs /
+# The two variables of the base's own configuration a process here reads.
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/sbin:/bin SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 
 # The platform of the manifest being built, set by buildx per platform.
 # https://docs.docker.com/reference/dockerfile/#automatic-platform-args-in-the-global-scope
