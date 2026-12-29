@@ -3494,7 +3494,8 @@ specification governs.
       grant keeps those of its roles the person still has, and the `user/`,
       `patient/` and extension scopes a role left gives by the table as it is
       now; a `patient/` scope no role gives stays where the patient is the
-      person themselves (item 5), which the grant records. Nothing is ever
+      person themselves (item 5), the patient of the launch being the one
+      their `fhirUser` names, which the grant records. Nothing is ever
       added. No role left, or the provider's `invalid_grant`, revokes the
       grant with its tokens and commits a `refresh-ended` record. An ID Token
       with no role claim says that the person has no role, so the provider
