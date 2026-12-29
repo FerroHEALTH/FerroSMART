@@ -36,7 +36,7 @@ pattern covers it. The subtype comes from FerroSMART's code system
 | A code issued to a professional on the administrator's registration, with no consent page | `110113` | `110137`, `consent-administrative` | `C` |
 | A code issued for a first-party app, with no consent page | `110113` | `110137`, `consent-first-party` | `C` |
 | An access token revoked | `110113` | `token-revoked` | `D` |
-| A grant revoked by its refresh token | `110113` | `grant-revoked` | `D` |
+| A grant revoked by its refresh token, or every running access ended by [the upgrade to 0.26.0](upgrades.md#to-0260), with the reason and how many | `110113` | `grant-revoked` | `D` |
 | A refresh token rotated | `110114` | `refresh-rotated` | `E` |
 | A refresh token used and kept, for a confidential client whose tokens are sender-constrained | `110114` | `refresh-kept` | `E` |
 | A rotated refresh token repeated by its client within 10 seconds, answered with the same successor | `110114` | `refresh-repeated` | `E` |
@@ -90,8 +90,8 @@ endpoint lets an operator answer that without a database client.
 ## Writing the records to a file
 
 `ferrosmart audit export --out <file>` writes every record to a new file, one
-`AuditEvent` a line, with no server running. Use it before an upgrade that
-starts on a new database ([keep the access log](upgrades.md#keep-the-access-log)).
+`AuditEvent` a line, with no server running. Use it before you
+create a database fresh ([keep the access log](upgrades.md#keep-the-access-log)).
 
 ## Forwarding to an Audit Record Repository
 

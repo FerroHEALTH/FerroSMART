@@ -222,6 +222,14 @@ jobs:
       - name: The performance gate reads its pin, resolves its base and writes its codes
         if: ${{ !cancelled() }}
         run: bash scripts/perf/gate.sh --self-test
+      # A migration a release carries never changes: sqlx refuses the database
+      # that applied it (docs/architecture.md 13.9).
+      - name: The migration guard refuses what it claims to
+        if: ${{ !cancelled() }}
+        run: bash scripts/checks/migration-immutability.sh --self-test
+      - name: Every released migration is as it was released
+        if: ${{ !cancelled() }}
+        run: bash scripts/checks/migration-immutability.sh
       - name: The release window guard refuses what it claims to
         if: ${{ !cancelled() }}
         run: bash scripts/checks/release-window.sh --self-test

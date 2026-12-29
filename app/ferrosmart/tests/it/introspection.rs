@@ -200,6 +200,23 @@ impl Server {
         }
     }
 
+    /// Returns the server on the database FerroSMART 0.25.0 would have left it,
+    /// before the server of this release starts on it.
+    pub(crate) async fn before_the_upgrade(self: Box<Self>) -> Box<Self> {
+        let old = self
+            .database
+            .as_ref()
+            .expect("the first replica")
+            .as_0_25_0()
+            .await;
+        let mut settings = self.settings.clone();
+        settings.database_url = old.url.clone();
+        let mut before = Box::new(self.replica_on(settings).await);
+        before.database = Some(old);
+        self.stop().await;
+        before
+    }
+
     /// Returns a fresh assertion of the confidential client `client`.
     #[expect(
         clippy::disallowed_types,
@@ -525,6 +542,11 @@ impl Server {
     pub(crate) fn database_url(&self) -> String {
         secrecy::ExposeSecret::expose_secret(&self.database.as_ref().expect("a database").url)
             .to_owned()
+    }
+
+    /// Returns the audit lane the server records with.
+    pub(crate) fn audit(&self) -> ferrosmart::audit::Audit {
+        audit(&self.settings)
     }
 
     /// Drops the database.

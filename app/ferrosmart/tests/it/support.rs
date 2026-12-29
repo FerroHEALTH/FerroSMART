@@ -424,6 +424,9 @@ const SHARED: &str = "ferrosmart_test";
 /// fixed key: our own.
 const SHARED_LOCK: i64 = 7_175_170_517;
 
+/// The last migration FerroSMART 0.25.0 carries.
+pub(crate) const LAST_OF_0_25_0: i64 = 8;
+
 /// Returns `admin` naming the database [`SHARED`], with `search_path` set
 /// to `schema` when one is named.
 fn shared_url(admin: &str, schema: Option<&str>) -> String {
@@ -439,11 +442,60 @@ fn shared_url(admin: &str, schema: Option<&str>) -> String {
 impl Database {
     /// Creates a fresh schema in [`SHARED`] with the migrations applied,
     /// creating that database first when no case has.
+    pub(crate) async fn create() -> Self {
+        Self::migrated_to(None).await
+    }
+
+    /// Creates a schema as FerroSMART 0.25.0 left it, holding every row of
+    /// this one in the columns that release has.
+    ///
+    /// The tables come from the files 0.25.0 applied, which
+    /// `scripts/checks/migration-immutability.sh` holds to that release.
+    pub(crate) async fn as_0_25_0(&self) -> Self {
+        let old = Self::migrated_to(Some(LAST_OF_0_25_0)).await;
+        let mut connection = sqlx::PgConnection::connect(&self.shared)
+            .await
+            .expect("the shared database answers");
+        // A table is created after those it references, so this order fills them.
+        let tables: Vec<(String, String)> = sqlx::query_as(
+            "SELECT c.relname::text, string_agg(quote_ident(a.attname), ', ' ORDER BY a.attnum) \
+             FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid \
+             WHERE c.relnamespace = $1::regnamespace AND c.relkind = 'r' \
+             AND c.relname <> '_sqlx_migrations' AND a.attnum > 0 AND NOT a.attisdropped \
+             GROUP BY c.oid, c.relname ORDER BY c.oid",
+        )
+        .bind(&old.name)
+        .fetch_all(&mut connection)
+        .await
+        .expect("the catalog reads");
+        for (table, columns) in tables {
+            // The names come from the catalog and the hex digits a case drew, never input.
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "INSERT INTO {}.{table} ({columns}) SELECT {columns} FROM {}.{table}",
+                old.name, self.name
+            )))
+            .execute(&mut connection)
+            .await
+            .expect("the rows are copied");
+        }
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "SELECT setval(pg_get_serial_sequence('{0}.audit_record', 'seq'), \
+             (SELECT COALESCE(max(seq), 1) FROM {0}.audit_record))",
+            old.name
+        )))
+        .execute(&mut connection)
+        .await
+        .expect("the sequence goes on");
+        old
+    }
+
+    /// Creates a fresh schema in [`SHARED`] with the migrations applied up to
+    /// the file numbered `last`, or all of them.
     #[expect(
         clippy::disallowed_methods,
         reason = "a test-run switch is an environment variable of the test runner, which is no configuration"
     )]
-    pub(crate) async fn create() -> Self {
+    async fn migrated_to(last: Option<i64>) -> Self {
         let admin = std::env::var(ENV)
             .expect("FERROSMART_TEST_PG_URL names the PostgreSQL server to test against");
         let mut bytes = [0_u8; 8];
@@ -497,10 +549,11 @@ impl Database {
         let mut schema = sqlx::PgConnection::connect(&url)
             .await
             .expect("the schema answers");
-        migrator
-            .run(&mut schema)
-            .await
-            .expect("the schema migrates");
+        match last {
+            Some(last) => migrator.run_to(last, &mut schema).await,
+            None => migrator.run(&mut schema).await,
+        }
+        .expect("the schema migrates");
         Self {
             url: SecretString::from(url),
             shared,
