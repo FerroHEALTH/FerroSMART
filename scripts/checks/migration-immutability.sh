@@ -70,7 +70,7 @@ check() {
     fi
   done
   while IFS= read -r file; do
-    if ! printf '%s\n' "${released[@]}" | grep -qxF "$MIGRATIONS/${file##*/}" &&
+    if ! grep -qxF "$MIGRATIONS/${file##*/}" <<<"$(printf '%s\n' "${released[@]}")" &&
       (($(number "$file") <= last)); then
       echo "migration-immutability: ${file##*/} is new and must be numbered after $last" >&2
       bad=1
