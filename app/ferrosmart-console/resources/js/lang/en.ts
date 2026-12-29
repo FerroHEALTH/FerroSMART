@@ -605,7 +605,8 @@ export const en = {
         title: 'Register app',
         line: 'One client document, checked by the same rules as the registration endpoint.',
         editTitle: (name: string) => `Edit ${name}`,
-        editLine: 'Changes apply to the next authorization request. Live grants keep their scopes.',
+        editLine:
+            'Changes apply to the next authorization request. A scope you take off also leaves live grants at their next refresh.',
         kind: 'Kind',
         shapes: {
             confidential: { title: 'Confidential app', description: 'Signs in with its own key' },
