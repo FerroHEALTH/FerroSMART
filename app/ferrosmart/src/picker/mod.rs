@@ -305,8 +305,9 @@ fn openehr_namespace<'a>(state: &'a AppState, audience: &str) -> Option<&'a str>
 pub struct Found {
     /// The resource id.
     pub id: String,
-    /// The name, as written or joined from its parts.
-    pub name: String,
+    /// The name, as written or joined from its parts, when the record holds
+    /// one.
+    pub name: Option<String>,
     /// The birth date.
     pub birth_date: Option<String>,
     /// The administrative gender.
@@ -685,23 +686,25 @@ fn entries<'a>(bundle: &'a Value, kind: &'a str) -> impl Iterator<Item = &'a Val
 /// Returns the patients of the search Bundle `bundle` with their display
 /// fields.
 fn patients(bundle: &Value) -> Vec<Found> {
-    entries(bundle, "Patient")
-        .filter_map(|resource| {
-            let id = resource.get("id").and_then(Value::as_str)?;
-            is_fhir_id(id).then(|| Found {
-                id: id.to_owned(),
-                name: name_of(resource),
-                birth_date: text(resource, "birthDate"),
-                gender: text(resource, "gender"),
-                identifier: resource
-                    .pointer("/identifier/0/value")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned),
-                active: record::active(resource),
-                merged: record::merged(resource),
-            })
-        })
-        .collect()
+    entries(bundle, "Patient").filter_map(found).collect()
+}
+
+/// Returns the display fields of the `Patient` `resource`, or none when it
+/// carries no FHIR id.
+fn found(resource: &Value) -> Option<Found> {
+    let id = resource.get("id").and_then(Value::as_str)?;
+    is_fhir_id(id).then(|| Found {
+        id: id.to_owned(),
+        name: name_of(resource),
+        birth_date: text(resource, "birthDate"),
+        gender: text(resource, "gender"),
+        identifier: resource
+            .pointer("/identifier/0/value")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        active: record::active(resource),
+        merged: record::merged(resource),
+    })
 }
 
 /// Returns the member `name` of `resource` as text.
@@ -713,13 +716,12 @@ fn text(resource: &Value, name: &str) -> Option<String> {
 }
 
 /// Returns the first name of `resource`: its `text`, or its given names and
-/// family joined.
-fn name_of(resource: &Value) -> String {
-    let Some(name) = resource.pointer("/name/0") else {
-        return String::new();
-    };
-    if let Some(text) = name.get("text").and_then(Value::as_str) {
-        return text.to_owned();
+/// family joined; none when the record holds no name.
+fn name_of(resource: &Value) -> Option<String> {
+    let name = resource.pointer("/name/0")?;
+    let written = name.get("text").and_then(Value::as_str);
+    if let Some(text) = written.filter(|text| !text.trim().is_empty()) {
+        return Some(text.to_owned());
     }
     let given = name
         .get("given")
@@ -735,5 +737,29 @@ fn name_of(resource: &Value) -> String {
         .get("family")
         .and_then(Value::as_str)
         .unwrap_or_default();
-    format!("{given} {family}").trim().to_owned()
+    let joined = format!("{given} {family}").trim().to_owned();
+    (!joined.is_empty()).then_some(joined)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::name_of;
+
+    #[test]
+    fn a_patient_without_a_name_has_none_and_never_an_empty_one() {
+        for unnamed in [
+            json!({}),
+            json!({ "name": [] }),
+            json!({ "name": [{ "use": "official" }] }),
+            json!({ "name": [{ "text": " " }] }),
+        ] {
+            assert_eq!(None, name_of(&unnamed), "{unnamed}");
+        }
+        assert_eq!(
+            Some(String::from("Jordan Sample")),
+            name_of(&json!({ "name": [{ "given": ["Jordan"], "family": "Sample" }] }))
+        );
+    }
 }

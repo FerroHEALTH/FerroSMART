@@ -180,6 +180,8 @@ pub struct SubjectGrant {
     pub grant_id: String,
     /// The app it is for.
     pub client_id: String,
+    /// The resource server it reaches.
+    pub aud: String,
     /// The scopes granted, space-separated.
     pub scope: String,
     /// `offline` or `online`, when it holds a refresh token.
@@ -196,6 +198,8 @@ pub struct SubjectGrant {
 pub struct SubjectConsent {
     /// The app it is for.
     pub client_id: String,
+    /// The resource server it holds at.
+    pub aud: String,
     /// The scopes it covers, space-separated.
     pub scope: String,
     /// When it was given.
@@ -221,6 +225,8 @@ pub struct AccessShown {
     pub app: Party,
     /// `offline` or `online`, when it holds a refresh token.
     pub access: Option<String>,
+    /// The resource server it reaches.
+    pub server: String,
     /// How many scopes it holds.
     pub scopes: usize,
     /// When it was granted.
@@ -235,6 +241,8 @@ pub struct AccessShown {
 pub struct ConsentShown {
     /// The app.
     pub app: Party,
+    /// The resource server it holds at.
+    pub server: String,
     /// How many scopes it covers.
     pub scopes: usize,
     /// When it was given.
@@ -265,6 +273,7 @@ impl PersonShown {
                 .grants
                 .into_iter()
                 .map(|grant| AccessShown {
+                    server: grant.aud,
                     scopes: grant.scope.split_whitespace().count(),
                     app: party(grant.client_id),
                     grant_id: grant.grant_id,
@@ -277,6 +286,7 @@ impl PersonShown {
                 .consents
                 .into_iter()
                 .map(|consent| ConsentShown {
+                    server: consent.aud,
                     scopes: consent.scope.split_whitespace().count(),
                     app: party(consent.client_id),
                     granted_at: consent.granted_at,
@@ -349,6 +359,7 @@ mod tests {
         let access = shown.access.first().expect("one grant");
         assert_eq!(Some("Ward Board"), access.app.name.as_deref());
         assert_eq!(3, access.scopes);
+        assert_eq!("https://fhir.example.org", access.server);
         assert_eq!(None, access.last_used_at);
         let consent = shown.consents.first().expect("one consent");
         assert_eq!(
@@ -357,5 +368,6 @@ mod tests {
         );
         assert_eq!("gone-app", consent.app.client_id);
         assert_eq!(2, consent.scopes);
+        assert_eq!("https://fhir.example.org", consent.server);
     }
 }

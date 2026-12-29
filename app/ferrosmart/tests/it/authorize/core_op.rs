@@ -128,7 +128,7 @@ async fn the_document_names_rs256_the_display_values_and_the_page_languages() {
         json!(["page", "popup", "touch", "wap"]),
         openid["display_values_supported"]
     );
-    assert_eq!(json!(["en"]), openid["ui_locales_supported"]);
+    assert_eq!(json!(["en", "nl"]), openid["ui_locales_supported"]);
     assert_eq!(
         Value::Null,
         openid["claims_locales_supported"],
@@ -235,7 +235,7 @@ async fn display_locales_and_acr_values_are_taken() {
     let challenge = smart.challenged(&cookie, &onward).await;
     let shown = smart.shown(&challenge).await;
     assert_eq!(
-        json!("en"),
+        json!("nl"),
         shown["locale"],
         "the catalog's language: {shown}"
     );

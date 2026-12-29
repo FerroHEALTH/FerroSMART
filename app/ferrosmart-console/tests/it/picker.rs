@@ -43,6 +43,7 @@ fn picking() -> serde_json::Value {
     ]);
     document["patients"] = serde_json::json!({ "recent": [patient()], "assigned": [patient()], "assigned_more": true });
     document["search_by"] = serde_json::json!(["name", "identifier"]);
+    document["basis"] = serde_json::json!("first-party");
     document
 }
 
@@ -74,6 +75,7 @@ async fn a_consent_that_needs_context_draws_the_picker_with_the_identifier_maske
     page.assert_inertia()
         .component("Auth/Consent")
         .equals("consent.asksConsent", false)
+        .equals("consent.basis", "firstParty")
         .equals("consent.picker.needsPatient", true)
         .equals("consent.picker.needsEncounter", true)
         .equals("consent.picker.purposes.1.code", "ETREAT")
@@ -352,6 +354,33 @@ async fn a_403_that_refuses_the_consoles_own_token_draws_the_unavailable_page() 
         ]))
         .await;
     answer.assert_inertia().component("Auth/Unavailable");
+}
+
+#[tokio::test]
+async fn a_patient_in_context_is_named_or_said_to_be_unread() {
+    for (details, name) in [
+        (
+            serde_json::json!({ "id": "pat-1", "name": "Jordan Sample", "birth_date": null, "gender": null, "identifier": null, "active": true, "merged": false, "merged_into": null }),
+            serde_json::json!("Jordan Sample"),
+        ),
+        (serde_json::Value::Null, serde_json::Value::Null),
+    ] {
+        let console = Console::start().await.expect("the console starts");
+        let mut document = consent(None);
+        document["patient"] = serde_json::json!("pat-1");
+        document["patient_details"] = details.clone();
+        console.challenge(200, document).await;
+        let page = console
+            .app
+            .get(format!("/interaction?challenge={CHALLENGE}"))
+            .await;
+        let shown = page.assert_inertia();
+        if details.is_null() {
+            shown.equals("consent.inContext.patient", name);
+        } else {
+            shown.equals("consent.inContext.patient.name", name);
+        }
+    }
 }
 
 #[tokio::test]

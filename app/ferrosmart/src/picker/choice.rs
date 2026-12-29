@@ -30,9 +30,10 @@ use serde_json::{Value, json};
 use super::openehr::{self, FoundEhr};
 use super::paired::{self, Unread};
 use super::purpose::{self, Undecided};
-use super::record::Merged;
+use super::record::{Merged, merged};
 use super::{
-    Found, Listed, PickerError, encounter, is_fhir_id, openehr_namespace, own, shortcuts, waits,
+    Found, Listed, PickerError, encounter, is_fhir_id, openehr_namespace, own_patient, shortcuts,
+    waits,
 };
 use crate::launch::context::Context;
 use crate::server::AppState;
@@ -168,15 +169,66 @@ pub async fn shown(
     } else {
         &["name", "identifier"]
     };
+    let context = in_context(state, pending, from).await;
     Ok(json!({
         "needs": needed.names(),
         "patient": pending.launch_context.as_ref().and_then(|context| context.patient.as_deref()),
+        "patient_details": context.details,
         "purpose": pending.purpose_of_use,
         "purposes": purposes,
         "patients": patients,
         "search_by": search_by,
-        "own_record_merged": own::merged_in_context(state, pending, from).await,
+        "own_record_merged": context.own_merged,
     }))
+}
+
+/// What the consent says of the patient already in the context of a launch.
+struct InContext {
+    /// Their display fields, without their identifier; null with no patient
+    /// in context, and for one the person's read does not return.
+    details: Value,
+    /// Whether it is the person's own record and was merged into another,
+    /// none when that record could not be read.
+    own_merged: Option<bool>,
+}
+
+/// Reads the patient already in the context of `pending` once, as the person.
+///
+/// A patient who could not be read never stops the consent: the UI says that
+/// they could not be named (our own design).
+async fn in_context(state: &AppState, pending: &Pending, from: IpAddr) -> InContext {
+    let context = pending.launch_context.as_ref();
+    let chosen = context.and_then(|context| context.patient.as_deref());
+    let own = own_patient(state, &pending.audience, pending.fhir_user.as_deref());
+    let own = chosen.is_some() && own == chosen;
+    let unread = InContext {
+        details: Value::Null,
+        own_merged: (!own).then_some(false),
+    };
+    let Some(id) = chosen.filter(|id| is_fhir_id(id)) else {
+        return unread;
+    };
+    if by_subject_id(state, &pending.audience) {
+        return unread;
+    }
+    let pairing = state.settings().pairings.get(&pending.audience);
+    let base = pairing.map_or(pending.audience.as_str(), |pairing| &pairing.fhir_base);
+    match super::fetch_patient(state, pending, from, base, id).await {
+        Ok(resource) => InContext {
+            details: super::found(&resource).map_or(Value::Null, |found| {
+                patient(&Found {
+                    identifier: None,
+                    ..found
+                })
+            }),
+            own_merged: Some(own && merged(&resource).is_some()),
+        },
+        Err(error) => {
+            // Its causes may name the address read, and with it the patient.
+            tracing::warn!(error = %error, "the patient in context could not be read for the consent");
+            unread
+        }
+    }
 }
 
 /// Returns whether a patient at `audience` is looked up by their openEHR

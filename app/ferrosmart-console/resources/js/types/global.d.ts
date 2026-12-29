@@ -60,6 +60,9 @@ export type Fault =
     | 'server_error'
     | 'no_scope';
 
+/** A scope with its words and what it lets an app do (`views::ScopeShown`). */
+export type Scope = { scope: string; words: string; operations: string[] };
+
 /** A masked identifier and its sealed value, which only a reveal opens (`views::picker::SealedIdentifier`). */
 export type SealedIdentifier = { last: string; sealed: string };
 
