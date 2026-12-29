@@ -86,6 +86,7 @@ The `private_key_jwt` table:
 |---|---|
 | `algorithm` | The JWS algorithm the provider's registration names; the preset's, else `RS256` |
 | `certificate_file` | The X.509 certificate of the current assertion key, for a provider that knows the key by its certificate; each assertion then names it by `x5t#S256` |
+| `audience` | The one audience (`aud`) of each assertion, on the token and the revocation request. Leave it out: the provider's issuer is the default, as RFC 10070 §4 requires. Set it only for a provider whose documentation demands another value, and copy that value from the documentation |
 | `[ferrosmart.upstream.oidc.private_key_jwt.keys]` | The assertion ring: `private_key_file` (the key that signs), `kid` (the id the provider knows it by, such as ZITADEL's key id; its RFC 7638 thumbprint when empty), `next_private_key_file`, `previous_private_key_file` and `previous_key_overlap` (`0s` keeps the previous key published while it is configured). It may share no key with the token keys |
 
 `[ferrosmart.upstream.saml]`, for a SAML 2.0 identity provider

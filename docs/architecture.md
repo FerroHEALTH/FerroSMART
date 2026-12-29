@@ -186,10 +186,16 @@ answers that token `503` (3.7) and is not repeated inside
 specification governs when the key set is first read: our own design,
 FerroFED's, moved into the crate (#55). So a product never depends on
 start order (#734): it builds every issuer with `ResourceServer::lazy`,
-calls `IssuerSet::read_in_background` once at start, which reads each
-unread issuer with a bounded back-off (one second, doubling to one
-minute), and answers its readiness route with `IssuerSet::is_ready`, not
-ready until every issuer is read. A token of an unread issuer is refused
+runs its listener through `IssuerSet::serve_while_reading`, which reads each
+unread issuer beside it, and answers its readiness route with `IssuerSet::is_ready`, not
+ready until every issuer is read. An authorization server that is not up (a
+connection that is not made or is cut, a timeout, `502`, `503` or `504`) is
+read again for at most the patience the product gives, after waits that grow
+from one second to one minute. Any other failure waiting does not mend, such
+as another issuer in the metadata, a certificate that does not hold or `404`,
+so it ends the start at once (#1490). An introspected issuer built with `Introspector::lazy`
+is read the same way, so a product listens, answers liveness and is not ready
+while any of its issuers is not up. A token of an unread issuer is refused
 `503` with the reason code `issuer-unread` (`Rejection::Unread`). A
 configuration error (a malformed or plain-HTTP issuer, an unknown key, a
 symmetric algorithm) still refuses the start, because `lazy` checks the
@@ -3701,6 +3707,7 @@ levels = { "urn:idp:loa:substantial" = "substantial", "urn:idp:loa:high" = "high
 # [ferrosmart.upstream.oidc.private_key_jwt]       # private_key_jwt, taken when no table names another (13.22)
 # algorithm = "RS256"                         # the one the provider's registration names; the preset's, else RS256
 # certificate_file = "/run/secrets/upstream-assertion.crt"   # for a provider that knows the key by its certificate
+# audience = "https://..."                    # the provider's issuer when unset; another only where its documentation demands one (13.22)
 
 [ferrosmart.upstream.oidc.private_key_jwt.keys]    # the assertion ring, apart from the token keys
 private_key_file = "/run/secrets/upstream-assertion.pem"
@@ -3965,9 +3972,16 @@ exchange the kit makes is TLS:
   `docs/specs/ferrobridge-party/`). The lane stores that `PERSON` in
   FerroEHR before Keycloak starts, so the realm's `fhirUser` names a
   resource the facade really serves.
-- FerroEHR as FerroBRIDGE's CDR, answering it alone on the loopback
-  interface, and a database of the lane's PostgreSQL 19 as FerroBRIDGE's
-  state store, which holds its identity map.
+- FerroEHR as FerroBRIDGE's CDR, with its sign-in on (#1480). It admits the
+  tokens FerroSMART issues for its openEHR base, a third
+  `[[ferrosmart.resource]]`, and grants FerroBRIDGE's client the operations
+  FerroBRIDGE's own list names for a reader of records (vendored under
+  `docs/specs/ferrobridge-family/`) and the reading of parties: the
+  Practitioner a `fhirUser` names is one, since FerroPIX holds patients
+  alone, and the picker's search of a Patient by name runs over them. So the
+  picker and the kit reach a record only through a token of FerroSMART's at
+  each step. A database of the lane's PostgreSQL 19 is FerroBRIDGE's state
+  store, which holds its identity map.
 - FerroPIX as FerroBRIDGE's identity source (#1050): the facade keys every
   EHR by the patient's pseudonym, which it asks of FerroPIX's PIXm 3.1.0
   Manager over ITI-83 (§2:3.83.4.1.2) as its own Backend Services client,
@@ -4544,6 +4558,10 @@ providers stand on it differently:
   URL and do not mention RFC 10070. Both rest on RFC 10070 §6. No real
   tenant has shown that either takes the issuer, and no such test is planned
   (FerroHEALTH/FerroSMART#620, closed by the owner).
+- For a provider that refuses the issuer, the operator names another sole
+  `aud` in `private_key_jwt.audience` (#1475). It departs from `rfc10070 §4`,
+  so it is never taken from the provider's metadata, and neither a preset nor
+  the code sets it for a vendor.
 
 `algorithm` is the one the provider's registration names (`rfc7518 §3.1`;
 the preset's, else RS256), and the ring's keys are read to sign with it. `kid`
@@ -6133,7 +6151,7 @@ sequenceDiagram
   (owner decisions on #827).
 - **The console's pages without script** (#1341). FerroSMART's own UI,
   `app/ferrosmart-console`, renders every page on the server with Inertia
-  SSR (laravel-rust 0.5 `inertia.md`, Server-side rendering): the console
+  SSR (laravel-rust 0.6 `inertia.md`, Server-side rendering): the console
   sends each page to the SSR server, `node bootstrap/ssr/app.js` on
   `127.0.0.1:13714` beside it, and the browser receives the complete
   HTML, which React then takes over. Each decision form carries its own

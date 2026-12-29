@@ -32,13 +32,17 @@ document: only systems get tokens.
 ## 2. Make a key and register the client
 
 A system authenticates with a signed assertion, never a password (SMART
-App Launch 2.2.0, Client Authentication: Asymmetric). Make a P-384 key and
-write its public half as a JWK with the `kid` `my-key-1`; any JOSE library
-does this, and `openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384`
-makes the key.
+App Launch 2.2.0, Client Authentication: Asymmetric). It keeps a private key,
+and FerroSMART knows the public half. The quickstart's `setup` makes both, on
+Linux, macOS and Windows alike:
 
-Write the client document as `config/first-system.json`, with your public
-key in `jwks`:
+```sh
+docker compose run --rm -e FERROSMART_SETUP=first-system setup
+```
+
+`config/first-system.pem` is the private key, a P-384 key for this tutorial
+alone: every user of your machine can read it. `config/first-system.json` is the
+client document, with the public half as a JWK in `jwks`:
 
 <!-- book-client -->
 
@@ -66,12 +70,25 @@ gets its own client for that.
 
 ## 3. Get a token
 
-Sign a client assertion with your key: a JWT with header
-`{"alg": "ES384", "typ": "JWT", "kid": "my-key-1"}` and the claims `iss`
-and `sub` set to `first-system`, `aud` set to
-`http://localhost:8080/token`, `exp` at most five minutes ahead and a
-fresh `jti`. Below, `$ASSERTION` stands for it; sign a new one for every
-request, since each `jti` is accepted once.
+Sign a client assertion with the key:
+
+<!-- book-assertion -->
+
+```sh
+docker compose run --rm ferrosmart client assertion --client-id first-system --key /etc/ferrosmart/first-system.pem --kid my-key-1 --aud http://localhost:8080/token
+```
+
+It prints one line, a JWT with the header `{"alg": "ES384", "typ": "JWT",
+"kid": "my-key-1"}` and the claims `iss` and `sub` set to `first-system`, `aud`
+set to the token endpoint, `exp` five minutes ahead and a fresh `jti`. A system of
+your own signs the same with a JOSE library. Below, `$ASSERTION` stands for that
+line. Sign a new one for every request, since each `jti` is accepted once.
+
+With curl, the request below is:
+
+```sh
+curl http://localhost:8080/token -d grant_type=client_credentials -d scope=system/Observation.rs -d resource=http://localhost:8090/fhir -d client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer -d client_assertion=$ASSERTION
+```
 
 <!-- book-request: token status=200 capture=TOKEN:/access_token expect=/token_type="bearer" expect=/scope="system/Observation.rs" -->
 

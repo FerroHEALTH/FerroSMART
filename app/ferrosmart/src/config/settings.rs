@@ -1231,9 +1231,17 @@ fn assertion_keys(
             .with_certificate(&pem)
             .map_err(|source| Error::Key { key: KEY, source })?;
     }
+    if let Some(audience) = &section.audience
+        && (audience.is_empty() || audience.contains(char::is_whitespace))
+    {
+        return Err(Error::Upstream {
+            rule: "`private_key_jwt.audience` is one audience without whitespace, or is left out",
+        });
+    }
     Ok(AssertionKeys {
         signer: Box::new(key),
         ring: Arc::new(ring),
+        audience: section.audience.clone(),
     })
 }
 

@@ -20,7 +20,8 @@ exception below.
    `ferrosmart --config ferrosmart.toml config check`. Every table refuses a
    key it does not know, so a removed key fails here and not in
    production.
-3. **Back up the database.**
+3. **Back up** the database, the key files and the configuration
+   ([back up and restore](backup.md)).
 
 ## Roll the replicas
 

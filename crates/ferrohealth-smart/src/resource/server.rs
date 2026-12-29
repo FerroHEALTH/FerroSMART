@@ -13,7 +13,6 @@
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
-use std::sync::Mutex;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 
@@ -131,8 +130,7 @@ impl ResourceServer {
             settings,
             resource_types: None,
             extensions: Extensions::new(),
-            server: tokio::sync::OnceCell::new(),
-            failed: Mutex::new(None),
+            server: crate::resource::start::FirstRead::default(),
         })
     }
 

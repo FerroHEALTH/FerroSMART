@@ -714,6 +714,52 @@ fn a_private_key_jwt_algorithm_the_key_cannot_sign_is_refused() {
     }
 }
 
+// NOTE: RFC 10070 §4: the issuer is the sole audience; another one is the operator's (#1475).
+#[test]
+fn an_assertion_audience_is_one_value_the_operator_writes() {
+    let keys = Keys::new();
+    let audience = |line: &str| {
+        let settings = config(&private_key_jwt(&keys, line), &keys)
+            .resolve()
+            .expect("the settings hold");
+        let protocol = settings
+            .upstreams
+            .first()
+            .map(|entry| entry.protocol.clone());
+        let Some(ferrosmart::upstream::Protocol::Oidc(oidc)) = protocol else {
+            panic!("the provider speaks OpenID Connect");
+        };
+        let ferrosmart::upstream::Authentication::PrivateKeyJwt(signed) = oidc.authentication
+        else {
+            panic!("the entry signs assertions");
+        };
+        signed.audience
+    };
+    assert_eq!(None, audience(""), "the issuer is the default");
+    let named = "https://op.example.org/oauth2/v2.0/token";
+    assert_eq!(
+        Some(String::from(named)),
+        audience(&format!("audience = {named:?}"))
+    );
+    for refused in ["", " ", "https://a.example https://b.example"] {
+        let text = private_key_jwt(&keys, &format!("audience = {refused:?}"));
+        assert!(config(&text, &keys).resolve().is_err(), "{refused:?}");
+    }
+}
+
+#[test]
+fn a_list_of_assertion_audiences_is_no_setting() {
+    let keys = Keys::new();
+    let refused = ferrosmart::config::Config::from_sources(
+        Some(&private_key_jwt(
+            &keys,
+            "audience = [\"https://a.example\"]",
+        )),
+        &std::collections::BTreeMap::new(),
+    );
+    assert!(matches!(refused, Err(Error::Load(_))));
+}
+
 // NOTE: RFC 7515 §4.1.8: the certificate named by x5t#S256 is the signing key's.
 #[test]
 fn a_certificate_of_another_key_is_refused() {

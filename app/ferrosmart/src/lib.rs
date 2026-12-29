@@ -10,6 +10,7 @@
 //! its signing keys and the documents that describe it.
 
 pub mod admin;
+pub mod assertion;
 pub mod assurance;
 pub mod audit;
 pub mod audit_export;

@@ -85,7 +85,7 @@ pub struct AppsQuery {
 }
 
 /// The filter `given` names, refused with `422` when the list does not offer it.
-// NOTE: laravel-rust 0.5 requests.md, "Query string input": the framework drops an optional value that
+// NOTE: laravel-rust 0.6 requests.md, "Query string input": the framework drops an optional value that
 // does not parse, and the page would then show every app under an address that names a filter.
 fn offered<T: DeserializeOwned>(given: Option<String>) -> laravel::Result<Option<T>> {
     given

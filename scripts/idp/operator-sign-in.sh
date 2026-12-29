@@ -80,7 +80,7 @@ jq -c --argjson status "$status" '{status: $status, page: .}' <<< "$props"
 
 # 5. Log out goes to FerroSMART, which asks the person to confirm on the
 #    console's page (OpenID Connect RP-Initiated Logout 1.0 §2).
-# NOTE: laravel-rust 0.5 csrf.md: a same-origin post carries Sec-Fetch-Site.
+# NOTE: laravel-rust 0.6 csrf.md: a same-origin post carries Sec-Fetch-Site.
 location=$(redirect -X POST -H 'Sec-Fetch-Site: same-origin' "$console/logout")
 location=$(redirect "$location")
 case "$location" in "$console/interaction?challenge="*) ;; *) fail "FerroSMART asked for no confirmation: ${location%%\?*}" ;; esac

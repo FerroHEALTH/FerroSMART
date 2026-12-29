@@ -49,7 +49,7 @@ source_client_id = "inferno-lane"
 [[pseudonym_domain]]
 namespace = "urn:example:inferno-lane-pseudonym"
 name = "Inferno lane EHR subjects"
-consumer_client_id = "inferno-bridge"
+consumer_client_ids = ["inferno-bridge"]
 
 [usage_report]
 enabled = false

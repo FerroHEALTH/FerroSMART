@@ -46,6 +46,23 @@ pub async fn dispatch(cli: Cli) -> Result<ExitCode, Failure> {
         Command::Client {
             command: ClientCommand::Secret { client_id },
         } => return Box::pin(rotate_secret(&cli.config, &client_id)).await,
+        Command::Client {
+            command:
+                ClientCommand::Assertion {
+                    client_id,
+                    key,
+                    kid,
+                    aud,
+                    seconds,
+                },
+        } => {
+            let statement = crate::assertion::Statement {
+                client_id: &client_id,
+                audience: &aud,
+                seconds,
+            };
+            return client_assertion(&key, kid, &statement);
+        }
         Command::Subject { upstream, sub } => return subject(&cli.config, &upstream, &sub),
         Command::Upstream {
             command: UpstreamCommand::Registration { name },
@@ -175,6 +192,24 @@ async fn rotate_secret(args: &ConfigArgs, client_id: &str) -> Result<ExitCode, F
         .await
         .map_err(|error| Failure::from(error).with_context("cannot issue the secret"))?;
     println!("{}", secrecy::ExposeSecret::expose_secret(&secret));
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Runs `client assertion`: the assertion `statement` makes, signed by the
+/// key file `key`, on one line and nothing else.
+#[expect(
+    clippy::print_stdout,
+    reason = "the job's one answer goes to standard output"
+)]
+fn client_assertion(
+    key: &std::path::Path,
+    kid: Option<String>,
+    statement: &crate::assertion::Statement<'_>,
+) -> Result<ExitCode, Failure> {
+    let signed = crate::assertion::sign_with_file(key, kid, statement).map_err(|error| {
+        Failure::from(error).with_context(format!("no assertion signed with {}", key.display()))
+    })?;
+    println!("{signed}");
     Ok(ExitCode::SUCCESS)
 }
 

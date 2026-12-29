@@ -6,7 +6,8 @@
 # `setup` service), run once by `docker compose run --rm setup`, so a machine
 # needs Docker alone. It writes them under /here, the folder of compose.yaml:
 # secrets/ and config/console.json, with the files of the provider
-# FERROSMART_SETUP names, when it names one. A file that is there is kept. FerroSMART and its
+# FERROSMART_SETUP names, or of the book's first system client when it says
+# first-system. A file that is there is kept. FerroSMART and its
 # console run as uid 65532 and read the files as they are on the host, so
 # they are readable by every user of this machine: a trial setup, NOT for
 # anything real. No specification governs this: our own design.
@@ -75,6 +76,12 @@ case "${FERROSMART_SETUP:-}" in
     fi
     backend_key
     ;;
+  first-system)
+    # The key and the document of the book's first system client.
+    if new config/first-system.pem; then
+      openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 -out config/first-system.pem 2> /dev/null
+    fi
+    ;;
   *)
     echo "setup: no provider is called $FERROSMART_SETUP" >&2
     exit 1
@@ -82,17 +89,18 @@ case "${FERROSMART_SETUP:-}" in
 esac
 
 # The console's client, written again each time for the console's address,
-# with the public half of its key by value (RFC 7518 §6.2.1: the P-256 point
-# is the last 64 bytes of the key's DER form, x then y).
+# with the public half of its key by value (RFC 7518 §6.2.1: the point is the
+# last bytes of the key's DER form, x then y, 32 each on P-256 and 48 on P-384).
 b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
-point() { openssl pkey -in secrets/console_key.pem -pubout -outform DER | tail -c 64; }
+# point KEY SIZE HALF: the coordinate head (x) or tail (y) of KEY, SIZE bytes.
+point() { openssl pkey -in "$1" -pubout -outform DER | tail -c $((2 * $2)) | "$3" -c "$2" | b64url; }
 cat > config/console.json <<JSON
 {
   "client_id": "ferrosmart-console",
   "client_name": "FerroSMART console",
   "token_endpoint_auth_method": "private_key_jwt",
   "jwks": { "keys": [{ "kty": "EC", "crv": "P-256", "kid": "console",
-    "x": "$(point | head -c 32 | b64url)", "y": "$(point | tail -c 32 | b64url)" }] },
+    "x": "$(point secrets/console_key.pem 32 head)", "y": "$(point secrets/console_key.pem 32 tail)" }] },
   "scope": "openid user/admin system/interaction",
   "grant_types": ["client_credentials", "authorization_code"],
   "redirect_uris": ["$FERROSMART_CONSOLE_URL/auth/callback"],
@@ -100,6 +108,24 @@ cat > config/console.json <<JSON
 }
 JSON
 echo "made  config/console.json for $FERROSMART_CONSOLE_URL"
+
+if [ "${FERROSMART_SETUP:-}" = first-system ]; then
+  cat > config/first-system.json <<JSON
+{
+  "client_id": "first-system",
+  "client_name": "My first system",
+  "token_endpoint_auth_method": "private_key_jwt",
+  "jwks": { "keys": [{ "kty": "EC", "crv": "P-384", "kid": "my-key-1",
+    "x": "$(point config/first-system.pem 48 head)", "y": "$(point config/first-system.pem 48 tail)" }] },
+  "resources": ["http://localhost:8090/fhir"],
+  "scope": "system/Observation.rs system/introspect",
+  "grant_types": ["client_credentials"]
+}
+JSON
+  chmod 0644 config/first-system.pem
+  chown "$owner" config/first-system.pem
+  echo "made  config/first-system.json"
+fi
 
 chmod 0755 secrets config
 chmod 0644 secrets/* config/*.json

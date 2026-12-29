@@ -251,6 +251,9 @@ a role with these in mind:
 - a v1 scope (`.read`, `.write`, `.*`) reads as its v2 letters, and every
   other scope matches as written.
 
+A patient who sets who may see their record needs `patient/composition-*.cru` at the
+openEHR server, in the ceiling of their app and in their role.
+
 With both refresh scopes granted, `offline_access` decides.
 
 ## Consent

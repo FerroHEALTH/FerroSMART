@@ -225,6 +225,12 @@ pub struct PrivateKeyJwtSection {
     /// knows the key by its certificate; each assertion then names it by
     /// `x5t#S256` (RFC 7515 §4.1.8).
     pub certificate_file: Option<PathBuf>,
+    /// The one audience (`aud`) of the assertions, for a provider whose
+    /// documentation demands another than its issuer, which is the default
+    /// (RFC 10070 §4). The operator writes it, and it is never read from the
+    /// provider's metadata.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audience: Option<String>,
 }
 
 /// How FerroSMART authenticates at the provider's token and revocation
@@ -259,6 +265,8 @@ pub struct AssertionKeys {
     pub signer: Box<AssertionKey>,
     /// The ring the key is current in.
     pub ring: Arc<ferrohealth_smart::client::keys::KeyRing>,
+    /// The audience of the assertions, when it is not the provider's issuer.
+    pub audience: Option<String>,
 }
 
 /// Why a provider's login could not be set up.
@@ -414,7 +422,11 @@ impl OidcUpstream {
             .with_trusted_audiences(self.trusted_audiences.iter().cloned());
         Ok(match &self.authentication {
             Authentication::PrivateKeyJwt(keys) => {
-                party.with_private_key_jwt((*keys.signer).clone())
+                let party = party.with_private_key_jwt((*keys.signer).clone());
+                match &keys.audience {
+                    Some(audience) => party.with_assertion_audience(audience),
+                    None => party,
+                }
             }
             Authentication::ClientSecretBasic(secret) => party.with_client_secret(secret.clone()),
         })

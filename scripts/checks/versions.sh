@@ -273,6 +273,7 @@ for tree in "ihe-iua:IHE IUA supplement" "nuts-rfc:Nuts RFC021" \
   "keycloak-docs:Keycloak documentation" \
   "zitadel:ZITADEL documentation" \
   "ferrobridge-party:FerroBRIDGE party mappings" \
+  "ferrobridge-family:FerroBRIDGE rights at FerroEHR" \
   "inferno-smart-test-kit:Inferno SMART App Launch test kit" \
   "openehr-rm/development:openEHR RM Common (development)" \
   "federation-spec:Federation Tier with AQL specification"; do
