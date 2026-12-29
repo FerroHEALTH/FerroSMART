@@ -45,8 +45,8 @@ console sends each page there to be rendered, so the browser receives the
 complete page and a browser that runs no script can still sign in, consent
 and log out. A page the SSR server cannot render is drawn in the browser.
 The base scans clean when it is pinned, because Wolfi ships fixed packages
-within days; it carries busybox and npm, which the server image's distroless
-base does not.
+within days. The image holds no npm, no node-gyp, no busybox and so no shell:
+neither process starts another program.
 
 | Property | Value |
 |---|---|

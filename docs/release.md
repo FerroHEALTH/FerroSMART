@@ -259,8 +259,8 @@ differences:
      musl tarballs verified against the build lane's signer, staged for
      `docker/<package>/Dockerfile` (one static binary on
      `gcr.io/distroless/static-debian13:nonroot`, and for the console on
-     `cgr.dev/chainguard/node:latest` with its pages and SSR
-     bundle under `/app`, each pinned by index digest), pushed to
+     `cgr.dev/chainguard/node:latest` without npm, node-gyp and busybox, with
+     its pages and SSR bundle under `/app`, each pinned by index digest), pushed to
      `ghcr.io/ferrohealth/<package>` for `linux/amd64` and `linux/arm64` by digest with no tag, with the provenance of the index
      and of each platform and an SBOM per platform pushed as OCI referrers.
   5. `vulnerability-record`: Trivy scans both images on both platforms and
