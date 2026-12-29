@@ -121,6 +121,17 @@ pub fn covers(allowed: &str, requested: &str) -> bool {
             .is_none_or(|query| requested.query == Some(query))
 }
 
+/// Returns whether the clinical scope `scope` lets its holder read.
+///
+/// SMART App Launch 2.2.0, Scopes and Launch Context, Scopes for requesting
+/// FHIR Resources: `r` is the read, which v1 writes as `read` or `*`. The
+/// query narrows what is read and names no permission, so it is left out.
+#[must_use]
+pub fn reads(scope: &str) -> bool {
+    let unnarrowed = scope.split_once('?').map_or(scope, |(head, _query)| head);
+    Clinical::read(&v2_form(unnarrowed)).is_some_and(|clinical| clinical.permissions.contains('r'))
+}
+
 /// Returns whether `scope` is an extension scope.
 ///
 /// SMART App Launch 2.2.0, Scopes and Launch Context, Extensibility: "any
@@ -169,7 +180,7 @@ pub fn is_fixed(scope: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{admits, covers, is_fixed, v2_form, with_inferred_patient};
+    use super::{admits, covers, is_fixed, reads, v2_form, with_inferred_patient};
 
     #[test]
     fn a_standalone_patient_scope_infers_launch_patient() {
@@ -224,6 +235,48 @@ mod tests {
         assert_eq!("user/Observation.rs", v2_form("user/Observation.rs"));
         assert_eq!("launch/patient", v2_form("launch/patient"));
         assert_eq!("openid", v2_form("openid"));
+    }
+
+    // NOTE: SMART App Launch 2.2.0, Scopes and Launch Context, Scopes for requesting
+    // FHIR Resources: v1 `write` is `cud`, and a query narrows a scope and grants nothing.
+    #[test]
+    fn a_scope_reads_when_its_v2_permissions_hold_the_read() {
+        for reading in [
+            "patient/Observation.read",
+            "patient/Observation.rs",
+            "patient/Observation.r",
+            "user/Observation.*",
+            "patient/*.cruds",
+            "user/*.read",
+            "system/Patient.cru",
+            "patient/Observation.rs?category=laboratory",
+            "patient/Observation.rs?code=http://loinc.example.org|1.2",
+            "patient/composition-*.r",
+            "user/composition-org.example::note.v1.crud",
+        ] {
+            assert!(reads(reading), "{reading}");
+        }
+        for other in [
+            "patient/Observation.write",
+            "user/Observation.write",
+            "patient/Consent.write",
+            "patient/*.write",
+            "patient/Observation.cud",
+            "patient/Observation.s",
+            "patient/Observation.cud?category=laboratory",
+            "patient/Observation.cud?code=http://loinc.org/r",
+            "patient/Observation.cud?code=x.read",
+            "patient/Observation.write?code=x.rs",
+            "patient/Observation.sr",
+            "patient/Observation.",
+            "patient/Observation",
+            "patient/.r",
+            "launch/patient.r",
+            "openid",
+            "",
+        ] {
+            assert!(!reads(other), "{other}");
+        }
     }
 
     #[test]

@@ -376,12 +376,9 @@ fn exchanged_scope(
     let (context, ceiling) = subject.ceiling();
     // NOTE: RFC 8693 §2.1, the scope of the issued token is no wider than what the
     // subject token lets its holder do: a read in its own context.
-    let reads = held.split(' ').any(|scope| {
-        scope.starts_with(context)
-            && scope.rsplit_once('.').is_some_and(|(_, permissions)| {
-                matches!(permissions, "read" | "*") || permissions.contains('r')
-            })
-    });
+    let reads = held
+        .split(' ')
+        .any(|scope| scope.starts_with(context) && crate::scopes::reads(scope));
     if !reads {
         return Err(invalid("the subject token reads nothing"));
     }

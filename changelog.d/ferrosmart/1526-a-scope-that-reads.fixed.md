@@ -1,0 +1,1 @@
+- Only a scope that reads admits an exchange for reads: `read`, `rs`, `*` and `cruds` do. A token whose scopes only write is refused with `invalid_scope`, and a trusted issuer's assertion of a professional whose grant only writes with `invalid_grant`
