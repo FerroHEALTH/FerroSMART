@@ -290,8 +290,14 @@ Any other request for it is refused with `invalid_scope`.
 SMART on openEHR has no scope for consent alone. For its five minutes the
 token can write any composition the CDR lets that person write, so list only
 a server that keeps the token to itself, never an app in a browser. With no
-client listed, consent through FerroBRIDGE needs another onward issuer. Each
-listed client is logged when the server starts.
+client listed, consent through FerroBRIDGE needs another onward issuer. For a
+professional the token reaches every record they may write in, and a wide scope
+such as `user/*.cruds` counts as a write on `Consent`, so nearly every
+professional's token qualifies when their app holds one.
+
+A change of the list counts once every replica has restarted. To stop a client
+at once, take the write off its own `scope`. Each listed client is logged when
+the server starts, with a warning when it does not exist or is disabled.
 
 ## `[ferrosmart.brand]`
 

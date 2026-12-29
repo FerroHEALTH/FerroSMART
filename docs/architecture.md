@@ -5441,7 +5441,8 @@ choice to the server, the rules below are our own design.
   the write below as the one exception, and
   the client's ceiling, `invalid_scope` beyond it, and those of the two the client's
   ceiling admits when named none. SMART on openEHR has no scope for a
-  demographic read, so the exchange issues none.
+  demographic read, so the exchange issues none. A requested scope with a
+  query is `invalid_scope`, since a SMART on openEHR scope has none.
 - **The subject token.** An access token FerroSMART issued, its signature
   verified with its own keys, its record active (unexpired, neither it nor
   its grant revoked), under a grant that is the person's own access
@@ -5477,7 +5478,7 @@ choice to the server, the rules below are our own design.
   Scopes`), so for its five minutes the token writes any composition the
   CDR lets that person write. The client therefore has to be a server that
   keeps the token to itself, never a browser. Each listed client is logged
-  at start.
+  at start, and one that does not exist or is disabled with a warning.
 - **The onward resource.** A professional's token issued for an openEHR
   base, such as the API of a server that reads its CDR as the person, is
   exchanged for a token at one of the `onward_resources` that base names:

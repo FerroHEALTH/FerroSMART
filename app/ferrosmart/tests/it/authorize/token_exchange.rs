@@ -390,6 +390,10 @@ async fn a_wider_scope_another_target_an_actor_or_a_public_client_is_refused() {
         (vec![("scope", "user/composition-*.r")], "invalid_scope"),
         (vec![("scope", "patient/aql-*.rs")], "invalid_scope"),
         (
+            vec![("scope", "patient/composition-*.r?text=anything")],
+            "invalid_scope",
+        ),
+        (
             vec![("resource", platform.fhir_base.as_str())],
             "invalid_target",
         ),

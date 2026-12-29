@@ -172,3 +172,54 @@ async fn a_delete_is_never_part_of_the_write() {
 async fn a_patient_s_token_never_becomes_a_write_beyond_their_record() {
     refused(allowed(), WRITES, "user/composition-*.cru").await;
 }
+
+// NOTE: RFC 8693 §2.1, a token at the openEHR base shows no write on a `Consent`, so it
+// is exchanged for no second write, and no base is paired with the one it is for.
+#[tokio::test]
+async fn an_issued_write_is_exchanged_for_nothing_more() {
+    let platform = Box::pin(platform_allowing(allowed())).await;
+    let (status, first) = ask(&platform, WRITES, WRITE).await;
+    assert_eq!(StatusCode::OK, status, "{first}");
+    let issued = first["access_token"].as_str().expect("a token");
+    for (extra, error) in [
+        (vec![("scope", WRITE)], "invalid_scope"),
+        (vec![], "invalid_target"),
+    ] {
+        let (status, body) = exchange(&platform.smart, issued, &extra).await;
+        assert_eq!(StatusCode::BAD_REQUEST, status, "{extra:?}: {body}");
+        assert_eq!(json!(error), body["error"], "{extra:?}");
+        assert!(body.get("access_token").is_none(), "no token: {body}");
+    }
+    platform.smart.stop().await;
+}
+
+// NOTE: RFC 8693 §2.2.2, a subject token whose grant is revoked is no valid one, and
+// the write issued under that grant ends with it (RFC 7009 §2.1).
+#[tokio::test]
+async fn the_write_ends_with_the_person_s_grant() {
+    let platform = Box::pin(platform_allowing(allowed())).await;
+    let smart = &platform.smart;
+    let subject = token_at_fhir(&platform, WRITES, "Patient/p-1").await;
+    let subject_token = subject["access_token"].as_str().expect("a token");
+    let (status, first) = exchange(smart, subject_token, &[("scope", WRITE)]).await;
+    assert_eq!(StatusCode::OK, status, "{first}");
+    let claims = jwt_claims(&first, "access_token");
+    let jti = claims["jti"].as_str().expect("a jti");
+    let write = smart.store.access_token(jti).await.expect("reads");
+    let write = write.expect("the write is recorded");
+    assert!(write.active, "live before the revocation");
+    let grant = write.grant.expect("it is under the person's grant").id;
+    let mut tx = smart.store.begin().await.expect("a transaction");
+    assert!(tx.revoke_grant(&grant).await.expect("revoked"));
+    commit(tx).await;
+    let ended = smart.store.access_token(jti).await.expect("reads");
+    assert!(
+        ended.is_none_or(|write| !write.active),
+        "the issued write is live no more"
+    );
+    let (status, body) = exchange(smart, subject_token, &[("scope", WRITE)]).await;
+    assert_eq!(StatusCode::BAD_REQUEST, status, "{body}");
+    assert_eq!(json!("invalid_request"), body["error"]);
+    assert!(body.get("access_token").is_none(), "no token: {body}");
+    platform.smart.stop().await;
+}

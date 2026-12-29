@@ -465,7 +465,8 @@ fn writes_consent(context: &str, held: &str) -> bool {
 }
 
 /// Returns `asked`, each once, refused as `invalid_scope` unless every one
-/// lies within both `ceiling` and the client's `scopes` and one is named.
+/// lies within both `ceiling` and the client's `scopes`, none carries a query
+/// and one is named.
 pub(super) fn within(
     asked: Vec<&str>,
     ceiling: &[String],
@@ -477,6 +478,11 @@ pub(super) fn within(
     };
     let mut granted: Vec<&str> = Vec::new();
     for scope in asked {
+        // NOTE: SMART on openEHR, master08 §Resource Scopes, a scope has no query, so the
+        // issued token and its log line never carry text of the client's own.
+        if scope.contains('?') {
+            return Err(invalid("a requested scope carries a query"));
+        }
         if !(crate::scopes::admits(ceiling, scope) && crate::scopes::admits(scopes, scope)) {
             return Err(invalid(
                 "a requested scope is wider than the exchange allows",
