@@ -751,6 +751,12 @@ async fn a_person_is_asked_about_again_by_their_subject() {
             .mount(&issuer.server)
             .await;
     }
+    let userinfo = serde_json::json!({ "sub": "synthetic-operator" });
+    Mock::given(matchers::method("GET"))
+        .and(matchers::path("/userinfo"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&userinfo))
+        .mount(&issuer.server)
+        .await;
     let token = Secret::new("synthetic-refresh-1");
     let renewed = client.renew(&token).await.expect("the sign-in stands");
     assert_eq!(
@@ -774,7 +780,8 @@ async fn a_person_is_asked_about_again_by_their_subject() {
         .person_now(&renewed, "synthetic-operator")
         .await
         .expect("the provider answers");
-    assert!(silent.claims.is_none() && silent.userinfo.is_none());
+    assert!(silent.claims.is_none(), "no ID Token, no claims of one");
+    assert_eq!(userinfo.as_object(), silent.userinfo.as_ref());
 }
 
 #[tokio::test]

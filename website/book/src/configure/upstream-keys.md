@@ -128,7 +128,7 @@ only a `minimum`.
 | `doctype` | The document type accepted as an mdoc, which is also the namespace of its elements; `eu.europa.ec.eudi.pid.1` by default |
 | `mdoc_claims` | The data elements asked for of an mdoc, with `identifier_claim` and `issuing_country` among them and never `portrait`; the PID's names, `birth_date` and the administrative number by default |
 | `identifier_claim` | The claim or element whose value names the person and that a [`fhirUser` lookup](configuration.md#ferrosmartresource) reads; `personal_administrative_number` by default |
-| `identifier_systems` | A table from each issuing country's ISO 3166-1 alpha-2 code to the identifier system of its administrative numbers, which a `patient_index` is asked in and a `fhir_user_lookup` by the PID's number searches; empty by default. A country it leaves out refuses the launch, and no record is searched |
+| `identifier_systems` | A table from each issuing country's ISO 3166-1 alpha-2 code to the identifier system of its administrative numbers, which a `patient_index` is asked in and a `fhir_user_lookup` by the PID's number searches; empty by default. A country it leaves out refuses the launch, and no record is searched. Each country has a system of its own |
 | `identifier_type` | The HL7 v2 table 0203 code of that identifier's type; `NI` by default |
 | `digital_credentials_api` | Whether the wallet page offers the W3C Digital Credentials API beside its link; `true` by default. With `false` the browser goes straight to `wallet_endpoint` |
 

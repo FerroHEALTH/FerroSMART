@@ -265,8 +265,7 @@ ends.
 
 For a person who holds a role, such as a clinician, both last only as long
 as the role does. No specification says how: this is FerroSMART's own
-design, because a refresh that never asks would keep a person's access after
-they left.
+design.
 
 - **The provider can be asked.** When an OpenID Connect provider issues a
   refresh token with the login, FerroSMART uses it at every refresh of the
@@ -274,11 +273,22 @@ they left.
   is gone, or the provider answers that the login ended, the access ends:
   the app gets `invalid_grant`, and the person starts it again. When the
   provider does not answer, the app gets `server_error` and can try the
-  same refresh token again.
-- **The provider cannot be asked.** This is so for SAML 2.0, and for a
-  provider that issues no refresh token or names no roles in its answer. The
-  access ends `role_access_lifetime` after the app got it, twelve hours by
-  default, however often the app refreshes.
+  same refresh token again. The provider has to put the roles in the ID Token
+  it issues at a refresh, or in its UserInfo Response: an ID Token with no
+  role claim says that the person has no role, and the access ends.
+- **The provider cannot be asked.** This is so for SAML 2.0, for a provider
+  that issues no refresh token, and for one that answers a refresh with
+  neither an ID Token nor a role. The access ends `role_access_lifetime` after
+  the person logged in, twelve hours by default, however often the app
+  refreshes.
+
+The twelve hours do not look at a shift. An app somebody opens at the start of
+a night shift lasts through it; one that was opened in the afternoon stops
+during the night. The app then gets `invalid_grant`, its last access token
+works until it expires, and FerroSMART shows the person nothing: the app has to
+ask them to start it again. They log in, or go straight through when the
+identity provider still knows them. Set `role_access_lifetime` to your longest
+shift with its handover.
 
 A refresh never adds a role or a scope: a person who gains one starts the
 app again. A person with no role, such as a patient with their own app,

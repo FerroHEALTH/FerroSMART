@@ -3491,25 +3491,38 @@ specification governs.
       login is asked at every refresh (`rfc6749 §6`, `oidc core §12`), and
       its ID Token, completed by its UserInfo Response, gives the roles. The
       grant keeps those of its roles the person still has, and the `user/`,
-      `patient/` and extension scopes a role left still gives; a `patient/`
-      scope no role gave is their own record's (item 5) and stays. Nothing
-      is ever added. No role left, or the provider's `invalid_grant`,
-      revokes the grant with its tokens and commits a `refresh-ended`
-      record. A provider that fails refuses the refresh with `server_error`
-      and leaves the refresh token unused.
+      `patient/` and extension scopes a role left gives by the table as it is
+      now; a `patient/` scope no role gives stays where the patient is the
+      person themselves (item 5), which the grant records. Nothing is ever
+      added. No role left, or the provider's `invalid_grant`, revokes the
+      grant with its tokens and commits a `refresh-ended` record. An ID Token
+      with no role claim says that the person has no role, so the provider
+      has to put the roles in the refreshed ID Token or the UserInfo
+      Response. A provider that fails refuses the refresh with `server_error`
+      and leaves the refresh token unused, as does a request that asks only
+      for scopes the person lost, with `invalid_scope`.
     - *Where nobody can be asked:* a SAML provider, one that issues no
-      refresh token, or one whose answer names no roles. The grant ends
-      `role_access_lifetime` after it was made, twelve hours by default, a
-      long working day.
+      refresh token, or one that answers with neither an ID Token nor a role.
+      The grant ends `role_access_lifetime` after the login, or after the
+      provider last named the roles; twelve hours by default, a long working
+      day. A trusted issuer's assertion (`rfc7523 §3`) is exchanged on such a
+      grant within the same time alone, since the provider is not asked there.
     - *What is kept.* The provider's refresh token, for a grant that rests
       on a role alone, sealed with AES-256-GCM under a key derived (HKDF,
       `rfc5869`) from the code and then from FerroSMART's own refresh token,
-      which the store holds only as a SHA-256. Until the code is issued, at
-      most ten minutes, it stands in the pending request as received, usable
-      with FerroSMART's client authentication alone (`rfc6749 §6`).
-    - *One at a time.* The provider is asked inside the transaction that
-      holds the refresh token's row, so a race asks once, and a quarter of
-      the store's connections at most ask at one time.
+      which the store holds only as a SHA-256. A revocation removes it. Until
+      the code is issued, at most ten minutes, it stands in the pending
+      request as received, usable with FerroSMART's client authentication
+      alone (`rfc6749 §6`), and in the write-ahead log and the backups of that
+      time for as long as the site keeps them.
+    - *One at a time.* The provider may spend its refresh token at each use,
+      so it is asked while the refresh token's row is held, in a task that
+      runs on when the app hangs up, and the token it answers with is
+      committed before the ID Token and the UserInfo Response are read. The
+      refresh then takes a transaction of its own. A revocation takes the
+      same locks in the same order: it waits for a refresh under way and ends
+      what that one left. Each provider has its own turns, a quarter of the
+      store's connections or less, and all together half of them.
     A person with no mapped role, such as a patient, is not concerned.
 
 ### 13.7 The crate layout

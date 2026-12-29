@@ -190,7 +190,7 @@ impl Wallet {
         let base = format!("{}/fhir", fhir.uri());
         let resource = format!(
             "[[ferrosmart.resource]]\nbase = {base:?}\n\
-             [[ferrosmart.resource.fhir_user_lookup]]\nresource_type = \"Patient\"\n\
+             [[ferrosmart.resource.fhir_user_lookup]]\nupstream = \"wallet\"\nresource_type = \"Patient\"\n\
              claim = \"personal_administrative_number\"\nsystem = {BSN:?}\n{resource_extra}"
         );
         let interaction = crate::interface::INTERACTION;

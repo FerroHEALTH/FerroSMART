@@ -196,9 +196,8 @@ scopes = ["user/Patient.rs", "user/Observation.rs", "patient/Observation.rs"]
 
 With more than one identity provider, a role also names the providers it
 counts from, by the `name` of their `[[ferrosmart.upstream]]`. The same word
-from any other provider counts for nothing, so a patients' provider cannot
-make somebody a clinician. FerroSMART does not start until each role names
-its own:
+from any other provider counts for nothing. FerroSMART does not start until
+each role names its own:
 
 ```toml
 [[ferrosmart.role]]

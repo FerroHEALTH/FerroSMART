@@ -2,7 +2,7 @@
   person's OpenID Connect provider again. A role they lost takes its scopes with
   it, and the last role, or the end of the login there, ends the access with
   `invalid_grant` and a `refresh-ended` audit record. Where the provider cannot
-  be asked (SAML 2.0, no refresh token, no roles in its answer) the access ends
-  `role_access_lifetime` after the app got it, `12h` by default. Affected: 0.2.0
-  to 0.25.0, for people who hold a `[[ferrosmart.role]]`. A person with no role
-  keeps the lifetimes they had.
+  be asked (SAML 2.0, no refresh token) the access ends `role_access_lifetime`
+  after the login, `12h` by default. A
+  person with no role keeps the lifetimes they had. A trusted issuer's assertion
+  is exchanged on such access within the same time.
