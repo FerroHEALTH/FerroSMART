@@ -254,7 +254,7 @@ const GRANT_COLUMNS: &str = "g.id AS g_id, g.client_id AS g_client_id, g.subject
     g.access AS g_access, g.roles AS g_roles, g.auth_time AS g_auth_time, g.acr AS g_acr, \
     g.dpop_jkt AS g_dpop_jkt, g.upstream_login AS g_upstream_login, \
     g.upstream_provider AS g_upstream_provider, g.own_patient AS g_own_patient, \
-    extract(epoch FROM g.confirmed_at)::bigint AS g_confirmed";
+    floor(extract(epoch FROM g.confirmed_at))::bigint AS g_confirmed";
 
 /// Inserts the grant `grant` through `executor`, a pool or a transaction.
 pub(super) async fn insert_grant<'e, E: sqlx::PgExecutor<'e>>(
@@ -410,16 +410,7 @@ impl Store {
     /// Returns [`StoreError::Database`] when the query fails and
     /// [`StoreError::Corrupt`] for a row the server never writes.
     pub async fn refresh_token(&self, hash: &str) -> Result<Option<RefreshRecord>, StoreError> {
-        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
-            "SELECT extract(epoch FROM r.expires_at)::bigint AS expires, \
-             ({LIVE_REFRESH}) AS active, {GRANT_COLUMNS} \
-             FROM refresh_token r JOIN authorization_grant g ON g.id = r.grant_id \
-             LEFT JOIN upstream_session s ON s.id = g.upstream_session \
-             WHERE r.token_hash = $1"
-        )))
-        .bind(hash)
-        .fetch_optional(&self.pool)
-        .await?;
+        let row = with_grant(&self.pool, hash).await?;
         row.map(|row| {
             Ok(RefreshRecord {
                 grant: read_grant(&row)?,
@@ -539,8 +530,27 @@ pub(super) async fn revoke_refresh(
     Ok(())
 }
 
+/// Reads the refresh token whose SHA-256 is `hash` through `executor`, joined
+/// with its grant, as `expires`, `used`, `active` and the grant's columns.
+async fn with_grant<'e, E: sqlx::PgExecutor<'e>>(
+    executor: E,
+    hash: &str,
+) -> Result<Option<sqlx::postgres::PgRow>, StoreError> {
+    let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "SELECT extract(epoch FROM r.expires_at)::bigint AS expires, \
+         r.used_at IS NOT NULL AS used, ({LIVE_REFRESH}) AS active, {GRANT_COLUMNS} \
+         FROM refresh_token r JOIN authorization_grant g ON g.id = r.grant_id \
+         LEFT JOIN upstream_session s ON s.id = g.upstream_session \
+         WHERE r.token_hash = $1"
+    )))
+    .bind(hash)
+    .fetch_optional(executor)
+    .await?;
+    Ok(row)
+}
+
 /// Locks the refresh token whose SHA-256 is `hash` in `tx`, and returns its
-/// row joined with its grant, as `used`, `active` and the grant's columns.
+/// row as [`with_grant`] reads it.
 async fn locked(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     hash: &str,
@@ -551,17 +561,7 @@ async fn locked(
         .bind(hash)
         .fetch_optional(&mut **tx)
         .await?;
-    let row = sqlx::query(sqlx::AssertSqlSafe(format!(
-        "SELECT r.used_at IS NOT NULL AS used, ({LIVE_REFRESH}) AS active, \
-         {GRANT_COLUMNS} \
-         FROM refresh_token r JOIN authorization_grant g ON g.id = r.grant_id \
-         LEFT JOIN upstream_session s ON s.id = g.upstream_session \
-         WHERE r.token_hash = $1"
-    )))
-    .bind(hash)
-    .fetch_optional(&mut **tx)
-    .await?;
-    Ok(row)
+    with_grant(&mut **tx, hash).await
 }
 
 /// A live refresh token held against every other use of it, while the

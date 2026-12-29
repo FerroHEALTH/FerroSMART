@@ -508,6 +508,17 @@ async fn holds(fhir: &MockServer, kind: &str, id: &str, (system, number): (&str,
         .await;
 }
 
+/// Returns the `fhirUser` of the one code the database of `smart` holds.
+async fn code_holder(smart: &Smart) -> Option<String> {
+    use sqlx::Connection as _;
+    let url = secrecy::ExposeSecret::expose_secret(&smart.database.url);
+    let mut connection = sqlx::PgConnection::connect(url).await.expect("connects");
+    sqlx::query_scalar("SELECT fhir_user FROM authorization_code")
+        .fetch_one(&mut connection)
+        .await
+        .expect("the code")
+}
+
 // NOTE: OpenID Connect Core 1.0 §5.7, a claim other than `sub` with `iss` identifies
 // nobody by itself, so one number at two providers is two people.
 #[tokio::test]
@@ -546,12 +557,13 @@ async fn one_number_at_two_providers_is_looked_up_as_two_people() {
         );
         let (status, _, page) = smart.get(&callback, Some(&cookie)).await;
         assert_eq!(StatusCode::SEE_OTHER, status, "{name}: {page}");
-        let pending = smart.store.pending(&cookie).await.expect("reads");
-        assert_eq!(
-            Some(person),
-            pending.expect("the request").fhir_user.as_deref(),
-            "{name}"
-        );
+        // NOTE: docs/architecture.md §13.6 item 6, a professional goes on without the
+        // page, so their request is a code by now.
+        let found = match smart.store.pending(&cookie).await.expect("reads") {
+            Some(pending) => pending.fhir_user,
+            None => code_holder(smart).await,
+        };
+        assert_eq!(Some(person), found.as_deref(), "{name}");
     }
     let asked = fhir.received_requests().await.expect("recorded");
     assert_eq!(2, asked.len(), "one search a login, never the other's");
