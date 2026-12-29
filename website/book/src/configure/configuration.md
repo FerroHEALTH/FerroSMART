@@ -269,6 +269,30 @@ patient or a proxy. Each table is logged when the server starts.
 | `subjects` | The subjects it may assert: each a `sub` as written, or a prefix ending in `*`; `["*"]` is every professional. Required |
 | `max_assertion_lifetime` | The longest an assertion may live from its `iat` to its `exp`: at most and by default five minutes |
 
+## `[ferrosmart.token_exchange]`
+
+| Key | Default | What it is |
+|---|---|---|
+| `consent_writers` | `[]` | The `client_id` of each server that may exchange a person's token for one that writes compositions, `patient/composition-*.cru` or `user/composition-*.cru` |
+
+An exchanged token only reads. A FHIR server that writes a person's consent
+into the CDR as that person needs the write, because the consent is part of
+their record there. FerroSMART issues it when all of these hold:
+
+- the client is listed here;
+- the client's own `scope` lists the write;
+- the request names the scope. A request without one gets the reads;
+- the person's token is for the FHIR base and may create or update a
+  `Consent` there.
+
+Any other request for it is refused with `invalid_scope`.
+
+SMART on openEHR has no scope for consent alone. For its five minutes the
+token can write any composition the CDR lets that person write, so list only
+a server that keeps the token to itself, never an app in a browser. With no
+client listed, consent through FerroBRIDGE needs another onward issuer. Each
+listed client is logged when the server starts.
+
 ## `[ferrosmart.brand]`
 
 The deployment's User Access Brands Bundle (SMART App Launch 2.2.0, User

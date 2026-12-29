@@ -2734,6 +2734,7 @@ async fn a_token_response_is_readable_from_the_app_s_origin_alone() {
 mod assertion_issuer;
 mod assurance;
 mod consent_basis;
+mod consent_write;
 mod core_op;
 mod dpop_binding;
 mod ehr_picker;

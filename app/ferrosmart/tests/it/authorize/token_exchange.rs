@@ -17,21 +17,49 @@ const ACCESS_TOKEN: &str = "urn:ietf:params:oauth:token-type:access_token";
 
 /// FerroSMART over a FHIR base paired with an openEHR base, with the
 /// confidential client `bridge` that may exchange tokens.
-struct Platform {
+pub(super) struct Platform {
     /// The server.
-    smart: Smart,
+    pub(super) smart: Smart,
     /// The FHIR base.
-    fhir_base: String,
+    pub(super) fhir_base: String,
     /// The openEHR base.
-    openehr_base: String,
+    pub(super) openehr_base: String,
     /// The FHIR server, kept for the case's length.
     _fhir: MockServer,
     /// The openEHR server, kept for the case's length.
     _openehr: MockServer,
 }
 
-/// Starts the platform.
+/// What the deployment allows, as the TOML of its configuration.
+pub(super) struct Allowed<'a> {
+    /// The scope ceiling of the person's app.
+    pub(super) app: &'a str,
+    /// The scopes of a professional's role.
+    pub(super) role: &'a str,
+    /// The scope ceiling of `bridge`.
+    pub(super) bridge: &'a str,
+    /// More `[ferrosmart]` tables.
+    pub(super) settings: &'a str,
+}
+
+impl Default for Allowed<'_> {
+    fn default() -> Self {
+        Self {
+            app: "[\"openid\", \"fhirUser\", \"launch/patient\", \"patient/Observation.rs\", \"user/Observation.rs\"]",
+            role: "[\"user/Observation.rs\"]",
+            bridge: "[\"patient/composition-*.r\", \"patient/aql-*.s\", \"user/composition-*.r\", \"user/aql-*.s\"]",
+            settings: "",
+        }
+    }
+}
+
+/// Starts the platform with reads alone.
 async fn platform() -> Platform {
+    Box::pin(platform_allowing(Allowed::default())).await
+}
+
+/// Starts the platform with what `allowed` says.
+pub(super) async fn platform_allowing(allowed: Allowed<'_>) -> Platform {
     let fhir = MockServer::start().await;
     Mock::given(matchers::method("GET"))
         .respond_with(Fhir {
@@ -52,15 +80,17 @@ async fn platform() -> Platform {
     let openehr_base = format!("{}/openehr/v1", openehr.uri());
     let grants = format!(
         "[\"authorization_code\"]\n\
-         scope = [\"openid\", \"fhirUser\", \"launch/patient\", \"patient/Observation.rs\", \"user/Observation.rs\"]\n\
+         scope = {}\n\
          [[client]]\nclient_id = \"bridge\"\ntoken_endpoint_auth_method = \"client_secret_post\"\n\
          resources = [{fhir_base:?}, {openehr_base:?}]\n\
-         grant_types = [\"urn:ietf:params:oauth:grant-type:token-exchange\"]"
+         grant_types = [\"urn:ietf:params:oauth:grant-type:token-exchange\"]",
+        allowed.app
     );
     let smart = Smart::serving(Over {
         grants: &grants,
-        ceiling: "[\"patient/composition-*.r\", \"patient/aql-*.s\", \"user/composition-*.r\", \"user/aql-*.s\"]",
-        role: "[\"user/Observation.rs\"]",
+        ceiling: allowed.bridge,
+        role: allowed.role,
+        settings: allowed.settings,
         resource: &format!(
             "[[ferrosmart.resource]]\nbase = {fhir_base:?}\n\
              [[ferrosmart.resource]]\nbase = {openehr_base:?}\nkind = \"openehr\"\n\
@@ -87,7 +117,7 @@ async fn platform() -> Platform {
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-async fn token_at_fhir(platform: &Platform, scope: &str, fhir_user: &str) -> Value {
+pub(super) async fn token_at_fhir(platform: &Platform, scope: &str, fhir_user: &str) -> Value {
     let smart = &platform.smart;
     let path = authorize_path(&[("aud", &platform.fhir_base), ("scope", scope)]);
     let (cookie, mut back) = smart
@@ -120,7 +150,7 @@ async fn token_at_fhir(platform: &Platform, scope: &str, fhir_user: &str) -> Val
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-async fn exchange(
+pub(super) async fn exchange(
     smart: &Smart,
     subject_token: &str,
     extra: &[(&str, &str)],

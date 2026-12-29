@@ -130,6 +130,9 @@ pub struct Settings {
     /// The trusted assertion issuers of `[[ferrosmart.assertion_issuer]]`,
     /// by client; empty when the token exchange takes no assertion.
     pub assertion_issuers: BTreeMap<String, crate::config::assertion_issuer::AssertionIssuer>,
+    /// The clients that may ask the token exchange for the write a person's
+    /// consent needs, from `[ferrosmart.token_exchange]`.
+    pub consent_writers: std::collections::BTreeSet<String>,
 }
 
 /// The UI that answers the screens of an authorization, resolved
@@ -325,6 +328,9 @@ impl Config {
             backend: backend(section, &keys)?,
             interaction: interaction(section.interaction.as_ref())?,
             assertion_issuers,
+            consent_writers: crate::config::token_exchange::consent_writers(
+                &section.token_exchange,
+            )?,
         })
     }
 }

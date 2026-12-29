@@ -5437,7 +5437,8 @@ choice to the server, the rules below are our own design.
   base, any other `invalid_target`; `scope` within `patient/composition-*.r`
   and `patient/aql-*.s` for a patient, `user/composition-*.r` and
   `user/aql-*.s` for a professional (reading compositions and running a
-  query in the subject's own compartment, `master08 §Resource Scopes`) and
+  query in the subject's own compartment, `master08 §Resource Scopes`), with
+  the write below as the one exception, and
   the client's ceiling, `invalid_scope` beyond it, and those of the two the client's
   ceiling admits when named none. SMART on openEHR has no scope for a
   demographic read, so the exchange issues none.
@@ -5458,6 +5459,25 @@ choice to the server, the rules below are our own design.
   grant of theirs, each with a token for that lookup alone and its access
   record, as the paired picker does; a patient with
   no EHR there is `invalid_target`.
+- **The write a consent needs.** An exchanged token reads and never
+  writes, with one exception, which is our own design: `rfc8693 §2.1`
+  leaves the scope of the issued token to the server. A person gives or
+  withdraws consent through a FHIR facade that writes their `EHR_ACCESS`
+  in the CDR as them. The exchange issues `patient/composition-*.cru` for a
+  patient, `user/composition-*.cru` for a professional, or fewer of those
+  letters, when all of these hold: `[ferrosmart.token_exchange]
+  consent_writers` lists the client, which is empty by default and apart
+  from the client's ceiling, so a ceiling that lists the write gives
+  nothing by itself; that ceiling admits the scope; the request names it,
+  since a request without a `scope` gets the reads; and the subject token
+  was issued for the FHIR base and holds a create or an update on `Consent`
+  there, in the same context and narrowed by no query parameter. Anything
+  else is `invalid_scope`. Its cost is that the scope is wider than
+  consent: SMART on openEHR has none for `EHR_ACCESS` (`master08 §Resource
+  Scopes`), so for its five minutes the token writes any composition the
+  CDR lets that person write. The client therefore has to be a server that
+  keeps the token to itself, never a browser. Each listed client is logged
+  at start.
 - **The onward resource.** A professional's token issued for an openEHR
   base, such as the API of a server that reads its CDR as the person, is
   exchanged for a token at one of the `onward_resources` that base names:
@@ -5480,13 +5500,13 @@ choice to the server, the rules below are our own design.
   never past the subject token's `exp`. It is recorded under the subject
   token's grant, so revoking the grant revokes it. The response names
   `issued_token_type` as an access token (`rfc8693 §2.2.1`), and an audit
-  line names the client and both tokens' `jti`, never a value.
+  line names the client, both tokens' `jti` and the scope, never a token.
 - **What a product reads.** Under the `ferrosmart` preset the issued
   token reads as `CallerKind::Patient` for a patient, and
   `is_the_person` for either (3.13, 3.14).
 
 The tests are `app/ferrosmart/tests/it/authorize/token_exchange.rs`,
-`onward_exchange.rs` and `onward_resource.rs`.
+`consent_write.rs`, `onward_exchange.rs` and `onward_resource.rs`.
 
 ### 13.30 Pushed authorization requests
 

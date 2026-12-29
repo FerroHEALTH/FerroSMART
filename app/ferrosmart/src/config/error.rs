@@ -49,6 +49,12 @@ pub enum Error {
         /// The rule broken.
         rule: &'static str,
     },
+    /// `[ferrosmart.token_exchange]` breaks a rule.
+    #[error("`ferrosmart.token_exchange`: {rule}")]
+    TokenExchange {
+        /// The rule broken.
+        rule: &'static str,
+    },
     /// `[ferrosmart.backend]` breaks a rule.
     #[error("`ferrosmart.backend`: {rule}")]
     Backend {

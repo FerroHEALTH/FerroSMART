@@ -47,6 +47,7 @@ pub mod lookup;
 pub mod onward;
 pub mod role;
 pub mod settings;
+pub mod token_exchange;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -193,6 +194,9 @@ pub struct FerroSmartSection {
     /// exchange takes no assertion.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub assertion_issuer: Vec<assertion_issuer::AssertionIssuerSection>,
+    /// `[ferrosmart.token_exchange]`: what a client may ask of the exchange
+    /// of a person's own token beyond the reads.
+    pub token_exchange: token_exchange::TokenExchangeSection,
 }
 
 /// `[ferrosmart.registration]`: an app's own registration at `POST
@@ -481,6 +485,7 @@ impl Default for FerroSmartSection {
             backend: None,
             interaction: None,
             assertion_issuer: Vec::new(),
+            token_exchange: token_exchange::TokenExchangeSection::default(),
         }
     }
 }
