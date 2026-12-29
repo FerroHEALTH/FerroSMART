@@ -3689,9 +3689,10 @@ fault kept alive. The step therefore ends every grant and token, and deletes
 the codes, launches, pushed requests and logins under way. One
 `grant-revoked` record says how many ended. The clients, consents, recent
 patients, signing keys, upstream sessions, used `jti`s and audit records
-stay. A replica of 0.25.0 does not start on the upgraded database, and one
-that still runs writes grants without those facts, so every replica stops
-before the first one of 0.26.0 starts.
+stay. A replica of 0.25.0 does not start on the upgraded database. One that
+still runs opens no grant there, since `own_patient` has no default and its
+statement does not name it, but a login it finished keeps the scopes it
+offered, so every replica stops before the first one of 0.26.0 starts.
 
 ### 13.10 The configuration
 

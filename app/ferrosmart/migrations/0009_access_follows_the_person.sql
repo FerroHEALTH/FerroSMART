@@ -87,3 +87,6 @@ ALTER TABLE authorization_grant
     ADD COLUMN upstream_provider text,
     ADD COLUMN own_patient boolean NOT NULL DEFAULT false,
     ADD COLUMN confirmed_at timestamptz NOT NULL DEFAULT now();
+-- With no default, a replica of 0.25.0 that still runs opens no grant: its
+-- INSERT does not name the column.
+ALTER TABLE authorization_grant ALTER COLUMN own_patient DROP DEFAULT;

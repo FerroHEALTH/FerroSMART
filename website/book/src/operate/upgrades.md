@@ -42,12 +42,19 @@ first, start one of the new release, and start the others when it is ready.
 
 This upgrade needs a stop. It takes a database of 0.16.0 or later.
 
-1. Do what [Before you start](#before-you-start) says.
-2. Stop every replica of the old release. A replica that still runs gives out
-   access that the security repairs of 0.26.0 do not reach.
-3. Start one replica of 0.26.0. It upgrades the database, and it is ready when
+1. Read the release notes and check your configuration with the new binary
+   ([before you start](#before-you-start)).
+2. Stop every replica of the old release. The security repairs of 0.26.0 do not
+   reach one that still runs.
+3. Back up the database, the key files and the configuration, and let the
+   backup finish. One made before the stop misses the access log's last records
+   and brings back an app that a person disconnected since.
+4. Start one replica of 0.26.0. It upgrades the database, and it is ready when
    `/health/readiness` answers `200`.
-4. Start the others, and `ferrosmart-console` 0.26.0 with them.
+5. Start the others, and `ferrosmart-console` 0.26.0 with them.
+
+When the upgrade fails, the database is as it was. Solve what the log names and
+start again.
 
 What stays: the clients with their secrets and keys, the consents people
 remembered, the access log and the state of the signing keys.
@@ -59,8 +66,10 @@ asked again about an app whose consent they remembered, and you register no app
 again. The access log holds one `grant-revoked` record of it, with the reason
 `upgrade to 0.26.0` and how many grants, access tokens and codes ended.
 
-An access token issued before the stop stays valid at a resource server that
-checks the signature alone until it expires, within `access_token_lifetime`.
+An access token issued before the stop stays valid until it expires at a
+resource server that checks the signature alone. That is `access_token_lifetime`:
+5 minutes by default, and one hour at most, beside the clock difference the
+resource server allows.
 
 ## From a release older than 0.16.0
 

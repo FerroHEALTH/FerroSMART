@@ -185,6 +185,16 @@ async fn running_access_ends() {
 }
 
 #[tokio::test]
+async fn the_token_of_a_system_ends_too() {
+    let server = Box::new(Server::start().await);
+    let token = server.token("export", "system/Patient.rs", RESOURCE).await;
+    let server = server.before_the_upgrade().await;
+    server.store.migrate().await.expect("the upgrade runs");
+    assert_eq!(inactive(), server.introspect(&token).await);
+    server.stop().await;
+}
+
+#[tokio::test]
 async fn nothing_under_way_is_carried_over() {
     let server = Box::new(Server::start().await).before_the_upgrade().await;
     let mut connection = connected(&server).await;
@@ -291,6 +301,27 @@ async fn the_access_log_says_once_what_the_upgrade_ended() {
     server.stop().await;
 }
 
+#[tokio::test]
+async fn an_empty_access_log_gets_the_record_too() {
+    let (server, _, _) = with_lasting_access().await;
+    let mut connection = connected(&server).await;
+    sqlx::query("DELETE FROM audit_record")
+        .execute(&mut connection)
+        .await
+        .expect("no record is left");
+    server.store.migrate().await.expect("the upgrade runs");
+    let records = all_records(&server.store).await;
+    assert_eq!(1, records.len());
+    assert_eq!(
+        Some(&json!("FerroSMART")),
+        records
+            .first()
+            .and_then(|record| record.pointer("/source/observer/display"))
+    );
+    drop(connection);
+    server.stop().await;
+}
+
 /// Returns the columns, constraints and indexes of the database `url`
 /// names, in one order, without the name of its schema.
 async fn shape(url: &str) -> Vec<String> {
@@ -332,7 +363,7 @@ async fn an_upgraded_database_has_the_schema_of_a_new_one() {
         "column authorization_code.23 grant_id: text YES ",
         "column authorization_grant.18 upstream_login: text YES ",
         "column authorization_grant.19 upstream_provider: text YES ",
-        "column authorization_grant.20 own_patient: boolean NO false",
+        "column authorization_grant.20 own_patient: boolean NO ",
         "column authorization_grant.21 confirmed_at: timestamp with time zone NO now()",
     ] {
         assert!(upgraded.iter().any(|line| line == column), "{column}");
@@ -392,6 +423,35 @@ async fn release_0_25_0_does_not_start_on_an_upgraded_database() {
         matches!(refused, MigrateError::VersionMissing(9)),
         "{refused}"
     );
+    drop(connection);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn a_replica_of_0_25_0_that_still_runs_opens_no_access() {
+    let (server, _, _) = with_lasting_access().await;
+    server.store.migrate().await.expect("the upgrade runs");
+    let mut connection = connected(&server).await;
+    let held = rows(&mut connection, "authorization_grant").await;
+    // The columns 0.25.0 names when a code opens a grant.
+    let refused = sqlx::query(
+        "INSERT INTO authorization_grant (id, client_id, subject, fhir_user, audience, scope, \
+         context, auth_time, access, upstream_session, roles, basis, acr, dpop_jkt, person_claims) \
+         VALUES ('late', 'app', 'alice', 'Patient/123', $1, 'patient/Observation.rs offline_access', \
+         '{}', 0, 'offline', NULL, '{}', 'page', NULL, NULL, NULL)",
+    )
+    .bind(RESOURCE)
+    .execute(&mut connection)
+    .await
+    .expect_err("refused");
+    let refused = refused.as_database_error().expect("the database refuses");
+    assert_eq!(
+        sqlx::error::ErrorKind::NotNullViolation,
+        refused.kind(),
+        "{refused}"
+    );
+    assert!(refused.message().contains("own_patient"), "{refused}");
+    assert_eq!(held, rows(&mut connection, "authorization_grant").await);
     drop(connection);
     server.stop().await;
 }
