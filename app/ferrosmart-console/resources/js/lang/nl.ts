@@ -609,7 +609,7 @@ export const nl: ConsoleMessages = {
         title: 'App registreren',
         line: 'Eén clientdocument, gecontroleerd met dezelfde regels als het registratie-endpoint.',
         editTitle: (name: string) => `${name} bewerken`,
-        editLine: 'Wijzigingen gelden vanaf het volgende autorisatieverzoek. Lopende toestemmingen houden hun scopes.',
+        editLine: 'Wijzigingen gelden vanaf het volgende autorisatieverzoek. Een scope die u weghaalt, vervalt ook in lopende toestemmingen bij de volgende verversing.',
         kind: 'Soort',
         shapes: {
             confidential: { title: 'Vertrouwelijke app', description: 'Meldt zich aan met een eigen sleutel' },
