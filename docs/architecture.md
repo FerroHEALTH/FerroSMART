@@ -3683,7 +3683,7 @@ holds every file to the newest release tag. Each file runs in one
 transaction. No specification governs this: our own design.
 
 `0009` takes a database of 0.16.0 to 0.25.0, whose files are the same, to
-0.26.0. A grant from before it names no provider, no confirmation of its
+0.26.1. A grant from before it names no provider, no confirmation of its
 roles and no code it came from, so it cannot be told from one that a repaired
 fault kept alive. The step therefore ends every grant and token, and deletes
 the codes, launches, pushed requests and logins under way. One
@@ -3692,7 +3692,7 @@ patients, signing keys, upstream sessions, used `jti`s and audit records
 stay. A replica of 0.25.0 does not start on the upgraded database. One that
 still runs opens no grant there, since `own_patient` has no default and its
 statement does not name it, but a login it finished keeps the scopes it
-offered, so every replica stops before the first one of 0.26.0 starts.
+offered, so every replica stops before the first one of 0.26.1 starts.
 
 ### 13.10 The configuration
 

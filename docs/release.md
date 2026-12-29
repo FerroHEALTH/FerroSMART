@@ -211,7 +211,7 @@ A `ferrosmart-vX.Y.Z` tag starts `.github/workflows/release-ferrosmart.yml`
 in place of `release.yml`. The tag names the server, like each crate's tag
 names its crate, so the four version lines never share a tag and
 `plan.sh prev-tag` orders each line apart. The release pull request and the
-tag follow the steps above with the server's manifest and changelog, and two
+tag follow the steps above with the server's manifest and changelog, and these
 differences:
 
 - **No semver check and no install line.** The server has no Rust API and is
@@ -219,6 +219,16 @@ differences:
   `compose.yaml` pulls `ghcr.io/ferrohealth/ferrosmart` at the version being
   released (`check_compose_pin`), so the release pull request moves the
   quickstart's default tag with the version.
+- **The images are scanned before the tag.** The vulnerability record of step 5
+  below runs after the tag is pushed, and a tag never moves, so a finding there
+  costs the version. While the version of `app/ferrosmart/Cargo.toml` has no tag,
+  CI therefore builds both images for both platforms from the commit under test
+  and holds them to the same scan (`release images` in `ci.yml`,
+  `.github/workflows/release-images.yml`, `scripts/release/scan.sh`): on the
+  release pull request, in its merge group and on its merge commit. Tag a merge
+  commit whose `release images` job is green. The database learns new findings
+  every day, so when the tag waits longer than a day, run that workflow again
+  first (`gh workflow run release-images.yml`).
 - **The book shows the console as it ships.** The release pull request
   takes the book's screens from the newest CI run of `main`
   (`scripts/site/screens.sh`), and you look at each changed image and its

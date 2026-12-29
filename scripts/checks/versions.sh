@@ -428,7 +428,7 @@ node_major="$(cut -d. -f1 app/ferrosmart-console/.node-version)"
 [[ -n "$want" && "$want" == "$node_major" ]] ||
   fail "docs/VERSIONS.md records Node.js major '${want}' for the console image base, app/ferrosmart-console/.node-version major ${node_major}"
 want="$(first_word "$(corpus_pin_cell "Trivy")")"
-for workflow in .github/workflows/release-ferrosmart.yml .github/workflows/release-ferrosmart-scan.yml .github/workflows/image-scan.yml; do
+for workflow in .github/workflows/release-ferrosmart.yml .github/workflows/release-ferrosmart-scan.yml .github/workflows/release-images.yml .github/workflows/image-scan.yml; do
   grep -qF "TRIVY_VERSION: \"$want\"" "$workflow" ||
     fail "$workflow does not run Trivy $want"
 done
