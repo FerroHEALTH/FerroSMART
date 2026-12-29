@@ -272,23 +272,40 @@ design.
   app. A role the person lost takes its scopes with it. When the last role
   is gone, or the provider answers that the login ended, the access ends:
   the app gets `invalid_grant`, and the person starts it again. The same
-  happens when its answer cannot be read or is wrongly signed. The provider has
+  happens when the answer is about another person. The provider has
   to put the roles in the ID Token it issues at a refresh, or in its UserInfo
   Response: an ID Token with no role claim says that the person has no role, and
   the access ends.
+- **The provider's answer cannot be used.** It cannot be read or does not
+  check, as with a maintenance page, a signing key its key set does not have
+  yet or a wrong clock, or it refuses FerroSMART itself. The refresh gives no
+  access and answers `server_error`, and the app's refresh token stays good for
+  another try. The log has the cause.
 - **The provider gives no answer.** It cannot be reached, takes longer than ten
-  seconds, or answers with a server error. The app keeps the access it had, and
+  seconds, answers with a server error, or asks to come back later (`408`,
+  `429`). A refresh that waits ten seconds for its turn to ask counts as well,
+  so a slow provider stops no app. The app keeps the access it had, and
   the next refresh asks again. This lasts `role_access_lifetime` at most, twelve
   hours by default, counted from when the provider last confirmed the roles.
-  Somebody who loses their role during an outage keeps their access until the
-  provider answers or that time is over. Set `role_access_lifetime` lower to
-  shorten it. Each such refresh is in the access log as `refresh-unanswered`,
+  Each such refresh is in the access log as `refresh-unanswered`,
   and `GET /admin/overview` counts them.
 - **The provider cannot be asked.** This is so for SAML 2.0, for a provider
   that issues no refresh token, and for one that answers a refresh with
   neither an ID Token nor a role. The access ends `role_access_lifetime` after
-  the person logged in, twelve hours by default, however often the app
-  refreshes.
+  the provider last confirmed the roles, which here is mostly the login itself,
+  twelve hours by default, however often the app refreshes.
+
+**How long can a person whose role you took away keep access?** While the
+provider answers, until the app's next refresh: the access token it holds works
+for `access_token_lifetime` at most, five minutes by default. During an outage,
+or where the provider cannot be asked, `role_access_lifetime` after the provider
+last confirmed the role, and one access token more: 12 hours and 5 minutes at
+most by default, counted from the moment you took the role away. The same bound
+holds for the exchange of a trusted issuer's assertion, which does not ask the
+provider. Refreshes during an outage do not lengthen it. Set
+`role_access_lifetime` lower to shorten it, or revoke the person's grants
+(`DELETE /admin/subjects/{sub}/grants/{grant_id}`) to end the lasting access at
+once.
 
 The twelve hours do not look at a shift. An app somebody opens at the start of
 a night shift lasts through it; one that was opened in the afternoon stops

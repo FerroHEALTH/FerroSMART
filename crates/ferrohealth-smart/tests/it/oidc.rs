@@ -807,6 +807,25 @@ async fn a_provider_failing_on_its_side_is_no_answered_refusal() {
     );
 }
 
+// NOTE: RFC 9110 §15.5.9 and RFC 6585 §4, the same request may be sent again later.
+#[tokio::test]
+async fn a_provider_that_says_not_now_gave_no_answer() {
+    let key = ec_key("op-1", Algorithm::Es256);
+    for (status, unanswered) in [(408, true), (429, true), (400, false), (401, false)] {
+        let (issuer, client) = provider(&key).await;
+        Mock::given(matchers::method("POST"))
+            .and(matchers::path(TOKEN_PATH))
+            .respond_with(ResponseTemplate::new(status))
+            .mount(&issuer.server)
+            .await;
+        let failed = client
+            .refresh(&Secret::new("synthetic-refresh-1"))
+            .await
+            .expect_err("the provider gives no token");
+        assert_eq!(unanswered, failed.is_unanswered(), "{failed:?}");
+    }
+}
+
 #[tokio::test]
 async fn logout_names_the_hint_and_the_redirect_and_revocation_posts_the_token() {
     let key = ec_key("op-1", Algorithm::Es256);
@@ -1220,8 +1239,8 @@ async fn userinfo_answers_the_claims_about_the_id_token_s_subject() {
     );
 }
 
-// NOTE: OpenID Connect Core 1.0 §5.3.2, a sub that is not the ID Token's means
-// the response values MUST NOT be used.
+// NOTE: OpenID Connect Core 1.0 §5.3.2, a sub that is not the ID Token's means the
+// response values MUST NOT be used, and a body without one is no UserInfo Response.
 #[tokio::test]
 #[expect(
     clippy::disallowed_types,
@@ -1229,18 +1248,26 @@ async fn userinfo_answers_the_claims_about_the_id_token_s_subject() {
 )]
 async fn a_userinfo_response_about_another_subject_or_none_is_refused() {
     let key = ec_key("op-1", Algorithm::Es256);
-    for body in [
-        serde_json::json!({ "sub": "synthetic-other", "email": "other@example.org" }),
-        serde_json::json!({ "email": "operator@example.org" }),
+    for (body, another) in [
+        (
+            serde_json::json!({ "sub": "synthetic-other", "email": "other@example.org" }),
+            true,
+        ),
+        (
+            serde_json::json!({ "email": "operator@example.org" }),
+            false,
+        ),
     ] {
         let (issuer, client) = provider(&key).await;
         let signed_in = sign_in(&issuer, &key, &client).await;
         mount_userinfo(&issuer, ResponseTemplate::new(200).set_body_json(body)).await;
         let refused = client.userinfo(&signed_in).await;
-        assert!(
-            matches!(refused, Err(OidcError::UserInfoSubject)),
-            "{refused:?}"
-        );
+        let told = match refused {
+            Err(OidcError::UserInfoSubject) => true,
+            Err(OidcError::UserInfoBody) => false,
+            other => panic!("refused: {other:?}"),
+        };
+        assert_eq!(another, told, "another person is told from nobody");
     }
 }
 

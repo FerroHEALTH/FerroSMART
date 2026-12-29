@@ -181,7 +181,7 @@ pub enum OidcError {
         error: Option<String>,
     },
     /// The UserInfo Endpoint's `200` body is neither a JSON object nor a
-    /// signed JWT (OpenID Connect Core 1.0 §5.3.2).
+    /// signed JWT, or names no `sub` (OpenID Connect Core 1.0 §5.3.2).
     #[error("the UserInfo Endpoint answered a body that is no UserInfo Response")]
     UserInfoBody,
     /// The signed UserInfo Response does not verify, or its `iss` or `aud`
@@ -238,18 +238,23 @@ impl OidcError {
     }
 
     /// Returns whether the provider gave no answer: a request to it never
-    /// completed, its timeout included, or it answered with a server error.
-    /// Such a failure says nothing about the person or their sign-in.
+    /// completed, its timeout included, or it answered with a server error, a
+    /// `408` or a `429`. Such a failure says nothing about the person or their
+    /// sign-in.
     #[must_use]
     pub fn is_unanswered(&self) -> bool {
         // NOTE: RFC 9110 §15.6: a 5xx status says "the server is aware that it has
-        // erred or is incapable of performing the requested method".
+        // erred or is incapable of performing the requested method"; §15.5.9 (408) and
+        // RFC 6585 §4 (429) ask for the same request later.
+        let later = |status: StatusCode| {
+            status.is_server_error()
+                || status == StatusCode::REQUEST_TIMEOUT
+                || status == StatusCode::TOO_MANY_REQUESTS
+        };
         match self {
             Self::Discovery(DiscoveryError::Transport { .. }) => true,
-            Self::UserInfo { status, .. } => status.is_server_error(),
-            other => other
-                .status()
-                .is_some_and(|status| status.is_server_error()),
+            Self::UserInfo { status, .. } => later(*status),
+            other => other.status().is_some_and(later),
         }
     }
 
@@ -1004,11 +1009,12 @@ impl RelyingParty {
                 .map_err(|_repeated| OidcError::UserInfoBody)?;
             serde_json::from_str(&body).map_err(|_shape| OidcError::UserInfoBody)?
         };
-        // NOTE: OpenID Connect Core 1.0 §5.3.2: a `sub` that is not exactly the ID
-        // Token's, or none, means the response values MUST NOT be used.
+        // NOTE: OpenID Connect Core 1.0 §5.3.2: the `sub` "MUST always be returned", and
+        // one that is not exactly the ID Token's means the values MUST NOT be used.
         match claims.get("sub").and_then(serde_json::Value::as_str) {
             Some(named) if named == subject => Ok(Some(claims)),
-            _ => Err(OidcError::UserInfoSubject),
+            Some(_) => Err(OidcError::UserInfoSubject),
+            None => Err(OidcError::UserInfoBody),
         }
     }
 

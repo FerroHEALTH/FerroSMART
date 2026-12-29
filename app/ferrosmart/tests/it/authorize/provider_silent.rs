@@ -4,7 +4,8 @@
 //! Lasting access that rests on a role while the identity provider gives no
 //! answer (`docs/architecture.md` §13.6 item 15): it stands for
 //! `role_access_lifetime` from when the roles were last confirmed, each time is
-//! recorded, and any answer the provider does give counts at once.
+//! recorded, and what the provider does say of the person counts at once. An
+//! answer that cannot be used gives no access and ends none.
 
 use super::roles_again::{
     GRANTED, UPSTREAM, access_of, answers, asked_with, ends, holds_now, launched, launched_at,
@@ -72,8 +73,12 @@ async fn access_stands_on_silence_until_the_provider_is_back_and_says_no() {
         record.contains("\"idp\""),
         "it names the provider: {record}"
     );
-    answers(&smart, UPSTREAM, ResponseTemplate::new(502)).await;
-    let renewed = stands(&smart, &renewed).await;
+    let mut renewed = renewed;
+    // NOTE: RFC 9110 §15.5.9 (408) and RFC 6585 §4 (429): not now, and nothing of the person.
+    for not_now in [502, 408, 429] {
+        answers(&smart, UPSTREAM, ResponseTemplate::new(not_now)).await;
+        renewed = stands(&smart, &renewed).await;
+    }
     answers(&smart, UPSTREAM, over()).await;
     ends(&smart, &renewed).await;
     smart.stop().await;
@@ -104,31 +109,157 @@ async fn silence_ends_the_access_once_its_time_is_over() {
     smart.stop().await;
 }
 
+/// Refreshes with the token of `body`, which gets no access and ends none.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn refused(smart: &Smart, body: &Value, why: &str) {
+    let (status, failed) = refresh(smart, token_of(body)).await;
+    assert_eq!(StatusCode::BAD_REQUEST, status, "{why}: {failed}");
+    assert_eq!(Some(&json!("server_error")), failed.get("error"), "{why}");
+    let happened = events(&records(&smart.store).await);
+    for event in ["refresh-ended", "refresh-unanswered"] {
+        assert!(!happened.contains(&String::from(event)), "{why}: {event}");
+    }
+}
+
+/// Checks that a refresh with the token of `body` has every scope again once
+/// the provider answers `sent` well.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn goes_on(smart: &Smart, body: &Value, sent: &str, why: &str) {
+    holds_now(smart, sent, &BOTH, FOURTH).await;
+    let (status, renewed) = refresh(smart, token_of(body)).await;
+    assert_eq!(StatusCode::OK, status, "{why}: {renewed}");
+    assert_eq!(Some(&json!(GRANTED)), renewed.get("scope"), "{why}");
+}
+
+/// Returns a page a proxy serves in place of the provider, with status 200.
+fn page() -> ResponseTemplate {
+    ResponseTemplate::new(200).set_body_string("<html>Back soon</html>")
+}
+
+#[tokio::test]
+async fn a_page_in_place_of_the_answer_gives_no_access_and_ends_none() {
+    let (smart, body) = launched(Some(UPSTREAM), &BOTH).await;
+    answers(&smart, UPSTREAM, page()).await;
+    refused(&smart, &body, "a page").await;
+    goes_on(&smart, &body, UPSTREAM, "a page").await;
+    smart.stop().await;
+}
+
 #[tokio::test]
 #[expect(
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-async fn an_answer_that_cannot_be_trusted_ends_the_access() {
+async fn an_id_token_that_does_not_check_gives_no_access_and_ends_none() {
     let stranger = Provider::start().await;
-    for forged in [false, true] {
-        let (smart, body) = launched(Some(UPSTREAM), &BOTH).await;
-        let answer = if forged {
-            let person = json!({
-                "iss": smart.provider.server.uri(), "sub": "synthetic-person", "roles": BOTH
-            });
-            ResponseTemplate::new(200).set_body_json(json!({
-                "access_token": "synthetic-upstream-token", "token_type": "Bearer",
-                "id_token": stranger.id_token(&person), "refresh_token": SECOND
-            }))
-        } else {
-            ResponseTemplate::new(200).set_body_string("no token response")
-        };
-        answers(&smart, UPSTREAM, answer).await;
-        ends(&smart, &body).await;
-        assert_eq!(0, unanswered(&smart).await, "forged: {forged}");
-        smart.stop().await;
+    let (smart, body) = launched(Some(UPSTREAM), &BOTH).await;
+    let person = json!({
+        "iss": smart.provider.server.uri(), "sub": "synthetic-person", "roles": BOTH
+    });
+    let signed_by_another_key = ResponseTemplate::new(200).set_body_json(json!({
+        "access_token": "synthetic-upstream-token", "token_type": "Bearer",
+        "id_token": stranger.id_token(&person), "refresh_token": SECOND
+    }));
+    answers(&smart, UPSTREAM, signed_by_another_key).await;
+    refused(&smart, &body, "another key").await;
+
+    // The provider's clock is an hour behind, so what it signs is over when it arrives.
+    let past = jiff::Timestamp::now().as_second() - 3600;
+    let late = json!({
+        "sub": "synthetic-person", "roles": BOTH, "iat": past, "exp": past + 300
+    });
+    answers(&smart, SECOND, renewed_as(&smart, &late, THIRD)).await;
+    refused(&smart, &body, "another clock").await;
+    goes_on(&smart, &body, THIRD, "both").await;
+    smart.stop().await;
+}
+
+#[tokio::test]
+async fn a_key_set_that_cannot_be_read_gives_no_access_and_ends_none() {
+    let (smart, body) = launched(Some(UPSTREAM), &BOTH).await;
+    Mock::given(matchers::method("GET"))
+        .and(matchers::path("/jwks"))
+        .respond_with(page())
+        .up_to_n_times(1)
+        .with_priority(1)
+        .expect(1)
+        .mount(&smart.provider.server)
+        .await;
+    holds_now(&smart, UPSTREAM, &BOTH, SECOND).await;
+    refused(&smart, &body, "a key set").await;
+    goes_on(&smart, &body, SECOND, "a key set").await;
+    smart.stop().await;
+}
+
+#[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn a_userinfo_response_that_names_nobody_gives_no_access_and_ends_none() {
+    let provider = Provider::start_naming(&json!({ "userinfo_endpoint": "/userinfo" })).await;
+    let person = ResponseTemplate::new(200).set_body_json(json!({ "sub": "synthetic-person" }));
+    let nobody = ResponseTemplate::new(200).set_body_json(json!({ "status": "maintenance" }));
+    for (answer, times) in [(person.clone(), 1), (page(), 1), (nobody, 1), (person, 9)] {
+        Mock::given(matchers::method("GET"))
+            .and(matchers::path("/userinfo"))
+            .respond_with(answer)
+            .up_to_n_times(times)
+            .mount(&provider.server)
+            .await;
     }
+    let (smart, body) = launched_at(provider, Some(UPSTREAM), &BOTH).await;
+    holds_now(&smart, UPSTREAM, &BOTH, SECOND).await;
+    refused(&smart, &body, "a page").await;
+    holds_now(&smart, SECOND, &BOTH, THIRD).await;
+    refused(&smart, &body, "no sub").await;
+    goes_on(&smart, &body, THIRD, "both").await;
+    smart.stop().await;
+}
+
+// NOTE: OpenID Connect Core 1.0 §12.2, the `sub` of the refreshed ID Token MUST be the
+// original's.
+#[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn an_id_token_about_another_person_ends_the_access() {
+    let (smart, body) = launched(Some(UPSTREAM), &BOTH).await;
+    let another = json!({ "sub": "another-person", "roles": BOTH });
+    answers(&smart, UPSTREAM, renewed_as(&smart, &another, SECOND)).await;
+    ends(&smart, &body).await;
+    smart.stop().await;
+}
+
+// NOTE: OpenID Connect Core 1.0 §5.3.2, a UserInfo Response about another `sub` is not
+// the person's.
+#[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn a_userinfo_response_about_another_person_ends_the_access() {
+    let provider = Provider::start_naming(&json!({ "userinfo_endpoint": "/userinfo" })).await;
+    for (subject, times) in [("synthetic-person", 1), ("another-person", 9)] {
+        let answer = ResponseTemplate::new(200).set_body_json(json!({ "sub": subject }));
+        Mock::given(matchers::method("GET"))
+            .and(matchers::path("/userinfo"))
+            .respond_with(answer)
+            .up_to_n_times(times)
+            .mount(&provider.server)
+            .await;
+    }
+    let (smart, body) = launched_at(provider, Some(UPSTREAM), &BOTH).await;
+    holds_now(&smart, UPSTREAM, &BOTH, SECOND).await;
+    ends(&smart, &body).await;
+    smart.stop().await;
 }
 
 #[tokio::test]
@@ -180,24 +311,68 @@ async fn with_one_turn(mut smart: Smart) -> Smart {
     smart
 }
 
-// The provider holds its answer back past the ten seconds FerroSMART waits, so this case
-// takes that long.
+/// Launches the app at `smart` for `subject`, holding both roles, and returns
+/// the token response.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn launched_by(smart: &Smart, subject: &str) -> Value {
+    let (cookie, back) = smart
+        .login_holding(&[("scope", GRANTED)], &BOTH, (subject, PERSON))
+        .await;
+    let challenge = smart.challenged(&cookie, &back).await;
+    let both = json!({ "scope": "user/Observation.rs user/Patient.rs" });
+    let back = smart.accept((&cookie, &challenge), &both).await;
+    smart.redeem(&back).await
+}
+
+// Each answer takes six of the ten seconds a refresh waits for its turn, so the third of
+// three has none in time though the provider is never silent.
 #[tokio::test]
 #[expect(
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
+async fn who_gets_no_turn_at_a_slow_provider_keeps_the_access() {
+    let (smart, one) = launched(Some(UPSTREAM), &BOTH).await;
+    let smart = with_one_turn(smart).await;
+    let two = launched_by(&smart, "another-person").await;
+    let three = launched_by(&smart, "a-third-person").await;
+    // NOTE: OpenID Connect Core 1.0 §12.2, the answer might not contain an id_token, so one
+    // answer serves all three.
+    let slow = ResponseTemplate::new(200)
+        .set_body_json(json!({
+            "access_token": "synthetic-upstream-token", "token_type": "Bearer"
+        }))
+        .set_delay(std::time::Duration::from_secs(6));
+    Mock::given(matchers::method("POST"))
+        .and(matchers::path("/token"))
+        .and(matchers::body_string_contains("grant_type=refresh_token"))
+        .respond_with(slow)
+        .expect(2)
+        .mount(&smart.provider.server)
+        .await;
+    let (one, two, three) = tokio::join!(
+        refresh(&smart, token_of(&one)),
+        refresh(&smart, token_of(&two)),
+        refresh(&smart, token_of(&three))
+    );
+    for (status, answer) in [one, two, three] {
+        assert_eq!(StatusCode::OK, status, "{answer}");
+        assert_eq!(json!(GRANTED), answer["scope"]);
+    }
+    assert_eq!(1, unanswered(&smart).await, "the one that was not asked");
+    smart.stop().await;
+}
+
+// The provider holds its answer back past the ten seconds FerroSMART waits, so this case
+// takes that long.
+#[tokio::test]
 async fn a_provider_that_never_answers_is_asked_once_and_stops_no_sign_in() {
     let (smart, body) = launched(Some(UPSTREAM), &BOTH).await;
     let smart = with_one_turn(smart).await;
-    let both = json!({ "scope": "user/Observation.rs user/Patient.rs" });
-    let person = ("another-person", PERSON);
-    let (cookie, back) = smart
-        .login_holding(&[("scope", GRANTED)], &BOTH, person)
-        .await;
-    let challenge = smart.challenged(&cookie, &back).await;
-    let back = smart.accept((&cookie, &challenge), &both).await;
-    let other = smart.redeem(&back).await;
+    let other = launched_by(&smart, "another-person").await;
 
     let never = over().set_delay(std::time::Duration::from_secs(60));
     answers(&smart, UPSTREAM, never).await;

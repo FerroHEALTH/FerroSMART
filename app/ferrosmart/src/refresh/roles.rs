@@ -11,10 +11,11 @@
 //! The provider is asked where it can be, while the refresh token is held, so
 //! two refreshes at once ask one after the other and each with the token the
 //! provider gave last. A role it names no more takes its scopes with it, and
-//! the grant ends with the last role, with the login, or with an answer that
-//! cannot be read or does not check. A provider that cannot be asked or gives
-//! no answer, or an answer with neither an ID Token nor a role, leaves the
-//! grant `role_access_lifetime` from when its roles were last confirmed. A
+//! the grant ends with the last role, with the login, or with an answer about
+//! another person. A provider that cannot be asked or gives no answer, or an
+//! answer with neither an ID Token nor a role, leaves the grant
+//! `role_access_lifetime` from when its roles were last confirmed. An answer
+//! that cannot be read or does not check gives no access and ends none. A
 //! grant of a person with no role, such as a patient's own, is left as SMART
 //! App Launch 2.2.0 has it.
 //!
@@ -26,7 +27,6 @@
 use std::sync::Arc;
 
 use ferrohealth_server::run::chain;
-use ferrohealth_smart::metadata::DiscoveryError;
 use ferrohealth_smart::oidc::OidcError;
 use tokio::time::timeout;
 
@@ -59,7 +59,7 @@ pub(super) enum Answer {
     Stands(Option<Vec<String>>),
     /// The provider gave no answer.
     Silent,
-    /// The login ended at the provider, or its answer cannot be trusted.
+    /// The login ended at the provider, or its answer is about another person.
     Ended,
 }
 
@@ -67,8 +67,8 @@ pub(super) enum Answer {
 enum Unheard {
     /// It gave none.
     Silent,
-    /// It gave one that cannot be read or does not check.
-    Untrusted,
+    /// It gave one about another person.
+    Another,
     /// The refresh is refused, and its token left unused for another try.
     Refused(Refusal),
 }
@@ -77,26 +77,22 @@ impl Unheard {
     /// Returns what `error`, which is no silence, means for the grant.
     fn of(error: &OidcError) -> Self {
         match error {
-            // NOTE: RFC 6749 §5.2: another error than `invalid_grant` is about FerroSMART's
-            // own request, and says nothing about the person.
-            OidcError::Refused { .. }
-            | OidcError::KeySet { .. }
-            | OidcError::UserInfo { .. }
-            | OidcError::Assertion { .. } => Self::Refused(server_error(UNASKED, error)),
-            OidcError::Discovery(cause) if !matches!(cause, DiscoveryError::TooLarge { .. }) => {
-                Self::Refused(server_error(UNASKED, error))
+            // NOTE: OpenID Connect Core 1.0 §5.3.2 and §12.2: the `sub` of a UserInfo
+            // Response and of a refreshed ID Token is the login's.
+            OidcError::RefreshedSubject | OidcError::UserInfoSubject => {
+                tracing::error!(error = %chain(error), "the identity provider answered about another person");
+                Self::Another
             }
-            _ => {
-                tracing::error!(error = %chain(error), "the identity provider's answer cannot be trusted");
-                Self::Untrusted
-            }
+            // NOTE: our own design, any other failure (a refusal of FerroSMART's own request, a
+            // page in place of the answer, a key set that lags, a clock) says nothing about the person.
+            _ => Self::Refused(server_error(UNASKED, error)),
         }
     }
 }
 
-/// The refusal of a refresh whose provider refused FerroSMART or left its
-/// answer unfinished.
-const UNASKED: &str = "the identity provider could not be asked";
+/// The refusal of a refresh whose provider gave no usable answer about the
+/// person, though it is no silence.
+const UNASKED: &str = "the identity provider gave no usable answer";
 
 /// The refusal of a refresh the store failed before the token was used.
 const UNREAD: &str = "the refresh token cannot be redeemed";
@@ -109,7 +105,7 @@ const UNREAD: &str = "the refresh token cannot be redeemed";
 ///
 /// # Errors
 /// Returns the server's [`Refusal`] when the provider refuses FerroSMART or
-/// the store fails.
+/// gives an answer that cannot be used, or the store fails.
 pub(super) async fn asked(
     state: &AppState,
     name: &str,
@@ -155,10 +151,7 @@ impl Asking {
                 Ok(answer)
             }
             Err(Unheard::Silent) => Ok(Answer::Silent),
-            Err(Unheard::Untrusted) => {
-                self.turns.heard(true);
-                Ok(Answer::Ended)
-            }
+            Err(Unheard::Another) => Ok(Answer::Ended),
             Err(Unheard::Refused(refusal)) => Err(refusal),
         }
     }
@@ -169,9 +162,11 @@ impl Asking {
     async fn ask(&self) -> Result<Option<Answer>, Unheard> {
         let refused =
             |why, error: &dyn std::error::Error| Unheard::Refused(server_error(why, error));
+        // NOTE: docs/architecture.md §13.6 item 15, our own design: no turn in time is a
+        // silence, so a slow provider stops nobody.
         let turn = timeout(UPSTREAM_TIMEOUT, self.turns.next())
             .await
-            .map_err(|elapsed| refused(UNASKED, &elapsed))?
+            .map_err(|_elapsed| Unheard::Silent)?
             .map_err(|closed| refused(UNASKED, &closed))?
             .ok_or(Unheard::Silent)?;
         let held = self
@@ -214,14 +209,18 @@ impl Asking {
     }
 
     /// Returns what the provider answers to `question`, and marks it silent
-    /// when it gives no answer in time. The log line names the provider alone.
+    /// when it gives no answer in time, or heard when its answer is of no use.
+    /// The log line names the provider alone.
     async fn reply<T>(
         &self,
         question: impl Future<Output = Result<T, OidcError>>,
     ) -> Result<T, Unheard> {
         let error = match timeout(UPSTREAM_TIMEOUT, question).await {
             Ok(Ok(said)) => return Ok(said),
-            Ok(Err(error)) if !error.is_unanswered() => return Err(Unheard::of(&error)),
+            Ok(Err(error)) if !error.is_unanswered() => {
+                self.turns.heard(true);
+                return Err(Unheard::of(&error));
+            }
             Ok(Err(error)) => chain(&error),
             Err(elapsed) => chain(&elapsed),
         };

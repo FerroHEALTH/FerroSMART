@@ -5,5 +5,5 @@
   the refresh token of the first before you call the second: the provider may
   have spent the old one.
 - `OidcError::is_unanswered` says that the provider gave no answer: the request
-  never completed, or it answered with a server error. `roles::carried` says
+  never completed, or it answered with a server error, a `408` or a `429`. `roles::carried` says
   whether a claim set holds a role claim, one that names no role included.

@@ -3500,27 +3500,34 @@ specification governs.
       grant with its tokens and commits a `refresh-ended` record. An ID Token
       with no role claim says that the person has no role, so the provider
       has to put the roles in the refreshed ID Token or the UserInfo
-      Response. An answer that cannot be read, or whose signature or subject
-      does not check, revokes the grant as well: whatever it is, it is no
-      silence. Another refusal than `invalid_grant` is about FerroSMART's own
-      request (`rfc6749 §5.2`), so it refuses the refresh with `server_error`
-      and leaves the refresh token unused, as does a request that asks only
-      for scopes the person lost, with `invalid_scope`.
+      Response. An answer about another subject (`oidc core §5.3.2, §12.2`)
+      revokes the grant as well.
+    - *An answer that cannot be used.* One that cannot be read or does not
+      check (a maintenance page with status `200`, a key set that lags behind
+      the signing key, a wrong clock) says nothing about the person, and
+      another refusal than `invalid_grant` is about FerroSMART's own request
+      (`rfc6749 §5.2`). Either refuses the refresh with `server_error`: it gives
+      no access, and it leaves the grant and the refresh token as they were,
+      since ending them would take the access of everybody who refreshes in
+      that time for good. A request that asks only for scopes the person lost
+      leaves the refresh token unused too, with `invalid_scope`.
     - *Where nobody can be asked:* a SAML provider, one that issues no
       refresh token, or one that answers with neither an ID Token nor a role.
-      The grant ends `role_access_lifetime` after the login, or after the
-      provider last named the roles; twelve hours by default, a long working
+      The grant ends `role_access_lifetime` after the provider last named the
+      roles, first at the login; twelve hours by default, a long working
       day. A trusted issuer's assertion (`rfc8693 §2.1`) is exchanged on such a
       grant within the same time alone, since the provider is not asked there.
     - *Where the provider gives no answer:* it cannot be reached, does not
-      answer within ten seconds, or answers with a `5xx` (`rfc9110 §15.6`).
+      answer within ten seconds, or answers with a `5xx` (`rfc9110 §15.6`), a
+      `408` (`rfc9110 §15.5.9`) or a `429` (RFC 6585 §4).
       The grant stands with what it held, for the same `role_access_lifetime`,
       so an outage at the provider does not stop every open app of a hospital;
       a person dismissed during it keeps access until the provider answers or
-      that time ends. Each refresh that stands on silence commits a
-      `refresh-unanswered` record beside its own and is counted in
-      `GET /admin/overview` (13.27), and the log names the provider alone. An ID
-      Token that names fewer roles than the grant holds, with a UserInfo
+      that time ends, and one access token more. Silence confirms nothing, so
+      that is never longer than one such time after the dismissal. Each refresh
+      that stands on silence commits a `refresh-unanswered` record beside its
+      own and is counted in `GET /admin/overview` (13.27), and the log names
+      the provider alone. An ID Token that names fewer roles than the grant holds, with a UserInfo
       Endpoint that gives no answer, is no silence: the refresh is refused with
       `server_error`. No text of OAuth 2.0, OpenID Connect or SMART says what a
       silent provider means: our own design.
