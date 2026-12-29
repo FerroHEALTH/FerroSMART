@@ -124,12 +124,12 @@ pub fn covers(allowed: &str, requested: &str) -> bool {
 /// Returns whether the clinical scope `scope` lets its holder read.
 ///
 /// SMART App Launch 2.2.0, Scopes and Launch Context, Scopes for requesting
-/// FHIR Resources: `r` is the read, which v1 writes as `read` or `*`.
+/// FHIR Resources: `r` is the read, which v1 writes as `read` or `*`. The
+/// query narrows what is read and names no permission, so it is left out.
 #[must_use]
 pub fn reads(scope: &str) -> bool {
-    scope.rsplit_once('.').is_some_and(|(_, permissions)| {
-        matches!(permissions, "read" | "*") || permissions.contains('r')
-    })
+    let unnarrowed = scope.split_once('?').map_or(scope, |(head, _query)| head);
+    Clinical::read(&v2_form(unnarrowed)).is_some_and(|clinical| clinical.permissions.contains('r'))
 }
 
 /// Returns whether `scope` is an extension scope.
