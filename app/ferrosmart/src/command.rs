@@ -372,6 +372,24 @@ async fn listen_and_serve(settings: Settings, provenance: Provenance) -> Result<
             "a trusted assertion issuer may exchange assertions of professionals"
         );
     }
+    for client_id in &settings.consent_writers {
+        let known = store
+            .client(client_id)
+            .await
+            .map_err(|error| Failure::not_up(error).with_context("cannot read a client"))?;
+        if known.is_some() {
+            tracing::info!(
+                target: "ferrosmart::audit",
+                client_id = %client_id,
+                "a client may exchange a person's token for one that writes compositions"
+            );
+        } else {
+            tracing::warn!(
+                client_id = %client_id,
+                "`ferrosmart.token_exchange.consent_writers` lists a client that does not exist or is disabled"
+            );
+        }
+    }
     let mut state = AppState::new(settings, store, audit).with_provenance(provenance);
     if let Some(brands) = brands {
         state = state.with_brands(brands);

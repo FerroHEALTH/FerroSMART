@@ -16,6 +16,10 @@
 //! issued token has the subject token's `sub`, `fhirUser`, `acr` and
 //! `auth_time`, and the exchanging client as `client_id`, with no `act`: the
 //! product acts for the person, never as someone else (3.14).
+//!
+//! It reads and never writes, but for a client `[ferrosmart.token_exchange]`
+//! lists: that one may ask for the write a person's consent needs, when the
+//! person's own token may write a `Consent`.
 
 #![expect(
     clippy::disallowed_types,
@@ -53,6 +57,13 @@ pub const EXCHANGE_CEILING: [&str; 2] = ["patient/composition-*.r", "patient/aql
 /// compositions and running a query within their own permissions (SMART on
 /// openEHR, master08 §Resource Scopes, the `user` compartment).
 pub const PROFESSIONAL_CEILING: [&str; 2] = ["user/composition-*.r", "user/aql-*.s"];
+
+/// The permissions a person's consent needs in the CDR.
+///
+/// SMART on openEHR has no scope for `EHR_ACCESS`, so the narrowest one that
+/// carries the write is this, in the subject's own context (master08
+/// §Resource Scopes; `docs/architecture.md` §13.29).
+const CONSENT_WRITE: &str = "composition-*.cru";
 
 /// The longest an exchanged token lives.
 ///
@@ -97,15 +108,14 @@ pub(super) async fn token_exchange(
     let not_a_person = Refusal::request("the subject token is not a person's own");
     let grant = record.grant.as_ref().ok_or(not_a_person.clone())?;
     let subject = Subject::of(&record.audience, grant).ok_or(not_a_person)?;
-    // NOTE: RFC 8693 §2.1, the issued token is no wider than the subject token, whose
-    // scopes at an openEHR base are SMART on openEHR scopes like the issued ones.
-    let held: Vec<String> = record.scope.split(' ').map(str::to_owned).collect();
-    let bound = state
-        .settings()
-        .openehr_resources
-        .contains(&record.audience)
-        .then_some(held.as_slice());
-    let scope = exchanged_scope(&client, &record.scope, (form.get("scope"), bound), &subject)?;
+    let settings = state.settings();
+    let asked = Asked {
+        requested: form.get("scope"),
+        held: &record.scope,
+        at_openehr: settings.openehr_resources.contains(&record.audience),
+        consent_writer: settings.consent_writers.contains(&client.client_id),
+    };
+    let scope = exchanged_scope(&client.scopes, &asked, &subject)?;
     let person = crate::picker::send::Person {
         subject: &record.subject,
         fhir_user: grant.fhir_user.as_deref(),
@@ -168,6 +178,7 @@ pub(super) async fn token_exchange(
         client_id = %client.client_id,
         subject_jti = %jti,
         issued_jti = %issued.jti,
+        scope = %scope,
         "a person's token was exchanged for their openEHR base"
     );
     Ok(issued.exchanged())
@@ -358,17 +369,39 @@ fn professional_target<'s>(
     }
 }
 
-/// Returns the scope the exchanged token carries: the `requested` scopes,
-/// or those of the `subject`'s ceiling the client's ceiling (and `bound`,
-/// when set) admits when none is named, each within both ceilings and
-/// `bound`, and only while the subject token's `held` scope reads in the
-/// subject's context.
+/// What an exchange asks, and what holds it.
+#[derive(Debug, Clone, Copy)]
+struct Asked<'a> {
+    /// The `scope` of the request, when it names one.
+    requested: Option<&'a str>,
+    /// The subject token's scopes.
+    held: &'a str,
+    /// Whether the subject token is one for an openEHR base.
+    at_openehr: bool,
+    /// Whether the operator lets the client ask for [`CONSENT_WRITE`].
+    consent_writer: bool,
+}
+
+/// Returns the scope the exchanged token carries: the requested scopes, or
+/// those of the `subject`'s ceiling the client's ceiling `scopes` admits
+/// when none is named, each within both ceilings, and only while the subject
+/// token reads in the subject's context. A subject token at an openEHR base
+/// holds the issued scope to its own as well.
 fn exchanged_scope(
-    client: &Client,
-    held: &str,
-    (requested, bound): (Option<&str>, Option<&[String]>),
+    scopes: &[String],
+    asked: &Asked<'_>,
     subject: &Subject,
 ) -> Result<String, Refusal> {
+    let Asked {
+        requested,
+        held,
+        at_openehr,
+        consent_writer,
+    } = *asked;
+    // NOTE: RFC 8693 §2.1, the issued token is no wider than the subject token, whose
+    // scopes at an openEHR base are SMART on openEHR scopes like the issued ones.
+    let bound: Option<Vec<String>> =
+        at_openehr.then(|| held.split(' ').map(str::to_owned).collect());
     let invalid = |description| Refusal {
         error: "invalid_scope",
         description,
@@ -382,12 +415,21 @@ fn exchanged_scope(
     if !reads {
         return Err(invalid("the subject token reads nothing"));
     }
-    let widest: Vec<String> = ceiling.iter().map(|scope| (*scope).to_owned()).collect();
+    let mut widest: Vec<String> = ceiling.iter().map(|scope| (*scope).to_owned()).collect();
+    // NOTE: no specification governs this: our own design over RFC 8693 §2.1 (13.29);
+    // a token at an openEHR base shows no write on the FHIR `Consent`.
+    if consent_writer && !at_openehr && writes_consent(context, held) {
+        widest.push(format!("{context}{CONSENT_WRITE}"));
+    }
     let defaults: Vec<&str> = ceiling
         .iter()
         .copied()
-        .filter(|scope| crate::scopes::admits(&client.scopes, scope))
-        .filter(|scope| bound.is_none_or(|bound| crate::scopes::admits(bound, scope)))
+        .filter(|scope| crate::scopes::admits(scopes, scope))
+        .filter(|scope| {
+            bound
+                .as_ref()
+                .is_none_or(|bound| crate::scopes::admits(bound, scope))
+        })
         .collect();
     let asked: Vec<&str> = match requested {
         Some(requested) => requested
@@ -396,11 +438,11 @@ fn exchanged_scope(
             .collect(),
         None => defaults,
     };
-    let granted = within(asked, &widest, &client.scopes)?;
+    let granted = within(asked, &widest, scopes)?;
     if let Some(bound) = bound
         && !granted
             .split(' ')
-            .all(|scope| crate::scopes::admits(bound, scope))
+            .all(|scope| crate::scopes::admits(&bound, scope))
     {
         return Err(invalid(
             "a requested scope is wider than the subject token's",
@@ -409,8 +451,19 @@ fn exchanged_scope(
     Ok(granted)
 }
 
+/// Returns whether the scope `held` lets its holder create or update a FHIR
+/// `Consent` in `context`. A scope that query parameters narrow is no write
+/// on every `Consent`, so it does not count.
+fn writes_consent(context: &str, held: &str) -> bool {
+    let held: Vec<String> = held.split(' ').map(crate::scopes::v2_form).collect();
+    ['c', 'u']
+        .iter()
+        .any(|letter| crate::scopes::admits(&held, &format!("{context}Consent.{letter}")))
+}
+
 /// Returns `asked`, each once, refused as `invalid_scope` unless every one
-/// lies within both `ceiling` and the client's `scopes` and one is named.
+/// lies within both `ceiling` and the client's `scopes`, none carries a query
+/// and one is named.
 pub(super) fn within(
     asked: Vec<&str>,
     ceiling: &[String],
@@ -422,6 +475,11 @@ pub(super) fn within(
     };
     let mut granted: Vec<&str> = Vec::new();
     for scope in asked {
+        // NOTE: SMART on openEHR, master08 §Resource Scopes, a scope has no query, so the
+        // issued token and its log line never carry text of the client's own.
+        if scope.contains('?') {
+            return Err(invalid("a requested scope carries a query"));
+        }
         if !(crate::scopes::admits(ceiling, scope) && crate::scopes::admits(scopes, scope)) {
             return Err(invalid(
                 "a requested scope is wider than the exchange allows",
@@ -492,6 +550,51 @@ mod tests {
             own_patient: false,
             confirmed_at: 0,
         }
+    }
+
+    #[test]
+    fn a_write_on_consent_is_a_create_or_an_update_of_any_consent_in_context() {
+        for (held, writes) in [
+            ("patient/Consent.c", true),
+            ("patient/Consent.u", true),
+            ("openid patient/Observation.rs patient/Consent.cruds", true),
+            ("patient/Consent.write", true),
+            ("patient/*.cud", true),
+            ("patient/Consent.rs", false),
+            ("patient/Consent.d", false),
+            ("patient/Consent.cu?status=active", false),
+            ("user/Consent.cu", false),
+            ("patient/Observation.cruds", false),
+            ("patient/composition-*.cru", false),
+        ] {
+            assert_eq!(writes, writes_consent("patient/", held), "{held}");
+        }
+    }
+
+    // NOTE: no specification governs this: our own design over RFC 8693 §2.1
+    // (13.29); a token at an openEHR base is none at the FHIR base.
+    #[test]
+    fn a_subject_token_at_an_openehr_base_never_becomes_a_write() {
+        let held = "user/Consent.cu user/composition-*.cru";
+        let scopes = [String::from("user/composition-*.cru")];
+        let ask = |at_openehr| {
+            let asked = Asked {
+                requested: Some("user/composition-*.cru"),
+                held,
+                at_openehr,
+                consent_writer: true,
+            };
+            exchanged_scope(&scopes, &asked, &Subject::Professional)
+        };
+        assert_eq!(
+            Some("invalid_scope"),
+            ask(true).err().map(|refusal| refusal.error)
+        );
+        assert_eq!(
+            Some("user/composition-*.cru"),
+            ask(false).ok().as_deref(),
+            "the same scopes at a FHIR base"
+        );
     }
 
     #[test]

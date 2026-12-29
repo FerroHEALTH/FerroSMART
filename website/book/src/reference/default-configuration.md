@@ -71,4 +71,7 @@ scope = ""
 
 [ferrosmart.picker]
 recent_retention = "30d"
+
+[ferrosmart.token_exchange]
+consent_writers = []
 ```
