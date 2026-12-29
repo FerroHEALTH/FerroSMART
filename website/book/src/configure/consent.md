@@ -124,7 +124,7 @@ before.
   [admin API](admin-api.md) or `ferrosmart client apply`, revokes at once
   every token issued on it with no page.
 
-![The Connected apps page: three apps with the data each reaches and how long it stays connected, two connected now and one remembered, each with Disconnect, the patients chosen lately with Forget them, the person's identifier at this server, and Done](../integrate/img/connected-apps.png)
+![The Connected apps page: four apps, each with what it may do at which server and how long it stays connected, three connected now and one remembered, each with Disconnect, the patients chosen lately with Forget them, the person's identifier at this server, and Done](../integrate/img/connected-apps.png)
 
 The management page, as the console draws it.
 [Dark theme](../integrate/img/connected-apps-dark.png).

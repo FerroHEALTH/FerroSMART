@@ -80,7 +80,7 @@ what FerroSMART weighs at each step.
 
 The console draws each step's screen ([Run your own consent UI](consent-ui.md)).
 
-![The patient picker, step 1 of 3: the purpose of use Treatment, a search by name, and four synthetic patients it found, each with their birth date and sex and an identifier masked behind Reveal, one of them chosen](img/picker.png)
+![The patient picker, step 1 of 3: the purpose of use Treatment, a search by name, and four synthetic patients it found, each with their birth date and sex and an identifier masked behind Reveal: one is chosen, one is marked Inactive, and one is marked Merged and offers the record to use in its place](img/picker.png)
 
 The patient picker, with a search and its results.
 [Dark theme](img/picker-dark.png).
@@ -90,12 +90,12 @@ The patient picker, with a search and its results.
 A search with more patients than the picker shows. It shows 20.
 [Dark theme](img/picker-more-dark.png).
 
-![The patient picker's Chosen lately tab: the three patients the person chose at this server lately, each with their birth date and sex and a masked identifier](img/picker-recent.png)
+![The patient picker's Chosen lately tab: the three patients the person chose at this server lately, each with their birth date and sex and a masked identifier, one of them marked Inactive](img/picker-recent.png)
 
 The patients the person chose lately.
 [Dark theme](img/picker-recent-dark.png).
 
-![The patient picker's Assigned to you tab: the three patients on the person's care team, each with their birth date and sex and a masked identifier, under a line that says more are assigned](img/picker-assigned.png)
+![The patient picker's Assigned to you tab: the three patients on the person's care team, each with their birth date and sex and a masked identifier, one marked Inactive and one Merged, under a line that says more are assigned](img/picker-assigned.png)
 
 The patients assigned to the person.
 [Dark theme](img/picker-assigned-dark.png).
@@ -105,7 +105,7 @@ The patients assigned to the person.
 The encounters of the chosen patient.
 [Dark theme](img/picker-encounter-dark.png).
 
-![Step 3 of 3, Allow Ward Board to use your data: who is signed in, the chosen patient and purpose with a Change link, and Allow and Deny](img/picker-consent.png)
+![Step 3 of 3, Allow Ward Board to use your data: who is signed in, the chosen patient and purpose with a Change link, the access the app gets and why the person is not asked for each part, and Allow and Deny](img/picker-consent.png)
 
 The consent step that ends the picker.
 [Dark theme](img/picker-consent-dark.png).
