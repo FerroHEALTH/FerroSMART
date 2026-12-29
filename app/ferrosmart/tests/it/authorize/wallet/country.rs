@@ -148,3 +148,19 @@ fn a_lookup_of_a_wallet_names_a_system_the_wallet_names() {
         "refused for its missing files alone: {named}"
     );
 }
+
+// NOTE: Implementing Regulation (EU) 2024/2977 Annex, as amended by 2026/1731, §4.2 Table
+// 8: a number names a person only together with the issuing country.
+#[test]
+fn two_countries_never_share_one_identifier_system() {
+    let keys = Keys::new();
+    let text = format!(
+        "[ferrosmart]\nissuer = {ISSUER:?}\n[ferrosmart.database]\nurl = {:?}\n\
+         [[ferrosmart.upstream]]\nname = \"wallet\"\n[ferrosmart.upstream.openid4vp]\n\
+         identifier_systems = {{ NL = {BSN:?}, BE = {BSN:?} }}\n",
+        crate::support::UNREACHED_DATABASE
+    );
+    let refused = config(&text, &keys).resolve().expect_err("refused");
+    let said = ferrohealth_server::run::chain(&refused);
+    assert!(said.contains("one country alone"), "{said}");
+}

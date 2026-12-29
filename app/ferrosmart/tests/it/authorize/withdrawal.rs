@@ -137,3 +137,19 @@ async fn a_code_on_a_remembered_consent_needs_that_consent_when_it_is_redeemed()
     assert_eq!(1, grants(&smart).await);
     smart.stop().await;
 }
+
+// NOTE: RFC 6749 §4.1.2, a second use of a code revokes "all tokens previously issued
+// based on that authorization code", the refresh token among them.
+#[tokio::test]
+async fn a_code_used_twice_ends_the_refresh_token_it_gave() {
+    let (smart, back) = launched().await;
+    let (status, body) = redeemed(&smart, &back).await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+    let (status, _) = redeemed(&smart, &back).await;
+    assert_eq!(StatusCode::BAD_REQUEST, status);
+    let token = body["refresh_token"].as_str().expect("a refresh token");
+    let (status, refused) = super::refresh(&smart, token).await;
+    assert_eq!(StatusCode::BAD_REQUEST, status, "{refused}");
+    assert_eq!(json!("invalid_grant"), refused["error"]);
+    smart.stop().await;
+}
