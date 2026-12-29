@@ -161,11 +161,15 @@ services:
   # Writes the console's client document to the registry at each `up`, so the
   # console works without a step of its own, and exits.
   ferrosmart-clients:
-    image: ghcr.io/ferrohealth/ferrosmart:${FERROSMART_VERSION:-0.25.0}
+    image: ghcr.io/ferrohealth/ferrosmart:${FERROSMART_VERSION:-0.26.1}
     command: [client, apply, /etc/ferrosmart/console.json]
     depends_on:
       postgres:
         condition: service_healthy
+      # `client apply` upgrades the database too, so an update replaces the
+      # server of the old release first.
+      ferrosmart:
+        condition: service_started
     environment: *ferrosmart-environment
     secrets:
       - database_url
@@ -200,6 +204,9 @@ services:
     depends_on:
       ferrosmart:
         condition: service_started
+      # Its client is registered.
+      ferrosmart-clients:
+        condition: service_completed_successfully
       # The SSR server is up before the first page is asked for.
       ferrosmart-console-ssr:
         condition: service_started
