@@ -157,6 +157,21 @@ wait_for() {
   return 1
 }
 
+# Waits until FerroEHR has booted. From 6.0.0-rc19 on its liveness answers while
+# it still migrates and loads its own templates, and every other route answers
+# 503 until that is done. Its readiness stays 503 until FerroSMART runs, so the
+# lane asks a route that answers 401 to a caller with no token.
+wait_for_ehr_boot() {
+  local status
+  for _ in $(seq 1 90); do
+    status=$(curl -sS -o /dev/null -w "%{http_code}" "$cdr/definition/template/adl1.4" || true)
+    [[ "$status" != 401 ]] || return 0
+    sleep 2
+  done
+  echo "lane: FerroEHR did not boot: it answered $status to a caller with no token, not 401" >&2
+  return 1
+}
+
 # An RSA key of a lane client at DIR/NAME.pem and the JWK Set FerroSMART
 # registers for it at DIR/NAME.jwks.json, its one key named KID.
 client_key() {
@@ -299,7 +314,7 @@ run() {
     -e "FERROEHR__DATABASE__URL=$LANE_PG/ferroehr" \
     -e FERROEHR__USAGE_REPORT__ENABLED=false --add-host smart.localhost:127.0.0.1 \
     "$(pinned_image 'FerroEHR resource server image')" > /dev/null
-  wait_for FerroEHR http://localhost:9080/health/liveness
+  wait_for_ehr_boot
   ehr_grant https://lane-setup.invalid lane-setup access_demographic
   ehr_store application/xml "$vendored/tools/ferrobridge-testkit/fixtures/opt/person.opt" \
     definition/template/adl1.4 > /dev/null
