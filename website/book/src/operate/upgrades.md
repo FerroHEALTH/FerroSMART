@@ -5,42 +5,77 @@
 
 **For:** operators moving a running deployment to a newer release.
 
-FerroSMART ships its database schema inside the binary and applies it at
-start, under a PostgreSQL advisory lock, so replicas that start together
-migrate once. An upgrade is a new image and a rolling restart, with one
-exception below.
+FerroSMART carries its database schema as numbered steps inside the binary. At
+start it runs the steps the database does not have yet, under a PostgreSQL
+advisory lock, so replicas that start together run each step once. An upgrade
+is a new image on the database you have.
 
 ## Before you start
 
 1. **Read the release notes** of every release between yours and the new
    one ([release notes](../changelog.md)). An entry marked "Breaking" says
    what a deployment changes: a configuration key, a client document
-   member, a schema change.
+   member, a way to upgrade.
 2. **Check the configuration** with the new binary:
    `ferrosmart --config ferrosmart.toml config check`. Every table refuses a
    key it does not know, so a removed key fails here and not in
    production.
 3. **Back up** the database, the key files and the configuration
-   ([back up and restore](backup.md)).
+   ([back up and restore](backup.md)). The backup is the only way back.
+
+Run no `client` command of the new release before the upgrade: `client apply`
+and `client secret` upgrade the database too.
 
 ## Roll the replicas
 
 Pin the new version, or better its digest, and restart the replicas one
-at a time. The first one to start applies the schema; the others find it
-applied. Each replica withdraws readiness on `SIGTERM` and lets the
+at a time. The first one to start upgrades the database; the others find it
+upgraded. Each replica withdraws readiness on `SIGTERM` and lets the
 requests in flight finish, so a load balancer that reads
 `/health/readiness` sends no request to a replica that is stopping
 ([operate and monitor](operations.md#stopping-and-restarting)).
 
-## When the schema changed
+The release notes say when a release needs a stop. Then stop every replica
+first, start one of the new release, and start the others when it is ready.
 
-The schema is a set of baseline files, one per area, and a release changes
-those files in place. FerroSMART refuses to start against a database whose
-applied migrations changed since they were applied: the migration step
-fails at start and the replica exits. The release notes say when a
-release does this, as an entry marked "Breaking".
+## To 0.26.0
 
-For such a release, create the database fresh:
+This upgrade needs a stop. It takes a database of 0.16.0 or later.
+
+1. Read the release notes and check your configuration with the new binary
+   ([before you start](#before-you-start)).
+2. Stop every replica of the old release. The security repairs of 0.26.0 do not
+   reach one that still runs.
+3. Back up the database, the key files and the configuration, and let the
+   backup finish. One made before the stop misses the access log's last records
+   and brings back an app that a person disconnected since.
+4. Start one replica of 0.26.0. It upgrades the database, and it is ready when
+   `/health/readiness` answers `200`.
+5. Start the others, and `ferrosmart-console` 0.26.0 with them.
+
+When the upgrade fails, the database is as it was. Solve what the log names and
+start again.
+
+What stays: the clients with their secrets and keys, the consents people
+remembered, the access log and the state of the signing keys.
+
+What ends: every running access, and every login, launch and code under way.
+A grant of an older release does not say whether one of the repaired faults
+kept it alive, so none is carried over. People sign in once more. They are not
+asked again about an app whose consent they remembered, and you register no app
+again. The access log holds one `grant-revoked` record of it, with the reason
+`upgrade to 0.26.0` and how many grants, access tokens and codes ended.
+
+An access token issued before the stop stays valid until it expires at a
+resource server that checks the signature alone. That is `access_token_lifetime`:
+5 minutes by default, and one hour at most, beside the clock difference the
+resource server allows.
+
+## From a release older than 0.16.0
+
+FerroSMART does not start on a database of 0.15.0 or older, and leaves it as
+it is: the start fails with `cannot migrate the database`. Create the database
+fresh:
 
 1. Read the document of each client you have no file of, with
    `GET /register/{client_id}` ([the admin API](../configure/admin-api.md)).
@@ -65,9 +100,9 @@ your national law. For access to a person's electronic health data, Regulation
 for at least three years. The article applies from 26 March 2029 to the first
 categories of data and from 26 March 2031 to the others (Art 105).
 
-The records go with the old database, so write them to a file first. The
-command is in the new release and reads the database of the old one, which it
-leaves as it is:
+An upgrade keeps the records. A database you create fresh does not have them,
+so write them to a file first. The command is in the new release and reads the
+database of the old one, which it leaves as it is:
 
 ```sh
 ferrosmart --config ferrosmart.toml audit export --out access-log.ndjson
@@ -90,6 +125,9 @@ those the repository refused or did not get yet.
 
 ## Rolling back
 
-Run the previous image against the database the previous release created.
-A database the new release created fresh is not readable by the previous
-one, which is why the backup comes first.
+Stop every replica, restore the backup into an empty database and run the
+previous release on it ([restore](backup.md#restore)). The previous release does
+not start on a database the new one upgraded.
+
+A restored backup brings back the access that was running when you made it.
+After a return to 0.25.0 the faults that 0.26.0 repairs are back too.

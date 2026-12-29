@@ -48,6 +48,7 @@ mod store;
 mod support;
 mod symmetric;
 mod token;
+mod upgrade;
 mod upstream_config;
 mod upstream_vendors;
 mod upstreams;

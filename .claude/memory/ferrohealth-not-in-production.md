@@ -19,6 +19,7 @@ we can do it correct from the start".
 known-wrong design alive.
 
 **How to apply:** brief workers that they may replace a model, schema or
-configuration shape wholesale. Tests are still never weakened and the
+configuration shape wholesale. FerroSMART's database is the exception: an
+upgrade keeps it ([[numbered-migrations]]). Tests are still never weakened and the
 specifications stay the oracle. Related: [[no-compat-shims]],
 [[no-half-solutions]], [[new-design-no-legacy]].

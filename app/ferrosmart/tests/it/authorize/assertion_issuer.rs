@@ -124,8 +124,8 @@ impl Server {
             .expect("connects");
         let id = format!("grant-{subject}");
         sqlx::query(
-            "INSERT INTO authorization_grant (id, client_id, subject, fhir_user, audience, scope) \
-             VALUES ($1, 'epd', $2, $3, $4, $5)",
+            "INSERT INTO authorization_grant (id, client_id, subject, fhir_user, audience, scope, \
+             own_patient) VALUES ($1, 'epd', $2, $3, $4, $5, false)",
         )
         .bind(&id)
         .bind(subject)
