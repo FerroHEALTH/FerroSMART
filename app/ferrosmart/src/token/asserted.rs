@@ -296,11 +296,7 @@ fn professional(grant: &GrantRecord) -> bool {
                 .any(|c| scope.starts_with(c))
         })
         .collect();
-    let reads = clinical.iter().any(|scope| {
-        scope.rsplit_once('.').is_some_and(|(_, permissions)| {
-            matches!(permissions, "read" | "*") || permissions.contains('r')
-        })
-    });
+    let reads = clinical.iter().any(|scope| crate::scopes::reads(scope));
     named && reads && clinical.iter().all(|scope| scope.starts_with("user/"))
 }
 

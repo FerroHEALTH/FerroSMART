@@ -5447,7 +5447,8 @@ choice to the server, the rules below are our own design.
   verified with its own keys, its record active (unexpired, neither it nor
   its grant revoked), under a grant that is the person's own access
   (3.13): `fhirUser` naming `Patient/<x>` at the token's FHIR base,
-  `patient` naming `<x>`, `patient/` scopes alone with a read among them;
+  `patient` naming `<x>`, `patient/` scopes alone with a read among them (a
+  scope whose v2 form, its query left out, holds `r`);
   or a professional's own access: `user/` scopes alone with a read among
   them and a `fhirUser`, when named, that names no `Patient`, such as the
   picker's grant (13.6 item 4). Any other subject, a machine's among them,
@@ -6302,7 +6303,7 @@ our own design over `rfc8693 §2.1`.
 - **Professionals only** (owner ruling of 2026-12-09). The subject must
   hold a live grant of their own whose `fhirUser` names a `Practitioner`
   or `PractitionerRole` and whose clinical scopes are all `user/` with a
-  read among them; the newest such grant is the one the exchange rests on.
+  read among them (as 13.29 reads a scope); the newest such grant is the one the exchange rests on.
   A patient, a proxy or a subject with no such grant is `invalid_grant`.
   No issuer can be configured to exchange anyone else.
 - **The issued token.** An RFC 9068 access token with the subject's

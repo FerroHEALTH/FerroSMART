@@ -45,15 +45,15 @@ pub(super) struct Allowed<'a> {
 impl Default for Allowed<'_> {
     fn default() -> Self {
         Self {
-            app: "[\"openid\", \"fhirUser\", \"launch/patient\", \"patient/Observation.rs\", \"user/Observation.rs\"]",
-            role: "[\"user/Observation.rs\"]",
+            app: "[\"openid\", \"fhirUser\", \"launch/patient\", \"patient/*.cruds\", \"user/*.cruds\"]",
+            role: "[\"user/*.cruds\"]",
             bridge: "[\"patient/composition-*.r\", \"patient/aql-*.s\", \"user/composition-*.r\", \"user/aql-*.s\"]",
             settings: "",
         }
     }
 }
 
-/// Starts the platform with reads alone.
+/// Starts the platform whose `bridge` may only read.
 async fn platform() -> Platform {
     Box::pin(platform_allowing(Allowed::default())).await
 }
@@ -429,5 +429,39 @@ async fn a_wider_scope_another_target_an_actor_or_a_public_client_is_refused() {
     )
     .await;
     assert_eq!(StatusCode::OK, status, "the paired base named: {body}");
+    platform.smart.stop().await;
+}
+
+// NOTE: RFC 8693 §2.1, the scope of the issued token is no wider than what the subject
+// token lets its holder do; SMART App Launch 2.2.0 reads v1 `write` as `cud`.
+#[tokio::test]
+async fn only_a_scope_that_reads_admits_an_exchange_for_reads() {
+    let platform = platform().await;
+    for (held, person, reads) in [
+        ("patient/Observation.write", "Patient/p-1", false),
+        ("patient/Consent.write", "Patient/p-1", false),
+        ("user/Observation.write", "Practitioner/d-1", false),
+        ("patient/Observation.read", "Patient/p-1", true),
+        ("patient/Observation.*", "Patient/p-1", true),
+        ("user/Observation.cruds", "Practitioner/d-1", true),
+    ] {
+        let launch = if person.starts_with("Patient/") {
+            "openid fhirUser launch/patient"
+        } else {
+            "openid fhirUser"
+        };
+        let subject = token_at_fhir(&platform, &format!("{launch} {held}"), person).await;
+        let granted = subject["scope"].as_str().expect("a scope");
+        assert!(granted.split(' ').any(|scope| scope == held), "{granted}");
+        let subject_token = subject["access_token"].as_str().expect("a token");
+        let (status, body) = exchange(&platform.smart, subject_token, &[]).await;
+        if reads {
+            assert_eq!(StatusCode::OK, status, "{held}: {body}");
+        } else {
+            assert_eq!(StatusCode::BAD_REQUEST, status, "{held}: {body}");
+            assert_eq!(json!("invalid_scope"), body["error"], "{held}");
+            assert!(body.get("access_token").is_none(), "{held}: {body}");
+        }
+    }
     platform.smart.stop().await;
 }

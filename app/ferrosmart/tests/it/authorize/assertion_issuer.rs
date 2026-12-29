@@ -596,3 +596,34 @@ async fn a_professional_s_roles_count_twelve_hours_at_an_exchange() {
     }
     server.stop().await;
 }
+
+// NOTE: SMART App Launch 2.2.0, Scopes and Launch Context, Scopes for requesting FHIR
+// Resources: v1 `write` is `cud`, and a query narrows a scope and grants nothing.
+#[tokio::test]
+async fn only_a_professional_whose_grant_reads_is_exchanged() {
+    let server = Server::start(&issuer_table()).await;
+    for (subject, held, reads) in [
+        ("hp-v1-write", "user/Observation.write", false),
+        (
+            "hp-query",
+            "user/Observation.cud?category=laboratory",
+            false,
+        ),
+        ("hp-v1-read", "user/Observation.read", true),
+        ("hp-all", "user/Observation.cruds", true),
+    ] {
+        server.grant(subject, "Practitioner/d-1", held).await;
+        let assertion = server.assertion(subject, "user-assertion+jwt", |_| {});
+        let answer = server.exchange("ferrotask", &assertion, &[]).await;
+        if reads {
+            assert_eq!(StatusCode::OK, answer.0, "{held}: {}", answer.1);
+        } else {
+            assert_refused(
+                &answer,
+                "invalid_grant: the subject holds no live grant of a professional",
+                held,
+            );
+        }
+    }
+    server.stop().await;
+}
