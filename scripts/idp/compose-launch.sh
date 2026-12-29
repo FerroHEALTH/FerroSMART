@@ -116,11 +116,18 @@ echo "compose-launch: FerroSMART's database sessions (ssl|version): $(tr '\n' ' 
 [[ -n "$sessions" ]] || fail "FerroSMART holds no database session over the network"
 ! grep -vxF 't|TLSv1.3' <<< "$sessions" > /dev/null ||
   fail "a database session of FerroSMART is not TLS 1.3: $sessions"
-# NOTE: compose.keycloak.yaml, CLIENTS, the example app is applied once the database is up.
-"${compose[@]}" run --rm ferrosmart client apply /etc/ferrosmart/example-app.json \
-  > "$LANE_DIR/apply.log" 2>&1 || fail "the example app was not applied ($LANE_DIR/apply.log)"
-"${compose[@]}" run --rm ferrosmart client apply /etc/ferrosmart/console.json \
-  > "$LANE_DIR/apply-console.log" 2>&1 || fail "the console's client was not applied ($LANE_DIR/apply-console.log)"
+# NOTE: compose.yaml and compose.keycloak.yaml, CLIENTS: `up` itself registers the console and the
+# example app (#1478).
+registered() {
+  local state=""
+  for _ in $(seq 1 60); do
+    state=$("${compose[@]}" ps --all --format json ferrosmart-clients | jq -rs 'flatten | .[0] | "\(.State) \(.ExitCode)"')
+    [[ "$state" = exited* ]] && break
+    sleep 2
+  done
+  [[ "$state" = "exited 0" ]] || fail "the clients were not registered at up: $state ($LANE_DIR/compose.log)"
+}
+registered
 # NOTE: compose.yaml, HEALTH, the console answers GET /up once it serves.
 ready=false
 for _ in $(seq 1 60); do
@@ -272,9 +279,7 @@ for closed in 8080 8081 13714 5432; do
 done
 [[ "$(curl -sS -o /dev/null -w '%{redirect_url}' http://localhost/sign-in)" = https://localhost/sign-in ]] ||
   fail "Caddy does not send http to https"
-"${compose[@]}" run --rm ferrosmart client apply /etc/ferrosmart/console.json \
-  > "$LANE_DIR/apply-console-caddy.log" 2>&1 ||
-  fail "the console's client was not applied behind Caddy ($LANE_DIR/apply-console-caddy.log)"
+registered
 signed_in=$(LAUNCH_USER=operator LAUNCH_PASSWORD=$(cat "$here/secrets/keycloak_user_password") \
   "$root/scripts/idp/operator-sign-in.sh" keycloak "$FERROSMART_CONSOLE_URL" --sign-out)
 jq -e '.status == 200 and .page.component == "Overview"' <<< "$signed_in" > /dev/null ||

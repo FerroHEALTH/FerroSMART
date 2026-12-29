@@ -105,6 +105,13 @@ services:
       FERROSMART__FERROSMART__ISSUER: https://${FERROSMART_HOST:-localhost}/smart
       FERROSMART__FERROSMART__INTERACTION__URL: https://${FERROSMART_HOST:-localhost}/interaction
 
+  # Reads the same configuration, so it takes the issuer and its path too.
+  ferrosmart-clients:
+    environment:
+      FERROSMART__SERVER__BASE_PATH: /smart
+      FERROSMART__FERROSMART__ISSUER: https://${FERROSMART_HOST:-localhost}/smart
+      FERROSMART__FERROSMART__INTERACTION__URL: https://${FERROSMART_HOST:-localhost}/interaction
+
   ferrosmart-console:
     network_mode: service:caddy
     depends_on:

@@ -45,8 +45,8 @@ FerroSMART issues tokens to registered systems and nobody logs in.
 The console key signs the console's client assertions when it calls
 FerroSMART's interaction API, and `console.env` holds the key the console
 seals its cookies with. The console answers on `http://localhost:8081`
-once FerroSMART has its client ([Add the clients](#add-the-clients)). To let
-people log in, go to [Sign in for the first time](#sign-in-for-the-first-time).
+as soon as FerroSMART serves. No operator can sign in to it yet, and its first
+page says so. To let people log in, go to [Sign in for the first time](#sign-in-for-the-first-time).
 
 ## Sign in for the first time
 
@@ -58,12 +58,11 @@ beside `compose.yaml`, and run:
 
 ```sh
 docker compose -f compose.yaml -f compose.keycloak.yaml run --rm setup
-docker compose -f compose.yaml -f compose.keycloak.yaml up --detach
-docker compose -f compose.yaml -f compose.keycloak.yaml run --rm ferrosmart client apply /etc/ferrosmart/console.json
-docker compose -f compose.yaml -f compose.keycloak.yaml run --rm ferrosmart client apply /etc/ferrosmart/example-app.json
+docker compose -f compose.yaml -f compose.keycloak.yaml up
 ```
 
-Open `http://localhost:8081` and sign in as `operator`, with the password in
+The first command makes the files once, and the second starts everything and
+registers the console and the example app. Open `http://localhost:8081` and sign in as `operator`, with the password in
 `secrets/keycloak_user_password`: the console shows the overview.
 
 `example-app` is a public SMART app of the user `clinician`, who has the same
@@ -120,12 +119,8 @@ reaches the interaction API. It is also the client an operator signs in to
 the console through: `user/admin` reaches a token only for a person whose
 role grants it ([Sign in to the console](#sign-in-to-the-console)).
 The `setup` service wrote its document, `config/console.json`, with the public
-half of the console key by value. Run `setup` again when
-`FERROSMART_CONSOLE_URL` changes:
-
-```sh
-docker compose run --rm ferrosmart client apply /etc/ferrosmart/console.json
-```
+half of the console key by value, and the `ferrosmart-clients` service applies
+it at each `up`. Run `setup` again when `FERROSMART_CONSOLE_URL` changes.
 
 `client apply` creates the client or replaces the one with its
 `client_id`. [Clients, roles and consent](../configure/clients.md) describes

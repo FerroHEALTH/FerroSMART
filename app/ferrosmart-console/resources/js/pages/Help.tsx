@@ -8,10 +8,9 @@ import { LayoutGridIcon, Settings2Icon, UserIcon } from 'lucide-react';
 import { useConsoleMessages } from '@/lang';
 import { everyShortcut } from '@/lib/shortcuts';
 
-import packageJson from '../../../package.json';
+import { BOOK } from '@/lib/book';
 
-/** The book every guide links into. */
-const BOOK = 'https://ferrosmart.eu/docs/';
+import packageJson from '../../../package.json';
 
 /** A release note as plain text: a Markdown link keeps its text, and code and bold lose their marks. */
 function plainNote(note: string): string {

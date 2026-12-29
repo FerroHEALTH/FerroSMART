@@ -14,6 +14,11 @@ console's process; your browser holds only a session cookie
 
 ## Turn on the sign-in
 
+On a trial machine the Keycloak file of the release does all of this
+([sign in for the first time](../install/quickstart.md#sign-in-for-the-first-time)).
+Without a sign-in the console still draws people's consent pages, and its first
+page tells an operator that none is set up.
+
 Give the console an `[oidc]` section that names FerroSMART's issuer three
 times: as `issuer`, as `[oidc.launch] audience`, and through `scopes`,
 which must include `user/admin`. `ferrosmart-console config check` refuses
