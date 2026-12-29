@@ -15,5 +15,5 @@ fhir-out	template:r composition:r aql:s	query_system_wide
 summary	template:r composition:r aql:s	query_system_wide
 merge	template:r composition:c composition:r aql:s	commit_composition query_system_wide
 merge-undone	-	-
-merge-undone-results	template:r composition:c composition:r composition:d aql:s	commit_composition query_system_wide
+merge-undone-results	template:r composition:c composition:r composition:u composition:d aql:s	commit_composition query_system_wide
 laboratory-corrected	template:r composition:c composition:r composition:u aql:s	commit_composition query_system_wide
