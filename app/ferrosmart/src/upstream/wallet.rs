@@ -16,7 +16,7 @@
     reason = "a wallet request or presentation is JSON whose members take any JSON type (OpenID for Verifiable Presentations 1.0)"
 )]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -120,8 +120,9 @@ pub struct WalletSection {
     pub identifier_claim: String,
     /// `[ferrosmart.upstream.openid4vp.identifier_systems]`: the identifier
     /// system of each issuing country's administrative numbers, by its
-    /// ISO 3166-1 alpha-2 code, which the patient index is asked in; none by
-    /// default.
+    /// ISO 3166-1 alpha-2 code, which the patient index is asked in and a
+    /// `fhirUser` lookup searches; none by default. A PID of a country it
+    /// does not name finds nobody.
     pub identifier_systems: BTreeMap<String, String>,
     /// The HL7 v2 table 0203 code of the identifier's type; `NI`, a
     /// national unique individual identifier, by default.
@@ -333,8 +334,15 @@ impl WalletUpstream {
         self.formats.contains(&format)
     }
 
+    /// Returns the claim whose value is the person's identifier.
+    #[must_use]
+    pub fn identifier_claim(&self) -> &str {
+        &self.identifier_claim
+    }
+
     /// Returns the identifier the claims of a verified PID name, in its
-    /// issuing country's system, which the patient index resolves.
+    /// issuing country's system, which the patient index resolves or a
+    /// `fhirUser` lookup searches.
     ///
     /// # Errors
     /// Returns [`IdentifierError`] when the PID discloses no number or
@@ -480,6 +488,14 @@ fn names_the_person(section: &WalletSection) -> Result<(), WalletConfigError> {
                 "`identifier_systems` maps an alpha-2 country code to an absolute URI",
             ));
         }
+    }
+    // NOTE: Implementing Regulation (EU) 2024/2977 Annex, as amended by 2026/1731,
+    // §4.2 Table 8: a number names a person only together with the issuing country.
+    let systems: BTreeSet<&String> = section.identifier_systems.values().collect();
+    if systems.len() < section.identifier_systems.len() {
+        return Err(WalletConfigError::Rule(
+            "`identifier_systems` names a system for one country alone",
+        ));
     }
     // NOTE: FHIR R4 datatypes, code: no leading or trailing whitespace, none doubled.
     let kind = &section.identifier_type;
@@ -969,6 +985,7 @@ impl WalletLogin {
             session: None,
             auth_time: Some(presented_at),
             acr: Some(String::from(ACR)),
+            refresh_token: None,
         })
     }
 

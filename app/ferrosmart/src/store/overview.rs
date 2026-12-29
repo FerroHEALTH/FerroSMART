@@ -45,6 +45,9 @@ pub struct Overview {
     pub tokens: Window,
     /// The token requests refused.
     pub refused: Window,
+    /// The refreshes whose access stood though the identity provider gave no
+    /// answer.
+    pub unanswered: Window,
     /// The EHR launches registered in the last 24 hours.
     pub launches_24h: i64,
     /// The start of the first hour of [`Overview::issued_per_hour`], in
@@ -87,6 +90,8 @@ impl Store {
              count(*) FILTER (WHERE kind = 'token' AND outcome = '0' AND recorded_at < now() - interval '7 days') AS tokens_before, \
              count(*) FILTER (WHERE kind = 'token' AND outcome <> '0' AND recorded_at >= now() - interval '1 day') AS refused, \
              count(*) FILTER (WHERE kind = 'token' AND outcome <> '0' AND recorded_at < now() - interval '7 days') AS refused_before, \
+             count(*) FILTER (WHERE kind = 'refresh-unanswered' AND recorded_at >= now() - interval '1 day') AS unanswered, \
+             count(*) FILTER (WHERE kind = 'refresh-unanswered' AND recorded_at < now() - interval '7 days') AS unanswered_before, \
              count(*) FILTER (WHERE kind = 'launch-registered' AND recorded_at >= now() - interval '1 day') AS launches \
              FROM audit_record \
              WHERE (recorded_at >= now() - interval '1 day' AND recorded_at <= now()) \
@@ -138,6 +143,10 @@ impl Store {
             refused: Window {
                 last_24h: records.try_get("refused")?,
                 week_before: records.try_get("refused_before")?,
+            },
+            unanswered: Window {
+                last_24h: records.try_get("unanswered")?,
+                week_before: records.try_get("unanswered_before")?,
             },
             launches_24h: records.try_get("launches")?,
             issued_from: first,

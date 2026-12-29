@@ -254,6 +254,28 @@ fn the_subject_is_the_pairwise_sub_under_the_configured_issuer() {
     );
 }
 
+// NOTE: docs/architecture.md §13.6 item 5, a role counts from the providers it names alone.
+#[test]
+fn a_registration_names_only_the_roles_that_count_from_its_provider() {
+    let provider = |name: &str| {
+        format!(
+            "[[ferrosmart.upstream]]\nname = {name:?}\n[ferrosmart.upstream.oidc]\n\
+             issuer = \"https://{name}.example.org\"\nclient_id = \"ferrosmart\"\n"
+        )
+    };
+    let text = format!(
+        "[ferrosmart]\nissuer = {ISSUER:?}\n[[ferrosmart.role]]\nname = \"clinician\"\n\
+         upstreams = [\"staff\"]\nscopes = [\"user/Observation.rs\"]\n{}{}",
+        provider("staff"),
+        provider("patients")
+    );
+    let section = config(&text, &Keys::new()).ferrosmart;
+    let staff = Registration::of(&section, "staff").expect("a registration");
+    assert_eq!(Some("clinician"), staff.get("roles"));
+    let patients = Registration::of(&section, "patients").expect("a registration");
+    assert_eq!(None, patients.get("roles"), "it counts from staff alone");
+}
+
 #[test]
 fn the_registration_names_what_the_provider_is_configured_with() {
     let keys = Keys::new();

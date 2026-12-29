@@ -477,6 +477,9 @@ async fn paired() -> (Server, String) {
             acr: None,
             dpop_jkt: None,
             person_claims: None,
+            upstream_login: None,
+            upstream_provider: None,
+            own_patient: false,
         })
         .await
         .expect("recorded");
@@ -596,6 +599,57 @@ async fn a_refresh_naming_a_resource_the_grant_does_not_reach_is_invalid_target(
         "a FHIR grant reaches no openEHR base"
     );
     server_fhir.stop().await;
+    server.stop().await;
+}
+
+/// Sets the scope ceiling of the client `app` to `scopes`, as an
+/// administrator's change of its registration does.
+async fn ceiling(server: &Server, scopes: &[&str]) {
+    use sqlx::Connection as _;
+    let url = secrecy::ExposeSecret::expose_secret(&server.settings().database_url);
+    let mut connection = sqlx::PgConnection::connect(url).await.expect("connects");
+    let scopes: Vec<String> = scopes.iter().map(|&scope| scope.to_owned()).collect();
+    let changed = sqlx::query("UPDATE client SET scope = $1 WHERE client_id = 'app'")
+        .bind(scopes)
+        .execute(&mut connection)
+        .await
+        .expect("the ceiling changes");
+    assert_eq!(1, changed.rows_affected(), "the client is registered");
+}
+
+// NOTE: RFC 6749 §6 bounds a refreshed scope by the one granted; that a smaller
+// registration bounds it too is our own design (docs/architecture.md §13.6 item 15).
+#[tokio::test]
+async fn a_scope_taken_off_the_client_leaves_its_running_grants_for_good() {
+    let (server, _, token) = offline().await;
+    ceiling(&server, &["openid", "launch/patient", "offline_access"]).await;
+    let (status, _, body) = server.post("/token", &public(&token, None), None).await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+    let left = "openid launch/patient offline_access";
+    assert_eq!(json!(left), body["scope"]);
+    ceiling(&server, &GRANTED.split(' ').collect::<Vec<_>>()).await;
+    let successor = body["refresh_token"].as_str().expect("a refresh token");
+    let (status, _, body) = server.post("/token", &public(successor, None), None).await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+    assert_eq!(
+        json!(left),
+        body["scope"],
+        "a wider ceiling gives nothing back"
+    );
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn a_client_that_may_keep_no_lasting_access_loses_it_at_the_next_refresh() {
+    let (server, _, token) = offline().await;
+    ceiling(&server, &["openid", "fhirUser", "patient/Observation.rs"]).await;
+    let answer = server.post("/token", &public(&token, None), None).await;
+    assert_eq!(json!("invalid_grant"), refused(&answer));
+    let happened = events(&records(&server.store).await);
+    assert!(
+        happened.contains(&String::from("refresh-ended")),
+        "{happened:?}"
+    );
     server.stop().await;
 }
 

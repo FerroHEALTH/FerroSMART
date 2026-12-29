@@ -7,6 +7,7 @@
 //! number finds, and the `110122` Login record of each outcome.
 
 mod api;
+mod country;
 mod interaction;
 pub(crate) mod kit;
 mod list;
@@ -189,18 +190,24 @@ impl Wallet {
         let base = format!("{}/fhir", fhir.uri());
         let resource = format!(
             "[[ferrosmart.resource]]\nbase = {base:?}\n\
-             [[ferrosmart.resource.fhir_user_lookup]]\nresource_type = \"Patient\"\n\
+             [[ferrosmart.resource.fhir_user_lookup]]\nupstream = \"wallet\"\nresource_type = \"Patient\"\n\
              claim = \"personal_administrative_number\"\nsystem = {BSN:?}\n{resource_extra}"
         );
         let interaction = crate::interface::INTERACTION;
         let interface = ui.ui.clients(&resource);
+        let table = table(&pki, dir);
+        let systems = if table.contains("identifier_systems") {
+            String::new()
+        } else {
+            format!("identifier_systems = {{ NL = {BSN:?} }}\n")
+        };
         let text = format!(
             "[ferrosmart]\nissuer = {ISSUER:?}\n{interaction}[ferrosmart.database]\nurl = {database:?}\n\
              {resource}\
              [[ferrosmart.upstream]]\nname = \"wallet\"\nlabel = \"EUDI Wallet\"\n\
              [ferrosmart.upstream.openid4vp]\naccess_certificate_file = {access}\n\
              access_key_file = {access_key}\nregistration_certificate_file = {registration}\n\
-             {table}\
+             {systems}{table}\
              [[client]]\nclient_id = \"app\"\nclient_name = \"Synthetic App\"\ntoken_endpoint_auth_method = \"none\"\n\
              redirect_uris = [{REDIRECT:?}]\ngrant_types = [\"authorization_code\"]\n\
              {listing}scope = [\"openid\", \"fhirUser\"]\n{interface}",
@@ -208,7 +215,6 @@ impl Wallet {
             access = written(dir, "access.pem", &pki.access.pem),
             access_key = written(dir, "access-key.pem", &pki.access.key.serialize_pem()),
             registration = written(dir, "registration.jwt", "eyJhbGciOiJFUzI1NiJ9.e30.c2ln\n"),
-            table = table(&pki, dir),
             listing = crate::support::resources_of(&resource),
         );
         let settings = config(&text, &keys).resolve().expect("resolves");

@@ -188,9 +188,10 @@ impl Transaction {
         Ok(())
     }
 
-    /// Disconnects `client_id` from `subject`: forgets the consent they
-    /// remembered for it, if any, and revokes every grant, refresh token
-    /// and access token issued to the client about them, whatever basis
+    /// Disconnects `client_id` from `subject`: ends every code the client
+    /// has not redeemed, forgets the consent they remembered for it, if any,
+    /// and revokes every grant, refresh token and access token issued to the
+    /// client about them, whatever basis
     /// issued it (SMART App Launch 2.2.0, Conformance,
     /// `management_endpoint`). The client's registration is left as it
     /// stands.
@@ -203,19 +204,21 @@ impl Transaction {
         subject: &str,
         client_id: &str,
     ) -> Result<Disconnected, StoreError> {
-        let forgotten = sqlx::query("DELETE FROM consent WHERE subject = $1 AND client_id = $2")
-            .bind(subject)
-            .bind(client_id)
-            .execute(&mut *self.tx)
-            .await?;
+        // NOTE: no specification governs this: our own design, the codes go first, so a
+        // redemption that holds one commits its grant before the grants are read.
         sqlx::query(
-            "UPDATE access_token SET revoked_at = now() \
-             WHERE subject = $1 AND client_id = $2 AND revoked_at IS NULL",
+            "DELETE FROM authorization_code \
+             WHERE subject = $1 AND client_id = $2 AND redeemed_at IS NULL",
         )
         .bind(subject)
         .bind(client_id)
         .execute(&mut *self.tx)
         .await?;
+        let forgotten = sqlx::query("DELETE FROM consent WHERE subject = $1 AND client_id = $2")
+            .bind(subject)
+            .bind(client_id)
+            .execute(&mut *self.tx)
+            .await?;
         sqlx::query(
             "UPDATE refresh_token SET revoked_at = now() WHERE revoked_at IS NULL AND grant_id IN \
              (SELECT id FROM authorization_grant WHERE subject = $1 AND client_id = $2)",
@@ -224,8 +227,16 @@ impl Transaction {
         .bind(client_id)
         .execute(&mut *self.tx)
         .await?;
+        sqlx::query(
+            "UPDATE access_token SET revoked_at = now() \
+             WHERE subject = $1 AND client_id = $2 AND revoked_at IS NULL",
+        )
+        .bind(subject)
+        .bind(client_id)
+        .execute(&mut *self.tx)
+        .await?;
         let grants = sqlx::query(
-            "UPDATE authorization_grant SET revoked_at = now() \
+            "UPDATE authorization_grant SET revoked_at = now(), upstream_login = NULL \
              WHERE subject = $1 AND client_id = $2 AND revoked_at IS NULL",
         )
         .bind(subject)

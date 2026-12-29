@@ -31,8 +31,27 @@ pub enum FhirUser {
     Absent,
     /// A `fhirUser` that is not the person's own `Patient` at this server.
     Present,
-    /// The person is the `Patient` their `fhirUser` names at this server.
+    /// The person is the `Patient` their `fhirUser` names at this server, and
+    /// no other patient is in the launch.
     ThePatient,
+}
+
+impl FhirUser {
+    /// Returns what `fhir_user` says of the person of a launch with
+    /// `context`: `own` is the patient they are at its server, if any.
+    #[must_use]
+    pub fn of(fhir_user: Option<&str>, own: Option<&str>, context: Option<&Context>) -> Self {
+        let another = |own: &str| {
+            context
+                .and_then(|context| context.patient.as_deref())
+                .is_some_and(|patient| patient != own)
+        };
+        match (fhir_user, own) {
+            (None, _) => Self::Absent,
+            (Some(_), Some(own)) if !another(own) => Self::ThePatient,
+            (Some(_), _) => Self::Present,
+        }
+    }
 }
 
 /// Returns whether the app asked who the person is as a FHIR resource and
@@ -64,8 +83,8 @@ pub fn fhir_user_unknown(pending: &Pending) -> bool {
 /// scope (`__`-prefixed) is offered when the ceiling and a role list it
 /// (#647). A person whose `fhirUser` is their own `Patient` at the server
 /// is offered the `patient/` scopes the ceiling allows without a role,
-/// since those reach their own record alone (#673). Matching a scope as
-/// written is our own design.
+/// since those reach their own record alone (#673); a launch with another
+/// patient is not theirs. Matching a scope as written is our own design.
 #[must_use]
 pub fn offer(
     requested: &str,
@@ -311,6 +330,19 @@ pub(super) async fn approve(
             description: "no code could be drawn",
         });
     };
+    let scope = granted.join(" ");
+    let asked_with = pending
+        .upstream_login
+        .as_ref()
+        .filter(|_| crate::upstream::again::lasts(&scope));
+    let Ok(upstream_login) = asked_with.map(|login| login.sealed(&code)).transpose() else {
+        return back.deny(Denial {
+            error: "server_error",
+            description: "the code could not be sealed",
+        });
+    };
+    let fhir_user = pending.fhir_user.as_deref();
+    let own = crate::picker::own_patient(state, &pending.audience, fhir_user);
     let grant = Code {
         client_id: client_id.clone(),
         redirect_uri: pending.redirect_uri.clone(),
@@ -319,7 +351,6 @@ pub(super) async fn approve(
         audience: pending.audience.clone(),
         subject: subject.clone(),
         fhir_user: pending.fhir_user.clone(),
-        scope: granted.join(" "),
         nonce: pending.nonce.clone(),
         auth_time,
         expires_at: now().saturating_add(CODE_SECONDS),
@@ -327,8 +358,12 @@ pub(super) async fn approve(
         upstream_session: pending.upstream_session.clone(),
         basis: Some(String::from(basis.code())),
         roles: pending.roles.clone(),
-        person_claims: pending.person_claims.granted(&granted.join(" ")),
+        person_claims: pending.person_claims.granted(&scope),
         acr: pending.acr,
+        upstream_login,
+        upstream_provider: pending.upstream_provider.clone(),
+        own_patient: FhirUser::of(fhir_user, own, launch_context) == FhirUser::ThePatient,
+        scope,
     };
     if let Err(error) = issue_code(state, &hash, &grant, basis, from, through).await {
         tracing::error!(error = %ferrohealth_server::run::chain(&error), "the code could not be stored");

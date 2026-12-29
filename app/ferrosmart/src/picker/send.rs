@@ -185,6 +185,9 @@ async fn granted(
             acr: person.login.acr,
             dpop_jkt: None,
             person_claims: None,
+            upstream_login: None,
+            upstream_provider: None,
+            own_patient: false,
         })
         .await
         .map_err(|error| PickerError::Record(audit::RecordFailure::Store(error)))?;

@@ -305,6 +305,18 @@ impl Credential {
         }
     }
 
+    /// Returns the PID of [`Credential::pid`], the same number, issued by
+    /// `country`.
+    pub(crate) fn pid_of(country: &str) -> Self {
+        let mut credential = Self::pid();
+        for (name, value) in &mut credential.claims {
+            if name == "issuing_country" {
+                *value = json!(country);
+            }
+        }
+        credential
+    }
+
     /// Returns the presentation `signer` issued, bound by `holder` for
     /// `aud` and `nonce` at `iat`: the SD-JWT with its disclosures and Key
     /// Binding JWT.

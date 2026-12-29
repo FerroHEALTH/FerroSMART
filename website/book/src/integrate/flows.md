@@ -291,7 +291,13 @@ instances refreshing at once, keeps the grant. A repeat after the window,
 by another client, or once the new refresh token was used, is a replay. An `offline_access` token lapses after
 `refresh_idle` unused; an `online_access` token after `online_idle`, or when
 the person's login at the identity provider ends through back-channel or
-front-channel logout, or at FerroSMART's end-session endpoint.
+front-channel logout, or at FerroSMART's end-session endpoint. For a person
+with a role both also end with the role. Where the identity provider cannot be
+asked or gives no answer, they end `role_access_lifetime` after it last
+confirmed the role, at the login or at a later refresh. The refresh then
+answers `invalid_grant`, or fewer scopes when some of the roles are left. Read
+the `scope` of every answer. A `server_error` ends nothing: keep the refresh
+token and try again later.
 
 **Logout.** An app sends the person to `end_session_endpoint`
 (`{issuer}/logout`, OpenID Connect RP-Initiated Logout 1.0) with the ID

@@ -261,13 +261,12 @@ impl Transaction {
         .bind(client_id)
         .execute(&mut *self.tx)
         .await?;
-        let access_tokens = sqlx::query(
-            "UPDATE access_token SET revoked_at = now() WHERE client_id = $1 AND revoked_at IS NULL",
-        )
-        .bind(client_id)
-        .execute(&mut *self.tx)
-        .await?
-        .rows_affected();
+        // NOTE: no specification governs this: our own design, the codes go first, so a
+        // redemption that holds one commits its grant before the grants are read.
+        sqlx::query("DELETE FROM authorization_code WHERE client_id = $1 AND redeemed_at IS NULL")
+            .bind(client_id)
+            .execute(&mut *self.tx)
+            .await?;
         sqlx::query(
             "UPDATE refresh_token SET revoked_at = now() WHERE revoked_at IS NULL AND grant_id IN \
              (SELECT id FROM authorization_grant WHERE client_id = $1)",
@@ -275,15 +274,22 @@ impl Transaction {
         .bind(client_id)
         .execute(&mut *self.tx)
         .await?;
+        let access_tokens = sqlx::query(
+            "UPDATE access_token SET revoked_at = now() WHERE client_id = $1 AND revoked_at IS NULL",
+        )
+        .bind(client_id)
+        .execute(&mut *self.tx)
+        .await?
+        .rows_affected();
         let grants = sqlx::query(
-            "UPDATE authorization_grant SET revoked_at = now() WHERE client_id = $1 AND revoked_at IS NULL",
+            "UPDATE authorization_grant SET revoked_at = now(), upstream_login = NULL \
+             WHERE client_id = $1 AND revoked_at IS NULL",
         )
         .bind(client_id)
         .execute(&mut *self.tx)
         .await?
         .rows_affected();
         for statement in [
-            "DELETE FROM authorization_code WHERE client_id = $1 AND redeemed_at IS NULL",
             "DELETE FROM launch WHERE client_id = $1 AND used_at IS NULL",
             "DELETE FROM pending_authorization WHERE client_id = $1",
             "DELETE FROM pushed_request WHERE client_id = $1",

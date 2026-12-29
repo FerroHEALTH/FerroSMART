@@ -183,6 +183,26 @@ impl Audit {
         Ok(())
     }
 
+    /// Writes the record of `happening` in `tx`, beside the one `tx` commits
+    /// with.
+    ///
+    /// # Errors
+    ///
+    /// Returns the [`RecordFailure`] of a record that could not be written.
+    pub async fn add_happening(
+        &self,
+        tx: &mut Transaction,
+        happening: &Happening<'_>,
+    ) -> Result<(), RecordFailure> {
+        let row = self.row(
+            &happened(happening),
+            happening.event.code(),
+            happening.subject,
+            happening.client_id,
+        )?;
+        tx.record(&row).await.map_err(RecordFailure::Store)
+    }
+
     /// Commits `tx` with the record of `happening`.
     ///
     /// # Errors
@@ -269,6 +289,15 @@ pub enum Event {
     /// A rotated refresh token presented again, its grant revoked (RFC 9700
     /// §4.14.2).
     RefreshReused,
+    /// A refresh of a grant whose client may hold no lasting access any more,
+    /// or that rests on a role its person holds no more or nobody could
+    /// confirm in time, the grant revoked
+    /// (`docs/architecture.md` §13.6 item 15).
+    RefreshEnded,
+    /// A refresh of a grant that rests on a role, whose identity provider gave
+    /// no answer about the person: the access stands on the last one
+    /// (`docs/architecture.md` §13.6 item 15).
+    RefreshUnanswered,
     /// An authorization code redeemed again, the tokens it gave revoked
     /// (OAuth 2.1 draft §4.1.3).
     CodeReused,
@@ -333,6 +362,8 @@ impl Event {
             Self::RefreshKept => "refresh-kept",
             Self::RefreshRepeated => "refresh-repeated",
             Self::RefreshReused => "refresh-reused",
+            Self::RefreshEnded => "refresh-ended",
+            Self::RefreshUnanswered => "refresh-unanswered",
             Self::CodeReused => "code-reused",
             Self::SessionEnded => "session-ended",
             Self::LoggedOut => "logged-out",
@@ -376,6 +407,8 @@ impl Event {
             Self::RefreshKept => "Refresh token used and kept",
             Self::RefreshRepeated => "Refresh token repeated within the window",
             Self::RefreshReused => "Refresh token reused",
+            Self::RefreshEnded => "Lasting access ended",
+            Self::RefreshUnanswered => "Identity provider gave no answer",
             Self::CodeReused => "Authorization code reused",
             Self::SessionEnded => "Upstream session ended",
             Self::LoggedOut => "Person logged out",
@@ -425,10 +458,12 @@ impl Event {
             Self::ClientUpdated | Self::ClientEnabled => {
                 (SECURITY_ALERT, vec![SECURITY_ATTRIBUTES_CHANGED, own], "U")
             }
-            Self::TokenRevoked | Self::GrantRevoked | Self::RecentForgotten => {
-                (SECURITY_ALERT, vec![own], "D")
-            }
+            Self::TokenRevoked
+            | Self::GrantRevoked
+            | Self::RefreshEnded
+            | Self::RecentForgotten => (SECURITY_ALERT, vec![own], "D"),
             Self::RefreshReused
+            | Self::RefreshUnanswered
             | Self::CodeReused
             | Self::LaunchRefused
             | Self::InteractionRefused => (SECURITY_ALERT, vec![own], "E"),

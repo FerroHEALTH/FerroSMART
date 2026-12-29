@@ -18,7 +18,7 @@ use rustls::pki_types::CertificateDer;
 use serde_json::{Value, json};
 use tower::ServiceExt as _;
 
-use crate::introspection::{Answer, Server};
+use crate::introspection::{Answer, CEILING, Server};
 use crate::support::from_client;
 
 /// A self-signed certificate with the subject `O=Example, CN=<common>` and
@@ -62,15 +62,15 @@ fn clients(registered: &Value) -> String {
     format!(
         "[[client]]\nclient_id = \"pki\"\ntoken_endpoint_auth_method = \"tls_client_auth\"\n\
          tls_client_auth_san_dns = \"mtls.example.org\"\n\
-         redirect_uris = [\"https://pki.example.org/callback\"]\n\
+         redirect_uris = [\"https://pki.example.org/callback\"]\n{CEILING}\
          grant_types = [\"authorization_code\", \"refresh_token\"]\n\
          [[client]]\nclient_id = \"named\"\ntoken_endpoint_auth_method = \"tls_client_auth\"\n\
          tls_client_auth_subject_dn = \"cn=mtls client, O=Example\"\n\
-         redirect_uris = [\"https://named.example.org/callback\"]\n\
+         redirect_uris = [\"https://named.example.org/callback\"]\n{CEILING}\
          grant_types = [\"authorization_code\", \"refresh_token\"]\n\
          [[client]]\nclient_id = \"self\"\ntoken_endpoint_auth_method = \"self_signed_tls_client_auth\"\n\
          jwks = {set}\n\
-         redirect_uris = [\"https://self.example.org/callback\"]\n\
+         redirect_uris = [\"https://self.example.org/callback\"]\n{CEILING}\
          grant_types = [\"authorization_code\", \"refresh_token\"]\n"
     )
 }

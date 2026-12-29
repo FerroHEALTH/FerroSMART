@@ -16,6 +16,8 @@ use axum::Router;
 use axum::body::Body;
 use ferrohealth_smart::client::assertion::AssertionKey;
 use ferrosmart::authorize::COOKIE;
+use ferrosmart::authorize::consent::FhirUser;
+use ferrosmart::launch::context::Context;
 use ferrosmart::server::{AppState, router};
 use ferrosmart::store::Store;
 use http::{Request, StatusCode, header};
@@ -23,6 +25,7 @@ use http_body_util::BodyExt as _;
 use jsonwebtoken::jwk::Jwk;
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use serde_json::{Value, json};
+use sqlx::Connection as _;
 use tower::ServiceExt as _;
 use url::Url;
 use wiremock::{Mock, MockServer, ResponseTemplate, matchers};
@@ -724,6 +727,37 @@ async fn launched_as(smart: &Smart, scope: &str, fhir_user: &str) -> Url {
     let (status, headers, _) = smart.get(&callback, Some(&cookie)).await;
     assert_eq!(StatusCode::SEE_OTHER, status, "the login returns");
     location(&headers)
+}
+
+// NOTE: SMART App Launch 2.2.0, Scopes and Launch Context: `patient` names the patient in
+// context, which is the person's own record only when they are that patient.
+#[tokio::test]
+async fn a_launch_is_a_person_s_own_only_with_themselves_as_its_patient() {
+    let smart = Smart::start_approved("first_party = true").await;
+    let scope = "openid fhirUser launch patient/Observation.rs";
+    let url = secrecy::ExposeSecret::expose_secret(&smart.database.url);
+    let mut connection = sqlx::PgConnection::connect(url).await.expect("connects");
+    for (fhir_user, own) in [("Patient/123", true), ("Patient/synthetic-2", false)] {
+        let back = launched_as(&smart, scope, fhir_user).await;
+        assert!(back.as_str().starts_with(REDIRECT), "a code: {back}");
+        let kept: bool =
+            sqlx::query_scalar("SELECT own_patient FROM authorization_code WHERE fhir_user = $1")
+                .bind(fhir_user)
+                .fetch_one(&mut connection)
+                .await
+                .expect("the code");
+        assert_eq!(own, kept, "{fhir_user} on the launch of patient 123");
+    }
+    let of = |patient: &str| {
+        let context = Context {
+            patient: Some(patient.to_owned()),
+            ..Context::default()
+        };
+        FhirUser::of(Some("Patient/123"), Some("123"), Some(&context))
+    };
+    assert_eq!(FhirUser::ThePatient, of("123"));
+    assert_eq!(FhirUser::Present, of("456"), "no scope without a role");
+    smart.stop().await;
 }
 
 // NOTE: OpenID Connect Core 1.0 §3.1.2.4: the registration is administrative consent,

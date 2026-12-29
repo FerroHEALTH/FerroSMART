@@ -26,10 +26,14 @@ use crate::audit::Connected;
 use crate::audit::exchanges::{Person, login};
 use crate::authorize::fault::Fault;
 use crate::clients::Client;
+use crate::config::role::RoleTable;
 use crate::form::Params;
+use crate::picker::fhir_user::{self, Resolved};
 use crate::picker::patient_index::IndexRefusal;
 use crate::server::AppState;
 use crate::store::{Asking, Login, Pending, Purpose};
+use crate::upstream::again::UpstreamLogin;
+use crate::upstream::wallet::WalletLogin;
 use crate::upstream::{Identity, LoginProvider};
 
 use super::consent::{FhirUser, approve, offer, without_page};
@@ -126,6 +130,10 @@ async fn signed_in(
 ) -> Result<Identity, ferrohealth_smart::oidc::OidcError> {
     let signed_in = party.exchange(sign_in, answer).await?;
     let mut identity = Identity::from_id_token(&signed_in.claims);
+    identity.refresh_token = signed_in
+        .refresh_token
+        .as_ref()
+        .map(|token| token.expose().to_owned());
     if let Some(userinfo) = party.userinfo(&signed_in).await? {
         identity.complete(userinfo);
     }
@@ -184,8 +192,13 @@ pub(super) async fn complete(
         }
         return deny_unsigned(state, pending, short).await;
     }
+    // NOTE: docs/architecture.md §13.6 item 5, a role counts from the providers it names alone.
+    let Some(table) = state.settings().provider_roles.get(&upstream.name) else {
+        return Fault::Server.into_response();
+    };
     let signed_in = SignedIn {
         upstream,
+        table,
         wallet: provider.wallet(),
         identity,
         auth_time,
@@ -223,8 +236,10 @@ fn short_of(
 struct SignedIn<'a> {
     /// The provider's settings.
     upstream: &'a crate::upstream::Upstream,
+    /// The roles that count from the provider.
+    table: &'a RoleTable,
     /// The provider as an EUDI Wallet verifier, when it is one.
-    wallet: Option<&'a crate::upstream::wallet::WalletLogin>,
+    wallet: Option<&'a WalletLogin>,
     /// What the provider's login states.
     identity: &'a Identity,
     /// When the person authenticated, in seconds since the epoch.
@@ -292,7 +307,8 @@ async fn again(state: &AppState, pending: &Pending, provider: &LoginProvider) ->
 ///
 /// # Errors
 /// Returns [`IndexRefusal`] when a wallet login's patient index finds no
-/// patient or several, or cannot be asked.
+/// patient or several, or cannot be asked, or no lookup searches the
+/// system of the PID's issuing country.
 async fn fhir_user_of(
     state: &AppState,
     pending: &Pending,
@@ -316,7 +332,7 @@ async fn fhir_user_of(
                     .await
                     .map(Some);
             }
-            Ok(looked_up(state, pending, subject, &signed_in.identity.claims, from).await)
+            looked_up(state, pending, signed_in, subject, from).await
         }
         None => Ok(None),
     }
@@ -330,10 +346,7 @@ async fn indexed(
     state: &AppState,
     pending: &Pending,
     subject: &str,
-    (wallet, claims): (
-        &crate::upstream::wallet::WalletLogin,
-        &serde_json::Map<String, serde_json::Value>,
-    ),
+    (wallet, claims): (&WalletLogin, &serde_json::Map<String, serde_json::Value>),
     index: (&crate::config::PatientIndexSection, &str),
     from: IpAddr,
 ) -> Result<String, IndexRefusal> {
@@ -369,6 +382,7 @@ async fn proceed(
 ) -> Response {
     let SignedIn {
         upstream,
+        table,
         identity,
         auth_time,
         acr,
@@ -394,9 +408,10 @@ async fn proceed(
         offered_scope: String::new(),
         auth_time,
         upstream_session,
-        roles: mapped(&held, &state.settings().roles),
+        roles: mapped(&held, table),
         person_claims: crate::store::PersonClaims::from_identity(identity),
         acr,
+        ask_again: None,
     };
     let person = Person {
         issuer: &state.settings().issuer,
@@ -419,27 +434,25 @@ async fn proceed(
     };
     let own = crate::picker::own_patient(state, &pending.audience, login.fhir_user.as_deref())
         .map(str::to_owned);
-    let fhir_user = match (&login.fhir_user, &own) {
-        (None, _) => FhirUser::Absent,
-        (Some(_), None) => FhirUser::Present,
-        (Some(_), Some(_)) => FhirUser::ThePatient,
-    };
+    let context = pending.launch_context.as_ref();
+    let fhir_user = FhirUser::of(login.fhir_user.as_deref(), own.as_deref(), context);
     let offered = offer(
         &pending.scope,
         &client,
         &held,
-        &state.settings().roles,
+        table,
         fhir_user,
-        pending.launch_context.as_ref(),
+        context,
         crate::picker::reach(state, &pending.audience),
     );
     if offered.is_empty() {
         if let Err(error) = end_refused(state, pending).await {
             return crate::authorize::fault::server_error(error.as_ref());
         }
-        return no_scope(state, &client, &pending.scope, back);
+        return no_scope(table, &client, &pending.scope, back);
     }
     login.offered_scope = offered.join(" ");
+    login.ask_again = UpstreamLogin::kept(upstream, identity, &login);
     if let Err(error) = state.store().logged_in(&pending.id, &login).await {
         return crate::authorize::fault::server_error(&error);
     }
@@ -447,16 +460,8 @@ async fn proceed(
     // NOTE: SMART App Launch 2.2.0, Obtain authorization code, the patient is
     // chosen within the authorization flow, before the consent.
     if pending.launch_context.is_none() && offered.contains(&"launch/patient") {
-        // NOTE: docs/architecture.md §13.6 item 4 (owner, 2026-11-19, #673): a patient's
-        // own record is the context, read for them, with no picker.
         if let Some(id) = &own {
-            return match state.store().pending(&pending.id).await {
-                Ok(Some(signed_in)) => {
-                    Box::pin(crate::picker::own_record(state, &signed_in, from, id)).await
-                }
-                Ok(None) => Fault::Lapsed.into_response(),
-                Err(error) => crate::authorize::fault::server_error(&error),
-            };
+            return Box::pin(to_own_record(state, &pending.id, from, id)).await;
         }
         return see_other(&state.settings().endpoint(crate::picker::PICKER_ROUTE));
     }
@@ -470,6 +475,18 @@ async fn proceed(
     onward(state, &asked, back, from).await
 }
 
+/// Puts the person's own record, the `Patient` `patient`, in the launch of the
+/// request `pending`, read again now that the login is stored on it.
+async fn to_own_record(state: &AppState, pending: &str, from: IpAddr, patient: &str) -> Response {
+    // NOTE: docs/architecture.md §13.6 item 4 (owner, 2026-11-19, #673): a patient's
+    // own record is the context, read for them, with no picker.
+    match state.store().pending(pending).await {
+        Ok(Some(signed_in)) => crate::picker::own_record(state, &signed_in, from, patient).await,
+        Ok(None) => Fault::Lapsed.into_response(),
+        Err(error) => crate::authorize::fault::server_error(&error),
+    }
+}
+
 /// Refuses the launch of `pending`, whose wallet login's patient the index
 /// did not resolve, and records the login as failed: a patient is never
 /// taken from the wallet's values alone (`docs/architecture.md` §13.32).
@@ -481,7 +498,7 @@ async fn unresolved(
 ) -> Response {
     forget(state, pending).await;
     let description = match refusal {
-        IndexRefusal::NoIdentifier => "the PID names no identifier the patient index knows",
+        IndexRefusal::NoIdentifier => "the PID names no identifier of a configured issuing country",
         IndexRefusal::NoMatch => "the patient index knows no patient by the PID's identifier",
         IndexRefusal::Several => "the patient index knows several patients by the PID's identifier",
         IndexRefusal::Failed => "the patient index could not be asked",
@@ -500,22 +517,26 @@ async fn unresolved(
 }
 
 /// Returns the `fhirUser` the lookups configured for the request's server
-/// find for the person `subject` with the upstream `claims`, and writes the
-/// outcome as an audit line, never a value (`docs/architecture.md` §13.6
-/// item 9).
+/// find for the person `subject` `signed_in` names, and writes the outcome
+/// as an audit line, never a value (`docs/architecture.md` §13.6 item 9).
 async fn looked_up(
     state: &AppState,
     pending: &Pending,
+    signed_in: &SignedIn<'_>,
     subject: &str,
-    claims: &serde_json::Map<String, serde_json::Value>,
     from: IpAddr,
-) -> Option<String> {
+) -> Result<Option<String>, IndexRefusal> {
     let asking = Pending {
         subject: Some(subject.to_owned()),
         ..pending.clone()
     };
-    let resolved =
-        crate::picker::fhir_user::resolve(state, &asking, from, &pending.audience, claims).await?;
+    let claims = &signed_in.identity.claims;
+    let upstream = signed_in.upstream;
+    let audience = &pending.audience;
+    let Some(resolved) = fhir_user::resolve(state, &asking, from, audience, claims, upstream).await
+    else {
+        return Ok(None);
+    };
     tracing::info!(
         target: "ferrosmart::audit",
         event = "fhir_user.lookup",
@@ -524,8 +545,9 @@ async fn looked_up(
         "the person's fhirUser was looked up"
     );
     match resolved {
-        crate::picker::fhir_user::Resolved::Found(fhir_user) => Some(fhir_user),
-        _ => None,
+        Resolved::Found(fhir_user) => Ok(Some(fhir_user)),
+        Resolved::UnnamedCountry => Err(IndexRefusal::NoIdentifier),
+        Resolved::NoMatch | Resolved::Several | Resolved::Failed => Ok(None),
     }
 }
 
@@ -533,8 +555,8 @@ async fn looked_up(
 /// naming the roles that would grant one, whose way on sends the browser
 /// back with `access_denied` (RFC 6749 §4.1.2.1; the page first is our own
 /// design, `docs/architecture.md` §13.6 item 5).
-fn no_scope(state: &AppState, client: &Client, requested: &str, back: &Back) -> Response {
-    let roles = granting_roles(client, requested, &state.settings().roles);
+fn no_scope(table: &RoleTable, client: &Client, requested: &str, back: &Back) -> Response {
+    let roles = granting_roles(client, requested, table);
     tracing::info!(
         target: "ferrosmart::audit",
         event = "authorization.refused",
@@ -553,11 +575,7 @@ fn no_scope(state: &AppState, client: &Client, requested: &str, back: &Back) -> 
 
 /// Returns the configured roles, in name order, that grant at least one
 /// scope of `requested` the client's ceiling admits.
-fn granting_roles<'a>(
-    client: &Client,
-    requested: &str,
-    roles: &'a std::collections::BTreeMap<String, Vec<String>>,
-) -> Vec<&'a str> {
+fn granting_roles<'a>(client: &Client, requested: &str, roles: &'a RoleTable) -> Vec<&'a str> {
     let wanted: Vec<&str> = requested
         .split(' ')
         .filter(|scope| !scope.is_empty() && crate::scopes::admits(&client.scopes, scope))
@@ -679,7 +697,7 @@ async fn end_refused(
 /// names, sorted and once each: the roles FerroSMART maps, which the access
 /// token carries (RFC 9068 §2.2.3.1; `docs/architecture.md` §13.6 item 5).
 /// A role no table names is the provider's alone and stays there.
-fn mapped(held: &[String], roles: &std::collections::BTreeMap<String, Vec<String>>) -> Vec<String> {
+fn mapped(held: &[String], roles: &RoleTable) -> Vec<String> {
     held.iter()
         .filter(|role| roles.contains_key(role.as_str()))
         .cloned()

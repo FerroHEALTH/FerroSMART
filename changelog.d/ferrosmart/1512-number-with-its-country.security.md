@@ -1,0 +1,5 @@
+- The number in an EUDI Wallet's PID is searched only in the identifier system
+  of the country that issued it, and a country with none refuses the launch
+  (GHSA-cqcm-vq3w-hxxj). A `fhir_user_lookup` for a wallet names a `system` that the
+  wallet's `identifier_systems` gives a country, or FerroSMART does not start.
+  Each country has a system of its own there.

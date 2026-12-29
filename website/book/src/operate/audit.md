@@ -41,6 +41,8 @@ pattern covers it. The subtype comes from FerroSMART's code system
 | A refresh token used and kept, for a confidential client whose tokens are sender-constrained | `110114` | `refresh-kept` | `E` |
 | A rotated refresh token repeated by its client within 10 seconds, answered with the same successor | `110114` | `refresh-repeated` | `E` |
 | A rotated refresh token reused, its grant revoked | `110113` | `refresh-reused` | `E` |
+| Lasting access ended at a refresh, since the client's registration or the person's roles no longer carry it | `110113` | `refresh-ended` | `D` |
+| A refresh whose access stood though the identity provider gave no answer about the person, with the provider's name as the `provider` detail | `110113` | `refresh-unanswered` | `E` |
 | A code redeemed again, its tokens revoked | `110113` | `code-reused` | `E` |
 | An upstream session ended | `110114` | `110123`, `session-ended` | `E` |
 | The patient picker's own token issued | `110114` | `picker-token` | `C` |

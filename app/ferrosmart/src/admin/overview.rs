@@ -54,6 +54,7 @@ fn document(overview: &Overview) -> Value {
         "sign_ins": window(overview.sign_ins),
         "tokens": window(overview.tokens),
         "refused": window(overview.refused),
+        "unanswered": window(overview.unanswered),
         "launches": { "last_24h": overview.launches_24h },
         "issued": issued,
     })

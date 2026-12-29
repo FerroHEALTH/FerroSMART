@@ -278,7 +278,12 @@ fn the_refresh_idle_times_default_and_refuse_zero() {
     .expect("resolves");
     assert_eq!(30 * 86_400, settings.refresh_idle.as_secs(), "thirty days");
     assert_eq!(8 * 3600, settings.online_idle.as_secs(), "eight hours");
-    for key in ["refresh_idle", "online_idle"] {
+    assert_eq!(
+        12 * 3600,
+        settings.role_access_lifetime.as_secs(),
+        "twelve hours"
+    );
+    for key in ["refresh_idle", "online_idle", "role_access_lifetime"] {
         let text = format!("[ferrosmart]\nissuer = \"https://smart.example.org\"\n{key} = \"0s\"");
         let refused = config(&text, &keys).resolve();
         assert!(

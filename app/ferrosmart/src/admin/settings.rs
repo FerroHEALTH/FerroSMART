@@ -70,6 +70,10 @@ fn document(settings: &Settings, provenance: &Provenance) -> Value {
             json!(settings.refresh_idle.as_secs()),
         ),
         (
+            "ferrosmart.role_access_lifetime",
+            json!(settings.role_access_lifetime.as_secs()),
+        ),
+        (
             "ferrosmart.picker.recent_retention",
             json!(settings.recent_retention.as_secs()),
         ),

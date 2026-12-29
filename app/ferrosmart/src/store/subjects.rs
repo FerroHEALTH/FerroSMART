@@ -166,16 +166,14 @@ impl Transaction {
     ) -> Result<Option<String>, StoreError> {
         let client: Option<String> = sqlx::query_scalar(
             "SELECT client_id FROM authorization_grant \
-             WHERE id = $1 AND subject = $2 AND revoked_at IS NULL FOR UPDATE",
+             WHERE id = $1 AND subject = $2 AND revoked_at IS NULL",
         )
         .bind(grant_id)
         .bind(subject)
         .fetch_optional(&mut *self.tx)
         .await?;
-        if client.is_some() {
-            revoke_in(&mut self.tx, grant_id).await?;
-        }
-        Ok(client)
+        let ended = client.is_some() && revoke_in(&mut self.tx, grant_id).await?;
+        Ok(client.filter(|_| ended))
     }
 
     /// Ends every live upstream session `subject`'s grants were issued in,

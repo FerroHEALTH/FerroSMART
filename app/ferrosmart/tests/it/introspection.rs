@@ -65,6 +65,12 @@ pub(crate) struct Server {
     pub(crate) store: Store,
 }
 
+/// The scope ceiling of the clients people grant access to, which holds every
+/// scope the cases record a grant of.
+pub(crate) const CEILING: &str = "scope = [\"openid\", \"fhirUser\", \"launch\", \"launch/patient\", \
+    \"patient/Observation.rs\", \"patient/Task.rs\", \"patient/composition-*.r\", \
+    \"user/Observation.rs\", \"offline_access\", \"online_access\"]\n";
+
 impl Server {
     /// Moves the signing keys on at the clock's now, as a serving replica does
     /// at its start.
@@ -113,16 +119,16 @@ impl Server {
              [[client]]\nclient_id = \"rs\"\ntoken_endpoint_auth_method = \"private_key_jwt\"\njwks = {set}\n\
              scope = [\"system/introspect\"]\ngrant_types = [\"client_credentials\"]\n\
              [[client]]\nclient_id = \"portal\"\ntoken_endpoint_auth_method = \"private_key_jwt\"\njwks = {set}\n\
-             redirect_uris = [\"https://portal.example.org/callback\"]\n\
+             redirect_uris = [\"https://portal.example.org/callback\"]\n{CEILING}\
              grant_types = [\"authorization_code\", \"refresh_token\"]\n\
              [[client]]\nclient_id = \"vault\"\ntoken_endpoint_auth_method = \"client_secret_basic\"\n\
-             redirect_uris = [\"https://vault.example.org/callback\"]\n\
+             redirect_uris = [\"https://vault.example.org/callback\"]\n{CEILING}\
              grant_types = [\"authorization_code\", \"refresh_token\"]\n\
              [[client]]\nclient_id = \"gateway\"\ntoken_endpoint_auth_method = \"client_secret_basic\"\n\
              redirect_uris = [\"https://gateway.example.org/callback\"]\n\
              scope = [\"system/introspect\"]\ngrant_types = [\"authorization_code\"]\n\
              [[client]]\nclient_id = \"app\"\ntoken_endpoint_auth_method = \"none\"\n\
-             redirect_uris = [\"https://app.example.org/callback\"]\n\
+             redirect_uris = [\"https://app.example.org/callback\"]\n{CEILING}\
              grant_types = [\"authorization_code\", \"refresh_token\"]\n\
              [[client]]\nclient_id = \"admin\"\ntoken_endpoint_auth_method = \"private_key_jwt\"\njwks = {set}\n\
              scope = [\"system/admin\"]\ngrant_types = [\"client_credentials\"]\n{extra}",
@@ -386,6 +392,9 @@ impl Server {
                 acr: Some(AssuranceLevel::Substantial),
                 dpop_jkt: None,
                 person_claims: None,
+                upstream_login: None,
+                upstream_provider: None,
+                own_patient: false,
             })
             .await
             .expect("recorded");
@@ -477,6 +486,9 @@ impl Server {
                     acr: None,
                     dpop_jkt: None,
                     person_claims: None,
+                    upstream_login: None,
+                    upstream_provider: None,
+                    own_patient: false,
                 })
                 .await
                 .expect("recorded");
@@ -774,6 +786,9 @@ async fn a_person_s_token_answers_their_mapped_roles() {
             acr: None,
             dpop_jkt: None,
             person_claims: None,
+            upstream_login: None,
+            upstream_provider: None,
+            own_patient: false,
         })
         .await
         .expect("recorded");
