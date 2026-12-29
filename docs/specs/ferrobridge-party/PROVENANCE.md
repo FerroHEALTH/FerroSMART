@@ -7,9 +7,9 @@ Vendored verbatim by `scripts/vendor/ferrobridge-party.sh`. Never
 edit a file here: change the pin in docs/VERSIONS.md and re-run the script.
 
 - Source: <https://github.com/FerroHEALTH/FerroBRIDGE>
-- Pin: tag `v0.0.47`, which resolves to commit `76beeb0721cdc618c0c8a5b08dc920946fbff1e4` (2026-12-28T19:26:30Z), the
+- Pin: tag `v0.0.48`, which resolves to commit `b1d46f9fbe2d832fa3baa9396e2dcc960d30bae7` (2026-12-29T08:32:23Z), the
   release whose image the Inferno lane runs
-- Fetched: 2026-12-28, each file from raw.githubusercontent.com at the commit
+- Fetched: 2026-12-29, each file from raw.githubusercontent.com at the commit
   and checked against the git blob id the commit records
 - Licence: the Business Source License 1.1 (`LICENSE`), the Licensor of
   this repository; the files are unmodified
