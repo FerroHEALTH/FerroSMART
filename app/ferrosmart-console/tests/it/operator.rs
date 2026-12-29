@@ -417,8 +417,12 @@ async fn the_preferences_are_kept_in_their_cookie() {
 async fn a_console_without_a_sign_in_still_draws_the_pages_of_an_authorization() {
     let console = Console::start().await.expect("the console starts");
     console.app.get("/signed-out").await.assert_ok();
+    // An operator who opens the console reads that no sign-in is set up (#1478).
+    console.app.get("/").await.assert_redirect_to("/sign-in");
+    console.app.get("/sign-in").await.assert_redirect_to(LOGIN);
     let stopped = console.app.get(LOGIN).await;
-    stopped.assert_inertia().component("Auth/Stopped");
+    stopped.assert_status(503);
+    stopped.assert_inertia().component("Auth/NotSetUp");
 }
 
 #[tokio::test]
