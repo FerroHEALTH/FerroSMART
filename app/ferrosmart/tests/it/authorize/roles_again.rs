@@ -151,7 +151,7 @@ pub(super) async fn ends(smart: &Smart, body: &Value) {
 
 /// Runs `statement` on the database of `smart` and returns how many rows it
 /// changed.
-pub(super) async fn run(smart: &Smart, statement: &'static str) -> u64 {
+async fn run(smart: &Smart, statement: &'static str) -> u64 {
     use sqlx::Connection as _;
     let url = secrecy::ExposeSecret::expose_secret(&smart.database.url);
     let mut connection = sqlx::PgConnection::connect(url).await.expect("connects");

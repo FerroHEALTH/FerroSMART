@@ -216,6 +216,23 @@ async fn a_provider_that_never_answers_is_asked_once_and_stops_no_sign_in() {
     smart.stop().await;
 }
 
+/// Makes the client `app` a confidential one with a secret.
+async fn confidential(smart: &Smart) {
+    use sqlx::Connection as _;
+    let url = secrecy::ExposeSecret::expose_secret(&smart.database.url);
+    let mut connection = sqlx::PgConnection::connect(url).await.expect("connects");
+    let hash = ferrosmart::clients::hash_secret("synthetic-secret").expect("hashed");
+    let changed = sqlx::query(
+        "UPDATE client SET token_endpoint_auth_method = 'client_secret_post', secret_hash = $1 \
+         WHERE client_id = 'app'",
+    )
+    .bind(ferrosmart::clients::SecretHash::from(hash).phc())
+    .execute(&mut connection)
+    .await
+    .expect("runs");
+    assert_eq!(1, changed.rows_affected(), "the client is there");
+}
+
 /// Refreshes with `token` as the confidential client `app`, with a `DPoP`
 /// proof of a fresh key.
 #[expect(
@@ -242,10 +259,7 @@ async fn kept(smart: &Smart, token: &str) -> (StatusCode, Value) {
 )]
 async fn a_kept_token_refreshed_twice_at_once_asks_with_the_provider_s_last_token() {
     let (smart, body) = launched(Some(UPSTREAM), &BOTH).await;
-    crate::support::set_secret(&smart.store, "app", "synthetic-secret").await;
-    let confidential = "UPDATE client SET token_endpoint_auth_method = 'client_secret_post' \
-                        WHERE client_id = 'app'";
-    assert_eq!(1, roles_again::run(&smart, confidential).await);
+    confidential(&smart).await;
     let person = json!({ "sub": "synthetic-person", "roles": BOTH });
     let first = slowly(renewed_as(&smart, &person, SECOND));
     answers(&smart, UPSTREAM, first).await;

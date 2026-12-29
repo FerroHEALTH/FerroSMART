@@ -68,10 +68,12 @@ impl Turns {
             // that holds it is asking.
             return Ok(self.probe.try_acquire().ok().map(Turn::Probe));
         }
+        // The silence goes first: the refresh that met it gives its turn back in the same
+        // moment.
         tokio::select! {
             biased;
-            turn = self.free.acquire() => turn.map(Turn::Free).map(Some),
             _ = silence.wait_for(|silent| *silent) => Ok(None),
+            turn = self.free.acquire() => turn.map(Turn::Free).map(Some),
         }
     }
 
@@ -110,8 +112,10 @@ mod tests {
     async fn who_waits_for_a_turn_goes_on_once_the_provider_is_silent() {
         let turns = Turns::new(1);
         let asking = turns.next().await.expect("open").expect("a turn");
-        let (waiting, ()) = tokio::join!(turns.next(), async { turns.heard(false) });
+        let (waiting, ()) = tokio::join!(turns.next(), async {
+            turns.heard(false);
+            drop(asking);
+        });
         assert!(waiting.expect("open").is_none());
-        drop(asking);
     }
 }
