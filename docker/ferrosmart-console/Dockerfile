@@ -26,7 +26,7 @@
 # (FerroHEALTH/FerroSMART#1361). docs/VERSIONS.md pins it, scripts/checks/versions.sh
 # holds this file to that row, and Dependabot moves the digest.
 # https://images.chainguard.dev/directory/image/node/overview
-FROM cgr.dev/chainguard/node:latest@sha256:707831aeb4f176a0acc04436a846375386fed235be646d51828ba1cce53afa52 AS node
+FROM cgr.dev/chainguard/node:latest@sha256:97f41c37a536f36b4c0690d315338f62ec3eb2c79e119567389150faaeea7b5b AS node
 
 # The console's binary and Node.js start no other program, so the packages
 # that hold npm, node-gyp and busybox go (FerroHEALTH/FerroSMART#1523). apk of
