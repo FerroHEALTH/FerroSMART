@@ -434,18 +434,15 @@ async fn proceed(
     };
     let own = crate::picker::own_patient(state, &pending.audience, login.fhir_user.as_deref())
         .map(str::to_owned);
-    let fhir_user = match (&login.fhir_user, &own) {
-        (None, _) => FhirUser::Absent,
-        (Some(_), None) => FhirUser::Present,
-        (Some(_), Some(_)) => FhirUser::ThePatient,
-    };
+    let context = pending.launch_context.as_ref();
+    let fhir_user = FhirUser::of(login.fhir_user.as_deref(), own.as_deref(), context);
     let offered = offer(
         &pending.scope,
         &client,
         &held,
         table,
         fhir_user,
-        pending.launch_context.as_ref(),
+        context,
         crate::picker::reach(state, &pending.audience),
     );
     if offered.is_empty() {

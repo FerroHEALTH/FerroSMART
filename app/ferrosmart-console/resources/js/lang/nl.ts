@@ -705,6 +705,7 @@ export const nl: ConsoleMessages = {
             'refresh-repeated': 'Verversingstoken herhaald',
             'refresh-reused': 'Verversingstoken hergebruikt',
             'refresh-ended': 'Blijvende toegang beëindigd',
+            'refresh-unanswered': 'Identiteitsprovider gaf geen antwoord',
             'code-reused': 'Autorisatiecode hergebruikt',
             'session-ended': 'Sessie beëindigd',
             'logged-out': 'Afgemeld',

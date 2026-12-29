@@ -2759,6 +2759,7 @@ mod picker_purpose;
 mod picker_records;
 mod picker_shortcuts;
 mod preset;
+mod provider_silent;
 mod providers;
 mod public_redirect;
 mod registration;

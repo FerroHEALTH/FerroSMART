@@ -18,6 +18,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use ferrohealth_secret::secret::Secret;
 use ferrohealth_smart::oidc::{OidcError, Renewed};
+use ferrohealth_smart::roles::{carried, from_claims};
 use serde::{Deserialize, Serialize};
 
 use crate::config::role::RoleTable;
@@ -51,6 +52,18 @@ impl std::fmt::Debug for UpstreamLogin {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error("the upstream login could not be sealed")]
 pub struct SealError;
+
+/// What the provider says of the roles of a person now.
+#[derive(Debug)]
+pub enum RolesNow {
+    /// They hold these, and no other.
+    Held(Vec<String>),
+    /// Its answer carries neither an ID Token nor a role.
+    Unsaid,
+    /// Its ID Token names some role claim and not every role they held, and
+    /// the UserInfo Endpoint, which completes it, gave no answer.
+    Unsettled(OidcError),
+}
 
 /// What the provider answered to renewing a login.
 #[derive(Debug)]
@@ -138,34 +151,55 @@ impl UpstreamLogin {
         Ok(Renewal::Stands { next, renewed })
     }
 
-    /// Returns the roles the person of the login holds now, as `renewed`
-    /// tells; none when the answer carries no ID Token and its UserInfo
-    /// Response names no role.
+    /// Returns what the provider says of the roles of the person of the
+    /// login, who held `before`, as `renewed` tells.
+    ///
+    /// An ID Token that names every role of `before` needs no UserInfo
+    /// Response, and one that names fewer is no silence.
     ///
     /// # Errors
-    /// Returns the [`OidcError`] of an answer that does not check or a
-    /// provider that failed, which says nothing about the person.
+    /// Returns the [`OidcError`] of an answer that does not check or of a
+    /// provider that gave none.
     pub async fn roles_now(
         &self,
         providers: &Providers,
         renewed: &Renewed,
-    ) -> Result<Option<Vec<String>>, OidcError> {
+        before: &[String],
+    ) -> Result<RolesNow, OidcError> {
         let Some(provider) = providers.named(&self.provider) else {
-            return Ok(None);
+            return Ok(RolesNow::Unsaid);
         };
         let Some(party) = provider.oidc() else {
-            return Ok(None);
+            return Ok(RolesNow::Unsaid);
         };
         let now = party.person_now(renewed, &self.subject).await?;
+        let paths = &provider.upstream().role_claims;
         let said = now.claims.is_some();
         let mut claims = now.claims.map_or_default(|claims| claims.other);
-        for (name, value) in now.userinfo.unwrap_or_default() {
+        let userinfo = match now.userinfo {
+            Ok(userinfo) => userinfo.unwrap_or_default(),
+            Err(error) if error.is_unanswered() && carried(&claims, paths) => {
+                let held = from_claims(&claims, paths);
+                let whole = before.iter().all(|role| held.contains(role));
+                return Ok(if whole {
+                    RolesNow::Held(held)
+                } else {
+                    RolesNow::Unsettled(error)
+                });
+            }
+            Err(error) => return Err(error),
+        };
+        for (name, value) in userinfo {
             claims.entry(name).or_insert(value);
         }
         // NOTE: OpenID Connect Core 1.0 §12.2: the answer might carry no ID Token, and
         // the UserInfo Response alone says a person has no role only by naming some.
-        let held = ferrohealth_smart::roles::from_claims(&claims, &provider.upstream().role_claims);
-        Ok((said || !held.is_empty()).then_some(held))
+        let held = from_claims(&claims, paths);
+        Ok(if said || !held.is_empty() {
+            RolesNow::Held(held)
+        } else {
+            RolesNow::Unsaid
+        })
     }
 }
 

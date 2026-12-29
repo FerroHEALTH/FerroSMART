@@ -9,14 +9,15 @@
 use super::*;
 
 /// The refresh token the provider issues with the login.
-const UPSTREAM: &str = "synthetic-upstream-refresh-1";
+pub(super) const UPSTREAM: &str = "synthetic-upstream-refresh-1";
 
 /// The second role of these cases and what it gives.
 const PHARMACIST: &str =
     "[[ferrosmart.role]]\nname = \"pharmacist\"\nscopes = [\"user/Patient.rs\"]\n";
 
 /// The scope each launch of these cases is granted.
-const GRANTED: &str = "openid fhirUser user/Observation.rs user/Patient.rs offline_access";
+pub(super) const GRANTED: &str =
+    "openid fhirUser user/Observation.rs user/Patient.rs offline_access";
 
 /// Launches an app with `offline_access` for a person holding `roles`, at a
 /// provider that issues `upstream` with the login.
@@ -24,7 +25,7 @@ const GRANTED: &str = "openid fhirUser user/Observation.rs user/Patient.rs offli
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-async fn launched(upstream: Option<&'static str>, roles: &[&str]) -> (Smart, Value) {
+pub(super) async fn launched(upstream: Option<&'static str>, roles: &[&str]) -> (Smart, Value) {
     launched_at(Provider::start().await, upstream, roles).await
 }
 
@@ -33,7 +34,7 @@ async fn launched(upstream: Option<&'static str>, roles: &[&str]) -> (Smart, Val
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-async fn launched_at(
+pub(super) async fn launched_at(
     mut provider: Provider,
     upstream: Option<&'static str>,
     roles: &[&str],
@@ -66,7 +67,7 @@ async fn launched_at(
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-async fn holds_now(smart: &Smart, sent: &str, roles: &[&str], next: &str) {
+pub(super) async fn holds_now(smart: &Smart, sent: &str, roles: &[&str], next: &str) {
     let person = json!({ "sub": "synthetic-person", "roles": roles });
     answers(smart, sent, renewed_as(smart, &person, next)).await;
 }
@@ -77,7 +78,7 @@ async fn holds_now(smart: &Smart, sent: &str, roles: &[&str], next: &str) {
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-fn renewed_as(smart: &Smart, person: &Value, next: &str) -> ResponseTemplate {
+pub(super) fn renewed_as(smart: &Smart, person: &Value, next: &str) -> ResponseTemplate {
     ResponseTemplate::new(200).set_body_json(json!({
         "access_token": "synthetic-upstream-token", "token_type": "Bearer",
         "expires_in": 300, "id_token": smart.provider.id_token(person), "refresh_token": next
@@ -85,7 +86,7 @@ fn renewed_as(smart: &Smart, person: &Value, next: &str) -> ResponseTemplate {
 }
 
 /// Mounts the provider's one answer `answer` to a refresh with `sent`.
-async fn answers(smart: &Smart, sent: &str, answer: ResponseTemplate) {
+pub(super) async fn answers(smart: &Smart, sent: &str, answer: ResponseTemplate) {
     Mock::given(matchers::method("POST"))
         .and(matchers::path("/token"))
         .and(matchers::body_string_contains("grant_type=refresh_token"))
@@ -104,7 +105,7 @@ async fn answers(smart: &Smart, sent: &str, answer: ResponseTemplate) {
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-fn token_of(body: &Value) -> &str {
+pub(super) fn token_of(body: &Value) -> &str {
     body.get("refresh_token")
         .and_then(Value::as_str)
         .expect("a refresh token")
@@ -115,7 +116,7 @@ fn token_of(body: &Value) -> &str {
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-fn access_of(body: &Value) -> Value {
+pub(super) fn access_of(body: &Value) -> Value {
     let token = body
         .get("access_token")
         .and_then(Value::as_str)
@@ -129,7 +130,7 @@ fn access_of(body: &Value) -> Value {
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-async fn ends(smart: &Smart, body: &Value) {
+pub(super) async fn ends(smart: &Smart, body: &Value) {
     let (status, refused) = refresh(smart, token_of(body)).await;
     assert_eq!(StatusCode::BAD_REQUEST, status, "{refused}");
     assert_eq!(
@@ -150,7 +151,7 @@ async fn ends(smart: &Smart, body: &Value) {
 
 /// Runs `statement` on the database of `smart` and returns how many rows it
 /// changed.
-async fn run(smart: &Smart, statement: &'static str) -> u64 {
+pub(super) async fn run(smart: &Smart, statement: &'static str) -> u64 {
     use sqlx::Connection as _;
     let url = secrecy::ExposeSecret::expose_secret(&smart.database.url);
     let mut connection = sqlx::PgConnection::connect(url).await.expect("connects");
@@ -163,7 +164,7 @@ async fn run(smart: &Smart, statement: &'static str) -> u64 {
 
 /// Moves the login of the grant of `smart` thirteen hours back, past the twelve a grant
 /// nobody can be asked about lasts.
-async fn made_long_ago(smart: &Smart) {
+pub(super) async fn made_long_ago(smart: &Smart) {
     let moved = "UPDATE authorization_grant SET confirmed_at = confirmed_at - interval '13 hours' \
                  WHERE access = 'offline'";
     assert_eq!(1, run(smart, moved).await, "the grant moves");
@@ -229,9 +230,15 @@ async fn a_login_that_ended_at_the_provider_ends_the_grant() {
 }
 
 #[tokio::test]
-async fn a_provider_that_fails_gives_no_token_and_leaves_the_refresh_token_unused() {
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn a_provider_that_refuses_ferrosmart_gives_no_token_and_leaves_the_refresh_token_unused() {
     let (smart, body) = launched(Some(UPSTREAM), &["clinician", "pharmacist"]).await;
-    answers(&smart, UPSTREAM, ResponseTemplate::new(503)).await;
+    // NOTE: RFC 6749 §5.2, invalid_client: about FerroSMART, and nothing about the person.
+    let refusal = ResponseTemplate::new(401).set_body_json(json!({ "error": "invalid_client" }));
+    answers(&smart, UPSTREAM, refusal).await;
     let (status, failed) = refresh(&smart, token_of(&body)).await;
     assert_eq!(StatusCode::BAD_REQUEST, status, "{failed}");
     assert_eq!(json!("server_error"), failed["error"]);
@@ -356,9 +363,11 @@ async fn a_userinfo_fault_after_the_provider_rotated_leaves_the_access() {
     let (smart, body) = launched_at(provider, Some(UPSTREAM), &["clinician", "pharmacist"]).await;
     let both = ["clinician", "pharmacist"];
     holds_now(&smart, UPSTREAM, &both, "synthetic-upstream-refresh-2").await;
-    let (status, failed) = refresh(&smart, token_of(&body)).await;
-    assert_eq!(StatusCode::BAD_REQUEST, status, "{failed}");
-    assert_eq!(json!("server_error"), failed["error"]);
+    let (status, confirmed) = refresh(&smart, token_of(&body)).await;
+    assert_eq!(StatusCode::OK, status, "the ID Token says it: {confirmed}");
+    let happened = events(&records(&smart.store).await);
+    let unanswered = String::from("refresh-unanswered");
+    assert!(!happened.contains(&unanswered), "{happened:?}");
     holds_now(
         &smart,
         "synthetic-upstream-refresh-2",
@@ -366,7 +375,7 @@ async fn a_userinfo_fault_after_the_provider_rotated_leaves_the_access() {
         "synthetic-upstream-refresh-3",
     )
     .await;
-    let (status, renewed) = refresh(&smart, token_of(&body)).await;
+    let (status, renewed) = refresh(&smart, token_of(&confirmed)).await;
     assert_eq!(StatusCode::OK, status, "{renewed}");
     assert_eq!(json!(GRANTED), renewed["scope"]);
     smart.stop().await;
@@ -374,7 +383,7 @@ async fn a_userinfo_fault_after_the_provider_rotated_leaves_the_access() {
 
 /// Waits until the provider of `smart` was asked with the refresh token
 /// `sent`.
-async fn asked_with(smart: &Smart, sent: &str) {
+pub(super) async fn asked_with(smart: &Smart, sent: &str) {
     let sent = format!("refresh_token={sent}&");
     loop {
         let requests = smart.provider.server.received_requests().await;
@@ -390,7 +399,7 @@ async fn asked_with(smart: &Smart, sent: &str) {
 }
 
 /// Returns `answer` after a second, while which a refresh is under way.
-fn slowly(answer: ResponseTemplate) -> ResponseTemplate {
+pub(super) fn slowly(answer: ResponseTemplate) -> ResponseTemplate {
     answer.set_delay(std::time::Duration::from_secs(1))
 }
 
@@ -462,7 +471,10 @@ async fn two_refreshes_at_once_both_lose_the_lost_role() {
 async fn a_revocation_while_the_provider_answers_ends_the_grant() {
     let (smart, body) = launched(Some(UPSTREAM), &["clinician", "pharmacist"]).await;
     let person = json!({ "sub": "synthetic-person", "roles": ["clinician", "pharmacist"] });
-    let answer = slowly(renewed_as(&smart, &person, "synthetic-upstream-refresh-2"));
+    // Well within PostgreSQL's `deadlock_timeout` of a second, so of the two that wait for
+    // each other the revocation, which waited first, would be the one that fails.
+    let answer = renewed_as(&smart, &person, "synthetic-upstream-refresh-2")
+        .set_delay(std::time::Duration::from_millis(200));
     answers(&smart, UPSTREAM, answer).await;
     let presented = smart
         .store

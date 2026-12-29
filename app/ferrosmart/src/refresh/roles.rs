@@ -11,17 +11,26 @@
 //! The provider is asked where it can be, while the refresh token is held, so
 //! two refreshes at once ask one after the other and each with the token the
 //! provider gave last. A role it names no more takes its scopes with it, and
-//! the grant ends with the last role or with the login. A provider that cannot
-//! be asked, or an answer with neither an ID Token nor a role, leaves the grant
-//! `role_access_lifetime` from when its roles were last confirmed. A
+//! the grant ends with the last role, with the login, or with an answer that
+//! cannot be read or does not check. A provider that cannot be asked or gives
+//! no answer, or an answer with neither an ID Token nor a role, leaves the
+//! grant `role_access_lifetime` from when its roles were last confirmed. A
 //! grant of a person with no role, such as a patient's own, is left as SMART
-//! App Launch 2.2.0 has it. No specification governs this: our own design.
+//! App Launch 2.2.0 has it.
+//!
+//! RFC 6749 §5.2 has `invalid_grant` alone say that a refresh token is over,
+//! RFC 9700 §4.14.2 leaves its life to the server, and SMART App Launch 2.2.0
+//! lets `offline_access` last as long as the server will allow. None says what
+//! a silent provider means: our own design.
 
 use std::sync::Arc;
 
-use tokio::sync::Semaphore;
+use ferrohealth_server::run::chain;
+use ferrohealth_smart::metadata::DiscoveryError;
+use ferrohealth_smart::oidc::OidcError;
 use tokio::time::timeout;
 
+use super::turns::Turns;
 use crate::authorize::sha256;
 use crate::clients::Client;
 use crate::config::role::RoleTable;
@@ -30,7 +39,7 @@ use crate::server::AppState;
 use crate::store::grant::{Access, GrantRecord};
 use crate::store::{Store, Transaction};
 use crate::token::{Refusal, server_error};
-use crate::upstream::again::{Renewal, UpstreamLogin, lasts, still_granted, still_held};
+use crate::upstream::again::{Renewal, RolesNow, UpstreamLogin, lasts, still_granted, still_held};
 use crate::upstream::{Providers, UPSTREAM_TIMEOUT};
 
 /// What is left of a grant.
@@ -48,13 +57,46 @@ pub(super) enum Answer {
     /// The login stands, with the roles they hold now; none when the provider
     /// was not asked or named none.
     Stands(Option<Vec<String>>),
-    /// The login ended at the provider.
+    /// The provider gave no answer.
+    Silent,
+    /// The login ended at the provider, or its answer cannot be trusted.
     Ended,
 }
 
-/// The refusal of a refresh whose provider gave no answer, which leaves the
-/// refresh token unused for another try.
-const UNANSWERED: &str = "the identity provider could not be asked";
+/// Why a question to the provider got no answer about the person.
+enum Unheard {
+    /// It gave none.
+    Silent,
+    /// It gave one that cannot be read or does not check.
+    Untrusted,
+    /// The refresh is refused, and its token left unused for another try.
+    Refused(Refusal),
+}
+
+impl Unheard {
+    /// Returns what `error`, which is no silence, means for the grant.
+    fn of(error: &OidcError) -> Self {
+        match error {
+            // NOTE: RFC 6749 §5.2: another error than `invalid_grant` is about FerroSMART's
+            // own request, and says nothing about the person.
+            OidcError::Refused { .. }
+            | OidcError::KeySet { .. }
+            | OidcError::UserInfo { .. }
+            | OidcError::Assertion { .. } => Self::Refused(server_error(UNASKED, error)),
+            OidcError::Discovery(cause) if !matches!(cause, DiscoveryError::TooLarge { .. }) => {
+                Self::Refused(server_error(UNASKED, error))
+            }
+            _ => {
+                tracing::error!(error = %chain(error), "the identity provider's answer cannot be trusted");
+                Self::Untrusted
+            }
+        }
+    }
+}
+
+/// The refusal of a refresh whose provider refused FerroSMART or left its
+/// answer unfinished.
+const UNASKED: &str = "the identity provider could not be asked";
 
 /// The refusal of a refresh the store failed before the token was used.
 const UNREAD: &str = "the refresh token cannot be redeemed";
@@ -66,7 +108,8 @@ const UNREAD: &str = "the refresh token cannot be redeemed";
 /// refresh token at each use has given the next one by then.
 ///
 /// # Errors
-/// Returns the server's [`Refusal`] when the provider or the store fails.
+/// Returns the server's [`Refusal`] when the provider refuses FerroSMART or
+/// the store fails.
 pub(super) async fn asked(
     state: &AppState,
     name: &str,
@@ -76,6 +119,7 @@ pub(super) async fn asked(
         return Ok(Answer::Stands(None));
     };
     let asking = Asking {
+        name: name.to_owned(),
         store: state.store().clone(),
         providers: state.shared_providers(),
         turns,
@@ -83,68 +127,107 @@ pub(super) async fn asked(
     };
     tokio::spawn(asking.run())
         .await
-        .map_err(|stopped| server_error(UNANSWERED, &stopped))?
+        .map_err(|stopped| server_error(UNASKED, &stopped))?
 }
 
 /// One question to a provider, which owns what it needs.
 struct Asking {
+    /// The provider's name.
+    name: String,
     /// The store.
     store: Store,
     /// The providers.
     providers: Arc<Providers>,
     /// The turns of the provider asked.
-    turns: Arc<Semaphore>,
+    turns: Arc<Turns>,
     /// The refresh token presented.
     presented: String,
 }
 
 impl Asking {
-    /// Renews the person's login at the provider, keeps what it is asked with
-    /// next, and only then reads who the person is now.
+    /// Asks the provider when it is this refresh's turn, and tells the other
+    /// refreshes whether it answered.
     async fn run(self) -> Result<Answer, Refusal> {
-        let turn = timeout(UPSTREAM_TIMEOUT, self.turns.acquire())
+        match self.ask().await {
+            Ok(None) => Ok(Answer::Stands(None)),
+            Ok(Some(answer)) => {
+                self.turns.heard(true);
+                Ok(answer)
+            }
+            Err(Unheard::Silent) => Ok(Answer::Silent),
+            Err(Unheard::Untrusted) => {
+                self.turns.heard(true);
+                Ok(Answer::Ended)
+            }
+            Err(Unheard::Refused(refusal)) => Err(refusal),
+        }
+    }
+
+    /// Renews the person's login at the provider, keeps what it is asked with
+    /// next, and only then reads who the person is now; none when nobody is
+    /// asked.
+    async fn ask(&self) -> Result<Option<Answer>, Unheard> {
+        let refused =
+            |why, error: &dyn std::error::Error| Unheard::Refused(server_error(why, error));
+        let turn = timeout(UPSTREAM_TIMEOUT, self.turns.next())
             .await
-            .map_err(|elapsed| server_error(UNANSWERED, &elapsed))?
-            .map_err(|closed| server_error(UNANSWERED, &closed))?;
+            .map_err(|elapsed| refused(UNASKED, &elapsed))?
+            .map_err(|closed| refused(UNASKED, &closed))?
+            .ok_or(Unheard::Silent)?;
         let held = self
             .store
             .hold_refresh(&sha256(&self.presented))
             .await
-            .map_err(|error| server_error(UNREAD, &error))?;
+            .map_err(|error| refused(UNREAD, &error))?;
         // NOTE: a token that is live no more is refused, or repeated, where it is
         // redeemed; nobody is asked about it.
         let Some(held) = held else {
-            return Ok(Answer::Stands(None));
+            return Ok(None);
         };
         let sealed = held.grant.upstream_login.as_deref();
         let Some(login) = sealed.and_then(|it| UpstreamLogin::unsealed(it, &self.presented)) else {
-            return Ok(Answer::Stands(None));
+            return Ok(None);
         };
-        let renewal = timeout(UPSTREAM_TIMEOUT, login.renew(&self.providers))
-            .await
-            .map_err(|elapsed| server_error(UNANSWERED, &elapsed))?
-            .map_err(|error| server_error(UNANSWERED, &error))?;
-        let (next, renewed) = match renewal {
+        let before = held.grant.roles.clone();
+        let (next, renewed) = match self.reply(login.renew(&self.providers)).await? {
             Renewal::Stands { next, renewed } => (next, renewed),
-            Renewal::Ended => return Ok(Answer::Ended),
-            Renewal::Unaskable => return Ok(Answer::Stands(None)),
+            Renewal::Ended => return Ok(Some(Answer::Ended)),
+            Renewal::Unaskable => return Ok(None),
         };
         if let Some(next) = next {
             let sealed = next
                 .sealed(&self.presented)
-                .map_err(|error| server_error(UNREAD, &error))?;
+                .map_err(|error| refused(UNREAD, &error))?;
             held.keep(&sealed)
                 .await
-                .map_err(|error| server_error(UNREAD, &error))?;
+                .map_err(|error| refused(UNREAD, &error))?;
         } else {
             drop(held);
         }
-        drop(turn);
-        let roles = timeout(UPSTREAM_TIMEOUT, login.roles_now(&self.providers, &renewed))
-            .await
-            .map_err(|elapsed| server_error(UNANSWERED, &elapsed))?
-            .map_err(|error| server_error(UNANSWERED, &error))?;
-        Ok(Answer::Stands(roles))
+        let _probe = turn.let_go();
+        let now = login.roles_now(&self.providers, &renewed, &before);
+        match self.reply(now).await? {
+            RolesNow::Held(roles) => Ok(Some(Answer::Stands(Some(roles)))),
+            RolesNow::Unsaid => Ok(Some(Answer::Stands(None))),
+            RolesNow::Unsettled(error) => Err(refused(UNASKED, &error)),
+        }
+    }
+
+    /// Returns what the provider answers to `question`, and marks it silent
+    /// when it gives no answer in time. The log line names the provider alone.
+    async fn reply<T>(
+        &self,
+        question: impl Future<Output = Result<T, OidcError>>,
+    ) -> Result<T, Unheard> {
+        let error = match timeout(UPSTREAM_TIMEOUT, question).await {
+            Ok(Ok(said)) => return Ok(said),
+            Ok(Err(error)) if !error.is_unanswered() => return Err(Unheard::of(&error)),
+            Ok(Err(error)) => chain(&error),
+            Err(elapsed) => chain(&elapsed),
+        };
+        self.turns.heard(false);
+        tracing::warn!(provider = %self.name, error = %error, "the identity provider gave no answer about a person");
+        Err(Unheard::Silent)
     }
 }
 
@@ -175,8 +258,10 @@ pub(super) async fn standing(
         Some(Access::Offline) => allowed.split(' ').any(|scope| scope == "offline_access"),
         Some(Access::Online) | None => lasts(&allowed),
     };
-    let Answer::Stands(now) = answer else {
-        return Ok(Standing::Ended);
+    let now = match answer {
+        Answer::Stands(now) => now,
+        Answer::Silent => None,
+        Answer::Ended => return Ok(Standing::Ended),
     };
     if !lasting {
         return Ok(Standing::Ended);

@@ -781,7 +781,8 @@ async fn a_person_is_asked_about_again_by_their_subject() {
         .await
         .expect("the provider answers");
     assert!(silent.claims.is_none(), "no ID Token, no claims of one");
-    assert_eq!(userinfo.as_object(), silent.userinfo.as_ref());
+    let said = silent.userinfo.expect("the UserInfo Endpoint answers");
+    assert_eq!(userinfo.as_object(), said.as_ref());
 }
 
 #[tokio::test]
@@ -798,6 +799,7 @@ async fn a_provider_failing_on_its_side_is_no_answered_refusal() {
         .await
         .expect_err("the provider fails");
     assert_eq!(Some(http::StatusCode::SERVICE_UNAVAILABLE), failed.status());
+    assert!(failed.is_unanswered(), "{failed:?}");
     assert_eq!(None, failed.oauth_error());
     assert!(
         !failed.is_answered_refusal(),

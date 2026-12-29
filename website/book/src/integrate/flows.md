@@ -293,9 +293,9 @@ by another client, or once the new refresh token was used, is a replay. An `offl
 the person's login at the identity provider ends through back-channel or
 front-channel logout, or at FerroSMART's end-session endpoint. For a person
 with a role both also end with the role, or `role_access_lifetime` after the
-launch where the identity provider cannot be asked: the refresh answers
-`invalid_grant`, or fewer scopes when some of the roles are left. Read the
-`scope` of every answer.
+login where the identity provider cannot be asked or gives no answer: the
+refresh answers `invalid_grant`, or fewer scopes when some of the roles are
+left. Read the `scope` of every answer.
 
 **Logout.** An app sends the person to `end_session_endpoint`
 (`{issuer}/logout`, OpenID Connect RP-Initiated Logout 1.0) with the ID

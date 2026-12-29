@@ -700,6 +700,7 @@ export const en = {
             'refresh-repeated': 'Refresh token repeated',
             'refresh-reused': 'Refresh token reused',
             'refresh-ended': 'Lasting access ended',
+            'refresh-unanswered': 'Identity provider gave no answer',
             'code-reused': 'Authorization code reused',
             'session-ended': 'Session ended',
             'logged-out': 'Logged out',

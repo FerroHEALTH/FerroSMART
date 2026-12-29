@@ -271,11 +271,19 @@ design.
   refresh token with the login, FerroSMART uses it at every refresh of the
   app. A role the person lost takes its scopes with it. When the last role
   is gone, or the provider answers that the login ended, the access ends:
-  the app gets `invalid_grant`, and the person starts it again. When the
-  provider does not answer, the app gets `server_error` and can try the
-  same refresh token again. The provider has to put the roles in the ID Token
-  it issues at a refresh, or in its UserInfo Response: an ID Token with no
-  role claim says that the person has no role, and the access ends.
+  the app gets `invalid_grant`, and the person starts it again. The same
+  happens when its answer cannot be read or is wrongly signed. The provider has
+  to put the roles in the ID Token it issues at a refresh, or in its UserInfo
+  Response: an ID Token with no role claim says that the person has no role, and
+  the access ends.
+- **The provider gives no answer.** It cannot be reached, takes longer than ten
+  seconds, or answers with a server error. The app keeps the access it had, and
+  the next refresh asks again. This lasts `role_access_lifetime` at most, twelve
+  hours by default, counted from when the provider last confirmed the roles.
+  Somebody who loses their role during an outage keeps their access until the
+  provider answers or that time is over. Set `role_access_lifetime` lower to
+  shorten it. Each such refresh is in the access log as `refresh-unanswered`,
+  and `GET /admin/overview` counts them.
 - **The provider cannot be asked.** This is so for SAML 2.0, for a provider
   that issues no refresh token, and for one that answers a refresh with
   neither an ID Token nor a role. The access ends `role_access_lifetime` after
@@ -308,7 +316,9 @@ The person's roles are asked at every refresh either way, and a user you
 disable or delete there ends the access.
 
 FerroSMART stores what it asks with only encrypted, under a key that only the
-app's refresh token can produce.
+app's refresh token can produce. An answer of the provider that is lost on the
+way can end the access: when the provider already replaced its refresh token,
+FerroSMART never got the new one, and the person starts the app again.
 
 A refresh rotates the refresh token, except for a confidential client whose
 tokens are sender-constrained by DPoP or its certificate: that client keeps

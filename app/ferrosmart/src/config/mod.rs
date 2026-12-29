@@ -136,8 +136,8 @@ pub struct FerroSmartSection {
     /// (`docs/architecture.md` §13.6 item 7).
     pub online_idle: Span,
     /// How long lasting access lasts for a person who holds a role, from the
-    /// moment the app got it, when their provider cannot be asked about the
-    /// role again; twelve hours by default.
+    /// login, when their provider cannot be asked about the role again or
+    /// gives no answer; twelve hours by default.
     pub role_access_lifetime: Span,
     /// The eIDAS level every person's login reaches; `substantial` by
     /// default (`docs/architecture.md` §13.28).

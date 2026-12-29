@@ -4749,6 +4749,7 @@
           "sign_ins",
           "tokens",
           "refused",
+          "unanswered",
           "launches",
           "issued"
         ],
@@ -4831,6 +4832,24 @@
             }
           },
           "refused": {
+            "type": "object",
+            "required": [
+              "last_24h",
+              "week_before"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "last_24h": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "week_before": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "unanswered": {
             "type": "object",
             "required": [
               "last_24h",

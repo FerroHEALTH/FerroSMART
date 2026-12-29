@@ -11,13 +11,13 @@ use http::Method;
 use super::*;
 
 /// Returns a fresh P-256 `DPoP` key.
-fn dpop_key() -> DpopKey {
+pub(super) fn dpop_key() -> DpopKey {
     let pair = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).expect("a key");
     DpopKey::from_pem(pair.serialize_pem().as_bytes()).expect("a DPoP key")
 }
 
 /// Returns a proof of `key` for a `POST` to `route`.
-fn proof(key: &DpopKey, route: &str) -> String {
+pub(super) fn proof(key: &DpopKey, route: &str) -> String {
     let url = Url::parse(&format!("{ISSUER}{route}")).expect("a URL");
     key.proof(&Method::POST, &url, Role::Authorization, None)
         .expect("a proof")
@@ -28,7 +28,7 @@ fn proof(key: &DpopKey, route: &str) -> String {
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-async fn post_proved(
+pub(super) async fn post_proved(
     smart: &Smart,
     route: &str,
     pairs: &[(&str, &str)],

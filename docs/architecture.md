@@ -2653,6 +2653,7 @@ token shapes for the two SaaS providers, which no live tenant has run.
   | a rotated refresh token repeated by its client within the window, answered with the same successor | `110114` | `refresh-repeated` | `E` |
   | a rotated refresh token reused, its grant revoked | `110113` | `refresh-reused` | `E` |
   | lasting access ended at a refresh, the client's registration or the person's roles no longer carrying it | `110113` | `refresh-ended` | `D` |
+  | a refresh whose access stood though the identity provider gave no answer about the person, naming the provider (13.6 item 15) | `110113` | `refresh-unanswered` | `E` |
   | a code redeemed again, its tokens revoked | `110113` | `code-reused` | `E` |
   | an upstream session ended, by a back-channel or front-channel logout | `110114` | `110123` Logout, `session-ended` | `E` |
   | a person logged out at the end-session endpoint, with the online grants it ended | `110114` | `110123` Logout, `logged-out` | `E` |
@@ -3498,15 +3499,30 @@ specification governs.
       grant with its tokens and commits a `refresh-ended` record. An ID Token
       with no role claim says that the person has no role, so the provider
       has to put the roles in the refreshed ID Token or the UserInfo
-      Response. A provider that fails refuses the refresh with `server_error`
+      Response. An answer that cannot be read, or whose signature or subject
+      does not check, revokes the grant as well: whatever it is, it is no
+      silence. Another refusal than `invalid_grant` is about FerroSMART's own
+      request (`rfc6749 §5.2`), so it refuses the refresh with `server_error`
       and leaves the refresh token unused, as does a request that asks only
       for scopes the person lost, with `invalid_scope`.
     - *Where nobody can be asked:* a SAML provider, one that issues no
       refresh token, or one that answers with neither an ID Token nor a role.
       The grant ends `role_access_lifetime` after the login, or after the
       provider last named the roles; twelve hours by default, a long working
-      day. A trusted issuer's assertion (`rfc7523 §3`) is exchanged on such a
+      day. A trusted issuer's assertion (`rfc8693 §2.1`) is exchanged on such a
       grant within the same time alone, since the provider is not asked there.
+    - *Where the provider gives no answer:* it cannot be reached, does not
+      answer within ten seconds, or answers with a `5xx` (`rfc9110 §15.6`).
+      The grant stands with what it held, for the same `role_access_lifetime`,
+      so an outage at the provider does not stop every open app of a hospital;
+      a person dismissed during it keeps access until the provider answers or
+      that time ends. Each refresh that stands on silence commits a
+      `refresh-unanswered` record beside its own and is counted in
+      `GET /admin/overview` (13.27), and the log names the provider alone. An ID
+      Token that names fewer roles than the grant holds, with a UserInfo
+      Endpoint that gives no answer, is no silence: the refresh is refused with
+      `server_error`. No text of OAuth 2.0, OpenID Connect or SMART says what a
+      silent provider means: our own design.
     - *What is kept.* The provider's refresh token, for a grant that rests
       on a role alone, sealed with AES-256-GCM under a key derived (HKDF,
       `rfc5869`) from the code and then from FerroSMART's own refresh token,
@@ -3521,8 +3537,17 @@ specification governs.
       committed before the ID Token and the UserInfo Response are read. The
       refresh then takes a transaction of its own. A revocation takes the
       same locks in the same order: it waits for a refresh under way and ends
-      what that one left. Each provider has its own turns, a quarter of the
-      store's connections or less, and all together half of them.
+      what that one left. Each OpenID Provider has its own turns, a quarter of
+      the store's connections or less, all together half of them, and one each
+      at least. A refresh waits ten seconds for its turn at most, and then goes
+      on as with a provider that gives no answer. One that gave none is asked
+      by one refresh at a time until it answers again, and the others go on
+      without waiting. A login takes no turn and holds no connection while the
+      provider is asked.
+    - *An answer that never arrives.* When the provider spent its refresh token
+      and its answer is lost on the way, nobody holds the next one. The
+      provider then answers `invalid_grant` at the next refresh, the grant
+      ends, and the person starts the app again.
     A person with no mapped role, such as a patient, is not concerned.
 
 ### 13.7 The crate layout
@@ -3656,7 +3681,7 @@ issuer = "https://smart.example.org"          # the issuer identifier, https, no
 access_token_lifetime = "5min"                # at most one hour (smart app-launch, Response); the book's flows page tells apps to refresh
 refresh_idle = "30d"
 online_idle = "8h"
-role_access_lifetime = "12h"                 # lasting access on a role whose provider cannot be asked about it again (13.6 item 15)
+role_access_lifetime = "12h"                 # lasting access on a role whose provider cannot be asked about it again or gives no answer (13.6 item 15)
 assurance_minimum = "substantial"            # the eIDAS level every login reaches: none, low, substantial or high (13.28)
 
 [ferrosmart.database]

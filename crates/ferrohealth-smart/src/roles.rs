@@ -83,6 +83,15 @@ pub fn from_claims<S: AsRef<str>>(claims: &Map<String, Value>, paths: &[S]) -> V
     roles
 }
 
+/// Returns whether any claim at `paths` is there, one that names no role
+/// included.
+#[must_use]
+pub fn carried<S: AsRef<str>>(claims: &Map<String, Value>, paths: &[S]) -> bool {
+    paths
+        .iter()
+        .any(|path| lookup(claims, path.as_ref()).is_some())
+}
+
 /// Returns the string at the dotted claim `path`, trimmed, or `None` when
 /// the path is absent, its value is not a string, or the string is blank.
 #[must_use]
@@ -174,6 +183,16 @@ mod tests {
             from_claims(&claims, &DEFAULT_CLAIMS),
             ["clinician", "admin", "ward-3", "read-only", "export"]
         );
+    }
+
+    #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
+    fn a_role_claim_that_names_no_role_is_still_carried() {
+        assert!(carried(&claims(&json!({ "roles": [] })), &DEFAULT_CLAIMS));
+        assert!(!carried(&claims(&json!({ "sub": "x" })), &DEFAULT_CLAIMS));
     }
 
     #[test]

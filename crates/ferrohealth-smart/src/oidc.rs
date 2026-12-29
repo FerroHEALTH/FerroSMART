@@ -237,6 +237,22 @@ impl OidcError {
         }
     }
 
+    /// Returns whether the provider gave no answer: a request to it never
+    /// completed, its timeout included, or it answered with a server error.
+    /// Such a failure says nothing about the person or their sign-in.
+    #[must_use]
+    pub fn is_unanswered(&self) -> bool {
+        // NOTE: RFC 9110 §15.6: a 5xx status says "the server is aware that it has
+        // erred or is incapable of performing the requested method".
+        match self {
+            Self::Discovery(DiscoveryError::Transport { .. }) => true,
+            Self::UserInfo { status, .. } => status.is_server_error(),
+            other => other
+                .status()
+                .is_some_and(|status| status.is_server_error()),
+        }
+    }
+
     /// Returns the status the provider answered, when the failure carries
     /// one.
     #[must_use]
@@ -826,11 +842,13 @@ impl RelyingParty {
     /// checked, and of the UserInfo Response, each absent when the provider
     /// gives none.
     ///
+    /// The UserInfo Response comes as its own result, so that a UserInfo
+    /// Endpoint that fails does not hide what the ID Token says.
+    ///
     /// # Errors
     ///
-    /// The ID Token's errors of [`RelyingParty::exchange`],
-    /// [`OidcError::RefreshedSubject`] for another person's, and the errors
-    /// of [`RelyingParty::userinfo`].
+    /// The ID Token's errors of [`RelyingParty::exchange`] and
+    /// [`OidcError::RefreshedSubject`] for another person's.
     pub async fn person_now(
         &self,
         renewed: &Renewed,
@@ -849,7 +867,7 @@ impl RelyingParty {
             None => None,
         };
         Ok(PersonNow {
-            userinfo: self.userinfo_about(&renewed.access_token, subject).await?,
+            userinfo: self.userinfo_about(&renewed.access_token, subject).await,
             claims,
         })
     }
@@ -1471,8 +1489,9 @@ pub struct Renewed {
 pub struct PersonNow {
     /// The claims of the refreshed ID Token, when the answer carries one.
     pub claims: Option<IdTokenClaims>,
-    /// The UserInfo Response, when the provider publishes the endpoint.
-    pub userinfo: Option<serde_json::Map<String, serde_json::Value>>,
+    /// The UserInfo Response, when the provider publishes the endpoint, or the
+    /// error of [`RelyingParty::userinfo`] it failed with.
+    pub userinfo: Result<Option<serde_json::Map<String, serde_json::Value>>, OidcError>,
 }
 
 impl fmt::Debug for PersonNow {

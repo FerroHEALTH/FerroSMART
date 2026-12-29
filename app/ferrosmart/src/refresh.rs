@@ -30,6 +30,7 @@
 )]
 
 mod roles;
+pub(crate) mod turns;
 
 use serde_json::{Map, Value};
 
@@ -152,7 +153,8 @@ struct Redeeming<'a> {
 /// token is kept, and the scope asked for that is left after `answer`.
 ///
 /// A refresh that is left no scope is refused before the token is used, so
-/// the app can ask for the rest with it.
+/// the app can ask for the rest with it. One that goes on though the provider
+/// gave no answer leaves a record of its own.
 async fn redeem(
     state: &AppState,
     redeeming: Redeeming<'_>,
@@ -170,12 +172,7 @@ async fn redeem(
     let successor = derived(presented, &salt);
     let successor_hash = sha256(&successor);
     let settings = state.settings();
-    let now = jiff::Timestamp::now().as_second();
-    let idle = IdleUntil {
-        offline: now.saturating_add_unsigned(settings.refresh_idle.as_secs()),
-        online: now.saturating_add_unsigned(settings.online_idle.as_secs()),
-        role_lifetime: settings.role_access_lifetime.as_secs(),
-    };
+    let silent = matches!(answer, roles::Answer::Silent);
     let mut tx = state
         .store()
         .begin()
@@ -189,7 +186,7 @@ async fn redeem(
                 hash: &successor_hash,
                 salt: &salt,
             }),
-            idle,
+            idle_until(settings),
         )
         .await
         .map_err(|error| server_error("the refresh token cannot be redeemed", &error))?;
@@ -223,6 +220,10 @@ async fn redeem(
                 return Err(invalid("the access was withdrawn"));
             };
             let scope = still(scope, &grant.scope)?;
+            if silent {
+                let stood = happening(Event::RefreshUnanswered, Some(subject.as_str()), &id);
+                unanswered(state, &mut tx, stood, &grant).await?;
+            }
             commit(state, tx, &happening(event, Some(subject.as_str()), &id)).await?;
             Ok((grant, successor, scope))
         }
@@ -230,6 +231,11 @@ async fn redeem(
         // race within the window gets the successor the first answer carried.
         Rotation::Repeated { grant, salt } => {
             let scope = still(scope, &grant.scope)?;
+            if silent {
+                let subject = Some(grant.subject.as_str());
+                let stood = happening(Event::RefreshUnanswered, subject, &grant.id);
+                unanswered(state, &mut tx, stood, &grant).await?;
+            }
             commit(
                 state,
                 tx,
@@ -250,6 +256,35 @@ async fn redeem(
         // is dropped and its request is recorded as the ITI-71 refusal alone.
         Rotation::OtherClient | Rotation::Invalid => Err(invalid("the refresh token is not valid")),
     }
+}
+
+/// Returns when a refresh token issued now lapses unused.
+fn idle_until(settings: &Settings) -> IdleUntil {
+    let now = jiff::Timestamp::now().as_second();
+    IdleUntil {
+        offline: now.saturating_add_unsigned(settings.refresh_idle.as_secs()),
+        online: now.saturating_add_unsigned(settings.online_idle.as_secs()),
+        role_lifetime: settings.role_access_lifetime.as_secs(),
+    }
+}
+
+/// Writes `stood`, that the access of `grant` stands though its provider gave
+/// no answer, in `tx`, naming the provider.
+async fn unanswered(
+    state: &AppState,
+    tx: &mut Transaction,
+    mut stood: Happening<'_>,
+    grant: &GrantRecord,
+) -> Result<(), Refusal> {
+    let provider = grant.upstream_provider.clone();
+    stood
+        .details
+        .extend(provider.map(|provider| ("provider", provider)));
+    state
+        .audit()
+        .add_happening(tx, &stood)
+        .await
+        .map_err(|error| server_error("the refresh could not be recorded", &error))
 }
 
 /// What a refresh request asks for.

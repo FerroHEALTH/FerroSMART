@@ -30,7 +30,6 @@ use ferrohealth_server::health::Health;
 use ferrohealth_server::stack::{Stack, StackPolicy};
 use http::{HeaderValue, StatusCode, header};
 use serde_json::Value;
-use tokio::sync::Semaphore;
 
 use crate::audit::Audit;
 use crate::authorize::{self, AUTHORIZE_ROUTE, CALLBACK_ROUTE, CONSENT_ROUTE, MANAGE_ROUTE};
@@ -40,8 +39,9 @@ use crate::discovery::{
     self, INTROSPECT_ROUTE, JWKS_ROUTE, OPENID_CONFIGURATION_ROUTE, REVOKE_ROUTE,
     SMART_CONFIGURATION_ROUTE, TOKEN_ROUTE, UPSTREAM_JWKS_ROUTE,
 };
+use crate::refresh::turns::Turns;
 use crate::store::Store;
-use crate::upstream::{Providers, Upstream};
+use crate::upstream::{Protocol, Providers, Upstream};
 
 /// The `Cache-Control` of the JWK Set: an hour, and a next key is published
 /// at least that long before it signs (`docs/architecture.md` §13.11). No
@@ -72,9 +72,9 @@ pub struct AppState {
     client_secrets: crate::token::secret::ClientSecrets,
     /// The upstream providers people log in at.
     providers: Arc<Providers>,
-    /// How many refreshes may ask each provider, by its name, about a person
-    /// at one time, each holding a connection to the store.
-    asking: BTreeMap<String, Arc<Semaphore>>,
+    /// The turns of the refreshes that ask each provider, by its name, about
+    /// a person, each holding a connection to the store.
+    asking: BTreeMap<String, Arc<Turns>>,
     /// The audit lane every login and token is recorded in.
     audit: Audit,
     /// The HTTP client the patient picker searches the resource servers
@@ -117,7 +117,7 @@ impl AppState {
 
     /// Returns the turns of the refreshes that ask the provider `name` about
     /// a person; none for a provider the configuration does not name.
-    pub(crate) fn asking(&self, name: &str) -> Option<Arc<Semaphore>> {
+    pub(crate) fn asking(&self, name: &str) -> Option<Arc<Turns>> {
         self.asking.get(name).cloned()
     }
 
@@ -231,20 +231,25 @@ impl AppState {
     }
 }
 
-/// Returns the turns of each provider of `settings`: a quarter of the store's
-/// connections, or less where all providers together would take over half, so
-/// one that hangs stops neither another's people nor any other request (no
+/// Returns the turns of each OpenID Connect provider of `settings`, the only
+/// ones that are asked again: a quarter of the store's connections, or less
+/// where all of them together would take over half, and one at least, so one
+/// that hangs stops neither another's people nor any other request (no
 /// specification governs this: our own design).
-fn turns(settings: &Settings) -> BTreeMap<String, Arc<Semaphore>> {
-    let providers = u32::try_from(settings.upstreams.len()).unwrap_or(u32::MAX);
+fn turns(settings: &Settings) -> BTreeMap<String, Arc<Turns>> {
+    let asked = || {
+        let oidc = |upstream: &&Upstream| matches!(upstream.protocol, Protocol::Oidc(_));
+        settings.upstreams.iter().filter(oidc)
+    };
+    let providers = u32::try_from(asked().count()).unwrap_or(u32::MAX);
     let parts = providers.saturating_mul(2).max(4);
     let each = settings
         .max_connections
         .checked_div(parts)
         .unwrap_or_default();
     let each = usize::try_from(each.max(1)).unwrap_or(1);
-    let turns = |upstream: &Upstream| (upstream.name.clone(), Arc::new(Semaphore::new(each)));
-    settings.upstreams.iter().map(turns).collect()
+    let turns = |upstream: &Upstream| (upstream.name.clone(), Arc::new(Turns::new(each)));
+    asked().map(turns).collect()
 }
 
 /// Returns the whole application: the routes inside the family's stack.
