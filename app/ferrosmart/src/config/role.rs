@@ -53,6 +53,11 @@ pub(super) fn roles(sections: &[RoleSection]) -> Result<RoleTable, Error> {
     Ok(roles)
 }
 
+/// Returns whether the role of `section` counts from the provider `name`.
+pub(crate) fn counts_from(section: &RoleSection, name: &str) -> bool {
+    section.upstreams.is_empty() || section.upstreams.iter().any(|named| named == name)
+}
+
 /// Returns, by the name of each provider of `upstreams`, the roles of
 /// `sections` that count from it.
 pub(super) fn by_provider(
@@ -73,12 +78,9 @@ pub(super) fn by_provider(
         }
     }
     let counted = |provider: &UpstreamSection| {
-        let counts = |section: &&RoleSection| {
-            section.upstreams.is_empty() || section.upstreams.contains(&provider.name)
-        };
         let table = sections
             .iter()
-            .filter(counts)
+            .filter(|section| counts_from(section, &provider.name))
             .map(|section| (section.name.clone(), section.scopes.clone()));
         (provider.name.clone(), table.collect())
     };
