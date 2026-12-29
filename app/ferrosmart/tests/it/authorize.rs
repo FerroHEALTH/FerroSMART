@@ -2768,6 +2768,7 @@ mod saml;
 mod secret_basic;
 mod self_registered;
 mod token_exchange;
+mod upgrade;
 mod userinfo;
 pub(crate) mod wallet;
 mod withdrawal;

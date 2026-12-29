@@ -16,8 +16,9 @@ and this project adheres to
 
 This release holds seven security repairs. Upgrade as soon as you can: the
 seven advisories named under Security say which deployments each one concerns
-and what you can do until then. It is an upgrade with a stop: the database is
-created fresh, and everybody signs in again.
+and what you can do until then. It is an upgrade with a stop. It keeps
+your database: the clients, the consents people remembered and the access log
+stay. Every running access ends, so everybody signs in once more.
 
 **Before the upgrade**
 
@@ -43,23 +44,36 @@ created fresh, and everybody signs in again.
    the `patient/` scopes, if the EHR launches apps for them on that patient's
    record. A patient's account of their own gives them no access to somebody
    else's record.
-5. Back up the database, the key files and the configuration.
+5. Run no `client` command of the new release yet: `client apply` and
+   `client secret` upgrade the database too.
 
 **The upgrade**
 
-Rolling the replicas one at a time does not work for this release. Follow
-"When the schema changed" on the book's
-[upgrade page](https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.26.0/website/book/src/operate/upgrades.md#when-the-schema-changed):
-read out the client documents you have no file of, stop every replica, write the
-access log to a file with the new `ferrosmart audit export`, create the database
-fresh, start one replica, register the clients again, and then start the others.
-Upgrade `ferrosmart-console` to 0.26.0 with it. The key files stay as they are.
+Rolling the replicas one at a time does not work for this release: the
+repairs do not reach a replica of the old one. The steps are under
+"To 0.26.0" on the book's
+[upgrade page](https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.26.0/website/book/src/operate/upgrades.md#to-0260):
+
+1. Stop every replica.
+2. Back up the database, the key files and the configuration. The backup is the
+   only way back.
+3. Start one replica of 0.26.0. It upgrades a database of 0.16.0 or later at its
+   start. When that fails, the database is as it was.
+4. When it is ready, start the others, and `ferrosmart-console` 0.26.0 with them.
+
+The key files stay as they are. FerroSMART does not start on a database of
+0.15.0 or older; the same page says how to create that one fresh.
 
 **What is different afterwards**
 
-Every consent and every running access is gone. People sign in again and allow
-their apps again. A client that authenticates with a secret gets a new one, so
-tell the people who run those apps.
+People sign in once more. They are not asked again about an app whose consent
+they remembered. Clients keep their secrets and keys, and you register none
+again. A grant of an older release does not say whether one of the repaired
+faults kept it alive, so the upgrade ends them all, with every login, launch and
+code under way. The access log holds one `grant-revoked` record of it, with how
+many ended. An access token issued before the stop stays valid until it expires
+at a resource server that checks the signature alone: 5 minutes by default, and
+one hour at most.
 
 Somebody whose role was taken away loses the access at the app's next refresh,
 while the provider answers. When the provider is silent or cannot be asked,
@@ -72,8 +86,9 @@ A scope you take off a client leaves its running access at the next refresh.
 A UI of your own on the interaction API reads `servers` where an app's
 `scopes` stood in the `manage` document.
 
-To go back, restore the backup and run 0.25.0 on it: 0.25.0 cannot read the new
-database.
+To go back, stop every replica, restore the backup and run the previous release
+on it. It does not start on an upgraded database, and the faults this release
+repairs are back with it.
 
 Known: a token that FerroBRIDGE exchanges for a person only reads, so
 `[facade.consent]` of FerroBRIDGE needs another onward issuer (#1511).
@@ -93,8 +108,8 @@ Known: a token that FerroBRIDGE exchanges for a person only reads, so
   (`FERROSMART_SETUP=first-system`) (#1477).
 - `ferrosmart audit export --out <file>` writes the whole access log to a file,
   one FHIR `AuditEvent` a line. It reads the database as it is, so a site keeps
-  the log of an older release before an upgrade that starts on a new database.
-  The upgrade page has the steps (#1483).
+  the log of a release whose database has to be created fresh. The upgrade
+  page has the steps (#1483).
 - The book has a page on backup and restore: what to save, what is lost without
   it, and how to end the access an older backup brings back (#1488).
 
@@ -105,9 +120,14 @@ Known: a token that FerroBRIDGE exchanges for a person only reads, so
   proxy and no other forwarded header. A proxy that passes a client's
   `X-Forwarded-Host` along no longer lets the client choose the host of a
   redirect (#1496).
-- Breaking: the baseline schema changed, so a database of an earlier release is
-  created fresh ("When the schema changed" on the book's upgrade page). Write
-  the access log to a file first. Every person signs in again (#1512).
+- Breaking: an upgrade keeps the database, and this one needs a stop. The first
+  replica of 0.26.0 upgrades a database of 0.16.0 or later at its start.
+  Clients with their secrets and keys, remembered consents, the signing keys'
+  state and the access log stay. Every running access ends, and every login,
+  launch and code under way, so people sign in once more. Stop every replica
+  of the old release first and back up the database: 0.25.0 does not start on
+  an upgraded one. A database of 0.15.0 or older is created fresh. The book's
+  upgrade page has the steps ("To 0.26.0") (#1517).
 
 ### Fixed
 
@@ -158,7 +178,7 @@ Known: a token that FerroBRIDGE exchanges for a person only reads, so
 
 ### Security
 
-Shipped with functional changes because: the repairs change the baseline schema and stand on changes `main` already holds, and no maintenance branch of 0.25.0 exists.
+Shipped with functional changes because: the repairs change the database schema and stand on changes `main` already holds, and no maintenance branch of 0.25.0 exists.
 
 - A launch is a person's own only with themselves as its patient: only then do
   `patient/` scopes stand without a role (GHSA-r9px-4xqg-95gq). Anybody else,

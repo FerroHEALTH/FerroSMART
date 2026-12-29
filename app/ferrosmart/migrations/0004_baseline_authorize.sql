@@ -53,11 +53,7 @@ CREATE TABLE pending_authorization (
     asked_acr text CONSTRAINT pending_authorization_asked_acr_check
         CHECK (asked_acr IN ('low', 'substantial', 'high')),
     acr text CONSTRAINT pending_authorization_acr_check
-        CHECK (acr IN ('low', 'substantial', 'high')),
-    -- The provider, its subject and its refresh token, which a refresh asks it
-    -- about the person's roles with; usable with FerroSMART's own client
-    -- authentication alone (RFC 6749 section 6), and gone with the row.
-    upstream_login jsonb
+        CHECK (acr IN ('low', 'substantial', 'high'))
 );
 CREATE INDEX pending_authorization_expires_at ON pending_authorization (expires_at);
 
@@ -114,15 +110,7 @@ CREATE TABLE authorization_code (
         CHECK (basis IN ('page', 'remembered', 'administrative', 'first-party')),
     person_claims jsonb,
     acr text CONSTRAINT authorization_code_acr_check
-        CHECK (acr IN ('low', 'substantial', 'high')),
-    -- The same, sealed with a key only the code derives.
-    upstream_login text,
-    -- The provider the person logged in at, by its name in the configuration.
-    upstream_provider text,
-    -- Whether the patient of the launch is the person themselves.
-    own_patient boolean NOT NULL DEFAULT false,
-    -- The grant the code opened, which a second use of the code revokes.
-    grant_id text
+        CHECK (acr IN ('low', 'substantial', 'high'))
 );
 CREATE INDEX authorization_code_expires_at ON authorization_code (expires_at);
 

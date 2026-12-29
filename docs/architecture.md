@@ -2647,7 +2647,7 @@ token shapes for the two SaaS providers, which no live tenant has run.
   | a code issued to a professional with no page, on the administrator's registration (13.6 item 6) | `110113` | `110137`, `consent-administrative` | `C` |
   | a code issued with no page for a first-party app (13.6 item 6) | `110113` | `110137`, `consent-first-party` | `C` |
   | an access token revoked (RFC 7009) | `110113` | `token-revoked` | `D` |
-  | a grant revoked by its refresh token (RFC 7009 §2.1) | `110113` | `grant-revoked` | `D` |
+  | a grant revoked by its refresh token (RFC 7009 §2.1), or every running access ended by an upgrade of the database, with how many (13.9) | `110113` | `grant-revoked` | `D` |
   | a refresh token rotated | `110114` | `refresh-rotated` | `E` |
   | a refresh token used and kept, for a confidential client whose tokens are sender-constrained (item 11) | `110114` | `refresh-kept` | `E` |
   | a rotated refresh token repeated by its client within the window, answered with the same successor | `110114` | `refresh-repeated` | `E` |
@@ -3675,10 +3675,24 @@ stored as their SHA-256, client secrets as Argon2id hashes.
 
 Expired rows are deleted by a sweep on each replica under a PostgreSQL
 advisory lock. The migrations ship in the binary and run at start under
-the same lock. They are one baseline file per area of the schema, each
-table in its final shape, and a schema change edits its area's file in
-place; nothing runs in production, so a database from before a change is
-created fresh, since sqlx refuses a file whose checksum changed.
+the same lock. They are numbered files: `0001` to `0008` create the schema,
+one file per area, and each change to it is a file with the next number. A
+file a release carries never changes, since sqlx refuses a database whose
+applied file has another checksum; `scripts/checks/migration-immutability.sh`
+holds every file to the newest release tag. Each file runs in one
+transaction. No specification governs this: our own design.
+
+`0009` takes a database of 0.16.0 to 0.25.0, whose files are the same, to
+0.26.0. A grant from before it names no provider, no confirmation of its
+roles and no code it came from, so it cannot be told from one that a repaired
+fault kept alive. The step therefore ends every grant and token, and deletes
+the codes, launches, pushed requests and logins under way. One
+`grant-revoked` record says how many ended. The clients, consents, recent
+patients, signing keys, upstream sessions, used `jti`s and audit records
+stay. A replica of 0.25.0 does not start on the upgraded database. One that
+still runs opens no grant there, since `own_patient` has no default and its
+statement does not name it, but a login it finished keeps the scopes it
+offered, so every replica stops before the first one of 0.26.0 starts.
 
 ### 13.10 The configuration
 

@@ -250,8 +250,9 @@ async fn disabling_a_client_ends_the_grant_of_a_code_being_redeemed() {
     let mut redemption = redeeming.begin().await.expect("begins");
     for statement in [
         "UPDATE authorization_code SET redeemed_at = now()",
-        "INSERT INTO authorization_grant (id, client_id, subject, audience, scope, access) \
-         SELECT 'synthetic-grant', client_id, subject, audience, scope, 'offline' FROM authorization_code",
+        "INSERT INTO authorization_grant (id, client_id, subject, audience, scope, access, \
+         own_patient) SELECT 'synthetic-grant', client_id, subject, audience, scope, 'offline', \
+         own_patient FROM authorization_code",
     ] {
         sqlx::query(statement)
             .execute(&mut *redemption)
