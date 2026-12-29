@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Cadasto B.V.
 # SPDX-License-Identifier: BUSL-1.1
 
-# CI in seven jobs and the conclusion (no specification governs this: our own
+# CI in eight jobs and the conclusion (no specification governs this: our own
 # design).
 #
 #   1. `guards` runs the workflow, shell and repository guards, the
@@ -25,6 +25,9 @@
 #      quickstart builds or starts.
 #   7. `perf` runs the performance gate (perf.yml) where a change reaches the
 #      server it measures.
+#   8. `release images` builds the images of a FerroSMART version that has no
+#      tag yet and scans them as the release lane does (release-images.yml),
+#      so a finding stops the release while its version can still change.
 #
 # `detect` reads the selection from scripts/checks/affected.sh: each lane,
 # the quickstart and the gate run when the change reaches the code of a
@@ -222,6 +225,14 @@ jobs:
       - name: The performance gate reads its pin, resolves its base and writes its codes
         if: ${{ !cancelled() }}
         run: bash scripts/perf/gate.sh --self-test
+      # A migration a release carries never changes: sqlx refuses the database
+      # that applied it (docs/architecture.md 13.9).
+      - name: The migration guard refuses what it claims to
+        if: ${{ !cancelled() }}
+        run: bash scripts/checks/migration-immutability.sh --self-test
+      - name: Every released migration is as it was released
+        if: ${{ !cancelled() }}
+        run: bash scripts/checks/migration-immutability.sh
       - name: The release window guard refuses what it claims to
         if: ${{ !cancelled() }}
         run: bash scripts/checks/release-window.sh --self-test
@@ -350,6 +361,7 @@ jobs:
       lanes: ${{ steps.affected.outputs.lanes }}
       quickstart: ${{ steps.affected.outputs.quickstart }}
       perf: ${{ steps.affected.outputs.perf }}
+      untagged: ${{ steps.untagged.outputs.untagged }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -375,6 +387,22 @@ jobs:
               bash scripts/checks/affected.sh --all | tee -a "$GITHUB_OUTPUT"
               ;;
           esac
+      # From the release pull request until its tag is pushed, the version of
+      # app/ferrosmart/Cargo.toml has no tag. git ls-remote exits 2 when the
+      # tag is absent and otherwise when origin cannot be asked.
+      - id: untagged
+        run: |
+          set -euo pipefail
+          version="$(sed -nE 's/^version = "([^"]+)"$/\1/p' app/ferrosmart/Cargo.toml)"
+          rc=0
+          git ls-remote --exit-code --tags origin "refs/tags/ferrosmart-v${version}" > /dev/null || rc=$?
+          case "$rc" in
+            0) untagged=false ;;
+            2) untagged=true ;;
+            *) echo "::error::origin does not say whether ferrosmart-v${version} is tagged" >&2; exit 1 ;;
+          esac
+          echo "ferrosmart ${version}: untagged=${untagged}"
+          echo "untagged=${untagged}" >> "$GITHUB_OUTPUT"
 
   lint:
     name: lint
@@ -946,6 +974,15 @@ jobs:
     with:
       base: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
 
+  # The images of a version about to be tagged, scanned before the tag (#1521).
+  release-images:
+    name: release images
+    needs: detect
+    if: needs.detect.outputs.untagged == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/release-images.yml
+
   # The console (`app/ferrosmart-console`): the Node lane over its pages, then
   # the Playwright screens with axe over the stub FerroSMART of
   # `tests/e2e/smart.ts`, rendered by its SSR server, light, dark and phone,
@@ -991,6 +1028,8 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm audit --omit=dev --audit-level=high
       - uses: ./.github/actions/setup-rust
+        with:
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       # Built ahead so the 10-minute server timeout covers the start alone.
@@ -1020,6 +1059,7 @@ jobs:
       - semver
       - quickstart
       - perf
+      - release-images
       - lanes-build
       - lanes
     if: always()

@@ -186,10 +186,16 @@ answers that token `503` (3.7) and is not repeated inside
 specification governs when the key set is first read: our own design,
 FerroFED's, moved into the crate (#55). So a product never depends on
 start order (#734): it builds every issuer with `ResourceServer::lazy`,
-calls `IssuerSet::read_in_background` once at start, which reads each
-unread issuer with a bounded back-off (one second, doubling to one
-minute), and answers its readiness route with `IssuerSet::is_ready`, not
-ready until every issuer is read. A token of an unread issuer is refused
+runs its listener through `IssuerSet::serve_while_reading`, which reads each
+unread issuer beside it, and answers its readiness route with `IssuerSet::is_ready`, not
+ready until every issuer is read. An authorization server that is not up (a
+connection that is not made or is cut, a timeout, `502`, `503` or `504`) is
+read again for at most the patience the product gives, after waits that grow
+from one second to one minute. Any other failure waiting does not mend, such
+as another issuer in the metadata, a certificate that does not hold or `404`,
+so it ends the start at once (#1490). An introspected issuer built with `Introspector::lazy`
+is read the same way, so a product listens, answers liveness and is not ready
+while any of its issuers is not up. A token of an unread issuer is refused
 `503` with the reason code `issuer-unread` (`Rejection::Unread`). A
 configuration error (a malformed or plain-HTTP issuer, an unknown key, a
 symmetric algorithm) still refuses the start, because `lazy` checks the
@@ -2641,11 +2647,13 @@ token shapes for the two SaaS providers, which no live tenant has run.
   | a code issued to a professional with no page, on the administrator's registration (13.6 item 6) | `110113` | `110137`, `consent-administrative` | `C` |
   | a code issued with no page for a first-party app (13.6 item 6) | `110113` | `110137`, `consent-first-party` | `C` |
   | an access token revoked (RFC 7009) | `110113` | `token-revoked` | `D` |
-  | a grant revoked by its refresh token (RFC 7009 §2.1) | `110113` | `grant-revoked` | `D` |
+  | a grant revoked by its refresh token (RFC 7009 §2.1), or every running access ended by an upgrade of the database, with how many (13.9) | `110113` | `grant-revoked` | `D` |
   | a refresh token rotated | `110114` | `refresh-rotated` | `E` |
   | a refresh token used and kept, for a confidential client whose tokens are sender-constrained (item 11) | `110114` | `refresh-kept` | `E` |
   | a rotated refresh token repeated by its client within the window, answered with the same successor | `110114` | `refresh-repeated` | `E` |
   | a rotated refresh token reused, its grant revoked | `110113` | `refresh-reused` | `E` |
+  | lasting access ended at a refresh, the client's registration or the person's roles no longer carrying it | `110113` | `refresh-ended` | `D` |
+  | a refresh whose access stood though the identity provider gave no answer about the person, naming the provider (13.6 item 15) | `110113` | `refresh-unanswered` | `E` |
   | a code redeemed again, its tokens revoked | `110113` | `code-reused` | `E` |
   | an upstream session ended, by a back-channel or front-channel logout | `110114` | `110123` Logout, `session-ended` | `E` |
   | a person logged out at the end-session endpoint, with the online grants it ended | `110114` | `110123` Logout, `logged-out` | `E` |
@@ -2910,9 +2918,10 @@ specification governs.
    includes such attributes "SHOULD use the "groups", "roles", and
    "entitlements" attributes" of `rfc7643 §4.1.2`), and so does the
    introspection response: the roles the upstream ID Token's
-   `role_claims` carry that a `[[ferrosmart.role]]` names, sorted, fixed at
-   login and kept through every refresh, never a value the client asks
-   for. A role no table names stays at the provider. Backend Services
+   `role_claims` carry that a `[[ferrosmart.role]]` names, sorted, as of
+   the login, never a value the client asks
+   for. A refresh asks the provider about them again and never adds one
+   (item 15). A role no table names stays at the provider. Backend Services
    tokens carry none. SMART "leaves access token formats out of scope"
    (`smart scopes-and-launch-context`), so the claim set is ours; whether a
    resource server trusts FerroSMART for roles is its own decision (owner,
@@ -3180,7 +3189,10 @@ specification governs.
    result to differ from the request (`smart app-launch`, Obtain access
    token, Response) and requires the server's policy to win (`smart
    scopes-and-launch-context`, SMART's scopes are used to delegate access).
-   The mapping is content, never code. When the intersection leaves no
+   The mapping is content, never code. A role is a word its provider says,
+   so with more than one provider each role names the `upstreams` it counts
+   from, refused at load without, and the same word from any other counts for
+   nothing (our own design). When the intersection leaves no
    scope at all, FerroSMART draws a page that names the configured roles
    that would grant a requested scope the ceiling admits (or says the app
    asks for access the server does not give it), never a claim value, and
@@ -3266,9 +3278,12 @@ specification governs.
    request that asks for more, or for another resource server, shows the
    page again (our own design). The management page (`management_endpoint`,
    `smart conformance`, Metadata) lists every app holding live access with
-   a Disconnect form: it forgets the remembered consent and revokes every
-   grant and token of the app about the person, with a `consent-withdrawn`
-   record, and leaves the registration standing; `offline_access` lasts "as
+   a Disconnect form: it ends every code the app has not redeemed, forgets the
+   remembered consent and revokes every grant and token of the app about the
+   person, with a `consent-withdrawn` record, and leaves the registration
+   standing. A code is redeemed and its grant recorded in one transaction, so
+   a Disconnect ends the code or the grant it opened, and a code on a
+   remembered consent is redeemed only while that consent stands; `offline_access` lasts "as
    long as the authorization server and end-user will allow" (`smart
    scopes`), so no app holds lasting access the person cannot end. Neither
    the registration nor a remembered consent answers for a public client
@@ -3331,8 +3346,11 @@ specification governs.
    configured claim of the upstream ID token first; without it, from the
    `[[ferrosmart.resource.fhir_user_lookup]]` tables of the FHIR base the
    request reads (the request's own, or the one paired with its openEHR
-   base): each names a resource type, the upstream claim whose text is an
-   identifier's value and the identifier's system, and FerroSMART searches
+   base): each names the provider whose logins it is for, which may be left
+   out with one provider and is refused at load without with more, since two
+   providers may give two people one identifier, a resource type, the
+   upstream claim whose text is an identifier's value and the identifier's
+   system, and FerroSMART searches
    `[base]/[type]?identifier=[system]|[value]` (FHIR R4 search, token
    parameters) as the person, with the one scope of that type. Exactly one
    match across the tables is the `fhirUser`, relative to the request's
@@ -3460,6 +3478,85 @@ specification governs.
     §4.11.2 has the server authenticate the person before it redirects to
     a URI an attacker could have registered. The configuration never
     writes over its row, as with a client the admin API changed (13.27).
+15. **Lasting access follows the registration and the roles.** A scope taken
+    off a client's ceiling leaves its grants at their next refresh, for good:
+    a ceiling widened again gives nothing back without a new launch. A grant
+    that keeps neither `offline_access` nor `online_access` ends there. A
+    grant with a refresh token whose
+    person held a mapped role stands while they hold it. SMART has
+    `offline_access` last "as long as the authorization server and end-user
+    will allow" (`smart scopes`), `rfc9700 §4.14.2` leaves the life of a
+    refresh token to the server and lets it revoke one after a security
+    event, and neither names roles: our own design.
+    - *Asking.* An OpenID Provider that issues a refresh token with the
+      login is asked at every refresh (`rfc6749 §6`, `oidc core §12`), and
+      its ID Token, completed by its UserInfo Response, gives the roles. The
+      grant keeps those of its roles the person still has, and the `user/`,
+      `patient/` and extension scopes a role left gives by the table as it is
+      now; a `patient/` scope no role gives stays where the patient is the
+      person themselves (item 5), the patient of the launch being the one
+      their `fhirUser` names, which the grant records. Nothing is ever
+      added. No role left, or the provider's `invalid_grant`, revokes the
+      grant with its tokens and commits a `refresh-ended` record. An ID Token
+      with no role claim says that the person has no role, so the provider
+      has to put the roles in the refreshed ID Token or the UserInfo
+      Response. An answer about another subject (`oidc core §5.3.2, §12.2`)
+      revokes the grant as well.
+    - *An answer that cannot be used.* One that cannot be read or does not
+      check (a maintenance page with status `200`, a key set that lags behind
+      the signing key, a wrong clock) says nothing about the person, and
+      another refusal than `invalid_grant` is about FerroSMART's own request
+      (`rfc6749 §5.2`). Either refuses the refresh with `server_error`: it gives
+      no access, and it leaves the grant and the refresh token as they were,
+      since ending them would take the access of everybody who refreshes in
+      that time for good. A request that asks only for scopes the person lost
+      leaves the refresh token unused too, with `invalid_scope`.
+    - *Where nobody can be asked:* a SAML provider, one that issues no
+      refresh token, or one that answers with neither an ID Token nor a role.
+      The grant ends `role_access_lifetime` after the provider last named the
+      roles, first at the login; twelve hours by default, a long working
+      day. A trusted issuer's assertion (`rfc8693 §2.1`) is exchanged on such a
+      grant within the same time alone, since the provider is not asked there.
+    - *Where the provider gives no answer:* it cannot be reached, does not
+      answer within ten seconds, or answers with a `5xx` (`rfc9110 §15.6`), a
+      `408` (`rfc9110 §15.5.9`) or a `429` (RFC 6585 §4).
+      The grant stands with what it held, for the same `role_access_lifetime`,
+      so an outage at the provider does not stop every open app of a hospital;
+      a person dismissed during it keeps access until the provider answers or
+      that time ends, and one access token more. Silence confirms nothing, so
+      that is never longer than one such time after the dismissal. Each refresh
+      that stands on silence commits a `refresh-unanswered` record beside its
+      own and is counted in `GET /admin/overview` (13.27), and the log names
+      the provider alone. An ID Token that names fewer roles than the grant holds, with a UserInfo
+      Endpoint that gives no answer, is no silence: the refresh is refused with
+      `server_error`. No text of OAuth 2.0, OpenID Connect or SMART says what a
+      silent provider means: our own design.
+    - *What is kept.* The provider's refresh token, for a grant that rests
+      on a role alone, sealed with AES-256-GCM under a key derived (HKDF,
+      `rfc5869`) from the code and then from FerroSMART's own refresh token,
+      which the store holds only as a SHA-256. A revocation removes it. Until
+      the code is issued, at most ten minutes, it stands in the pending
+      request as received, usable with FerroSMART's client authentication
+      alone (`rfc6749 §6`), and in the write-ahead log and the backups of that
+      time for as long as the site keeps them.
+    - *One at a time.* The provider may spend its refresh token at each use,
+      so it is asked while the refresh token's row is held, in a task that
+      runs on when the app hangs up, and the token it answers with is
+      committed before the ID Token and the UserInfo Response are read. The
+      refresh then takes a transaction of its own. A revocation takes the
+      same locks in the same order: it waits for a refresh under way and ends
+      what that one left. Each OpenID Provider has its own turns, a quarter of
+      the store's connections or less, all together half of them, and one each
+      at least. A refresh waits ten seconds for its turn at most, and then goes
+      on as with a provider that gives no answer. One that gave none is asked
+      by one refresh at a time until it answers again, and the others go on
+      without waiting. A login takes no turn and holds no connection while the
+      provider is asked.
+    - *An answer that never arrives.* When the provider spent its refresh token
+      and its answer is lost on the way, nobody holds the next one. The
+      provider then answers `invalid_grant` at the next refresh, the grant
+      ends, and the person starts the app again.
+    A person with no mapped role, such as a patient, is not concerned.
 
 ### 13.7 The crate layout
 
@@ -3578,10 +3675,24 @@ stored as their SHA-256, client secrets as Argon2id hashes.
 
 Expired rows are deleted by a sweep on each replica under a PostgreSQL
 advisory lock. The migrations ship in the binary and run at start under
-the same lock. They are one baseline file per area of the schema, each
-table in its final shape, and a schema change edits its area's file in
-place; nothing runs in production, so a database from before a change is
-created fresh, since sqlx refuses a file whose checksum changed.
+the same lock. They are numbered files: `0001` to `0008` create the schema,
+one file per area, and each change to it is a file with the next number. A
+file a release carries never changes, since sqlx refuses a database whose
+applied file has another checksum; `scripts/checks/migration-immutability.sh`
+holds every file to the newest release tag. Each file runs in one
+transaction. No specification governs this: our own design.
+
+`0009` takes a database of 0.16.0 to 0.25.0, whose files are the same, to
+0.26.1. A grant from before it names no provider, no confirmation of its
+roles and no code it came from, so it cannot be told from one that a repaired
+fault kept alive. The step therefore ends every grant and token, and deletes
+the codes, launches, pushed requests and logins under way. One
+`grant-revoked` record says how many ended. The clients, consents, recent
+patients, signing keys, upstream sessions, used `jti`s and audit records
+stay. A replica of 0.25.0 does not start on the upgraded database. One that
+still runs opens no grant there, since `own_patient` has no default and its
+statement does not name it, but a login it finished keeps the scopes it
+offered, so every replica stops before the first one of 0.26.1 starts.
 
 ### 13.10 The configuration
 
@@ -3592,6 +3703,7 @@ issuer = "https://smart.example.org"          # the issuer identifier, https, no
 access_token_lifetime = "5min"                # at most one hour (smart app-launch, Response); the book's flows page tells apps to refresh
 refresh_idle = "30d"
 online_idle = "8h"
+role_access_lifetime = "12h"                 # lasting access on a role whose provider cannot be asked about it again or gives no answer (13.6 item 15)
 assurance_minimum = "substantial"            # the eIDAS level every login reaches: none, low, substantial or high (13.28)
 
 [ferrosmart.database]
@@ -3624,6 +3736,7 @@ kind = "fhir"                                 # or "openehr"
 # system = "http://terminology.hl7.org/CodeSystem/v3-ActReason"
 # display = "Treatment"                       # the words the picker page shows
 # [[ferrosmart.resource.fhir_user_lookup]]    # FHIR only: find fhirUser when the provider sends none (13.6 item 9)
+# upstream = "idp"                             # the provider whose logins it is for; required with more than one
 # resource_type = "Practitioner"              # or PractitionerRole, Patient, RelatedPerson, Person
 # claim = "staff_id"                          # the upstream ID Token claim holding the identifier's value
 # system = "urn:example:staff"                # the identifier's system
@@ -3654,6 +3767,7 @@ levels = { "urn:idp:loa:substantial" = "substantial", "urn:idp:loa:high" = "high
 # [ferrosmart.upstream.oidc.private_key_jwt]       # private_key_jwt, taken when no table names another (13.22)
 # algorithm = "RS256"                         # the one the provider's registration names; the preset's, else RS256
 # certificate_file = "/run/secrets/upstream-assertion.crt"   # for a provider that knows the key by its certificate
+# audience = "https://..."                    # the provider's issuer when unset; another only where its documentation demands one (13.22)
 
 [ferrosmart.upstream.oidc.private_key_jwt.keys]    # the assertion ring, apart from the token keys
 private_key_file = "/run/secrets/upstream-assertion.pem"
@@ -3705,7 +3819,7 @@ private_key_file = "/run/secrets/upstream-assertion.pem"
 # doctype = "eu.europa.ec.eudi.pid.1"       # the mdoc's document type and namespace
 # mdoc_claims = ["family_name", "given_name", "birth_date", "personal_administrative_number", "issuing_country"]
 # identifier_claim = "personal_administrative_number"       # the claim the fhirUser lookup reads
-# identifier_systems = { NL = "http://fhir.nl/fhir/NamingSystem/bsn" }  # each issuing country's identifier system, for a patient_index
+# identifier_systems = { XX = "https://id.example.org/national-number" }  # each issuing country's identifier system; another country is refused
 # identifier_type = "NI"                       # its HL7 v2 table 0203 type
 # digital_credentials_api = true            # the page offers the W3C Digital Credentials API beside the link
 # [ferrosmart.upstream.openid4vp.pid_providers_list]   # the Commission's list of PID providers (13.32)
@@ -3715,6 +3829,7 @@ private_key_file = "/run/secrets/upstream-assertion.pem"
 
 [[ferrosmart.role]]                           # policy as content: what a role may be granted
 name = "clinician"
+upstreams = ["idp"]                           # the providers it counts from; required with more than one
 scopes = ["user/Observation.rs", "user/Patient.rs"]    # user/ and patient/ scopes only
 
 [ferrosmart.branding]                          # content, never code (13.15)
@@ -4503,6 +4618,10 @@ providers stand on it differently:
   URL and do not mention RFC 10070. Both rest on RFC 10070 §6. No real
   tenant has shown that either takes the issuer, and no such test is planned
   (FerroHEALTH/FerroSMART#620, closed by the owner).
+- For a provider that refuses the issuer, the operator names another sole
+  `aud` in `private_key_jwt.audience` (#1475). It departs from `rfc10070 §4`,
+  so it is never taken from the provider's metadata, and neither a preset nor
+  the code sets it for a vendor.
 
 `algorithm` is the one the provider's registration names (`rfc7518 §3.1`;
 the preset's, else RS256), and the ring's keys are read to sign with it. `kid`
@@ -5755,8 +5874,14 @@ launch with `access_denied`, a failed request with `server_error` (`rfc6749
 is asked, and the refusal is a failed `110122` Login record. Each request
 writes its access record, and an audit line `patient_index.lookup` names
 the outcome, never a value. At a base with no `patient_index` the
-`fhirUser` lookup of `[[ferrosmart.resource.fhir_user_lookup]]` reads the
-identifier claim with the jurisdiction's identifier system (13.6 item 9).
+`fhirUser` lookups of `[[ferrosmart.resource.fhir_user_lookup]]` that read
+the identifier claim search the same identifier (13.6 item 9), so only a
+lookup in the system of the PID's issuing country searches. A country with
+no system, or whose system no such lookup has, refuses the launch with
+`access_denied` and no search: the number names a person only together with
+the country (Implementing Regulation (EU) 2024/2977 Annex, as amended by
+2026/1731, §4.2 Table 8). A lookup of a wallet by another claim, or in a
+system the entry names for no country, is refused at load. The refusals are our own design.
 
 **The configuration.** `access_certificate_file` (the access certificate
 and its path), `access_key_file` (its PKCS#8 P-256 key), and
@@ -5944,10 +6069,13 @@ sequenceDiagram
   `management_endpoint` (`smart conformance`, Metadata): it logs the person
   in upstream and hands the UI a `manage` challenge bound to them, which
   answers their name and FerroSMART subject, the apps they allowed
-  (remembered or holding live access, with each scope given in the plain
-  words of the visit's `ui_locales` as the consent challenge words them,
-  the access, and whether the app holds it on its registration) and how
-  many recent patients they keep. It lives until its visit lapses (600 s)
+  (remembered or holding live access, with the scopes of every live grant
+  and remembered consent united by resource server, a scope another one
+  covers left out, each in the plain words of the visit's `ui_locales` as
+  the consent challenge words them, the access, and whether the app holds
+  it on its registration or on a remembered consent), how many recent
+  patients they keep and `access_token_lifetime`, within which the access a
+  disconnected app already holds ends (`rfc9068 §4`). It lives until its visit lapses (600 s)
   or `POST .../done` ends it.
   `POST .../disconnect` with `client_id` and `POST .../forget` each commit
   with its record (`consent-withdrawn`, `recent-patients-forgotten`) and answer the challenge as it then stands;
@@ -6048,8 +6176,12 @@ sequenceDiagram
   challenge from `GET /picker`, whose `needs` lists `patient`,
   `encounter` and `purpose` as the request lacks them, with the purposes
   the base lists and the person's recent and assigned patients (13.6 item
-  4), and `search_by`, what a patients search may name. `consent` is
-  false when a basis of 13.6 item 6 already answers the consent: the
+  4), and `search_by`, what a patients search may name. A patient already in
+  context, the one an EHR launch names or the person's own record, is named
+  in `patient_details`, read as the person without their identifier, and
+  null when that read does not return them. `consent` is
+  false when a basis of 13.6 item 6 already answers the consent, which
+  `basis` names, and the UI shows the scopes as text: the
   accept then carries no `scope` and no `remember`, and the code rests
   on that basis. `GET .../patients?name=&identifier=&purpose=`
   searches as the person at the FHIR server (the paired one for a paired
@@ -6079,7 +6211,7 @@ sequenceDiagram
   (owner decisions on #827).
 - **The console's pages without script** (#1341). FerroSMART's own UI,
   `app/ferrosmart-console`, renders every page on the server with Inertia
-  SSR (laravel-rust 0.5 `inertia.md`, Server-side rendering): the console
+  SSR (laravel-rust 0.6 `inertia.md`, Server-side rendering): the console
   sends each page to the SSR server, `node bootstrap/ssr/app.js` on
   `127.0.0.1:13714` beside it, and the browser receives the complete
   HTML, which React then takes over. Each decision form carries its own

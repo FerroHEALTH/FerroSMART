@@ -300,6 +300,7 @@ async fn begin(
         roles: Vec::new(),
         asking,
         person_claims: crate::store::PersonClaims::default(),
+        upstream_login: None,
         purpose_of_use: None,
         acr: None,
     };

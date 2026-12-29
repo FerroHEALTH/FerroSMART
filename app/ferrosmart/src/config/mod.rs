@@ -21,6 +21,7 @@
 //! access_token_lifetime = "5min"
 //! refresh_idle = "30d"
 //! online_idle = "8h"
+//! role_access_lifetime = "12h"
 //!
 //! [ferrosmart.keys]
 //! private_key_files = [
@@ -42,7 +43,9 @@
 
 pub mod assertion_issuer;
 pub mod error;
+pub mod lookup;
 pub mod onward;
+pub mod role;
 pub mod settings;
 
 use std::collections::BTreeMap;
@@ -132,6 +135,11 @@ pub struct FerroSmartSection {
     /// by default, and never past the end of the person's upstream login
     /// (`docs/architecture.md` §13.6 item 7).
     pub online_idle: Span,
+    /// How long lasting access lasts for a person who holds a role when their
+    /// provider cannot be asked about the role again or gives no answer, from
+    /// when it last confirmed the role, first at the login; twelve hours by
+    /// default.
+    pub role_access_lifetime: Span,
     /// The eIDAS level every person's login reaches; `substantial` by
     /// default (`docs/architecture.md` §13.28).
     pub assurance_minimum: crate::assurance::Floor,
@@ -256,6 +264,10 @@ pub struct AuditSection {
 pub struct RoleSection {
     /// The role, as the upstream role claims carry it.
     pub name: String,
+    /// The names of the `[[ferrosmart.upstream]]` providers it counts from:
+    /// the same word from any other counts for nothing. Required with more
+    /// than one provider; empty, the one there is.
+    pub upstreams: Vec<String>,
     /// The `user/` and `patient/` scopes a person holding it may be
     /// granted.
     pub scopes: Vec<String>,
@@ -346,11 +358,19 @@ pub struct PurposeSection {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct FhirUserLookupSection {
+    /// The name of the `[[ferrosmart.upstream]]` whose logins it looks up:
+    /// one identifier at two providers is two people. Required with more than
+    /// one provider; unset, the one there is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub upstream: Option<String>,
     /// The resource type searched.
     pub resource_type: LookupType,
-    /// The upstream ID Token claim whose text is the identifier's value.
+    /// The upstream ID Token claim whose text is the identifier's value. A
+    /// wallet login is looked up by its `identifier_claim` alone.
     pub claim: String,
-    /// The identifier's `system`, an absolute URI.
+    /// The identifier's `system`, an absolute URI. A wallet's number is
+    /// searched here only when its `identifier_systems` names this system
+    /// for the PID's issuing country.
     pub system: String,
 }
 
@@ -444,6 +464,7 @@ impl Default for FerroSmartSection {
             access_token_lifetime: Span::from_mins(5),
             refresh_idle: Span::from_days(30),
             online_idle: Span::from_hours(8),
+            role_access_lifetime: Span::from_hours(12),
             assurance_minimum: crate::assurance::Floor::Substantial,
             require_pushed_authorization_requests: false,
             keys: SigningKeysSection::default(),

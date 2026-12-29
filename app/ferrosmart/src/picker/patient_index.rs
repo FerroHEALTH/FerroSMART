@@ -31,13 +31,13 @@ use super::{Access, Ask, PickerError, entries, fhir_request, is_fhir_id};
 use crate::config::{IndexTransaction, PatientIndexSection};
 use crate::server::AppState;
 use crate::store::Pending;
-use crate::wallet::pid::PidIdentifier;
+use crate::wallet::pid::{PidIdentifier, search_token};
 
 /// Why no patient is put in the launch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum IndexRefusal {
-    /// The PID names no identifier the index can be asked for.
-    #[error("the PID names no identifier the patient index knows")]
+    /// The PID names no identifier in a system configured for its country.
+    #[error("the PID names no identifier of a configured issuing country")]
     NoIdentifier,
     /// The index or the resource server knows no patient by it.
     #[error("no patient carries the person's identifier")]
@@ -99,7 +99,7 @@ pub(crate) async fn resolve(
     let mut url = resource_url(base, "Patient")?;
     // NOTE: FHIR R4 search, token parameter `identifier=[system]|[code]`.
     url.query_pairs_mut()
-        .append_pair("identifier", &format!("{}|{local}", index.system));
+        .append_pair("identifier", &search_token(&index.system, &local));
     let person = Person::of(pending).ok_or(IndexRefusal::Failed)?;
     let request = fhir_request(&url, Action::Query, "Patient");
     let ask = query(

@@ -4,6 +4,7 @@
 //! The management page of the apps a person allowed, the
 //! `management_endpoint` (SMART App Launch 2.2.0, Conformance, Metadata).
 
+use std::collections::BTreeMap;
 use std::net::IpAddr;
 use std::sync::Arc;
 
@@ -14,6 +15,7 @@ use http::HeaderMap;
 use crate::audit::{self};
 use crate::authorize::fault::Fault;
 use crate::server::AppState;
+use crate::store::consent::Given;
 use crate::store::grant::Access;
 use crate::store::{Asking, Pending, Purpose};
 
@@ -76,6 +78,7 @@ pub async fn manage_get(State(state): State<Arc<AppState>>, headers: HeaderMap) 
         roles: Vec::new(),
         asking: Asking::default(),
         person_claims: crate::store::PersonClaims::default(),
+        upstream_login: None,
         purpose_of_use: None,
         acr: None,
     };
@@ -163,14 +166,18 @@ async fn commit(
 
 /// An app the person remembered a consent for or that holds live access
 /// to their data, as the management screen lists it.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Remembered {
     /// The client.
     pub client_id: String,
     /// Its name.
     pub name: String,
-    /// The scopes given.
-    pub scope: String,
+    /// Whether the person remembered a consent for it, so it does not ask
+    /// again.
+    pub consented: bool,
+    /// The scopes it may use at each resource server, remembered or held by
+    /// a live grant.
+    pub servers: BTreeMap<String, Vec<String>>,
     /// The refresh access the app holds now, if any: how long it may reach
     /// the person's data without them.
     pub access: Option<Access>,
@@ -181,6 +188,22 @@ pub struct Remembered {
     /// Whether the app is the organisation's own (first party), which the
     /// screen names as such.
     pub first_party: bool,
+}
+
+impl Remembered {
+    /// Adds what `given` lets the app do, leaving out a scope another one of
+    /// the same server covers.
+    fn unite(&mut self, given: &Given) {
+        let held = self.servers.entry(given.audience.clone()).or_default();
+        for scope in given.scope.split_whitespace() {
+            if crate::scopes::admits(held, scope) {
+                continue;
+            }
+            let wider = [scope.to_owned()];
+            held.retain(|narrower| !crate::scopes::admits(&wider, narrower));
+            held.extend(wider);
+        }
+    }
 }
 
 /// Returns the apps `subject` allowed, remembered or holding live access,
@@ -196,22 +219,23 @@ pub(crate) async fn listed(
     // NOTE: SMART App Launch 2.2.0, Best Practices, remind users which apps have
     // offline access: every app with live access is listed, remembered or not.
     let connected = state.store().connected_apps(subject).await?;
-    let mut apps: std::collections::BTreeMap<String, (String, Option<Access>, bool, bool)> =
-        consents
-            .into_iter()
-            .map(|(client_id, scope)| (client_id, (scope, None, false, false)))
-            .collect();
+    let mut apps: BTreeMap<String, Remembered> = BTreeMap::new();
     for app in connected {
-        apps.entry(app.client_id)
-            .and_modify(|(_, access, organisation, first_party)| {
-                *access = app.access;
-                *organisation = app.organisation;
-                *first_party = app.first_party;
-            })
-            .or_insert((app.scope, app.access, app.organisation, app.first_party));
+        let listed = apps.entry(app.client_id).or_default();
+        listed.access = app.access;
+        listed.organisation = app.organisation;
+        listed.first_party = app.first_party;
+        for given in &app.given {
+            listed.unite(given);
+        }
+    }
+    for (client_id, given) in consents {
+        let listed = apps.entry(client_id).or_default();
+        listed.consented = true;
+        listed.unite(&given);
     }
     let mut named = Vec::with_capacity(apps.len());
-    for (client_id, (scope, access, organisation, first_party)) in apps {
+    for (client_id, app) in apps {
         let name = state
             .store()
             .client(&client_id)
@@ -220,12 +244,67 @@ pub(crate) async fn listed(
         named.push(Remembered {
             client_id,
             name,
-            scope,
-            access,
-            organisation,
-            first_party,
+            ..app
         });
     }
     let recent = state.store().recent_count(subject).await?;
     Ok((named, recent))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Given, Remembered};
+
+    fn united(given: &[(&str, &str)]) -> Vec<(String, Vec<String>)> {
+        let mut app = Remembered::default();
+        for (audience, scope) in given {
+            app.unite(&Given {
+                audience: (*audience).to_owned(),
+                scope: (*scope).to_owned(),
+            });
+        }
+        app.servers.into_iter().collect()
+    }
+
+    fn at(audience: &str, scopes: &[&str]) -> (String, Vec<String>) {
+        let scopes = scopes.iter().map(|scope| (*scope).to_owned()).collect();
+        (audience.to_owned(), scopes)
+    }
+
+    #[test]
+    fn a_scope_another_one_covers_is_listed_once_whichever_came_first() {
+        let wide = at("fhir", &["user/Observation.rs"]);
+        for given in [
+            ["user/Observation.r", "user/Observation.rs"],
+            ["user/Observation.rs", "user/Observation.r"],
+        ] {
+            let [first, second] = given;
+            assert_eq!(
+                vec![wide.clone()],
+                united(&[("fhir", first), ("fhir", second)])
+            );
+        }
+    }
+
+    #[test]
+    fn scopes_that_reach_further_on_their_own_are_both_listed() {
+        assert_eq!(
+            vec![at("fhir", &["user/Observation.rs", "user/Observation.cud"])],
+            united(&[("fhir", "user/Observation.rs user/Observation.cud")])
+        );
+    }
+
+    #[test]
+    fn each_resource_server_keeps_its_own_scopes() {
+        assert_eq!(
+            vec![
+                at("fhir", &["user/Observation.rs"]),
+                at("openehr", &["user/Observation.rs"]),
+            ],
+            united(&[
+                ("openehr", "user/Observation.rs"),
+                ("fhir", "user/Observation.rs"),
+            ])
+        );
+    }
 }

@@ -19,28 +19,36 @@
 //! (`docs/architecture.md` §13.6 item 7). A refresh that names a
 //! `resource` gets a token for that resource server alone, its own
 //! audience or the FHIR base paired with it, with the scopes its kind
-//! takes (RFC 8707 §2.2, `docs/architecture.md` §13.6 item 11).
+//! takes (RFC 8707 §2.2, `docs/architecture.md` §13.6 item 11). A grant
+//! never holds more than its client's ceiling allows now, and one that rests
+//! on its person's roles stands only while they hold them
+//! (`docs/architecture.md` §13.6 item 15).
 
 #![expect(
     clippy::disallowed_types,
     reason = "an OAuth 2.0, OpenID Connect or SMART document is a JSON object whose members take any JSON type"
 )]
 
+mod roles;
+pub(crate) mod turns;
+
 use serde_json::{Map, Value};
 
 use crate::audit::{Event, Happening};
 use crate::authorize::{random, sha256};
 use crate::clients::{AuthMethod, Client, GrantType};
-use crate::config::settings::same_url;
+use crate::config::settings::{Settings, same_url};
 use crate::form::Params;
 use crate::server::AppState;
 use crate::store::Code;
 use crate::store::Transaction;
+use crate::store::authorization::Redemption;
 use crate::store::grant::{Access, GrantRecord, IdleUntil, NewGrant, Rotation, Successor};
 use crate::token::grants::admitted;
 use crate::token::mint::{Authentication, Grant, mint};
 use crate::token::sender::{Confirmation, Presented};
 use crate::token::{Issued, Refusal, server_error};
+use crate::upstream::again::UpstreamLogin;
 
 /// The `invalid_grant` refusal: "The provided authorization grant ... or
 /// refresh token is invalid, expired, revoked, ... or was issued to another
@@ -66,16 +74,24 @@ pub(crate) async fn refresh(
         .get("refresh_token")
         .ok_or(Refusal::request("the request carries no refresh_token"))?;
     let hash = sha256(token);
-    let (scope, target) = requested(state, &client, form, &hash, presented).await?;
-    let (grant, successor) = redeem(
-        state,
-        &client,
-        token,
-        &hash,
+    let Requested {
+        scope,
+        target,
+        asks,
+    } = requested(state, &client, form, &hash, presented).await?;
+    let answer = match &asks {
+        Some(provider) => roles::asked(state, provider, token).await?,
+        None => roles::Answer::Stands(None),
+    };
+    let redeeming = Redeeming {
+        client: &client,
+        presented: token,
+        hash: &hash,
+        scope: &scope,
         from,
-        rotates(&client, &confirmation),
-    )
-    .await?;
+        rotates: rotates(&client, &confirmation),
+    };
+    let (grant, successor, scope) = redeem(state, redeeming, answer).await?;
     let context = grant.context.as_object().cloned().unwrap_or_default();
     let fhir_user = grant
         .fhir_user
@@ -116,27 +132,47 @@ fn rotates(client: &Client, confirmation: &Confirmation) -> bool {
     client.auth_method == AuthMethod::None || confirmation.is_empty()
 }
 
-/// Redeems the refresh token `presented`, whose SHA-256 is `hash`, for
-/// `client` in one transaction committed with its record, and returns the
-/// grant it is under with the successor to answer, or none when the token
-/// is kept because it `rotates` not.
+/// A refresh token to redeem.
+struct Redeeming<'a> {
+    /// The client that sent it.
+    client: &'a Client,
+    /// The refresh token.
+    presented: &'a str,
+    /// Its SHA-256.
+    hash: &'a str,
+    /// The scope the request asks for.
+    scope: &'a str,
+    /// Where the request came from.
+    from: std::net::IpAddr,
+    /// Whether the token is rotated, or kept.
+    rotates: bool,
+}
+
+/// Redeems a refresh token in one transaction committed with its record, and
+/// returns the grant it is under, the successor to answer, or none when the
+/// token is kept, and the scope asked for that is left after `answer`.
+///
+/// A refresh that is left no scope is refused before the token is used, so
+/// the app can ask for the rest with it. One that goes on though the provider
+/// gave no answer leaves a record of its own.
 async fn redeem(
     state: &AppState,
-    client: &Client,
-    presented: &str,
-    hash: &str,
-    from: std::net::IpAddr,
-    rotates: bool,
-) -> Result<(Box<GrantRecord>, Option<String>), Refusal> {
+    redeeming: Redeeming<'_>,
+    answer: roles::Answer,
+) -> Result<(Box<GrantRecord>, Option<String>, String), Refusal> {
+    let Redeeming {
+        client,
+        presented,
+        hash,
+        scope,
+        from,
+        rotates,
+    } = redeeming;
     let salt = random().map_err(|error| server_error("no refresh token could be drawn", &error))?;
     let successor = derived(presented, &salt);
     let successor_hash = sha256(&successor);
     let settings = state.settings();
-    let now = jiff::Timestamp::now().as_second();
-    let idle = IdleUntil {
-        offline: now.saturating_add_unsigned(settings.refresh_idle.as_secs()),
-        online: now.saturating_add_unsigned(settings.online_idle.as_secs()),
-    };
+    let silent = matches!(answer, roles::Answer::Silent);
     let mut tx = state
         .store()
         .begin()
@@ -150,7 +186,7 @@ async fn redeem(
                 hash: &successor_hash,
                 salt: &salt,
             }),
-            idle,
+            idle_until(settings),
         )
         .await
         .map_err(|error| server_error("the refresh token cannot be redeemed", &error))?;
@@ -165,31 +201,41 @@ async fn redeem(
         details: vec![("grant", grant_id.to_owned())],
     };
     match rotation {
-        Rotation::Rotated(grant) => {
-            commit(
-                state,
-                tx,
-                &happening(
-                    Event::RefreshRotated,
-                    Some(grant.subject.as_str()),
-                    &grant.id,
-                ),
-            )
-            .await?;
-            Ok((grant, Some(successor)))
-        }
-        Rotation::Kept(grant) => {
-            commit(
-                state,
-                tx,
-                &happening(Event::RefreshKept, Some(grant.subject.as_str()), &grant.id),
-            )
-            .await?;
-            Ok((grant, None))
+        Rotation::Rotated(grant) | Rotation::Kept(grant) => {
+            let (event, successor) = if rotates {
+                (Event::RefreshRotated, Some(successor))
+            } else {
+                (Event::RefreshKept, None)
+            };
+            let (id, subject) = (grant.id.clone(), grant.subject.clone());
+            let next = successor.as_deref().unwrap_or(presented);
+            let standing =
+                roles::standing(state, client, &mut tx, grant, answer, (presented, next)).await?;
+            let roles::Standing::Holds(grant) = standing else {
+                tx.revoke_grant(&id)
+                    .await
+                    .map_err(|error| server_error("the grant cannot be ended", &error))?;
+                let ended = happening(Event::RefreshEnded, Some(subject.as_str()), &id);
+                commit(state, tx, &ended).await?;
+                return Err(invalid("the access was withdrawn"));
+            };
+            let scope = still(scope, &grant.scope)?;
+            if silent {
+                let stood = happening(Event::RefreshUnanswered, Some(subject.as_str()), &id);
+                unanswered(state, &mut tx, stood, &grant).await?;
+            }
+            commit(state, tx, &happening(event, Some(subject.as_str()), &id)).await?;
+            Ok((grant, successor, scope))
         }
         // NOTE: our own design (docs/architecture.md §13.6 item 11): a retry or a
         // race within the window gets the successor the first answer carried.
         Rotation::Repeated { grant, salt } => {
+            let scope = still(scope, &grant.scope)?;
+            if silent {
+                let subject = Some(grant.subject.as_str());
+                let stood = happening(Event::RefreshUnanswered, subject, &grant.id);
+                unanswered(state, &mut tx, stood, &grant).await?;
+            }
             commit(
                 state,
                 tx,
@@ -200,7 +246,7 @@ async fn redeem(
                 ),
             )
             .await?;
-            Ok((grant, Some(derived(presented, &salt))))
+            Ok((grant, Some(derived(presented, &salt)), scope))
         }
         Rotation::Reused { grant_id } => {
             commit(state, tx, &happening(Event::RefreshReused, None, &grant_id)).await?;
@@ -210,6 +256,62 @@ async fn redeem(
         // is dropped and its request is recorded as the ITI-71 refusal alone.
         Rotation::OtherClient | Rotation::Invalid => Err(invalid("the refresh token is not valid")),
     }
+}
+
+/// Returns when a refresh token issued now lapses unused.
+fn idle_until(settings: &Settings) -> IdleUntil {
+    let now = jiff::Timestamp::now().as_second();
+    IdleUntil {
+        offline: now.saturating_add_unsigned(settings.refresh_idle.as_secs()),
+        online: now.saturating_add_unsigned(settings.online_idle.as_secs()),
+        role_lifetime: settings.role_access_lifetime.as_secs(),
+    }
+}
+
+/// Writes `stood`, that the access of `grant` stands though its provider gave
+/// no answer, in `tx`, naming the provider.
+async fn unanswered(
+    state: &AppState,
+    tx: &mut Transaction,
+    mut stood: Happening<'_>,
+    grant: &GrantRecord,
+) -> Result<(), Refusal> {
+    let provider = grant.upstream_provider.clone();
+    stood
+        .details
+        .extend(provider.map(|provider| ("provider", provider)));
+    state
+        .audit()
+        .add_happening(tx, &stood)
+        .await
+        .map_err(|error| server_error("the refresh could not be recorded", &error))
+}
+
+/// What a refresh request asks for.
+#[derive(Debug)]
+struct Requested {
+    /// The scope.
+    scope: String,
+    /// The resource server its `resource` names.
+    target: Option<String>,
+    /// The provider that is asked about the grant's person, if any.
+    asks: Option<String>,
+}
+
+/// Returns the scopes of `scope` the grant still holds in `granted`, once
+/// the client's ceiling and the person's roles were read again.
+fn still(scope: &str, granted: &str) -> Result<String, Refusal> {
+    let left: Vec<&str> = scope
+        .split(' ')
+        .filter(|wanted| holds(granted, wanted))
+        .collect();
+    if left.is_empty() && !scope.is_empty() {
+        return Err(Refusal {
+            error: "invalid_scope",
+            description: "the access to the scope was withdrawn",
+        });
+    }
+    Ok(left.join(" "))
 }
 
 /// Returns the scope and the audience a refresh request asks for: the
@@ -222,7 +324,7 @@ async fn requested(
     form: &Params,
     hash: &str,
     presented: &Presented,
-) -> Result<(String, Option<String>), Refusal> {
+) -> Result<Requested, Refusal> {
     // NOTE: SMART App Launch 2.2.0, Refresh access token, Request: a scope names no
     // permission the grant lacks; it is checked before the token is used up.
     let granted = state
@@ -240,6 +342,10 @@ async fn requested(
     {
         return Err(invalid("the refresh token is bound to another DPoP key"));
     }
+    let asks = granted
+        .as_ref()
+        .filter(|record| record.active && record.grant.upstream_login.is_some())
+        .and_then(|record| record.grant.upstream_provider.clone());
     let granted = granted.map(|record| (record.grant.scope, record.grant.audience));
     let mut scope = match (&granted, form.get("scope")) {
         (Some((granted, _)), Some(requested)) => narrowed(granted, requested)?,
@@ -269,7 +375,11 @@ async fn requested(
             description: "the client may not name this resource server",
         });
     }
-    Ok((scope, target))
+    Ok(Requested {
+        scope,
+        target,
+        asks,
+    })
 }
 
 /// What redeeming a code opens: the grant every token of the launch is
@@ -285,9 +395,13 @@ pub(crate) struct Opened {
     pub(crate) refresh_token: Option<String>,
 }
 
-/// Records the grant the code `code` opens for `client`, with its first
-/// refresh token when the person granted `offline_access` or
-/// `online_access` and the client registered the `refresh_token` grant.
+/// Redeems the code `code`, sent as `value`, for `client`, and
+/// records the grant it opens, with its first refresh token when the person
+/// granted `offline_access` or `online_access` and the client registered the
+/// `refresh_token` grant.
+///
+/// Returns none when another request redeemed the code before, and refuses a
+/// code whose access was withdrawn as one that is unknown.
 ///
 /// `offline_access` wins over `online_access` when both are granted; an
 /// `online_access` grant needs the upstream session the person logged in
@@ -296,15 +410,104 @@ pub(crate) struct Opened {
 pub(crate) async fn open(
     state: &AppState,
     client: &Client,
-    code: &Code,
+    (value, code): (&str, &Code),
     presented: &Presented,
-) -> Result<Opened, Refusal> {
+) -> Result<Option<Opened>, Refusal> {
     let settings = state.settings();
+    let context = launch_parameters(state, code)?;
+    let refreshes = client.grant_types.contains(&GrantType::RefreshToken);
+    let access = if !refreshes {
+        None
+    } else if holds(&code.scope, "offline_access") {
+        Some(Access::Offline)
+    } else if holds(&code.scope, "online_access") && code.upstream_session.is_some() {
+        Some(Access::Online)
+    } else {
+        None
+    };
+    let grant_id = random().map_err(|error| server_error("no grant id could be drawn", &error))?;
+    let context_value = Value::Object(context.clone());
+    let refresh = match access {
+        Some(access) => {
+            let token = random()
+                .map_err(|error| server_error("no refresh token could be drawn", &error))?;
+            let upstream_login = resealed(code, value, &token)?;
+            let unasked = !code.roles.is_empty() && upstream_login.is_none();
+            let expires = first_lapse(settings, access, unasked);
+            Some((token, expires, upstream_login))
+        }
+        None => None,
+    };
+    let refresh_key = presented.refresh_key(client);
+    let opening = NewGrant {
+        id: &grant_id,
+        client_id: &client.client_id,
+        subject: &code.subject,
+        fhir_user: code
+            .fhir_user
+            .as_deref()
+            .filter(|_| holds(&code.scope, "fhirUser")),
+        audience: &code.audience,
+        scope: &code.scope,
+        context: &context_value,
+        auth_time: Some(code.auth_time),
+        access,
+        upstream_session: code
+            .upstream_session
+            .as_deref()
+            .filter(|_| access == Some(Access::Online)),
+        basis: code.basis.as_deref(),
+        roles: &code.roles,
+        acr: code.acr,
+        dpop_jkt: refresh_key.as_deref(),
+        person_claims: holds(&code.scope, "openid").then_some(&code.person_claims),
+        upstream_login: refresh.as_ref().and_then(|(_, _, login)| login.as_deref()),
+        upstream_provider: code.upstream_provider.as_deref(),
+        own_patient: code.own_patient,
+    };
+    let first = refresh
+        .as_ref()
+        .map(|(token, expires, _)| (sha256(token), *expires));
+    let redemption = state
+        .store()
+        .redeem(
+            &sha256(value),
+            &opening,
+            first
+                .as_ref()
+                .map(|(hash, expires)| (hash.as_str(), *expires)),
+        )
+        .await
+        .map_err(|error| server_error("the code could not be redeemed", &error))?;
+    match redemption {
+        Redemption::Opened => {}
+        Redemption::Used => return Ok(None),
+        Redemption::Withdrawn => return Err(invalid("the code is unknown or expired")),
+    }
+    tracing::info!(
+        target: "ferrosmart::audit",
+        event = "grant.opened",
+        client_id = %client.client_id,
+        grant = %grant_id,
+        access = access.map_or("none", Access::as_str),
+        "a grant was opened"
+    );
+    Ok(Some(Opened {
+        grant_id,
+        context,
+        refresh_token: refresh.map(|(token, _, _)| token),
+    }))
+}
+
+/// Returns the parameters the token responses of the code `code` carry: the
+/// deployment's style and the launch context.
+fn launch_parameters(state: &AppState, code: &Code) -> Result<Map<String, Value>, Refusal> {
+    let branding = &state.settings().branding;
     let mut context = Map::new();
-    if !settings.branding.smart_style_url.is_empty() {
+    if !branding.smart_style_url.is_empty() {
         context.insert(
             String::from("smart_style_url"),
-            Value::String(settings.branding.smart_style_url.clone()),
+            Value::String(branding.smart_style_url.clone()),
         );
     }
     // NOTE: SMART App Launch 2.2.0, Launch context arrives with your access_token:
@@ -326,78 +529,37 @@ pub(crate) async fn open(
             }
         }
     }
-    let refreshes = client.grant_types.contains(&GrantType::RefreshToken);
-    let access = if !refreshes {
-        None
-    } else if holds(&code.scope, "offline_access") {
-        Some(Access::Offline)
-    } else if holds(&code.scope, "online_access") && code.upstream_session.is_some() {
-        Some(Access::Online)
+    Ok(context)
+}
+
+/// Returns what the provider is asked again with, which `code` holds sealed
+/// with its `value`, sealed with the grant's first refresh token `token`;
+/// none when the code holds none.
+fn resealed(code: &Code, value: &str, token: &str) -> Result<Option<String>, Refusal> {
+    code.upstream_login
+        .as_deref()
+        .and_then(|sealed| UpstreamLogin::unsealed(sealed, value))
+        .map(|login| login.sealed(token))
+        .transpose()
+        .map_err(|error| server_error("the grant could not be recorded", &error))
+}
+
+/// Returns when the first refresh token of a grant with `access` lapses, in
+/// seconds since the epoch: unused, or sooner when the grant rests on roles
+/// `unasked`, that no provider can be asked about.
+fn first_lapse(settings: &Settings, access: Access, unasked: bool) -> i64 {
+    let idle = match access {
+        Access::Offline => settings.refresh_idle,
+        Access::Online => settings.online_idle,
+    };
+    let lifetime = if unasked {
+        idle.min(settings.role_access_lifetime)
     } else {
-        None
+        idle
     };
-    let grant_id = random().map_err(|error| server_error("no grant id could be drawn", &error))?;
-    let context_value = Value::Object(context.clone());
-    state
-        .store()
-        .create_grant(&NewGrant {
-            id: &grant_id,
-            client_id: &client.client_id,
-            subject: &code.subject,
-            fhir_user: code
-                .fhir_user
-                .as_deref()
-                .filter(|_| holds(&code.scope, "fhirUser")),
-            audience: &code.audience,
-            scope: &code.scope,
-            context: &context_value,
-            auth_time: Some(code.auth_time),
-            access,
-            upstream_session: code
-                .upstream_session
-                .as_deref()
-                .filter(|_| access == Some(Access::Online)),
-            basis: code.basis.as_deref(),
-            roles: &code.roles,
-            acr: code.acr,
-            dpop_jkt: presented.refresh_key(client).as_deref(),
-            person_claims: holds(&code.scope, "openid").then_some(&code.person_claims),
-        })
-        .await
-        .map_err(|error| server_error("the grant could not be recorded", &error))?;
-    let refresh_token = match access {
-        Some(access) => {
-            let value = random()
-                .map_err(|error| server_error("no refresh token could be drawn", &error))?;
-            let idle = match access {
-                Access::Offline => settings.refresh_idle,
-                Access::Online => settings.online_idle,
-            };
-            let expires = jiff::Timestamp::now()
-                .as_second()
-                .saturating_add_unsigned(idle.as_secs());
-            state
-                .store()
-                .issue_refresh(&sha256(&value), &grant_id, expires)
-                .await
-                .map_err(|error| server_error("the refresh token could not be recorded", &error))?;
-            Some(value)
-        }
-        None => None,
-    };
-    tracing::info!(
-        target: "ferrosmart::audit",
-        event = "grant.opened",
-        client_id = %client.client_id,
-        grant = %grant_id,
-        access = access.map_or("none", Access::as_str),
-        "a grant was opened"
-    );
-    Ok(Opened {
-        grant_id,
-        context,
-        refresh_token,
-    })
+    jiff::Timestamp::now()
+        .as_second()
+        .saturating_add_unsigned(lifetime.as_secs())
 }
 
 /// Returns the successor of the refresh token `presented` drawn with

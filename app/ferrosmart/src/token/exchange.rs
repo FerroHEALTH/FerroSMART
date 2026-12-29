@@ -490,6 +490,10 @@ mod tests {
             auth_time: None,
             acr: None,
             dpop_jkt: None,
+            upstream_login: None,
+            upstream_provider: None,
+            own_patient: false,
+            confirmed_at: 0,
         }
     }
 

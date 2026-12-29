@@ -262,6 +262,10 @@ person or a client:
 - `sign_ins`, `tokens` and `refused`: the logins that succeeded, the tokens
   issued and the token requests refused, each over the `last_24h` and the
   same 24 hours a week before (`week_before`);
+- `unanswered`: the refreshes whose access stood though the identity
+  provider gave no answer about the person
+  ([how long access lasts](../explanation/token-decision.md#how-long-access-lasts)),
+  over the same two periods; watch it to see an outage;
 - `launches`: the EHR launches registered in the `last_24h`;
 - `issued`: the tokens issued as three series, `24h` per hour, `7d` per
   four hours and `30d` per day, each with the start of its first point

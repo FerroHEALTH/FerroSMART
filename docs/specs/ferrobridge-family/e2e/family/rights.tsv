@@ -6,12 +6,14 @@ registration	template:r composition:c composition:r	commit_composition
 registration-answer	-	-
 laboratory	template:c template:r composition:c composition:r	commit_composition
 laboratory-code	-	-
-visit	template:r composition:c composition:r composition:u composition:d aql:s	commit_composition query_system_wide
-documents	template:r composition:c composition:r	commit_composition
-vaccinations	template:r composition:c composition:r	commit_composition
+omop	template:r composition:r aql:s	query_system_wide
+visit	template:c template:r composition:c composition:r composition:u composition:d	commit_composition
+documents	template:c template:r composition:c composition:r	commit_composition
+vaccinations	template:c template:r composition:c composition:r	commit_composition
 fhir-in	template:c template:r composition:c composition:r	commit_composition
 fhir-out	template:r composition:r aql:s	query_system_wide
 summary	template:r composition:r aql:s	query_system_wide
 merge	template:r composition:c composition:r aql:s	commit_composition query_system_wide
 merge-undone	-	-
-merge-undone-results	template:r composition:r aql:s	query_system_wide
+merge-undone-results	template:r composition:c composition:r composition:u composition:d aql:s	commit_composition query_system_wide
+laboratory-corrected	template:r composition:c composition:r composition:u aql:s	commit_composition query_system_wide

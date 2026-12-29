@@ -13,6 +13,7 @@ use std::fmt;
 
 use crate::config::FerroSmartSection;
 use crate::config::error::Error;
+use crate::config::role::counts_from;
 use crate::upstream::preset::Defaults;
 use crate::upstream::saml::SamlSection;
 use crate::upstream::wallet::WalletSection;
@@ -96,7 +97,12 @@ impl Registration {
                 });
             }
         };
-        let roles: Vec<&str> = section.role.iter().map(|role| role.name.as_str()).collect();
+        let roles: Vec<&str> = section
+            .role
+            .iter()
+            .filter(|role| counts_from(role, &upstream.name))
+            .map(|role| role.name.as_str())
+            .collect();
         if !roles.is_empty() {
             lines.push(("roles", roles.join(", ")));
         }
@@ -196,6 +202,9 @@ fn oidc_lines(
                 format!("private_key_jwt, signed {}", effective.algorithm),
             ));
             lines.push(("JWK Set URL", at(crate::discovery::UPSTREAM_JWKS_ROUTE)));
+            if let Some(audience) = jwt.as_ref().and_then(|jwt| jwt.audience.as_ref()) {
+                lines.push(("assertion audience", audience.clone()));
+            }
             if let Some(path) = jwt.as_ref().and_then(|jwt| jwt.certificate_file.as_ref()) {
                 lines.push(("certificate", path.display().to_string()));
             }

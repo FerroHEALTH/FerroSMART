@@ -108,47 +108,20 @@ pub(super) async fn authorization_code(
         .ok_or(invalid("the code is unknown or expired"))?;
     issued_for(&client, &state.settings().issuer, &grant, form)?;
     held(&grant, verifier, presented)?;
-    let first = !redeemed
-        && state
-            .store()
-            .redeem(&hash)
-            .await
-            .map_err(|error| server_error("the code cannot be redeemed", &error))?;
-    if !first {
-        let mut tx = state
-            .store()
-            .begin()
-            .await
-            .map_err(|error| server_error("the code's tokens cannot be revoked", &error))?;
-        let revoked = tx
-            .revoke_code(&hash)
-            .await
-            .map_err(|error| server_error("the code's tokens cannot be revoked", &error))?;
-        let endpoint = state.settings().endpoint_url(TOKEN_ROUTE);
-        state
-            .audit()
-            .commit_happening(
-                tx,
-                &audit::Happening {
-                    event: audit::Event::CodeReused,
-                    issuer: &state.settings().issuer,
-                    client_id: Some(&client.client_id),
-                    subject: Some(&grant.subject),
-                    from,
-                    endpoint: &endpoint,
-                    details: vec![("revoked", revoked.to_string())],
-                },
-            )
-            .await
-            .map_err(|error| server_error("the code's tokens cannot be revoked", &error))?;
+    let first = if redeemed {
+        None
+    } else {
+        crate::refresh::open(state, &client, (code, &grant), presented).await?
+    };
+    let Some(launch) = first else {
+        reused(state, &grant, &hash, from).await?;
         return Err(invalid("the code was used before"));
-    }
+    };
     let openid = grant.scope.split(' ').any(|scope| scope == "openid");
     let fhir_user = grant
         .fhir_user
         .as_deref()
         .filter(|_| grant.scope.split(' ').any(|scope| scope == "fhirUser"));
-    let launch = crate::refresh::open(state, &client, &grant, presented).await?;
     let mut issued = mint(
         state,
         &client,
@@ -174,6 +147,42 @@ pub(super) async fn authorization_code(
     )?;
     issued.response.refresh_token = launch.refresh_token;
     Ok(issued)
+}
+
+/// Revokes the tokens the first use of the code `grant`, whose SHA-256 is
+/// `hash`, issued, with the record of its second use from `from`.
+async fn reused(
+    state: &AppState,
+    grant: &crate::store::Code,
+    hash: &str,
+    from: std::net::IpAddr,
+) -> Result<(), Refusal> {
+    let mut tx = state
+        .store()
+        .begin()
+        .await
+        .map_err(|error| server_error("the code's tokens cannot be revoked", &error))?;
+    let revoked = tx
+        .revoke_code(hash)
+        .await
+        .map_err(|error| server_error("the code's tokens cannot be revoked", &error))?;
+    let endpoint = state.settings().endpoint_url(TOKEN_ROUTE);
+    state
+        .audit()
+        .commit_happening(
+            tx,
+            &audit::Happening {
+                event: audit::Event::CodeReused,
+                issuer: &state.settings().issuer,
+                client_id: Some(&grant.client_id),
+                subject: Some(&grant.subject),
+                from,
+                endpoint: &endpoint,
+                details: vec![("revoked", revoked.to_string())],
+            },
+        )
+        .await
+        .map_err(|error| server_error("the code's tokens cannot be revoked", &error))
 }
 
 /// Checks that the code `grant` was issued to `client`, for the redirect URI

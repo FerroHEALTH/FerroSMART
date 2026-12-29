@@ -161,6 +161,7 @@ async fn a_fhir_launch_chooses_its_patient_and_encounter_through_the_ui() {
         shown["consent"],
         "the administrator's registration answers a professional's consent"
     );
+    assert_eq!(json!("administrative"), shown["basis"]);
     assert_eq!(json!([]), shown["purposes"]);
 
     let (status, _, found) = smart
@@ -321,6 +322,44 @@ async fn a_patient_the_person_cannot_read_is_refused() {
     assert_eq!(StatusCode::FORBIDDEN, status, "{refused}");
     assert_eq!(json!("access_denied"), refused["error"]);
     assert_eq!(1, recorded(&smart, "interaction-refused").await.len());
+    smart.stop().await;
+}
+
+#[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn the_patient_in_context_is_named_as_the_person_may_read_them() {
+    let (smart, _fhir) = over_fhir().await;
+    let ui = smart.token("ui", "system/interaction").await;
+    let (cookie, challenge) = smart.to_challenge_as(&[], ALLOWED).await;
+    for (id, details) in [
+        (
+            "p-1",
+            json!({
+                "id": "p-1", "name": "Synthetic Patient", "birth_date": "1970-01-01",
+                "gender": "other", "identifier": null, "active": true, "merged": false,
+                "merged_into": null,
+            }),
+        ),
+        ("p-unknown", Value::Null),
+    ] {
+        let context = ferrosmart::launch::context::Context {
+            patient: Some(id.to_owned()),
+            ..ferrosmart::launch::context::Context::default()
+        };
+        smart
+            .store
+            .set_launch_context(&cookie, &context)
+            .await
+            .expect("the context is kept");
+        let (status, _, shown) = smart.api(&route(&challenge, ""), Some(&ui), None).await;
+        let template = "/interaction/challenges/{challenge}";
+        holds_answer(&smart, ("get", template), (status, shown.clone())).await;
+        assert_eq!(json!(id), shown["patient"], "{shown}");
+        assert_eq!(details, shown["patient_details"], "{shown}");
+    }
     smart.stop().await;
 }
 

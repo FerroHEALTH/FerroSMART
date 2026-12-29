@@ -194,6 +194,18 @@ name = "clinician"
 scopes = ["user/Patient.rs", "user/Observation.rs", "patient/Observation.rs"]
 ```
 
+With more than one identity provider, a role also names the providers it
+counts from, by the `name` of their `[[ferrosmart.upstream]]`. The same word
+from any other provider counts for nothing. FerroSMART does not start until
+each role names its own:
+
+```toml
+[[ferrosmart.role]]
+name = "clinician"
+upstreams = ["staff"]
+scopes = ["user/Patient.rs", "user/Observation.rs", "patient/Observation.rs"]
+```
+
 When none of the scopes an app asks for can be granted to the person,
 FerroSMART shows a page that names the roles that would grant one (or says
 the app asks for access this server does not give it), and its button
@@ -237,6 +249,9 @@ a role with these in mind:
   unrestricted `patient/Observation.r`;
 - a v1 scope (`.read`, `.write`, `.*`) reads as its v2 letters, and every
   other scope matches as written.
+
+A patient who sets who may see their record needs `patient/composition-*.cru` at the
+openEHR server, in the ceiling of their app and in their role.
 
 With both refresh scopes granted, `offline_access` decides.
 

@@ -256,7 +256,8 @@ async fn checked(
     Ok((sub.to_owned(), exp))
 }
 
-/// Returns the newest live grant `subject` holds as a professional: a
+/// Returns the newest live grant `subject` holds as a professional, their
+/// roles confirmed within `role_access_lifetime`: a
 /// `fhirUser` naming a `Practitioner` or `PractitionerRole`, and clinical
 /// scopes that are all `user/` with a read among them.
 async fn own_grant(state: &AppState, subject: &str) -> Result<GrantRecord, Refusal> {
@@ -265,7 +266,12 @@ async fn own_grant(state: &AppState, subject: &str) -> Result<GrantRecord, Refus
         .live_grant_records(subject)
         .await
         .map_err(|error| server_error("the subject's grants cannot be read", &error))?;
-    grants.into_iter().find(professional).ok_or(invalid_grant(
+    let lifetime = state.settings().role_access_lifetime.as_secs();
+    let now = jiff::Timestamp::now().as_second();
+    // NOTE: docs/architecture.md §13.6 item 15, nobody asks the provider here, so the
+    // roles count only as long as they do where it cannot be asked.
+    let stands = |grant: &GrantRecord| professional(grant) && grant.stands_unasked(lifetime, now);
+    grants.into_iter().find(stands).ok_or(invalid_grant(
         "the subject holds no live grant of a professional",
     ))
 }
@@ -386,6 +392,10 @@ mod tests {
             auth_time: None,
             acr: None,
             dpop_jkt: None,
+            upstream_login: None,
+            upstream_provider: None,
+            own_patient: false,
+            confirmed_at: 0,
         }
     }
 

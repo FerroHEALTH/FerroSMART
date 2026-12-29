@@ -485,9 +485,13 @@ async fn a_refused_form_goes_back_to_the_page_the_script_names() {
     answer.assert_redirect_to("/preferences");
 }
 
+/// The page a browser names as the one a form came from.
+const PAGE: (&str, &str) = ("referer", "https://console.example.org/preferences");
+
 /// Where a refused form lands: sent from `peer` over plain `http` with the
-/// headers of a proxy that ends TLS, to a console that trusts `10.0.0.0/8`.
-async fn refused_form_from(peer: [u8; 4]) -> String {
+/// headers of a proxy that ends TLS and `name`, to a console that trusts
+/// `10.0.0.0/8`.
+async fn refused_form_from(peer: [u8; 4], (name, value): (&str, &str)) -> String {
     let (console, provider) =
         operator_console_with("[server]\ntrusted_proxies = [\"10.0.0.0/8\"]\n").await;
     let (_answers, session) = signed_in(&console, &provider, "openid user/admin").await;
@@ -499,7 +503,7 @@ async fn refused_form_from(peer: [u8; 4]) -> String {
         .header("x-forwarded-for", "203.0.113.7")
         .header("sec-fetch-site", "same-origin")
         .header("x-inertia", "true")
-        .header("referer", "https://console.example.org/preferences")
+        .header(name, value)
         .cookie(SESSION_COOKIE, &session)
         .form([
             ("language", "en"),
@@ -515,8 +519,18 @@ async fn refused_form_from(peer: [u8; 4]) -> String {
 #[tokio::test]
 async fn a_refused_form_behind_a_trusted_proxy_goes_back_to_its_page_over_https() {
     assert_eq!(
-        refused_form_from([10, 0, 0, 5]).await,
+        refused_form_from([10, 0, 0, 5], PAGE).await,
         "https://console.example.org/preferences"
+    );
+}
+
+// NOTE: laravel-rust 0.6 middleware.md, "Trusting proxies": a proxy may pass a client's
+// `X-Forwarded-Host` along, and a redirect with no page to go back to is built from the host.
+#[tokio::test]
+async fn a_forged_forwarded_host_reaches_no_redirect() {
+    assert_eq!(
+        refused_form_from([10, 0, 0, 5], ("x-forwarded-host", "evil.example.org")).await,
+        "https://console.example.org/"
     );
 }
 
@@ -524,7 +538,7 @@ async fn a_refused_form_behind_a_trusted_proxy_goes_back_to_its_page_over_https(
 #[tokio::test]
 async fn the_forwarded_headers_of_any_other_sender_are_ignored() {
     assert_eq!(
-        refused_form_from([192, 0, 2, 9]).await,
+        refused_form_from([192, 0, 2, 9], PAGE).await,
         "http://console.example.org/",
         "the console takes the request as it came, over http"
     );

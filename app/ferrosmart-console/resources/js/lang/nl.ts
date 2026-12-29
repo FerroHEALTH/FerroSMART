@@ -7,6 +7,9 @@ import type { LaunchStep } from '@/types/launches';
 
 import type { ConsoleMessages } from './en';
 
+/** A length of time in whole minutes. */
+const minutesOf = (minutes: number) => (minutes === 1 ? 'een minuut' : `${minutes} minuten`);
+
 /** The console's own words in Dutch. */
 export const nl: ConsoleMessages = {
     product: 'FerroSMART',
@@ -49,6 +52,12 @@ export const nl: ConsoleMessages = {
     },
     consent: {
         title: (app) => `${app} toegang geven tot uw gegevens?`,
+        notAsked: {
+            remembered: (app) => `U stond dit eerder toe en liet het onthouden, dus ${app} krijgt het opnieuw.`,
+            administrative: (app) =>
+                `Uw organisatie registreerde ${app} voor haar medewerkers, dus u hoeft niet per onderdeel te kiezen.`,
+            firstParty: (app) => `${app} is de eigen app van uw organisatie, dus u hoeft niet per onderdeel te kiezen.`,
+        },
         signedInAs: (person) => `Ingelogd als ${person}`,
         registeredItself: (app) => `${app} heeft zichzelf bij deze server geregistreerd.`,
         registeredItselfLine:
@@ -80,8 +89,10 @@ export const nl: ConsoleMessages = {
         logged: 'Elke toegang wordt vastgelegd in het auditlog.',
     },
     manage: {
+        at: (server) => `Op ${server}`,
         title: 'Verbonden apps',
-        line: 'Deze apps kunnen bij uw gegevens. Verbreek er een en de toegang stopt meteen.',
+        line: (minutes) =>
+            `Deze apps kunnen bij uw gegevens. Een app die u verbreekt krijgt geen nieuwe toegang, en wat die al heeft stopt binnen ${minutesOf(minutes)}.`,
         none: 'Geen app heeft toegang tot uw gegevens.',
         connected: 'Nu verbonden',
         remembered: 'Onthouden',
@@ -89,15 +100,17 @@ export const nl: ConsoleMessages = {
             offline: 'Blijft verbonden nadat u uitlogt, tot u de verbinding verbreekt.',
             online: 'Blijft verbonden zolang u bent ingelogd.',
             remembered: 'Uw keuze is onthouden, dus de app vraagt het niet opnieuw.',
+            token: (minutes) =>
+                `Kan nu bij uw gegevens. De toegang stopt vanzelf binnen ${minutesOf(minutes)}, en de app vraagt het de volgende keer opnieuw.`,
             organisation:
-                'Uw organisatie registreerde deze app voor haar medewerkers. Verbreken stopt de toegang nu; de app werkt weer zodra u er opnieuw bij inlogt.',
+                'Uw organisatie registreerde deze app voor haar medewerkers. U kunt de verbinding verbreken; de app werkt weer zodra u er opnieuw bij inlogt.',
             firstParty:
-                'De eigen app van uw organisatie. Verbreken stopt de toegang nu; de app werkt weer zodra u er opnieuw bij inlogt.',
+                'De eigen app van uw organisatie. U kunt de verbinding verbreken; de app werkt weer zodra u er opnieuw bij inlogt.',
         },
         disconnect: 'Verbreken',
         disconnectTitle: (app) => `Verbinding met ${app} verbreken?`,
-        disconnectLine:
-            'De toegang tot uw gegevens stopt nu, op elk apparaat, en uw onthouden keuze wordt ingetrokken.',
+        disconnectLine: (minutes) =>
+            `De app krijgt geen nieuwe toegang tot uw gegevens, op geen enkel apparaat, en een keuze die u liet onthouden wordt ingetrokken. Toegang die de app al heeft stopt binnen ${minutesOf(minutes)}.`,
         cancel: 'Annuleren',
         recent: 'Patiënten die u onlangs koos',
         recentLine: (count) =>
@@ -138,6 +151,8 @@ export const nl: ConsoleMessages = {
         noneFound: 'Geen patiënt die u mag zien past bij deze zoekvraag.',
         patients: 'Gevonden patiënten',
         identifierOf: (patient) => `Identificatie van ${patient}`,
+        unnamed:
+            'Deze start is voor één patiënt, van wie de gegevens hier niet konden worden gelezen. Controleer de patiënt in de app.',
         noName: 'Naam niet bekend',
         unknown: 'niet bekend',
         born: (date) => `geboren ${date}`,
@@ -409,6 +424,7 @@ export const nl: ConsoleMessages = {
             'ferrosmart.access_token_lifetime': 'Toegangstoken',
             'ferrosmart.online_idle': 'Online sessie inactief',
             'ferrosmart.refresh_idle': 'Vernieuwingstoken inactief',
+            'ferrosmart.role_access_lifetime': 'Toegang op rol zonder controle',
             'ferrosmart.picker.recent_retention': 'Recente patiënten bewaard',
             'ferrosmart.registration.open': 'Open registratie',
             'ferrosmart.registration.scope': 'Scopes voor zelf geregistreerde apps',
@@ -598,7 +614,8 @@ export const nl: ConsoleMessages = {
         title: 'App registreren',
         line: 'Eén clientdocument, gecontroleerd met dezelfde regels als het registratie-endpoint.',
         editTitle: (name: string) => `${name} bewerken`,
-        editLine: 'Wijzigingen gelden vanaf het volgende autorisatieverzoek. Lopende toestemmingen houden hun scopes.',
+        editLine:
+            'Wijzigingen gelden vanaf het volgende autorisatieverzoek. Een scope die u weghaalt, vervalt ook in lopende toestemmingen bij de volgende verversing.',
         kind: 'Soort',
         shapes: {
             confidential: { title: 'Vertrouwelijke app', description: 'Meldt zich aan met een eigen sleutel' },
@@ -693,6 +710,8 @@ export const nl: ConsoleMessages = {
             'refresh-kept': 'Verversingstoken gebruikt',
             'refresh-repeated': 'Verversingstoken herhaald',
             'refresh-reused': 'Verversingstoken hergebruikt',
+            'refresh-ended': 'Blijvende toegang beëindigd',
+            'refresh-unanswered': 'Identiteitsprovider gaf geen antwoord',
             'code-reused': 'Autorisatiecode hergebruikt',
             'session-ended': 'Sessie beëindigd',
             'logged-out': 'Afgemeld',
@@ -754,6 +773,7 @@ export const nl: ConsoleMessages = {
         reading: 'Lezen wat deze persoon heeft…',
         access: 'Apps met toegang',
         accessNone: 'Geen app heeft actieve toegang voor deze persoon.',
+        scopes: (count) => (count === 1 ? '1 scope' : `${count} scopes`),
         since: (at: string) => `Sinds ${at}`,
         lastUsed: (at: string) => `laatst gebruikt ${at}`,
         consents: 'Onthouden toestemmingen',

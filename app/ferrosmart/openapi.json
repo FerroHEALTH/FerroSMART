@@ -3631,8 +3631,10 @@
           "consent_text",
           "expires_at",
           "consent",
+          "basis",
           "needs",
           "patient",
+          "patient_details",
           "purpose",
           "purposes",
           "patients",
@@ -3807,6 +3809,19 @@
             "type": "integer",
             "description": "When the challenge lapses with its request, in seconds since the epoch."
           },
+          "basis": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "remembered",
+              "administrative",
+              "first-party",
+              null
+            ],
+            "description": "What answers the consent when `consent` is `false`: a consent the person remembered, the app's registration by an administrator, or its first-party mark."
+          },
           "consent": {
             "type": "boolean",
             "description": "Whether the UI asks the consent decision; false when a basis already answers it (an administrator's registration, a first-party app or a remembered consent), and the accept then carries no `scope` and no `remember`."
@@ -3828,7 +3843,18 @@
               "string",
               "null"
             ],
-            "description": "The patient already in context, such as the person's own record, whose encounter is still needed."
+            "description": "The patient already in context: the one an EHR launch names, or the person's own record."
+          },
+          "patient_details": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InteractionPatient"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who the patient in context is, read as the person, with a null `identifier`; null with no patient in context, or when the person's read does not return them. Show it, so the person sees whose data the app gets."
           },
           "purpose": {
             "type": [
@@ -4526,6 +4552,7 @@
           "person",
           "apps",
           "recent_patients",
+          "access_token_lifetime",
           "expires_at",
           "locale"
         ],
@@ -4562,7 +4589,8 @@
               "required": [
                 "client_id",
                 "client_name",
-                "scopes",
+                "remembered",
+                "servers",
                 "access",
                 "organisation",
                 "first_party"
@@ -4573,6 +4601,10 @@
                 },
                 "client_name": {
                   "type": "string"
+                },
+                "remembered": {
+                  "type": "boolean",
+                  "description": "Whether the person remembered a consent for the app, so it does not ask again."
                 },
                 "access": {
                   "type": [
@@ -4593,41 +4625,62 @@
                 "first_party": {
                   "type": "boolean"
                 },
-                "scopes": {
+                "servers": {
                   "type": "array",
                   "items": {
                     "type": "object",
                     "required": [
-                      "scope",
-                      "fixed",
-                      "words",
-                      "operations"
+                      "aud",
+                      "scopes"
                     ],
                     "properties": {
-                      "scope": {
-                        "type": "string"
+                      "aud": {
+                        "type": "string",
+                        "description": "The resource server the scopes hold at."
                       },
-                      "fixed": {
-                        "type": "boolean",
-                        "description": "An identity, launch or refresh scope, given with every login."
-                      },
-                      "words": {
-                        "type": "string"
-                      },
-                      "operations": {
-                        "type": "array",
-                        "items": {
-                          "type": "string"
-                        },
-                        "description": "The operations a resource scope permits, in words."
-                      }
+                        "scopes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "scope",
+                              "fixed",
+                              "words",
+                              "operations"
+                            ],
+                            "properties": {
+                              "scope": {
+                                "type": "string"
+                              },
+                              "fixed": {
+                                "type": "boolean",
+                                "description": "An identity, launch or refresh scope, given with every login."
+                              },
+                              "words": {
+                                "type": "string"
+                              },
+                              "operations": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "The operations a resource scope permits, in words."
+                              }
+                            }
+                          },
+                          "description": "What the app may do there, each scope in the words of `locale`: the union of every live grant and every remembered consent, without a scope another one covers."
+                        }
                     }
                   },
-                  "description": "The scopes given, each in the words of `locale`."
+                  "description": "What the app may do, by resource server."
                 }
               }
             },
             "description": "The apps the person allowed, remembered or holding live access."
+          },
+          "access_token_lifetime": {
+            "type": "integer",
+            "description": "How long an access token lasts, in seconds. A disconnected app gets no new access, and a resource server that validates tokens itself accepts one already issued until it expires (RFC 9068 §4)."
           },
           "recent_patients": {
             "type": "integer",
@@ -4696,6 +4749,7 @@
           "sign_ins",
           "tokens",
           "refused",
+          "unanswered",
           "launches",
           "issued"
         ],
@@ -4778,6 +4832,24 @@
             }
           },
           "refused": {
+            "type": "object",
+            "required": [
+              "last_24h",
+              "week_before"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "last_24h": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "week_before": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "unanswered": {
             "type": "object",
             "required": [
               "last_24h",

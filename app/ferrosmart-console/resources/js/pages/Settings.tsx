@@ -31,6 +31,7 @@ const SECTIONS = [
             'ferrosmart.access_token_lifetime',
             'ferrosmart.online_idle',
             'ferrosmart.refresh_idle',
+            'ferrosmart.role_access_lifetime',
             'ferrosmart.picker.recent_retention',
         ],
     },

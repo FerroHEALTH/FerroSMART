@@ -33,6 +33,8 @@ use crate::upstream::{
 };
 
 use crate::config::error::Error;
+use crate::config::lookup::fhir_user_lookups;
+use crate::config::role::{self, RoleTable};
 use crate::config::{AuditSection, BrandingSection, Config, KeysSection, SigningKeysSection};
 use crate::signing::SigningKeys;
 use crate::store::signing::Schedule;
@@ -54,6 +56,9 @@ pub struct Settings {
     pub refresh_idle: Duration,
     /// How long an `online_access` refresh token lasts unused.
     pub online_idle: Duration,
+    /// How long lasting access that rests on a role lasts when the provider
+    /// cannot be asked about it again.
+    pub role_access_lifetime: Duration,
     /// The keys that sign every token, in rotation.
     pub keys: Arc<SigningKeys>,
     /// The connection URL of the database.
@@ -98,7 +103,9 @@ pub struct Settings {
     /// is set.
     pub saml: Option<Arc<crate::upstream::saml::ServiceProviderSettings>>,
     /// The scopes each role may be granted.
-    pub roles: BTreeMap<String, Vec<String>>,
+    pub roles: RoleTable,
+    /// The roles that count from each provider, by the provider's name.
+    pub provider_roles: BTreeMap<String, RoleTable>,
     /// The least level of assurance every person's login reaches.
     pub assurance_minimum: crate::assurance::Floor,
     /// Whether every authorization request arrives pushed (RFC 9126 §4).
@@ -239,25 +246,11 @@ impl Config {
         if issuer.path().trim_end_matches('/') != self.server.base_path.as_str() {
             return Err(Error::IssuerPath);
         }
-        if section.access_token_lifetime.is_zero() {
-            return Err(Error::Zero {
-                key: "ferrosmart.access_token_lifetime",
-            });
-        }
+        some_lifetimes(section)?;
         // NOTE: SMART App Launch 2.2.0, App Launch, Response, access tokens SHOULD
         // have a valid lifetime no greater than one hour.
         if section.access_token_lifetime.get() > Duration::from_secs(3600) {
             return Err(Error::LongLifetime);
-        }
-        if section.refresh_idle.is_zero() {
-            return Err(Error::Zero {
-                key: "ferrosmart.refresh_idle",
-            });
-        }
-        if section.online_idle.is_zero() {
-            return Err(Error::Zero {
-                key: "ferrosmart.online_idle",
-            });
         }
         if section.database.max_connections == 0 {
             return Err(Error::Zero {
@@ -302,6 +295,7 @@ impl Config {
             access_token_lifetime: section.access_token_lifetime.get(),
             refresh_idle: section.refresh_idle.get(),
             online_idle: section.online_idle.get(),
+            role_access_lifetime: section.role_access_lifetime.get(),
             keys: Arc::clone(&keys),
             database_url,
             database_transport,
@@ -313,13 +307,14 @@ impl Config {
             pairings: pairings(&section.resource)?,
             onward_resources: crate::config::onward::onward_resources(&section.resource)?,
             purposes: purposes(&section.resource)?,
-            fhir_user_lookups: fhir_user_lookups(&section.resource)?,
+            fhir_user_lookups: fhir_user_lookups(&section.resource, &section.upstream)?,
             patient_indexes: patient_indexes(&section.resource)?,
             assigned: assigned(&section.resource)?,
             recent_retention: section.picker.recent_retention.get(),
             upstreams: upstreams(&section.upstream, &keys, section.assurance_minimum, &issuer)?,
             saml: service_provider(section)?,
-            roles: roles(&section.role)?,
+            roles: role::roles(&section.role)?,
+            provider_roles: role::by_provider(&section.role, &section.upstream)?,
             assurance_minimum: section.assurance_minimum,
             require_pushed_authorization_requests: section.require_pushed_authorization_requests,
             name: section.name.clone(),
@@ -332,6 +327,27 @@ impl Config {
             assertion_issuers,
         })
     }
+}
+
+/// Refuses a lifetime of `section` that is zero.
+fn some_lifetimes(section: &crate::config::FerroSmartSection) -> Result<(), Error> {
+    for (key, lifetime) in [
+        (
+            "ferrosmart.access_token_lifetime",
+            section.access_token_lifetime,
+        ),
+        ("ferrosmart.refresh_idle", section.refresh_idle),
+        ("ferrosmart.online_idle", section.online_idle),
+        (
+            "ferrosmart.role_access_lifetime",
+            section.role_access_lifetime,
+        ),
+    ] {
+        if lifetime.is_zero() {
+            return Err(Error::Zero { key });
+        }
+    }
+    Ok(())
 }
 
 /// Returns the User Access Brand `section` publishes over its FHIR bases,
@@ -783,39 +799,6 @@ fn subject_namespaces(
     Ok(namespaces)
 }
 
-/// Returns the `fhirUser` lookups of each FHIR base in `sections` that names
-/// any, each with a claim and an absolute URI as its system.
-fn fhir_user_lookups(
-    sections: &[crate::config::ResourceSection],
-) -> Result<BTreeMap<String, Vec<crate::config::FhirUserLookupSection>>, Error> {
-    let mut lookups = BTreeMap::new();
-    for section in sections
-        .iter()
-        .filter(|section| !section.fhir_user_lookup.is_empty())
-    {
-        if section.kind != crate::config::ResourceKind::Fhir {
-            return Err(Error::Resource {
-                rule: "a `fhir_user_lookup` is for a FHIR base",
-            });
-        }
-        for lookup in &section.fhir_user_lookup {
-            if lookup.claim.trim().is_empty() {
-                return Err(Error::Resource {
-                    rule: "a `fhir_user_lookup` names its `claim`",
-                });
-            }
-            // NOTE: FHIR R4 Identifier.system is a uri, "an absolute URI".
-            if Url::parse(&lookup.system).is_err() {
-                return Err(Error::Resource {
-                    rule: "a `fhir_user_lookup` `system` is an absolute URI",
-                });
-            }
-        }
-        lookups.insert(section.base.clone(), section.fhir_user_lookup.clone());
-    }
-    Ok(lookups)
-}
-
 /// Returns the patient index of each FHIR base in `sections` that names
 /// one, its base an absolute URL and its system an absolute URI.
 fn patient_indexes(
@@ -1248,9 +1231,17 @@ fn assertion_keys(
             .with_certificate(&pem)
             .map_err(|source| Error::Key { key: KEY, source })?;
     }
+    if let Some(audience) = &section.audience
+        && (audience.is_empty() || audience.contains(char::is_whitespace))
+    {
+        return Err(Error::Upstream {
+            rule: "`private_key_jwt.audience` is one audience without whitespace, or is left out",
+        });
+    }
     Ok(AssertionKeys {
         signer: Box::new(key),
         ring: Arc::new(ring),
+        audience: section.audience.clone(),
     })
 }
 
@@ -1286,40 +1277,4 @@ fn shares_key(one: &serde_json::Value, other: &serde_json::Value) -> bool {
     };
     let theirs = members(other);
     members(one).iter().any(|key| theirs.contains(key))
-}
-
-/// Returns the scopes of each role `sections` name: a role named once,
-/// each scope a `user/` or `patient/` scope token or an extension scope
-/// starting with `__` (SMART App Launch 2.2.0, Scopes and Launch Context,
-/// Extensibility), since a person's role grants a person's access, never a
-/// system's.
-fn roles(sections: &[crate::config::RoleSection]) -> Result<BTreeMap<String, Vec<String>>, Error> {
-    let mut roles = BTreeMap::new();
-    for section in sections {
-        if !ferrohealth_smart::roles::is_role(&section.name) {
-            return Err(Error::Role {
-                rule: "a role has no name, or one with a space",
-            });
-        }
-        let person = section.scopes.iter().all(|scope| {
-            ferrohealth_smart::scope::is_scope_token(scope)
-                && (scope.starts_with("user/")
-                    || scope.starts_with("patient/")
-                    || crate::scopes::is_extension(scope))
-        });
-        if !person {
-            return Err(Error::Role {
-                rule: "a role grants a scope other than a user/, patient/ or __ extension one",
-            });
-        }
-        if roles
-            .insert(section.name.clone(), section.scopes.clone())
-            .is_some()
-        {
-            return Err(Error::Role {
-                rule: "a role is named twice",
-            });
-        }
-    }
-    Ok(roles)
 }

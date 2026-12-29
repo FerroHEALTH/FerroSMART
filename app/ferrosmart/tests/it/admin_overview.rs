@@ -78,6 +78,9 @@ async fn granted(server: &Server, subject: &str, access: Access) -> String {
             acr: None,
             dpop_jkt: None,
             person_claims: None,
+            upstream_login: None,
+            upstream_provider: None,
+            own_patient: false,
         })
         .await
         .expect("recorded");
@@ -119,6 +122,9 @@ async fn each_count_is_read_from_the_store() {
     recorded(&server, "token", "4", hour).await;
     recorded(&server, "token", "4", hour).await;
     recorded(&server, "token", "4", week_and_half_day).await;
+    recorded(&server, "refresh-unanswered", "0", hour).await;
+    recorded(&server, "refresh-unanswered", "0", hour).await;
+    recorded(&server, "refresh-unanswered", "0", week_and_half_day).await;
     recorded(&server, "launch-registered", "0", hour).await;
     recorded(
         &server,
@@ -145,6 +151,9 @@ async fn each_count_is_read_from_the_store() {
     assert_eq!(1, grew(&before, &after, "/tokens/week_before"), "{after}");
     assert_eq!(2, grew(&before, &after, "/refused/last_24h"), "{after}");
     assert_eq!(1, grew(&before, &after, "/refused/week_before"), "{after}");
+    assert_eq!(2, grew(&before, &after, "/unanswered/last_24h"), "{after}");
+    let week_before = grew(&before, &after, "/unanswered/week_before");
+    assert_eq!(1, week_before, "{after}");
     assert_eq!(1, grew(&before, &after, "/launches/last_24h"), "{after}");
     assert_eq!(0, grew(&before, &after, "/clients/registered"), "{after}");
     assert_eq!(1, grew(&before, &after, "/clients/disabled"), "{after}");

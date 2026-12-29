@@ -115,6 +115,37 @@ impl<T> Candidate<T> {
         )
     }
 
+    /// Returns the candidate of the issuer of `server`, whether it has been
+    /// read or not, carrying the product's `check`; a key set read from a
+    /// `jwks_file` names no metadata.
+    #[must_use]
+    pub fn of_lazy(server: &crate::resource::LazyResourceServer, check: T) -> Self {
+        let settings = server.settings();
+        let metadata = if settings.jwks_file.is_none() {
+            Metadata::Available
+        } else {
+            Metadata::Absent
+        };
+        Self::new(settings.issuer.clone(), settings.kind, metadata, check)
+    }
+
+    /// Returns the candidate of the issuer of `introspector`, whether it has
+    /// been read or not, carrying the product's `check`.
+    #[cfg(feature = "fetch")]
+    #[must_use]
+    pub fn of_lazy_introspector(
+        introspector: &crate::resource::introspection::lazy::LazyIntrospector,
+        check: T,
+    ) -> Self {
+        let settings = introspector.settings();
+        Self::new(
+            settings.issuer.clone(),
+            settings.kind,
+            Metadata::Available,
+            check,
+        )
+    }
+
     /// Returns the issuer identifier.
     #[must_use]
     pub fn issuer(&self) -> &str {

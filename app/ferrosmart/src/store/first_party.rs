@@ -15,12 +15,12 @@ impl Transaction {
     /// Returns [`StoreError::Database`] when a statement fails.
     pub async fn revoke_first_party(&mut self, client_id: &str) -> Result<u64, StoreError> {
         for statement in [
-            "UPDATE access_token SET revoked_at = now() WHERE revoked_at IS NULL AND grant_id IN \
-             (SELECT id FROM authorization_grant WHERE client_id = $1 AND basis = 'first-party')",
-            "UPDATE refresh_token SET revoked_at = now() WHERE revoked_at IS NULL AND grant_id IN \
-             (SELECT id FROM authorization_grant WHERE client_id = $1 AND basis = 'first-party')",
             "DELETE FROM authorization_code \
              WHERE client_id = $1 AND basis = 'first-party' AND redeemed_at IS NULL",
+            "UPDATE refresh_token SET revoked_at = now() WHERE revoked_at IS NULL AND grant_id IN \
+             (SELECT id FROM authorization_grant WHERE client_id = $1 AND basis = 'first-party')",
+            "UPDATE access_token SET revoked_at = now() WHERE revoked_at IS NULL AND grant_id IN \
+             (SELECT id FROM authorization_grant WHERE client_id = $1 AND basis = 'first-party')",
         ] {
             sqlx::query(statement)
                 .bind(client_id)
@@ -28,7 +28,7 @@ impl Transaction {
                 .await?;
         }
         let revoked = sqlx::query(
-            "UPDATE authorization_grant SET revoked_at = now() \
+            "UPDATE authorization_grant SET revoked_at = now(), upstream_login = NULL \
              WHERE client_id = $1 AND basis = 'first-party' AND revoked_at IS NULL",
         )
         .bind(client_id)

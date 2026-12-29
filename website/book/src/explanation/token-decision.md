@@ -258,6 +258,85 @@ scope granted:
 - `offline_access` outlives the login, until `refresh_idle` unused, a
   revocation or a Disconnect.
 
+A refresh reads the client's registration again. A scope you took off it is
+out of the app's next access token, and stays out until the person starts
+the app again. Without `offline_access` and `online_access` left, the access
+ends.
+
+For a person who holds a role, such as a clinician, both last only as long
+as the role does. No specification says how: this is FerroSMART's own
+design.
+
+- **The provider can be asked.** When an OpenID Connect provider issues a
+  refresh token with the login, FerroSMART uses it at every refresh of the
+  app. A role the person lost takes its scopes with it. When the last role
+  is gone, or the provider answers that the login ended, the access ends:
+  the app gets `invalid_grant`, and the person starts it again. The same
+  happens when the answer is about another person. The provider has
+  to put the roles in the ID Token it issues at a refresh, or in its UserInfo
+  Response: an ID Token with no role claim says that the person has no role, and
+  the access ends.
+- **The provider's answer cannot be used.** It cannot be read or does not
+  check, as with a maintenance page, a signing key its key set does not have
+  yet or a wrong clock, or it refuses FerroSMART itself. The refresh gives no
+  access and answers `server_error`, and the app's refresh token stays good for
+  another try. The log has the cause.
+- **The provider gives no answer.** It cannot be reached, takes longer than ten
+  seconds, answers with a server error, or asks to come back later (`408`,
+  `429`). A refresh that waits ten seconds for its turn to ask counts as well,
+  so a slow provider stops no app. The app keeps the access it had, and
+  the next refresh asks again. This lasts `role_access_lifetime` at most, twelve
+  hours by default, counted from when the provider last confirmed the roles.
+  Each such refresh is in the access log as `refresh-unanswered`,
+  and `GET /admin/overview` counts them.
+- **The provider cannot be asked.** This is so for SAML 2.0, for a provider
+  that issues no refresh token, and for one that answers a refresh with
+  neither an ID Token nor a role. The access ends `role_access_lifetime` after
+  the provider last confirmed the roles, which here is mostly the login itself,
+  twelve hours by default, however often the app refreshes.
+
+**How long can a person whose role you took away keep access?** While the
+provider answers, until the app's next refresh: the access token it holds works
+for `access_token_lifetime` at most, five minutes by default. During an outage,
+or where the provider cannot be asked, `role_access_lifetime` after the provider
+last confirmed the role, and one access token more: 12 hours and 5 minutes at
+most by default, counted from the moment you took the role away. The same bound
+holds for the exchange of a trusted issuer's assertion, which does not ask the
+provider. Refreshes during an outage do not lengthen it. Set
+`role_access_lifetime` lower to shorten it, or revoke the person's grants
+(`DELETE /admin/subjects/{sub}/grants/{grant_id}`) to end the lasting access at
+once.
+
+The twelve hours do not look at a shift. An app somebody opens at the start of
+a night shift lasts through it; one that was opened in the afternoon stops
+during the night. The app then gets `invalid_grant`, its last access token
+works until it expires, and FerroSMART shows the person nothing: the app has to
+ask them to start it again. They log in, or go straight through when the
+identity provider still knows them. Set `role_access_lifetime` to your longest
+shift with its handover.
+
+A refresh never adds a role or a scope: a person who gains one starts the
+app again. A person with no role, such as a patient with their own app,
+keeps the lifetimes above.
+
+How long the provider's own refresh token lasts is the provider's setting,
+and it can end an app that is idle. Keycloak ends a user's session after
+*SSO Session Idle*, 30 minutes in a new realm, and after *SSO Session Max*,
+10 hours. Each refresh starts the idle time again, so an app that is in use
+keeps its access for the 10 hours, and an app left closed for longer than the
+idle time asks the person to log in again. With `offline_access` in the
+entry's `scopes`, Keycloak issues an offline token instead: it outlives the
+logout and ends after *Offline Session Idle*, 30 days unused
+([Keycloak, session and token timeouts](https://www.keycloak.org/docs/latest/server_admin/#_timeouts),
+[offline access](https://www.keycloak.org/docs/latest/server_admin/#_offline-access)).
+The person's roles are asked at every refresh either way, and a user you
+disable or delete there ends the access.
+
+FerroSMART stores what it asks with only encrypted, under a key that only the
+app's refresh token can produce. An answer of the provider that is lost on the
+way can end the access: when the provider already replaced its refresh token,
+FerroSMART never got the new one, and the person starts the app again.
+
 A refresh rotates the refresh token, except for a confidential client whose
 tokens are sender-constrained by DPoP or its certificate: that client keeps
 its refresh token, since rotating it adds no protection and loses the grant

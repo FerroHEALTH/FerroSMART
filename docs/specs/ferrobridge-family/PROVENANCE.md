@@ -7,19 +7,19 @@ Vendored verbatim by `scripts/vendor/ferrobridge-family.sh`. Never
 edit a file here: change the pin in docs/VERSIONS.md and re-run the script.
 
 - Source: <https://github.com/FerroHEALTH/FerroBRIDGE>
-- Pin: commit `f028248d6f094fb61bf0ca6b3eb3dd77e9fd4513` (2026-12-25T04:59:16Z)
-- Fetched: 2026-12-25, each file from raw.githubusercontent.com at the commit
+- Pin: commit `b1d46f9fbe2d832fa3baa9396e2dcc960d30bae7` (2026-12-29T08:32:23Z)
+- Fetched: 2026-12-29, each file from raw.githubusercontent.com at the commit
   and checked against the git blob id the commit records
 - Licence: the Business Source License 1.1 (`LICENSE`), the Licensor of
   this repository; the files are unmodified
 - Layout: the upstream paths, unchanged
 - Files: 2
 - Tree digest (sha256 over the sorted per-file `sha256  path` listing,
-  `PROVENANCE.md` excluded): `67b327112123342823eec989aa85591c4b62ba74746a53b9f78d62c0a595e03a`
+  `PROVENANCE.md` excluded): `f5abdcaddadc12f016567a3e48cac84164b5e900ba4cfc66795696f22136c01b`
 - Read by: the Inferno lane (#1480), which gives its FerroBRIDGE the scopes
   and the FerroEHR grants of the row `summary`
 
 | File | sha256 | git blob id |
 |---|---|---|
 | `LICENSE` | `5327e1b1ac2378e89ceb7806be6efc7902a006c2ba7a28f7877da782f58d4ee3` | `e253ea3679f587b196727e6ab260ffb279fbea74` |
-| `e2e/family/rights.tsv` | `191be0ff517251eccd1ec42d25c9657b1137a68bf943547413c5bc11ba6ce667` | `ca4871ec6f6b9d7b8db565e5db5a286fc76da0dd` |
+| `e2e/family/rights.tsv` | `758a9539089f3f76cca4913ad0e3bcab40e31fd3245248159092e8dc5ed3c5e5` | `4212600957ea4a0cf255e6d09113a0ca78853c31` |

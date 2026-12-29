@@ -147,7 +147,8 @@ same launch address already.
 Edit registration, on an app's page, opens the same form in a sheet.
 Saving replaces the app's registration (RFC 7592) and keeps every member
 the form does not show. A change applies to the next authorization
-request; live grants keep their scopes.
+request; a scope you take off also leaves live grants at their
+next refresh.
 [Dark theme](../integrate/img/app-edit-dark.png).
 
 ![The Edit registration sheet of an app that registered itself: a note names the fields that cannot be changed, above its name, its links and its redirect addresses, one of them in the scheme of a native app](../integrate/img/app-edit-self-registered.png)

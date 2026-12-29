@@ -3,7 +3,7 @@
 [package]
 name = "ferrosmart-console"
 description = "The FerroSMART console: the pages of an authorization, a Laravel for Rust app with Inertia and React over FerroSMART's interaction API"
-version = "0.25.0"
+version = "0.26.1"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -26,7 +26,7 @@ path = "src/main.rs"
 [dependencies]
 # The console app: routing, the web group's cookies and forgery check,
 # Inertia with history encryption and the CSP nonce.
-laravel-rust = "=0.5.0"
+laravel-rust = "=0.6.0"
 # The console's own client credentials grant, signed with private_key_jwt,
 # and the family TLS reader the operator's sign-in reaches FerroSMART over.
 ferrohealth-smart = { workspace = true, features = ["fetch", "server-tls"] }

@@ -124,8 +124,8 @@ impl Server {
             .expect("connects");
         let id = format!("grant-{subject}");
         sqlx::query(
-            "INSERT INTO authorization_grant (id, client_id, subject, fhir_user, audience, scope) \
-             VALUES ($1, 'epd', $2, $3, $4, $5)",
+            "INSERT INTO authorization_grant (id, client_id, subject, fhir_user, audience, scope, \
+             own_patient) VALUES ($1, 'epd', $2, $3, $4, $5, false)",
         )
         .bind(&id)
         .bind(subject)
@@ -569,4 +569,30 @@ async fn an_assertion_signed_outside_the_assertion_algorithms_is_refused() {
         );
         server.stop().await;
     }
+}
+
+// NOTE: docs/architecture.md §13.6 item 15, nobody asks the provider at an exchange, so
+// the roles count for `role_access_lifetime` from when it last named them.
+#[tokio::test]
+async fn a_professional_s_roles_count_twelve_hours_at_an_exchange() {
+    let server = Server::start(&issuer_table()).await;
+    server
+        .grant("hp-1", "Practitioner/d-1", "openid user/Observation.rs")
+        .await;
+    let url = secrecy::ExposeSecret::expose_secret(&server.smart.database.url);
+    let mut connection = sqlx::PgConnection::connect(url).await.expect("connects");
+    for (hours, expected) in [(11, StatusCode::OK), (13, StatusCode::BAD_REQUEST)] {
+        sqlx::query(
+            "UPDATE authorization_grant SET roles = '{clinician}', \
+             confirmed_at = now() - make_interval(hours => $1)",
+        )
+        .bind(hours)
+        .execute(&mut connection)
+        .await
+        .expect("the grant moves");
+        let assertion = server.assertion("hp-1", "user-assertion+jwt", |_| {});
+        let (status, body) = server.exchange("ferrotask", &assertion, &[]).await;
+        assert_eq!(expected, status, "after {hours} hours: {body}");
+    }
+    server.stop().await;
 }

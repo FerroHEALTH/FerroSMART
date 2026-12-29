@@ -680,3 +680,54 @@ async fn one_jwt_issuer_and_one_introspection_issuer_verify_both() -> Result<(),
     );
     Ok(())
 }
+
+// NOTE: no specification governs when an issuer is read: our own design (#1490),
+// the product listens while an introspected issuer is not up and is not ready.
+#[tokio::test]
+async fn a_product_listens_while_its_introspected_issuer_is_not_up() -> Result<(), Box<dyn StdError>>
+{
+    let late = Issuer::bare().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&late.server)
+        .await;
+    let lazy = Arc::new(
+        Introspector::lazy(settings(&late))?.prepared(|check| check.with_extension("the late one")),
+    );
+    let set =
+        ferrohealth_smart::resource::IssuerSet::new().with_lazy_introspector(Arc::clone(&lazy));
+    let answered = set
+        .serve_while_reading(Duration::MAX, async {
+            let refused = ferrohealth_smart::resource::Verifier::verify(&set, TOKEN).await;
+            (set.is_ready(), refused)
+        })
+        .await?;
+    assert!(
+        matches!(answered, (false, Err(Rejection::Unread { .. }))),
+        "it answered, was not ready and admitted no token: {answered:?}"
+    );
+    late.server.reset().await;
+    late.mount_metadata(OAUTH).await;
+    answer(&late, json(&active(&late, 300)), 1).await;
+    set.serve_while_reading(Duration::ZERO, crate::support::until_ready(&set))
+        .await?;
+    assert!(lazy.get().is_some());
+    let caller = ferrohealth_smart::resource::Verifier::verify(&set, TOKEN).await?;
+    assert_eq!("synthetic-sub", caller.subject());
+    assert_eq!(Some(&"the late one"), caller.extension::<&str>());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_wrong_introspected_issuer_ends_the_start() -> Result<(), Box<dyn StdError>> {
+    let wrong = Issuer::bare().await;
+    let set = ferrohealth_smart::resource::IssuerSet::new()
+        .with_lazy_introspector(Arc::new(Introspector::lazy(settings(&wrong))?));
+    let refused = set
+        .serve_while_reading(Duration::MAX, std::future::pending::<()>())
+        .await
+        .expect_err("404 is no metadata");
+    assert_eq!(refused.issuer, wrong.uri());
+    assert!(!refused.source.is_not_up(), "{refused:?}");
+    Ok(())
+}

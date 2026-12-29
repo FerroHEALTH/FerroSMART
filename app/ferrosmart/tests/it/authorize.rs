@@ -56,6 +56,8 @@ pub(crate) struct Provider {
     pub(crate) server: MockServer,
     /// The key its ID Tokens are signed with.
     encoding: EncodingKey,
+    /// The refresh token it issues with a login, if any.
+    refresh_token: Option<&'static str>,
 }
 
 impl Provider {
@@ -115,7 +117,11 @@ impl Provider {
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "keys": [jwk] })))
             .mount(&server)
             .await;
-        Self { server, encoding }
+        Self {
+            server,
+            encoding,
+            refresh_token: None,
+        }
     }
 
     /// Mounts the code exchange answering an ID Token with `nonce` for a
@@ -153,6 +159,25 @@ impl Provider {
         reason = "the test's fixtures and wire assertions are JSON"
     )]
     pub(crate) async fn answer_claims(&self, claims: &Value) {
+        let id_token = self.id_token(claims);
+        Mock::given(matchers::method("POST"))
+            .and(matchers::path("/token"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "access_token": "synthetic-upstream-token", "token_type": "Bearer",
+                "expires_in": 300, "id_token": id_token, "refresh_token": self.refresh_token
+            })))
+            .up_to_n_times(1)
+            .mount(&self.server)
+            .await;
+    }
+
+    /// Returns an ID Token carrying `claims` beside its `iss`, `aud`, `iat`
+    /// and `exp`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
+    fn id_token(&self, claims: &Value) -> String {
         let now = jiff::Timestamp::now().as_second();
         let mut body = json!({
             "iss": self.server.uri(), "aud": UPSTREAM_CLIENT, "iat": now, "exp": now + 300,
@@ -163,16 +188,7 @@ impl Provider {
         }
         let mut header = Header::new(Algorithm::ES256);
         header.kid = Some(String::from("op-1"));
-        let id_token = jsonwebtoken::encode(&header, &body, &self.encoding).expect("signs");
-        Mock::given(matchers::method("POST"))
-            .and(matchers::path("/token"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-                "access_token": "synthetic-upstream-token", "token_type": "Bearer",
-                "expires_in": 300, "id_token": id_token
-            })))
-            .up_to_n_times(1)
-            .mount(&self.server)
-            .await;
+        jsonwebtoken::encode(&header, &body, &self.encoding).expect("signs")
     }
 }
 
@@ -377,11 +393,17 @@ impl Smart {
         } = over;
         let interaction = crate::interface::INTERACTION;
         let interface = ui.ui.clients(resource);
+        // NOTE: a case with more providers has its role count from each of them.
+        let others = settings
+            .split("[[ferrosmart.upstream]]\nname = ")
+            .skip(1)
+            .filter_map(|entry| entry.lines().next());
+        let counts: Vec<&str> = std::iter::once("\"idp\"").chain(others).collect();
         let text = format!(
             "[ferrosmart]\nissuer = {ISSUER:?}\n{settings}{interaction}[ferrosmart.database]\nurl = {:?}\n\
              [[ferrosmart.upstream]]\nname = \"idp\"\n[ferrosmart.upstream.oidc]\nissuer = {:?}\nclient_id = {UPSTREAM_CLIENT:?}\nfhir_user_claim = \"fhir_user\"\n{assertion}{ASSURANCE}\
              [ferrosmart.branding]\nsmart_style_url = {STYLE:?}\n{resource}\
-             [[ferrosmart.role]]\nname = \"clinician\"\nscopes = {role}\n\
+             [[ferrosmart.role]]\nname = \"clinician\"\nupstreams = [{counts}]\nscopes = {role}\n\
              [[client]]\nclient_id = \"app\"\nclient_name = \"Synthetic App\"\ntoken_endpoint_auth_method = \"none\"\n\
              client_uri = \"https://app.example.org/\"\nlogo_uri = \"https://cdn.example.org/app.png\"\n\
              policy_uri = \"https://app.example.org/privacy\"\ntos_uri = \"https://app.example.org/terms\"\n\
@@ -390,6 +412,7 @@ impl Smart {
             secrecy::ExposeSecret::expose_secret(&database.url),
             provider.server.uri(),
             listing = crate::support::resources_of(resource),
+            counts = counts.join(", "),
         );
         let settings = config(&text, &keys).resolve().expect("resolves");
         let store = Store::connect(&settings.database_url, 2)
@@ -1691,6 +1714,7 @@ async fn a_remembered_consent_answers_again_until_it_is_withdrawn() {
     let shown = smart.shown(&manage).await;
     assert_eq!(json!("manage"), shown["kind"]);
     assert_eq!(json!("Synthetic App"), shown["apps"][0]["client_name"]);
+    assert_eq!(json!(true), shown["apps"][0]["remembered"], "{shown}");
     // NOTE: docs/architecture.md §13.6 item 9, the person sees their own
     // pairwise sub, the one `ferrosmart subject` prints (#733).
     let own = ferrosmart::upstream::pairwise(&smart.provider.server.uri(), "synthetic-person");
@@ -2735,15 +2759,19 @@ mod picker_purpose;
 mod picker_records;
 mod picker_shortcuts;
 mod preset;
+mod provider_silent;
 mod providers;
 mod public_redirect;
 mod registration;
+mod roles_again;
 mod saml;
 mod secret_basic;
 mod self_registered;
 mod token_exchange;
+mod upgrade;
 mod userinfo;
 pub(crate) mod wallet;
+mod withdrawal;
 
 /// The capabilities FerroSMART supports with a FHIR resource server and a
 /// SMART style document configured, each with the case that exercises it

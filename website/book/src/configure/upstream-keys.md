@@ -86,6 +86,7 @@ The `private_key_jwt` table:
 |---|---|
 | `algorithm` | The JWS algorithm the provider's registration names; the preset's, else `RS256` |
 | `certificate_file` | The X.509 certificate of the current assertion key, for a provider that knows the key by its certificate; each assertion then names it by `x5t#S256` |
+| `audience` | The one audience (`aud`) of each assertion, on the token and the revocation request. Leave it out: the provider's issuer is the default, as RFC 10070 §4 requires. Set it only for a provider whose documentation demands another value, and copy that value from the documentation |
 | `[ferrosmart.upstream.oidc.private_key_jwt.keys]` | The assertion ring: `private_key_file` (the key that signs), `kid` (the id the provider knows it by, such as ZITADEL's key id; its RFC 7638 thumbprint when empty), `next_private_key_file`, `previous_private_key_file` and `previous_key_overlap` (`0s` keeps the previous key published while it is configured). It may share no key with the token keys |
 
 `[ferrosmart.upstream.saml]`, for a SAML 2.0 identity provider
@@ -127,7 +128,7 @@ only a `minimum`.
 | `doctype` | The document type accepted as an mdoc, which is also the namespace of its elements; `eu.europa.ec.eudi.pid.1` by default |
 | `mdoc_claims` | The data elements asked for of an mdoc, with `identifier_claim` and `issuing_country` among them and never `portrait`; the PID's names, `birth_date` and the administrative number by default |
 | `identifier_claim` | The claim or element whose value names the person and that a [`fhirUser` lookup](configuration.md#ferrosmartresource) reads; `personal_administrative_number` by default |
-| `identifier_systems` | A table from each issuing country's ISO 3166-1 alpha-2 code to the identifier system of its administrative numbers, which a `patient_index` is asked in; empty by default. A country it leaves out refuses a launch that needs the index |
+| `identifier_systems` | A table from each issuing country's ISO 3166-1 alpha-2 code to the identifier system of its administrative numbers, which a `patient_index` is asked in and a `fhir_user_lookup` by the PID's number searches; empty by default. A country it leaves out refuses the launch, and no record is searched. Each country has a system of its own |
 | `identifier_type` | The HL7 v2 table 0203 code of that identifier's type; `NI` by default |
 | `digital_credentials_api` | Whether the wallet page offers the W3C Digital Credentials API beside its link; `true` by default. With `false` the browser goes straight to `wallet_endpoint` |
 

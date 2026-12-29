@@ -12,6 +12,221 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.26.1] - 2026-12-29
+
+This release holds seven security repairs. Upgrade as soon as you can: the
+seven advisories named under Security say which deployments each one concerns
+and what you can do until then. It is an upgrade with a stop. It keeps
+your database: the clients, the consents people remembered and the access log
+stay. Every running access ends, so everybody signs in once more.
+
+0.26.0 was tagged and never published; this release takes its place.
+
+**Before the upgrade**
+
+1. Take the new release's `ferrosmart` and run
+   `ferrosmart --config ferrosmart.toml config check` on your configuration. It
+   names what is missing:
+   - With more than one `[[ferrosmart.upstream]]`, each `[[ferrosmart.role]]`
+     names the providers it counts from in `upstreams`, and each
+     `fhir_user_lookup` its provider in `upstream`. With one provider you
+     change nothing here.
+   - With an EUDI Wallet login and a `fhir_user_lookup`, `identifier_systems`
+     names each country you accept, each with a system of its own.
+2. Ask who runs your OpenID Connect provider whether it gives FerroSMART a
+   refresh token, and whether the ID Token it issues at a refresh, or its
+   UserInfo Response, carries the roles. A refreshed ID Token with no role claim
+   says that the person has no role, and their access ends at the app's first
+   refresh.
+3. With SAML 2.0, or a provider that gives no refresh token, set
+   `role_access_lifetime` to your longest shift with its handover. It is 12
+   hours by default. People with a role start their apps again when it is over,
+   also in the middle of a shift.
+4. Give parents, guardians and others who act for a patient a role that holds
+   the `patient/` scopes, if the EHR launches apps for them on that patient's
+   record. A patient's account of their own gives them no access to somebody
+   else's record.
+5. Run no `client` command of the new release yet: `client apply` and
+   `client secret` upgrade the database too.
+
+**The upgrade**
+
+Rolling the replicas one at a time does not work for this release: the
+repairs do not reach a replica of the old one. The steps are under
+"To 0.26.1" on the book's
+[upgrade page](https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.26.1/website/book/src/operate/upgrades.md#to-0261):
+
+1. Stop every replica.
+2. Back up the database, the key files and the configuration. The backup is the
+   only way back.
+3. Start one replica of 0.26.1. It upgrades a database of 0.16.0 or later at its
+   start. When that fails, the database is as it was.
+4. When it is ready, start the others, and `ferrosmart-console` 0.26.1 with them.
+
+The key files stay as they are. FerroSMART does not start on a database of
+0.15.0 or older; the same page says how to create that one fresh.
+
+**What is different afterwards**
+
+People sign in once more. They are not asked again about an app whose consent
+they remembered. Clients keep their secrets and keys, and you register none
+again. A grant of an older release does not say whether one of the repaired
+faults kept it alive, so the upgrade ends them all, with every login, launch and
+code under way. The access log holds one `grant-revoked` record of it, with how
+many ended and the reason `upgrade to 0.26.0`, the version the step was written
+for. An access token issued before the stop stays valid until it expires
+at a resource server that checks the signature alone: 5 minutes by default, and
+one hour at most.
+
+Somebody whose role was taken away loses the access at the app's next refresh,
+while the provider answers. When the provider is silent or cannot be asked,
+the access ends `role_access_lifetime` after the provider last confirmed the
+role. Refreshes in between do not lengthen it. To shorten it, lower the
+setting.
+
+A scope you take off a client leaves its running access at the next refresh.
+
+A UI of your own on the interaction API reads `servers` where an app's
+`scopes` stood in the `manage` document.
+
+To go back, stop every replica, restore the backup and run the previous release
+on it. It does not start on an upgraded database, and the faults this release
+repairs are back with it.
+
+Known: a token that FerroBRIDGE exchanges for a person only reads, so
+`[facade.consent]` of FerroBRIDGE needs another onward issuer (#1511).
+
+### Added
+
+- A release alone leads to a first sign-in. `compose.keycloak.yaml` is a file
+  of the release and holds its realm and its example app, and
+  `docker compose run --rm setup` makes every secret and the console's client
+  document in a container, so the quickstart is the same on Linux, macOS and
+  Windows and needs neither `openssl` nor the release binary. CI starts the
+  quickstart from an empty folder with the files the release attaches (#1476).
+- `ferrosmart client assertion` signs one client assertion with a private key
+  file and prints it, so you can try a system client from a shell with no JOSE
+  library. It reads no configuration and asks no server. The quickstart's
+  `setup` makes the key and the document of the tutorial's first system
+  (`FERROSMART_SETUP=first-system`) (#1477).
+- `ferrosmart audit export --out <file>` writes the whole access log to a file,
+  one FHIR `AuditEvent` a line. It reads the database as it is, so a site keeps
+  the log of a release whose database has to be created fresh. The upgrade
+  page has the steps (#1483).
+- The book has a page on backup and restore: what to save, what is lost without
+  it, and how to end the access an older backup brings back (#1488).
+
+### Changed
+
+- The console runs on laravel-rust 0.6.0 and `@ferrohealth/ui` 0.36.3 (#1496).
+- The console believes `X-Forwarded-For` and `X-Forwarded-Proto` of a trusted
+  proxy and no other forwarded header. A proxy that passes a client's
+  `X-Forwarded-Host` along no longer lets the client choose the host of a
+  redirect (#1496).
+- Breaking: an upgrade keeps the database, and this one needs a stop. The first
+  replica of 0.26.1 upgrades a database of 0.16.0 or later at its start.
+  Clients with their secrets and keys, remembered consents, the signing keys'
+  state and the access log stay. Every running access ends, and every login,
+  launch and code under way, so people sign in once more. Stop every replica
+  of the old release first and back up the database: 0.25.0 does not start on
+  an upgraded one. A database of 0.15.0 or older is created fresh. The book's
+  upgrade page has the steps ("To 0.26.1") (#1517).
+
+### Fixed
+
+- Connected apps shows everything an app may do (#1458): for each resource
+  server the scopes of every live grant and every remembered consent, each with
+  whether the app may read, change or delete. It showed one of them, without
+  what the app may do with it. The `manage` document of the interaction API
+  carries `servers` in place of an app's `scopes`; a UI of your own reads the
+  new member.
+- The last step of a launch lists the access it grants when the person is not
+  asked about it, and says why: their organisation registered the app, or they
+  allowed it before (#1459). The `consent` document of the interaction API
+  carries that reason as `basis`.
+- Connected apps says when a disconnected app's access ends (#1460): it gets no
+  new access from that moment, and an access token it already holds works at a
+  resource server that validates tokens itself until it expires, within
+  `access_token_lifetime`. The page said that the access ends at once. The
+  `manage` document carries the time as `access_token_lifetime`.
+- The consent, picker and person pages say what is so (#1461). `email`, the
+  wildcard and the openEHR resources of a scope have words, and a scope limited
+  by a query names its limit. An app that holds access for one visit reads
+  "Connected now" where it read "Remembered". A patient without a name reads
+  "Name not known", and a launch from the EHR names its patient on the consent
+  and the encounter step. A person's sheet shows how many scopes each grant
+  holds and at which resource server. The `consent` document of the interaction
+  API carries `patient_details`.
+- The words of a scope are in Dutch too, and discovery lists `nl` in
+  `ui_locales_supported` (#1461).
+- The site, the README and the book say that the setups for Microsoft Entra ID
+  and Okta are written from their documentation and not tried with a live
+  tenant. The Keycloak section names the three secret files its overlay needs (#1473).
+- The patient picker says when a record is inactive, and when it was merged
+  into another one. A merged record cannot be chosen any more: the list names
+  the record to use in its place and offers it. The interaction API carries
+  `active`, `merged` and `merged_into` with each patient, and a patient index
+  or a `fhirUser` lookup no longer takes a merged record for the person (#1474).
+- `[ferrosmart.upstream.oidc.private_key_jwt] audience` names another audience
+  for FerroSMART's client assertion, for a provider whose documentation demands
+  one. The issuer stays the default (RFC 10070 §4). The Entra ID and Okta
+  sections of the book give the value each vendor's page names, and the client
+  secret as the way that needs no audience (#1475).
+- A patient whose account names a record that was merged into another gets the
+  record in use, when the FHIR server names it with `replaced-by` and it carries
+  an identifier of the old one. The app's `patient` and `fhirUser` both name
+  that record. Otherwise the patient keeps the old record, and the consent page
+  says that it may not be complete; the interaction API carries it as
+  `own_record_merged` (#1484).
+- The console's image carries npm 12.2.3-r6, in which CVE-2026-144684
+  (GHSA-67xj-gfww-g738, medium) is fixed (#1521). It is the one package that
+  differs in its Node base.
+
+### Security
+
+Shipped with functional changes because: the repairs change the database schema and stand on changes `main` already holds, and no maintenance branch of 0.25.0 exists.
+
+- A launch is a person's own only with themselves as its patient: only then do
+  `patient/` scopes stand without a role (GHSA-r9px-4xqg-95gq). Anybody else,
+  a representative included, holds a role that gives them (#1512).
+- A code used twice ends the grant it opened with every token under it
+  (GHSA-4mxh-8vxg-7mgc) (#1512).
+- Disconnect ends all access of the app, and so do the withdrawal of a client's
+  first-party mark and the disabling of a client (GHSA-xmfr-25h2-627m). A
+  revocation waits for a refresh under way and ends what it left (#1512).
+- Breaking: with more than one `[[ferrosmart.upstream]]`, each
+  `[[ferrosmart.role]]` names the providers it counts from in `upstreams`, and
+  each `fhir_user_lookup` its provider in `upstream`, or FerroSMART does not
+  start (GHSA-45f6-7wp5-wgf2). A role or a number from any other provider counts for
+  nothing. Identifiers are escaped in a search. A deployment with one
+  provider changes no configuration for this (#1512).
+- Lasting access ends with the role it rests on (GHSA-r3cj-62q9-276x). A refresh asks the
+  person's OpenID Connect provider again. A role they lost takes its scopes with
+  it, and the last role, the end of the login there, or an answer about another
+  person ends the access with `invalid_grant` and a `refresh-ended` audit
+  record. An answer that cannot be read or does not check gives no access and
+  ends none: the refresh answers `server_error`. Where the provider cannot be
+  asked (SAML 2.0, no refresh token) or gives no answer (unreachable, no answer
+  or no turn to ask in ten seconds, a server error, `408`, `429`) the access
+  ends `role_access_lifetime` after the provider last confirmed the roles, first
+  at the login, `12h` by default. Each refresh that stands on silence
+  leaves a `refresh-unanswered` audit record and is counted as `unanswered` in
+  `GET /admin/overview`. A person with no role keeps the lifetimes they had. A
+  trusted issuer's assertion is exchanged on such access within the same time (#1512).
+- The number in an EUDI Wallet's PID is searched only in the identifier system
+  of the country that issued it, and a country with none refuses the launch
+  (GHSA-cqcm-vq3w-hxxj). A `fhir_user_lookup` for a wallet names a `system` that the
+  wallet's `identifier_systems` gives a country, or FerroSMART does not start.
+  Each country has a system of its own there (#1512).
+- A scope taken off a client's registration leaves its running grants at their
+  next refresh, for good, and a client that may hold no lasting access any more
+  loses it there (GHSA-c5gv-9wwr-fqf4) (#1512).
+
+## [0.26.0] - 2026-12-29
+
+Tagged and never published: its release stopped at the vulnerability record,
+and nothing of it was released. 0.26.1 holds everything that was in it.
+
 ## [0.25.0] - 2026-12-24
 
 This release renews OpenSSL in the console's image, `ferrosmart-console`. The
@@ -1937,7 +2152,9 @@ Shipped with functional changes because: the `url` fix is a lockfile move on `ma
   read its token response (SMART App Launch 2.2.0, Considerations for CORS
   support). Every other origin gets no CORS header (#560).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.25.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.26.1...HEAD
+[0.26.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.26.0...ferrosmart-v0.26.1
+[0.26.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.25.0...ferrosmart-v0.26.0
 [0.25.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.24.0...ferrosmart-v0.25.0
 [0.24.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.23.0...ferrosmart-v0.24.0
 [0.23.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.22.0...ferrosmart-v0.23.0

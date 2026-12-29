@@ -31,12 +31,10 @@ import { EncounterStep } from '@/components/EncounterStep';
 import { Notice } from '@/components/Notice';
 import { PatientBanner } from '@/components/PatientBanner';
 import { PatientStep } from '@/components/PatientStep';
+import { ScopeList } from '@/components/ScopeList';
 import { useConsoleMessages } from '@/lang';
 import { useAuthFrame } from '@/lib/auth';
-import type { App, PatientShown, Picker } from '@/types/global';
-
-/** A scope as the consent page shows it (`views::Scope`). */
-export type Scope = { scope: string; words: string; operations: string[] };
+import type { App, PatientShown, Picker, Scope } from '@/types/global';
 
 /** The consent of a `consent` challenge (`views::Consent`). */
 export type ConsentProps = {
@@ -45,6 +43,7 @@ export type ConsentProps = {
     person: string | null;
     audience: string;
     asksConsent: boolean;
+    basis: 'remembered' | 'administrative' | 'firstParty' | null;
     scopes: Scope[];
     fixed: Scope[];
     lasting: 'token' | 'online' | 'offline';
@@ -55,6 +54,7 @@ export type ConsentProps = {
     rememberedScopes: string[];
     consentText: string | null;
     picker: Picker | null;
+    inContext: { patient: PatientShown | null } | null;
 };
 
 /** A step of the consent: the patient, the encounter, and the decision. */
@@ -84,6 +84,10 @@ export default function Consent({ consent }: Readonly<{ consent: ConsentProps }>
     const patientId = patient?.id ?? picker?.patient ?? '';
     const banner = patient ? (
         <PatientBanner patient={patient} purpose={purposeWords} onChange={() => setStep('patient')} />
+    ) : consent.inContext?.patient ? (
+        <PatientBanner patient={consent.inContext.patient} purpose={purposeWords} />
+    ) : consent.inContext ? (
+        <p className="text-sm text-muted-foreground">{t.picker.unnamed}</p>
     ) : null;
     const deny = (
         <Form action="/interaction/consent" method="post">
@@ -193,6 +197,7 @@ function Decision({
     // The boxes and the switch sit outside the Allow form, owned by it through `form`, so a browser
     // without script posts what the person left ticked.
     const allowForm = useId();
+    const accessTitle = useId();
     const app = consent.app;
     const kept = consent.asksConsent ? consent.scopes.filter((scope) => !off.has(scope.scope)) : [];
     const title = t.title(app.name);
@@ -263,6 +268,17 @@ function Decision({
                         ))}
                     </FieldGroup>
                 </FieldSet>
+            ) : null}
+            {!consent.asksConsent && consent.scopes.length > 0 ? (
+                <section aria-labelledby={accessTitle} className="flex flex-col gap-2 text-sm">
+                    <h2 id={accessTitle} className="font-medium">
+                        {t.access}
+                    </h2>
+                    {consent.basis ? (
+                        <p className="text-muted-foreground">{t.notAsked[consent.basis](app.name)}</p>
+                    ) : null}
+                    <ScopeList scopes={consent.scopes} />
+                </section>
             ) : null}
             {consent.lasting === 'token' ? null : (
                 <div className="flex items-start gap-3 text-sm">

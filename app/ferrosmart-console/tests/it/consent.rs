@@ -31,6 +31,7 @@ async fn a_consent_challenge_draws_the_resource_scopes_apart_from_the_fixed_ones
         .equals("consent.app.registeredByAdmin", true)
         .equals("consent.person", "Sam Example")
         .equals("consent.asksConsent", true)
+        .equals("consent.inContext", serde_json::Value::Null)
         .equals("consent.scopes.0.scope", "patient/Observation.rs")
         .equals("consent.scopes.0.operations.1", "zoeken")
         .equals("consent.scopes.1.scope", "patient/Condition.rs")

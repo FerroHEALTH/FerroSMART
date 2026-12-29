@@ -77,10 +77,11 @@ FerroSMART never matches people by name and birth date.
 - **The `fhirUser`.** A `fhirUser` lookup searches the FHIR server for a
   `Patient` with that identifier, or a patient index resolves it: the
   index is asked by PIXm ITI-83 or PDQm ITI-78 for the person's identifier
-  in the server's own system, in the identifier system
-  `identifier_systems` names for the issuing country. Exactly one patient
-  becomes the `fhirUser` and the app's `patient`; none or several refuse
-  the launch.
+  in the server's own system. Both read the number in the identifier system
+  `identifier_systems` names for the issuing country, and a country it does
+  not name refuses the launch. Exactly one patient becomes the `fhirUser`
+  and the app's `patient`. With an index, none or several refuse the
+  launch; with a lookup they leave the `fhirUser` out.
 
 ## What FerroSMART checks
 
