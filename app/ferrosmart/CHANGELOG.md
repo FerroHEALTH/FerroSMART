@@ -12,13 +12,15 @@ and this project adheres to
 
 ## [Unreleased]
 
-## [0.26.0] - 2026-12-29
+## [0.26.1] - 2026-12-29
 
 This release holds seven security repairs. Upgrade as soon as you can: the
 seven advisories named under Security say which deployments each one concerns
 and what you can do until then. It is an upgrade with a stop. It keeps
 your database: the clients, the consents people remembered and the access log
 stay. Every running access ends, so everybody signs in once more.
+
+0.26.0 was tagged and never published; this release takes its place.
 
 **Before the upgrade**
 
@@ -51,15 +53,15 @@ stay. Every running access ends, so everybody signs in once more.
 
 Rolling the replicas one at a time does not work for this release: the
 repairs do not reach a replica of the old one. The steps are under
-"To 0.26.0" on the book's
-[upgrade page](https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.26.0/website/book/src/operate/upgrades.md#to-0260):
+"To 0.26.1" on the book's
+[upgrade page](https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.26.1/website/book/src/operate/upgrades.md#to-0261):
 
 1. Stop every replica.
 2. Back up the database, the key files and the configuration. The backup is the
    only way back.
-3. Start one replica of 0.26.0. It upgrades a database of 0.16.0 or later at its
+3. Start one replica of 0.26.1. It upgrades a database of 0.16.0 or later at its
    start. When that fails, the database is as it was.
-4. When it is ready, start the others, and `ferrosmart-console` 0.26.0 with them.
+4. When it is ready, start the others, and `ferrosmart-console` 0.26.1 with them.
 
 The key files stay as they are. FerroSMART does not start on a database of
 0.15.0 or older; the same page says how to create that one fresh.
@@ -71,7 +73,8 @@ they remembered. Clients keep their secrets and keys, and you register none
 again. A grant of an older release does not say whether one of the repaired
 faults kept it alive, so the upgrade ends them all, with every login, launch and
 code under way. The access log holds one `grant-revoked` record of it, with how
-many ended. An access token issued before the stop stays valid until it expires
+many ended and the reason `upgrade to 0.26.0`, the version the step was written
+for. An access token issued before the stop stays valid until it expires
 at a resource server that checks the signature alone: 5 minutes by default, and
 one hour at most.
 
@@ -121,13 +124,13 @@ Known: a token that FerroBRIDGE exchanges for a person only reads, so
   `X-Forwarded-Host` along no longer lets the client choose the host of a
   redirect (#1496).
 - Breaking: an upgrade keeps the database, and this one needs a stop. The first
-  replica of 0.26.0 upgrades a database of 0.16.0 or later at its start.
+  replica of 0.26.1 upgrades a database of 0.16.0 or later at its start.
   Clients with their secrets and keys, remembered consents, the signing keys'
   state and the access log stay. Every running access ends, and every login,
   launch and code under way, so people sign in once more. Stop every replica
   of the old release first and back up the database: 0.25.0 does not start on
   an upgraded one. A database of 0.15.0 or older is created fresh. The book's
-  upgrade page has the steps ("To 0.26.0") (#1517).
+  upgrade page has the steps ("To 0.26.1") (#1517).
 
 ### Fixed
 
@@ -175,6 +178,9 @@ Known: a token that FerroBRIDGE exchanges for a person only reads, so
   that record. Otherwise the patient keeps the old record, and the consent page
   says that it may not be complete; the interaction API carries it as
   `own_record_merged` (#1484).
+- The console's image carries npm 12.2.3-r6, in which CVE-2026-144684
+  (GHSA-67xj-gfww-g738, medium) is fixed (#1521). It is the one package that
+  differs in its Node base.
 
 ### Security
 
@@ -215,6 +221,11 @@ Shipped with functional changes because: the repairs change the database schema 
 - A scope taken off a client's registration leaves its running grants at their
   next refresh, for good, and a client that may hold no lasting access any more
   loses it there (GHSA-c5gv-9wwr-fqf4) (#1512).
+
+## [0.26.0] - 2026-12-29
+
+Tagged and never published: its release stopped at the vulnerability record,
+and nothing of it was released. 0.26.1 holds everything that was in it.
 
 ## [0.25.0] - 2026-12-24
 
@@ -2141,7 +2152,8 @@ Shipped with functional changes because: the `url` fix is a lockfile move on `ma
   read its token response (SMART App Launch 2.2.0, Considerations for CORS
   support). Every other origin gets no CORS header (#560).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.26.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.26.1...HEAD
+[0.26.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.26.0...ferrosmart-v0.26.1
 [0.26.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.25.0...ferrosmart-v0.26.0
 [0.25.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.24.0...ferrosmart-v0.25.0
 [0.24.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.23.0...ferrosmart-v0.24.0

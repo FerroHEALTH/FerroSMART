@@ -38,20 +38,20 @@ requests in flight finish, so a load balancer that reads
 The release notes say when a release needs a stop. Then stop every replica
 first, start one of the new release, and start the others when it is ready.
 
-## To 0.26.0
+## To 0.26.1
 
 This upgrade needs a stop. It takes a database of 0.16.0 or later.
 
 1. Read the release notes and check your configuration with the new binary
    ([before you start](#before-you-start)).
-2. Stop every replica of the old release. The security repairs of 0.26.0 do not
+2. Stop every replica of the old release. The security repairs of 0.26.1 do not
    reach one that still runs.
 3. Back up the database, the key files and the configuration, and let the
    backup finish. One made before the stop misses the access log's last records
    and brings back an app that a person disconnected since.
-4. Start one replica of 0.26.0. It upgrades the database, and it is ready when
+4. Start one replica of 0.26.1. It upgrades the database, and it is ready when
    `/health/readiness` answers `200`.
-5. Start the others, and `ferrosmart-console` 0.26.0 with them.
+5. Start the others, and `ferrosmart-console` 0.26.1 with them.
 
 When the upgrade fails, the database is as it was. Solve what the log names and
 start again.
@@ -64,7 +64,9 @@ A grant of an older release does not say whether one of the repaired faults
 kept it alive, so none is carried over. People sign in once more. They are not
 asked again about an app whose consent they remembered, and you register no app
 again. The access log holds one `grant-revoked` record of it, with the reason
-`upgrade to 0.26.0` and how many grants, access tokens and codes ended.
+`upgrade to 0.26.0` and how many grants, access tokens and codes ended. It
+names 0.26.0, which was tagged and never published; 0.26.1 is the release that
+carries this step.
 
 An access token issued before the stop stays valid until it expires at a
 resource server that checks the signature alone. That is `access_token_lifetime`:
@@ -130,4 +132,4 @@ previous release on it ([restore](backup.md#restore)). The previous release does
 not start on a database the new one upgraded.
 
 A restored backup brings back the access that was running when you made it.
-After a return to 0.25.0 the faults that 0.26.0 repairs are back too.
+After a return to 0.25.0 the faults that 0.26.1 repairs are back too.

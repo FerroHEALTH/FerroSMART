@@ -95,6 +95,11 @@ Actions Security Cheat Sheet, SLSA v1.0, OpenSSF Scorecard, and Sigstore.
   as on the pull request, for the same reason. `cargo-semver-checks` does
   not run there.
   `conclusion` reads a skipped job as a pass.
+- `.github/workflows/release-images.yml`: builds both FerroSMART images for both
+  platforms from the commit under test and holds them to the release lane's scan,
+  `scripts/checks/vex-coverage.sh` and the `trivy.yaml` gate. `ci.yml` calls it
+  while the version of `app/ferrosmart/Cargo.toml` has no tag, so a finding stops
+  a release before its tag is set (#1521).
 - `.github/workflows/ratchet-tighten.yml`: once a day on `main`, runs
   `scripts/checks/duplication.sh --update` and, when the count fell, pushes
   `chore/ratchet-tighten` with only the ratchet files, committed through the

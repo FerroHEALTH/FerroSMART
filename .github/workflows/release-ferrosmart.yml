@@ -302,14 +302,6 @@ jobs:
           CONSOLE_DIGEST: ${{ needs.build-console-image.outputs.digest }}
         run: |
           set -euo pipefail
-          # An explicit empty config and ignore file: trivy reads ./trivy.yaml
-          # and its ignore file by default, which would put the gate's floor
-          # and its exceptions back into the record.
-          : > "$RUNNER_TEMP/empty.yaml"
-          : > "$RUNNER_TEMP/empty.ignore"
-          scan=(--config "$RUNNER_TEMP/empty.yaml" --ignorefile "$RUNNER_TEMP/empty.ignore"
-            --scanners vuln --severity "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL"
-            --ignore-unfixed=false --format json --quiet)
           mkdir -p reports binaries
           targets=()
           for package in ferrosmart ferrosmart-console; do
@@ -321,7 +313,7 @@ jobs:
             esac
             for platform in linux/amd64 linux/arm64; do
               report="reports/${package}-image-${platform##*/}.json"
-              trivy image "${scan[@]}" --platform "$platform" --output "$report" \
+              bash scripts/release/scan.sh "$report" image --platform "$platform" \
                 "ghcr.io/ferrohealth/${package}@${digest}"
               targets+=("pkg:oci/${package}=${report}")
             done
@@ -331,7 +323,7 @@ jobs:
               mkdir -p "binaries/${package}/${target}"
               tar -C "binaries/${package}/${target}" -xzf "binaries/${tarball}"
               report="reports/${package}-${target}.json"
-              trivy rootfs "${scan[@]}" --output "$report" "binaries/${package}/${target}"
+              bash scripts/release/scan.sh "$report" rootfs "binaries/${package}/${target}"
               targets+=("pkg:cargo/${package}=${report}")
             done < <(printf '%s' "$TARGETS" | jq -r '.include[].target')
           done
