@@ -2,13 +2,18 @@
 # SPDX-FileCopyrightText: Cadasto B.V.
 # SPDX-License-Identifier: BUSL-1.1
 # Migration guard: every migration the newest FerroSMART release carries is in
-# the tree byte for byte, and every other one is numbered after them.
+# the tree byte for byte, every other one is numbered after them, and each one
+# runs in a transaction.
 #
 # sqlx keeps the checksum of each file a database applied and refuses to start
 # on a database whose file changed, so an edit, a rename or a removal locks a
 # deployment out of its own database at the upgrade. A change to the schema is
 # a new file with the next number. A file no release carries yet may still
 # change: no deployment has applied it.
+#
+# sqlx runs a file that opens with `-- no-transaction` outside a transaction
+# (sqlx 0.9, `migrate!`), so a failure halfway leaves the database half
+# changed, where the book's upgrade page says that it is as it was.
 #
 # The newest release is the highest ferrosmart-vX.Y.Z tag. A checkout with no
 # such tag fails the guard, since nothing then says what was released. No
@@ -19,7 +24,8 @@
 #   scripts/checks/migration-immutability.sh --self-test
 #
 # Exit 0 = every released migration is as it was released. Exit 1 = one is
-# not, a new one is numbered among them, or no release tag is here.
+# not, a new one is numbered among them, one runs outside a transaction, or no
+# release tag is here.
 set -euo pipefail
 
 readonly MIGRATIONS="app/ferrosmart/migrations"
@@ -75,6 +81,10 @@ check() {
       echo "migration-immutability: ${file##*/} is new and must be numbered after $last" >&2
       bad=1
     fi
+    if [[ "$(head -c 17 "$file")" == "-- no-transaction" ]]; then
+      echo "migration-immutability: ${file##*/} runs outside a transaction; a failure would leave the database half changed" >&2
+      bad=1
+    fi
   done < <(find "$root/$MIGRATIONS" -type f -name '[0-9]*_*.sql' | sort)
   if ((bad)); then
     echo "Put the released file back (git checkout $tag -- $MIGRATIONS/<file>) and write the change as a new file with the next number." >&2
@@ -121,7 +131,11 @@ self_test() {
   expect "a change to a file no release carries" pass
   printf 'SELECT 0;\n' >"$tmp/$MIGRATIONS/0002_between.sql"
   expect "a new file numbered among the released ones" fail
+  printf -- '-- no-transaction\nSELECT 3;\n' >"$tmp/$MIGRATIONS/0003_three.sql"
   unlink "$tmp/$MIGRATIONS/0002_between.sql"
+  expect "a new file that runs outside a transaction" fail
+  printf 'SELECT 3;\n-- no-transaction\n' >"$tmp/$MIGRATIONS/0003_three.sql"
+  expect "the same words on another line, which sqlx does not read" pass
   printf 'SELECT 2; -- a word\n' >"$tmp/$MIGRATIONS/0002_two.sql"
   expect "a released file with another comment" fail
   "${git[@]}" checkout -q -- "$MIGRATIONS/0002_two.sql"

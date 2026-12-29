@@ -22,6 +22,7 @@
 # authorization URL up to `/authorize`. It needs bash, curl, grep, sed and jq;
 # CURL_CA_BUNDLE names a private root. LAUNCH_COOKIES names the cookie file of
 # the browser the caller drives, and without it the driver uses one of its own.
+# LAUNCH_REMEMBER, when set, has the person remember their consent.
 set -euo pipefail
 
 [[ "$#" -ge 2 ]] || {
@@ -147,6 +148,7 @@ case "$location" in
     fi
     if jq -e .props.consent.asksConsent <<< "$props" > /dev/null; then
       allow+=(--data-urlencode "decides=1")
+      [[ -z "${LAUNCH_REMEMBER:-}" ]] || allow+=(--data-urlencode "remember=1")
       while IFS= read -r offered; do
         allow+=(--data-urlencode "scope[]=$offered")
       done < <(jq -r '.props.consent.scopes[].scope' <<< "$props")

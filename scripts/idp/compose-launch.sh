@@ -22,15 +22,16 @@
 # It expects FERROSMART_BINARY and FERROSMART_CONSOLE_BINARY, static Linux
 # builds of `ferrosmart` and `ferrosmart-console` for the host's
 # architecture, the console's pages and SSR bundle built into
-# app/ferrosmart-console/public/ and app/ferrosmart-console/bootstrap/ssr/,
-# docker with compose, openssl, jq and curl, no `dist/` directory in the
-# checkout, and ports 8080, 8081 and 8180 free on
-# the loopback interface. It writes its logs to LANE_DIR.
+# app/ferrosmart-console/public/ and app/ferrosmart-console/bootstrap/ssr/
+# (scripts/idp/quickstart-images.sh), docker with compose, openssl, jq and
+# curl, and ports 8080, 8081 and 8180 free on the loopback interface. It
+# writes its logs to LANE_DIR.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-: "${FERROSMART_BINARY:?the static ferrosmart binary}" "${LANE_DIR:?the run directory}"
-: "${FERROSMART_CONSOLE_BINARY:?the static ferrosmart-console binary}"
+: "${LANE_DIR:?the run directory}"
+# shellcheck source=scripts/idp/quickstart-images.sh
+source "$root/scripts/idp/quickstart-images.sh"
 mkdir -p "$LANE_DIR"
 
 fail() {
@@ -38,19 +39,12 @@ fail() {
   exit 1
 }
 
-[[ -e "$root/dist" ]] && fail "a dist/ directory exists in the checkout; this run makes its own"
-
 # The quickstart's folder: what a release attaches, and nothing else.
 here="$LANE_DIR/quickstart"
 mkdir "$here"
 while read -r file; do
   cp "$root/$file" "$here/$file"
 done < <(grep -v '^#' "$root/scripts/release/quickstart-files.txt")
-case "$(uname -m)" in
-  x86_64) arch=amd64 ;;
-  aarch64 | arm64) arch=arm64 ;;
-  *) fail "no image architecture for $(uname -m)" ;;
-esac
 
 tag="compose-launch"
 compose=(docker compose -f "$here/compose.yaml" -f "$here/compose.keycloak.yaml")
@@ -61,27 +55,11 @@ cleanup() {
   "${compose[@]}" logs --no-color > "$LANE_DIR/compose.log" 2>&1 || true
   "${compose[@]}" down --volumes --remove-orphans > /dev/null 2>&1 || true
   [[ "${#old_volumes[@]}" -eq 0 ]] || docker volume rm "${old_volumes[@]}" > /dev/null 2>&1 || true
-  rm -rf "$here" "$root/dist"
+  rm -rf "$here"
 }
 trap cleanup EXIT
 
-# The images as the release lane stages them: each binary under
-# dist/<os>_<arch>/, and beside the console's its pages, root view and SSR
-# bundle, the paths docker/ferrosmart/Dockerfile and
-# docker/ferrosmart-console/Dockerfile copy.
-staged="$root/dist/linux_$arch"
-mkdir -p "$staged/resources" "$staged/bootstrap"
-install -m 0755 "$FERROSMART_BINARY" "$staged/ferrosmart"
-install -m 0755 "$FERROSMART_CONSOLE_BINARY" "$staged/ferrosmart-console"
-[[ -f "$root/app/ferrosmart-console/public/build/manifest.json" && -f "$root/app/ferrosmart-console/bootstrap/ssr/app.js" ]] ||
-  fail "the console's pages are not built (npm run build:ssr in app/ferrosmart-console)"
-cp -R "$root/app/ferrosmart-console/public" "$staged/public"
-cp -R "$root/app/ferrosmart-console/resources/views" "$staged/resources/views"
-cp -R "$root/app/ferrosmart-console/bootstrap/ssr" "$staged/bootstrap/ssr"
-docker build --quiet -f "$root/docker/ferrosmart/Dockerfile" \
-  -t "ghcr.io/ferrohealth/ferrosmart:$tag" "$root" > /dev/null
-docker build --quiet -f "$root/docker/ferrosmart-console/Dockerfile" \
-  -t "ghcr.io/ferrohealth/ferrosmart-console:$tag" "$root" > /dev/null
+quickstart_images "$tag"
 
 # NOTE: compose.yaml and compose.keycloak.yaml, SECRETS and CLIENTS: the setup service makes
 # them, and makes nothing twice.
