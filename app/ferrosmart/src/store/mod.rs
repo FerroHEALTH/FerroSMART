@@ -22,6 +22,7 @@ pub mod grant;
 pub mod interaction;
 pub mod launch;
 pub mod logout;
+pub mod lookup;
 pub mod overview;
 pub mod people;
 pub mod policy;
@@ -950,6 +951,9 @@ pub struct Code {
     pub upstream_provider: Option<String>,
     /// Whether the patient of the launch is the person themselves.
     pub own_patient: bool,
+    /// Whether the access rests on the record server's answer, asked again at
+    /// every refresh (`docs/architecture.md` §13.6 item 16).
+    pub asks_record: bool,
 }
 
 /// Inserts the access token `token` through `executor`, a pool or a

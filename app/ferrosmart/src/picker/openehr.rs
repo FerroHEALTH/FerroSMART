@@ -106,7 +106,7 @@ pub(super) async fn by_subject_as(
 }
 
 /// Returns `[base]/ehr`.
-fn ehr_url(base: &str) -> Result<Url, PickerError> {
+pub(super) fn ehr_url(base: &str) -> Result<Url, PickerError> {
     Url::parse(&format!("{}/ehr", base.trim_end_matches('/'))).map_err(PickerError::Url)
 }
 
@@ -131,7 +131,7 @@ fn found(subject_id: &str, ehr: &Value) -> Result<FoundEhr, PickerError> {
 /// UUID, an ISO OID or an internet id, with an optional `::` extension
 /// (openEHR BASE, Base Types, `UID_BASED_ID`); the characters those forms
 /// use, at most [`MAX_ID`].
-fn is_ehr_id(id: &str) -> bool {
+pub(super) fn is_ehr_id(id: &str) -> bool {
     (1..=MAX_ID).contains(&id.len())
         && id
             .bytes()

@@ -86,6 +86,9 @@ pub struct NewGrant<'a> {
     pub upstream_provider: Option<&'a str>,
     /// Whether the patient of the launch is the person themselves.
     pub own_patient: bool,
+    /// Whether the access rests on the record server's answer, asked again at
+    /// every refresh (`docs/architecture.md` §13.6 item 16).
+    pub asks_record: bool,
 }
 
 /// What introspection reads of a grant.
@@ -122,6 +125,9 @@ pub struct GrantRecord {
     pub upstream_provider: Option<String>,
     /// Whether the patient of the launch is the person themselves.
     pub own_patient: bool,
+    /// Whether the access rests on the record server's answer, asked again at
+    /// every refresh (`docs/architecture.md` §13.6 item 16).
+    pub asks_record: bool,
     /// When the provider last named the person's roles, the login first, in
     /// seconds since the epoch.
     pub confirmed_at: i64,
@@ -253,7 +259,7 @@ const GRANT_COLUMNS: &str = "g.id AS g_id, g.client_id AS g_client_id, g.subject
     g.fhir_user AS g_fhir_user, g.audience AS g_audience, g.scope AS g_scope, g.context AS g_context, \
     g.access AS g_access, g.roles AS g_roles, g.auth_time AS g_auth_time, g.acr AS g_acr, \
     g.dpop_jkt AS g_dpop_jkt, g.upstream_login AS g_upstream_login, \
-    g.upstream_provider AS g_upstream_provider, g.own_patient AS g_own_patient, \
+    g.upstream_provider AS g_upstream_provider, g.own_patient AS g_own_patient, g.asks_record AS g_asks_record, \
     floor(extract(epoch FROM g.confirmed_at))::bigint AS g_confirmed";
 
 /// Inserts the grant `grant` through `executor`, a pool or a transaction.
@@ -264,8 +270,9 @@ pub(super) async fn insert_grant<'e, E: sqlx::PgExecutor<'e>>(
     sqlx::query(
         "INSERT INTO authorization_grant (id, client_id, subject, fhir_user, audience, scope, \
          context, auth_time, access, upstream_session, roles, basis, acr, dpop_jkt, person_claims, \
-         upstream_login, upstream_provider, own_patient) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)",
+         upstream_login, upstream_provider, own_patient, asks_record) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, \
+         $19)",
     )
     .bind(grant.id)
     .bind(grant.client_id)
@@ -285,6 +292,7 @@ pub(super) async fn insert_grant<'e, E: sqlx::PgExecutor<'e>>(
     .bind(grant.upstream_login)
     .bind(grant.upstream_provider)
     .bind(grant.own_patient)
+    .bind(grant.asks_record)
     .execute(executor)
     .await?;
     Ok(())
@@ -511,6 +519,7 @@ fn read_grant(row: &sqlx::postgres::PgRow) -> Result<GrantRecord, StoreError> {
         upstream_login: row.try_get("g_upstream_login")?,
         upstream_provider: row.try_get("g_upstream_provider")?,
         own_patient: row.try_get("g_own_patient")?,
+        asks_record: row.try_get("g_asks_record")?,
         confirmed_at: row.try_get("g_confirmed")?,
         id,
     })

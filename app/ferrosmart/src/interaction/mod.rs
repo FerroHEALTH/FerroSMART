@@ -133,7 +133,9 @@ pub enum InteractionError {
     #[error("a scope is outside the offer")]
     OutsideOffer,
     /// The decision remembers a consent the client may not have remembered.
-    #[error("the consent to an app that registered itself is never remembered")]
+    #[error(
+        "a consent is never remembered for an app that registered itself or by a representative"
+    )]
     RememberRefused,
     /// The operation does not take a challenge of this kind.
     #[error("the challenge is not of the kind this operation takes")]
@@ -188,6 +190,10 @@ impl InteractionError {
             // NOTE: RFC 6749 §4.1.2.1, access_denied: the server denies the choice.
             Self::Choice(ChoiceError::Denied(_)) | Self::NotTheirs => {
                 (StatusCode::FORBIDDEN, "access_denied")
+            }
+            // NOTE: RFC 6585 §4, the person asked too often in a given time.
+            Self::Choice(ChoiceError::TooMany) => {
+                (StatusCode::TOO_MANY_REQUESTS, "too_many_lookups")
             }
             // NOTE: RFC 9110 §15.6.3, the resource server's failure is a bad gateway,
             // never an empty answer.
@@ -455,10 +461,12 @@ async fn challenge(answering: Answering) -> Result<Response, InteractionError> {
         .map_err(ChoiceError::Picker)?;
     let Held { pending, .. } = held;
     let subject = pending.subject.as_deref().unwrap_or_default();
+    let represented = crate::picker::representative::is(&state, &pending);
     let remembered = state
         .store()
         .remembered(subject, &client.client_id, &pending.audience)
-        .await?;
+        .await?
+        .filter(|_| !represented);
     let offered: Vec<&str> = offered(&pending);
     // NOTE: docs/architecture.md §13.6 item 6, a remembered consent the request
     // still asks about (RFC 8252 §8.6) starts from the scopes it kept.
@@ -485,7 +493,7 @@ async fn challenge(answering: Answering) -> Result<Response, InteractionError> {
         "scopes": scopes,
         "remembered": remembered.is_some(),
         "remembered_scopes": remembered_scopes,
-        "remember_allowed": !client.registered_itself(),
+        "remember_allowed": !represented && !client.registered_itself(),
         "fhir_user_unknown": crate::authorize::consent::fhir_user_unknown(&pending),
         "prompt": pending.asking.prompt.values().split(' ').filter(|value| !value.is_empty()).collect::<Vec<_>>(),
         "consent_text": (!consent_text.is_empty()).then_some(consent_text),
@@ -562,13 +570,18 @@ async fn accept(
         return Err(InteractionError::OutsideOffer);
     }
     // NOTE: RFC 7591 §5, an app that registered itself asserts its own metadata,
-    // so a consent to it is never remembered.
-    if acceptance.remember && client.registered_itself() {
+    // so a consent to it is never remembered. A representative's is for one record.
+    let represented = crate::picker::representative::is(&state, &held.pending);
+    if acceptance.remember && (represented || client.registered_itself()) {
         refuse(
             &state,
             &held,
             from,
-            "remember for an app that registered itself",
+            if represented {
+                "remember for a representative"
+            } else {
+                "remember for an app that registered itself"
+            },
         )
         .await?;
         return Err(InteractionError::RememberRefused);

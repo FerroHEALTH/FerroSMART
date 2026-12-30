@@ -32,8 +32,8 @@ use super::paired::{self, Unread};
 use super::purpose::{self, Undecided};
 use super::record::{Merged, merged};
 use super::{
-    Found, Listed, PickerError, encounter, is_fhir_id, openehr_namespace, own_patient, shortcuts,
-    waits,
+    Found, Listed, PickerError, encounter, is_fhir_id, openehr_namespace, own_patient,
+    representative, shortcuts, waits,
 };
 use crate::launch::context::Context;
 use crate::server::AppState;
@@ -84,6 +84,7 @@ pub fn needs(state: &AppState, pending: &Pending) -> Needs {
             .as_ref()
             .is_none_or(|context| context.encounter.is_none());
     let purpose = patient
+        && !representative::is(state, pending)
         && pending.purpose_of_use.is_none()
         && state
             .settings()
@@ -107,6 +108,9 @@ pub enum ChoiceError {
     /// encounter of another patient, or no EHR they may see.
     #[error("{0}")]
     Denied(&'static str),
+    /// The person looked up too many records that did not open.
+    #[error("the person looked up too many records")]
+    TooMany,
     /// The request lapsed while the choice was made.
     #[error("the request lapsed")]
     Lapsed,
@@ -179,6 +183,7 @@ pub async fn shown(
         "patients": patients,
         "search_by": search_by,
         "own_record_merged": context.own_merged,
+        "representative": representative::is(state, pending),
     }))
 }
 
@@ -337,8 +342,7 @@ pub async fn patients(
     }
     let (kept, declared) = decided(state, pending, purpose).await?;
     if let (Some(namespace), Some(subject_id)) = (namespace, identifier) {
-        let found =
-            openehr::by_subject(state, &kept, from, namespace, (subject_id, declared)).await?;
+        let found = ehr_of(state, &kept, from, namespace, (subject_id, declared)).await?;
         return Ok(Listed {
             shown: found.iter().map(ehr).collect(),
             more: false,
@@ -364,7 +368,27 @@ async fn decided<'s>(
             "a purpose of use the server does not list",
         ));
     }
+    // NOTE: our own design, a purpose of use is a professional's to declare.
+    if representative::is(state, pending) {
+        return Ok((pending.clone(), None));
+    }
     Ok(purpose::decide(state, pending, sent).await?)
+}
+
+/// Returns the EHR of the subject id `asked` names in `namespace`, looked up
+/// as the person of `pending`; a representative's number as
+/// [`representative::typed`] says.
+async fn ehr_of(
+    state: &AppState,
+    pending: &Pending,
+    from: IpAddr,
+    namespace: &str,
+    asked: (&str, Option<purpose::Declared<'_>>),
+) -> Result<Option<FoundEhr>, ChoiceError> {
+    if representative::is(state, pending) {
+        return representative::typed(state, pending, from, namespace, asked.0).await;
+    }
+    Ok(openehr::by_subject(state, pending, from, namespace, asked).await?)
 }
 
 /// Returns the latest encounters of `patient` the person of `pending` may
@@ -522,7 +546,7 @@ async fn patient_context(
         if id.len() > openehr::MAX_ID {
             return Err(ChoiceError::Invalid("the subject id is too long"));
         }
-        let found = openehr::by_subject(state, &kept, from, namespace, (id, declared))
+        let found = ehr_of(state, &kept, from, namespace, (id, declared))
             .await?
             .ok_or(no_ehr)?;
         let context = Context {

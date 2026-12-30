@@ -64,6 +64,7 @@ pub(crate) mod paired;
 pub mod patient_index;
 pub mod purpose;
 pub mod record;
+pub(crate) mod representative;
 pub(crate) mod send;
 pub mod shortcuts;
 

@@ -30,8 +30,10 @@ use crate::config::role::RoleTable;
 use crate::form::Params;
 use crate::picker::fhir_user::{self, Resolved};
 use crate::picker::patient_index::IndexRefusal;
+use crate::picker::representative;
 use crate::server::AppState;
 use crate::store::{Asking, Login, Pending, Purpose};
+use crate::token::mint::Authentication;
 use crate::upstream::again::UpstreamLogin;
 use crate::upstream::wallet::WalletLogin;
 use crate::upstream::{Identity, LoginProvider};
@@ -435,7 +437,37 @@ async fn proceed(
     let own = crate::picker::own_patient(state, &pending.audience, login.fhir_user.as_deref())
         .map(str::to_owned);
     let context = pending.launch_context.as_ref();
-    let fhir_user = FhirUser::of(login.fhir_user.as_deref(), own.as_deref(), context);
+    let represented = representative::scopes(
+        state,
+        &pending.audience,
+        login.fhir_user.as_deref(),
+        &login.roles,
+    );
+    if represented.is_some()
+        && let Some(ehr_id) = context.and_then(|context| context.ehr_id.as_deref())
+    {
+        let person = crate::picker::send::Person {
+            subject: &login.subject,
+            fhir_user: login.fhir_user.as_deref(),
+            roles: &login.roles,
+            client_id: pending.client_id.as_deref(),
+            display_name: login.display_name.as_deref(),
+            login: Authentication {
+                auth_time: Some(auth_time),
+                acr,
+            },
+        };
+        let asked = representative::opens(state, &person, from, &pending.audience, ehr_id);
+        match Box::pin(asked).await {
+            Ok(true) => {}
+            Ok(false) => return Fault::RecordRefused.into_response(),
+            Err(error) => return crate::authorize::fault::server_error(&error),
+        }
+    }
+    let fhir_user = represented.map_or_else(
+        || FhirUser::of(login.fhir_user.as_deref(), own.as_deref(), context),
+        FhirUser::Representative,
+    );
     let offered = offer(
         &pending.scope,
         &client,
@@ -660,6 +692,11 @@ pub(crate) async fn standing(
         asked.offered,
     ) {
         return Ok(Some(basis));
+    }
+    // NOTE: our own design (docs/architecture.md §13.6 item 16), a consent for one person's
+    // record says nothing of another's, so a representative is asked each time.
+    if representative::is(state, asked.pending) {
+        return Ok(None);
     }
     // NOTE: docs/architecture.md §13.6 item 6, a consent the person chose to
     // remember answers again, for this client at this resource server, while it covers every scope offered.

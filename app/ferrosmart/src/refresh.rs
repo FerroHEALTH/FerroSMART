@@ -78,10 +78,12 @@ pub(crate) async fn refresh(
         scope,
         target,
         asks,
+        record,
     } = requested(state, &client, form, &hash, presented).await?;
-    let answer = match &asks {
-        Some(provider) => roles::asked(state, provider, token).await?,
-        None => roles::Answer::Stands(None),
+    let answer = match (&record, &asks) {
+        (Some(grant), _) => roles::opened(state, grant, from).await?,
+        (None, Some(provider)) => roles::asked(state, provider, token).await?,
+        (None, None) => roles::Answer::Stands(None),
     };
     let redeeming = Redeeming {
         client: &client,
@@ -208,6 +210,7 @@ async fn redeem(
                 (Event::RefreshKept, None)
             };
             let (id, subject) = (grant.id.clone(), grant.subject.clone());
+            let record = roles::record_of(&grant).map(str::to_owned);
             let next = successor.as_deref().unwrap_or(presented);
             let standing =
                 roles::standing(state, client, &mut tx, grant, answer, (presented, next)).await?;
@@ -215,7 +218,10 @@ async fn redeem(
                 tx.revoke_grant(&id)
                     .await
                     .map_err(|error| server_error("the grant cannot be ended", &error))?;
-                let ended = happening(Event::RefreshEnded, Some(subject.as_str()), &id);
+                let mut ended = happening(Event::RefreshEnded, Some(subject.as_str()), &id);
+                ended
+                    .details
+                    .extend(record.map(|record| ("record", record)));
                 commit(state, tx, &ended).await?;
                 return Err(invalid("the access was withdrawn"));
             };
@@ -296,6 +302,9 @@ struct Requested {
     target: Option<String>,
     /// The provider that is asked about the grant's person, if any.
     asks: Option<String>,
+    /// The grant whose record server is asked whether its person may still open
+    /// the record, if any.
+    record: Option<GrantRecord>,
 }
 
 /// Returns the scopes of `scope` the grant still holds in `granted`, once
@@ -346,6 +355,10 @@ async fn requested(
         .as_ref()
         .filter(|record| record.active && record.grant.upstream_login.is_some())
         .and_then(|record| record.grant.upstream_provider.clone());
+    let record = granted
+        .as_ref()
+        .filter(|record| record.active && record.grant.asks_record)
+        .map(|record| record.grant.clone());
     let granted = granted.map(|record| (record.grant.scope, record.grant.audience));
     let mut scope = match (&granted, form.get("scope")) {
         (Some((granted, _)), Some(requested)) => narrowed(granted, requested)?,
@@ -379,6 +392,7 @@ async fn requested(
         scope,
         target,
         asks,
+        record,
     })
 }
 
@@ -464,6 +478,7 @@ pub(crate) async fn open(
         upstream_login: refresh.as_ref().and_then(|(_, _, login)| login.as_deref()),
         upstream_provider: code.upstream_provider.as_deref(),
         own_patient: code.own_patient,
+        asks_record: code.asks_record,
     };
     let first = refresh
         .as_ref()

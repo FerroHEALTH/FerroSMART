@@ -412,6 +412,7 @@ impl Server {
                 upstream_login: None,
                 upstream_provider: None,
                 own_patient: false,
+                asks_record: false,
             })
             .await
             .expect("recorded");
@@ -506,6 +507,7 @@ impl Server {
                     upstream_login: None,
                     upstream_provider: None,
                     own_patient: false,
+                    asks_record: false,
                 })
                 .await
                 .expect("recorded");
@@ -811,6 +813,7 @@ async fn a_person_s_token_answers_their_mapped_roles() {
             upstream_login: None,
             upstream_provider: None,
             own_patient: false,
+            asks_record: false,
         })
         .await
         .expect("recorded");

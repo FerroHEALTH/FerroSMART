@@ -188,6 +188,7 @@ async fn granted(
             upstream_login: None,
             upstream_provider: None,
             own_patient: false,
+            asks_record: false,
         })
         .await
         .map_err(|error| PickerError::Record(audit::RecordFailure::Store(error)))?;
@@ -283,12 +284,14 @@ async fn fetch(state: &AppState, ask: &Ask<'_>, token: &str) -> Result<Value, Pi
     if let Some(declared) = ask.purpose {
         request = request.header(declared.header, &declared.purpose.code);
     }
-    let answer = request.send().await.map_err(PickerError::Fetch)?;
+    // A lookup's URL names the patient, so no error that a log line writes carries it.
+    let unread = |error: reqwest::Error| PickerError::Fetch(error.without_url());
+    let answer = request.send().await.map_err(unread)?;
     let status = answer.status();
     if !status.is_success() {
         return Err(PickerError::Refused(status));
     }
-    answer.json::<Value>().await.map_err(PickerError::Fetch)
+    answer.json::<Value>().await.map_err(unread)
 }
 
 /// Revokes the access token `jti` with the record `happening`.

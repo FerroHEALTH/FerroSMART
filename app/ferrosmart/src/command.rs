@@ -448,5 +448,8 @@ async fn sweep(store: Store, retention: Duration) {
         if let Err(error) = store.sweep_recent(retention).await {
             tracing::warn!(error = %chain(&error), "the lapsed recent patients were not swept");
         }
+        if let Err(error) = store.sweep_lookups().await {
+            tracing::warn!(error = %chain(&error), "the lapsed record lookups were not swept");
+        }
     }
 }

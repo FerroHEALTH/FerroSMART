@@ -18,12 +18,15 @@
 //! that cannot be read or does not check gives no access and ends none. A
 //! grant of a person with no role, such as a patient's own, is left as SMART
 //! App Launch 2.2.0 has it.
+//! A grant that rests on the record server's word is asked about there: a
+//! refusal ends it, and no answer gives no token and ends nothing.
 //!
 //! RFC 6749 §5.2 has `invalid_grant` alone say that a refresh token is over,
 //! RFC 9700 §4.14.2 leaves its life to the server, and SMART App Launch 2.2.0
 //! lets `offline_access` last as long as the server will allow. None says what
 //! a silent provider means: our own design.
 
+use std::net::IpAddr;
 use std::sync::Arc;
 
 use ferrohealth_server::run::chain;
@@ -34,10 +37,13 @@ use super::turns::Turns;
 use crate::authorize::sha256;
 use crate::clients::Client;
 use crate::config::role::RoleTable;
+use crate::picker::representative;
+use crate::picker::send::Person;
 use crate::scopes::admits;
 use crate::server::AppState;
 use crate::store::grant::{Access, GrantRecord};
 use crate::store::{Store, Transaction};
+use crate::token::mint::Authentication;
 use crate::token::{Refusal, server_error};
 use crate::upstream::again::{Renewal, RolesNow, UpstreamLogin, lasts, still_granted, still_held};
 use crate::upstream::{Providers, UPSTREAM_TIMEOUT};
@@ -124,6 +130,50 @@ pub(super) async fn asked(
     tokio::spawn(asking.run())
         .await
         .map_err(|stopped| server_error(UNASKED, &stopped))?
+}
+
+/// The refusal of a refresh whose record server gave no answer, or none that
+/// says whether the person may open the record.
+const UNOPENED: &str = "the record server gave no usable answer";
+
+/// Returns the key of the record that `grant` rests on, the `ehrId` of its
+/// launch context, when its record server decides on it.
+pub(super) fn record_of(grant: &GrantRecord) -> Option<&str> {
+    let ehr_id = grant.context.get("ehrId").and_then(|id| id.as_str());
+    ehr_id.filter(|_| grant.asks_record)
+}
+
+/// Asks the record server, as the person of `grant`, whether they may still
+/// open its record (`docs/architecture.md` §13.6 item 16). A site that no
+/// longer says its server decides gives such a grant no ground.
+///
+/// # Errors
+/// Returns the server's [`Refusal`] when the record server gives no usable
+/// answer: no token now, and the grant stays.
+pub(super) async fn opened(
+    state: &AppState,
+    grant: &GrantRecord,
+    from: IpAddr,
+) -> Result<Answer, Refusal> {
+    let fhir_user = grant.fhir_user.as_deref();
+    let decides = representative::scopes(state, &grant.audience, fhir_user, &grant.roles);
+    let (Some(_), Some(ehr_id)) = (decides, record_of(grant)) else {
+        return Ok(Answer::Ended);
+    };
+    let person = Person {
+        subject: &grant.subject,
+        fhir_user,
+        roles: &grant.roles,
+        client_id: Some(&grant.client_id),
+        display_name: None,
+        login: Authentication::of(grant),
+    };
+    let asked = representative::opens(state, &person, from, &grant.audience, ehr_id);
+    match Box::pin(asked).await {
+        Ok(true) => Ok(Answer::Stands(None)),
+        Ok(false) => Ok(Answer::Ended),
+        Err(error) => Err(server_error(UNOPENED, &error)),
+    }
 }
 
 /// One question to a provider, which owns what it needs.
@@ -245,10 +295,20 @@ pub(super) async fn standing(
     answer: Answer,
     (presented, next): (&str, &str),
 ) -> Result<Standing, Refusal> {
+    let represented = representative::scopes(
+        state,
+        &grant.audience,
+        grant.fhir_user.as_deref(),
+        &grant.roles,
+    )
+    .filter(|_| grant.asks_record);
     let allowed = grant
         .scope
         .split(' ')
         .filter(|scope| admits(&client.scopes, scope))
+        .filter(|scope| {
+            !scope.starts_with("patient/") || represented.is_none_or(|scopes| admits(scopes, scope))
+        })
         .collect::<Vec<_>>()
         .join(" ");
     // NOTE: SMART App Launch 2.2.0, Scopes for requesting a refresh token: only

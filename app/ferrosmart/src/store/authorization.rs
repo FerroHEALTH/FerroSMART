@@ -297,7 +297,7 @@ impl Store {
             "SELECT client_id, redirect_uri, code_challenge, dpop_jkt, audience, subject, fhir_user, scope, \
              nonce, auth_time, extract(epoch FROM expires_at)::bigint AS expires, upstream_session, \
              redeemed_at IS NOT NULL AS redeemed, launch_context, roles, \
-             basis, person_claims, acr, upstream_login, upstream_provider, own_patient FROM authorization_code \
+             basis, person_claims, acr, upstream_login, upstream_provider, own_patient, asks_record FROM authorization_code \
              WHERE code_hash = $1 AND expires_at > now()",
         )
         .bind(hash)
@@ -326,6 +326,7 @@ impl Store {
                     upstream_login: row.try_get("upstream_login")?,
                     upstream_provider: row.try_get("upstream_provider")?,
                     own_patient: row.try_get("own_patient")?,
+                    asks_record: row.try_get("asks_record")?,
                 },
                 row.try_get("redeemed")?,
             ))
@@ -407,9 +408,9 @@ impl Transaction {
             "INSERT INTO authorization_code (code_hash, client_id, redirect_uri, code_challenge, \
              audience, subject, fhir_user, scope, nonce, auth_time, expires_at, upstream_session, \
              launch_context, roles, basis, person_claims, acr, dpop_jkt, upstream_login, \
-             upstream_provider, own_patient) \
+             upstream_provider, own_patient, asks_record) \
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, to_timestamp($11), $12, $13, \
-             $14, $15, $16, $17, $18, $19, $20, $21)",
+             $14, $15, $16, $17, $18, $19, $20, $21, $22)",
         )
         .bind(hash)
         .bind(&code.client_id)
@@ -432,6 +433,7 @@ impl Transaction {
         .bind(&code.upstream_login)
         .bind(&code.upstream_provider)
         .bind(code.own_patient)
+        .bind(code.asks_record)
         .execute(&mut *self.tx)
         .await?;
         Ok(())
