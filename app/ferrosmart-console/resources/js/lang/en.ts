@@ -91,8 +91,8 @@ export const en = {
         at: (server: string) => `On ${server}`,
         title: 'Connected apps',
         line: (minutes: number) =>
-            `These apps can reach your data. An app you disconnect gets no new access, and what it already holds ends within ${minutesOf(minutes)}.`,
-        none: 'No app keeps access to your data.',
+            `These apps have access through your account. An app you disconnect gets no new access, and what it already holds ends within ${minutesOf(minutes)}.`,
+        none: 'No app keeps access through your account.',
         connected: 'Connected now',
         remembered: 'Remembered',
         notes: {
@@ -100,7 +100,7 @@ export const en = {
             online: 'Stays connected while you are signed in.',
             remembered: 'Your choice is remembered, so it does not ask again.',
             token: (minutes: number) =>
-                `Can reach your data now. Its access ends by itself within ${minutesOf(minutes)}, and it asks again next time.`,
+                `Has access through your account now. It ends by itself within ${minutesOf(minutes)}, and it asks again next time.`,
             organisation:
                 'Your organisation registered this app for its staff. You can disconnect it; it works again the next time you sign in to it.',
             firstParty:
@@ -109,7 +109,7 @@ export const en = {
         disconnect: 'Disconnect',
         disconnectTitle: (app: string) => `Disconnect ${app}?`,
         disconnectLine: (minutes: number) =>
-            `It gets no new access to your data, on any device, and a choice you had it remember is withdrawn. Access it already holds ends within ${minutesOf(minutes)}.`,
+            `It gets no new access through your account, on any device, and a choice you had it remember is withdrawn. Access it already holds ends within ${minutesOf(minutes)}.`,
         cancel: 'Cancel',
         recent: 'Patients you chose lately',
         recentLine: (count: number) =>
