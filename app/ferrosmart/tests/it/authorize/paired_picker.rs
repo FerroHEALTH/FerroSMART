@@ -14,9 +14,9 @@ use crate::interface::route;
 /// The scope the app asks for at the openEHR server.
 const SCOPE: &str = "openid fhirUser launch/patient patient/composition-*.r";
 /// The system of the identifier that names an EHR's subject.
-const SYSTEM: &str = "urn:example:mrn";
+pub(super) const SYSTEM: &str = "urn:example:mrn";
 /// The identifier of the FHIR stub's one patient in [`SYSTEM`].
-const RECORD: &str = "MRN-1";
+pub(super) const RECORD: &str = "MRN-1";
 
 /// A platform: its FHIR server, its openEHR server, and the claims each
 /// was shown.
@@ -24,13 +24,13 @@ const RECORD: &str = "MRN-1";
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-struct Platform {
+pub(super) struct Platform {
     /// FerroSMART over both.
-    smart: Smart,
+    pub(super) smart: Smart,
     /// The FHIR base.
     fhir_base: String,
     /// The openEHR base, the audience of the launch.
-    openehr_base: String,
+    pub(super) openehr_base: String,
     /// The claims of the tokens the FHIR server was shown.
     fhir_seen: Arc<std::sync::Mutex<Vec<Value>>>,
     /// The claims of the tokens the openEHR server was shown.
@@ -44,7 +44,7 @@ struct Platform {
 /// Starts a platform whose FHIR patient `p-1` carries [`RECORD`] in
 /// [`SYSTEM`], whose openEHR server answers as `openehr`, and whose openEHR
 /// base reads a patient's subject from `system`.
-async fn platform(openehr: impl wiremock::Respond + 'static, system: &str) -> Platform {
+pub(super) async fn platform(openehr: impl wiremock::Respond + 'static, system: &str) -> Platform {
     let fhir_server = MockServer::start().await;
     let fhir_seen = Arc::new(std::sync::Mutex::new(Vec::new()));
     Mock::given(matchers::method("GET"))

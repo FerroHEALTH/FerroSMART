@@ -11,7 +11,7 @@ use super::*;
 /// The exchanging client's secret.
 const SECRET: &str = "synthetic-bridge-secret";
 /// The scope the patient grants the app at the FHIR base.
-const FHIR_SCOPE: &str = "openid fhirUser launch/patient patient/Observation.rs";
+pub(super) const FHIR_SCOPE: &str = "openid fhirUser launch/patient patient/Observation.rs";
 /// The token type of an access token (RFC 8693 §3).
 const ACCESS_TOKEN: &str = "urn:ietf:params:oauth:token-type:access_token";
 
@@ -24,10 +24,10 @@ pub(super) struct Platform {
     pub(super) fhir_base: String,
     /// The openEHR base.
     pub(super) openehr_base: String,
-    /// The FHIR server, kept for the case's length.
-    _fhir: MockServer,
-    /// The openEHR server, kept for the case's length.
-    _openehr: MockServer,
+    /// The FHIR server.
+    pub(super) fhir: MockServer,
+    /// The openEHR server.
+    pub(super) openehr: MockServer,
 }
 
 /// What the deployment allows, as the TOML of its configuration.
@@ -54,7 +54,7 @@ impl Default for Allowed<'_> {
 }
 
 /// Starts the platform whose `bridge` may only read.
-async fn platform() -> Platform {
+pub(super) async fn platform() -> Platform {
     Box::pin(platform_allowing(Allowed::default())).await
 }
 
@@ -105,8 +105,8 @@ pub(super) async fn platform_allowing(allowed: Allowed<'_>) -> Platform {
         smart,
         fhir_base,
         openehr_base,
-        _fhir: fhir,
-        _openehr: openehr,
+        fhir,
+        openehr,
     }
 }
 
