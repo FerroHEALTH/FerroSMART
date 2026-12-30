@@ -331,8 +331,8 @@ ready http://localhost:8081/up
 # ---- 3. What stays and what ends --------------------------------------------
 sql "SELECT version || ' ' || encode(checksum, 'hex') FROM _sqlx_migrations WHERE success ORDER BY version" > "$LANE_DIR/migrations-after.txt"
 added=$(diff "$LANE_DIR/migrations-before.txt" "$LANE_DIR/migrations-after.txt" | sed -n 's/^[<>] //p' || true)
-[[ "$(cut -d' ' -f1 <<< "$added")" = 9 ]] || fail "the migrations added are: $added"
-say "0009 is applied, and nothing before it changed"
+[[ "$(cut -d' ' -f1 <<< "$added")" = $'9\n10' ]] || fail "the migrations added are: $added"
+say "0009 and 0010 are applied, and nothing before it changed"
 records > "$LANE_DIR/records-after.jsonl"
 cmp <(head -n "$count" "$LANE_DIR/records-after.jsonl") "$LANE_DIR/records-before.jsonl" || fail "the old audit records changed"
 ended=$(sed -n "$((count + 1))p" "$LANE_DIR/records-after.jsonl")
