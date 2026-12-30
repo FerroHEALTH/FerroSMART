@@ -202,7 +202,7 @@ ferrosmart=("$root/target/debug/ferrosmart" --config "$case_dir/ferrosmart.toml"
 # 2. FerroEHR holds the persons, their records and the one representation.
 ehr_start ferroehr-setup.toml
 ehr_grant access_demographic
-ehr_grant commit_composition
+ehr_grant commit_composition --element origin=relay
 ehr_grant write_representation --provider-issuer "$provider_issuer" --provider-id "$provider_id"
 sub=$("${ferrosmart[@]}" subject --upstream keycloak --sub "$login")
 parent=$(person "Example Parent" number-parent "$sub")
