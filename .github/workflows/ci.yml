@@ -690,6 +690,23 @@ jobs:
           name: keycloak-launch
           path: ${{ runner.temp }}/keycloak-launch/*.log
           if-no-files-found: ignore
+      # A representative at a FerroEHR that decides who may act for whom (#1513):
+      # the record they act for opens, another does not, and the access ends
+      # with the representation (scripts/idp/representative-launch.sh).
+      - if: matrix.lane == 'upstream'
+        name: A representative opens a record at FerroEHR
+        env:
+          LANE_DIR: ${{ runner.temp }}/representative-launch
+        run: |
+          bash scripts/ci/apt-install.sh argon2
+          scripts/idp/representative-launch.sh
+      - if: failure() && matrix.lane == 'upstream'
+        name: Keep the representative launch's logs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: representative-launch
+          path: ${{ runner.temp }}/representative-launch/*.log
+          if-no-files-found: ignore
       # FerroSMART with ZITADEL upstream (#523): the example's bootstrap and
       # Actions v2 target, and a SMART standalone launch through them to a
       # token with the mapped fhirUser and a role-granted scope

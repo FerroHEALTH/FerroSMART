@@ -87,6 +87,9 @@ lasts as long as its lifetime at a server that does not check each request.
 
 A person whose `fhirUser` is a `Patient` is not a representative here: nothing
 changes for them.
+At FerroEHR up to 6.0.0-rc20, a person recorded as a representative who signs in as
+a `Patient` is refused their own record too; give them a `Person` there
+([FerroEHR #8771](https://github.com/FerroHEALTH/FerroEHR/issues/8771)).
 
 ## On the server's side
 

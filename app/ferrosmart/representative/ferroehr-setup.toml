@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: BUSL-1.1
+
+# FerroEHR while scripts/idp/representative-launch.sh fills it (#1513): only an
+# administrator writes a PERSON that carries a login, and `first_admin` holds
+# that role as long as no issuer has a party table. The script starts FerroEHR
+# again on ferroehr.toml afterwards, on the same database.
+
+[deployment]
+profile = "sandbox"
+
+[server]
+listen = "127.0.0.1:9080"
+public_base_url = "http://localhost:9080"
+
+[record]
+subject_index = "local"
+
+[authz.party_binding]
+provider = { issuer = "urn:oid:2.999.7.9", id = "representative-lane" }
+
+[authz.grants]
+allowed = ["access_demographic", "write_representation"]
+
+[authz.rbac]
+first_admin = "lane-admin"
+
+[[auth.basic.users]]
+user = "lane-admin"
+password_hash_file = "/lane/admin-password-hash"
+
+[auth.issuer.lane_setup]
+issuer = "https://lane-setup.invalid"
+audience = ["ferroehr-lane-setup"]
+jwks_file = "/lane/setup.jwks.json"
