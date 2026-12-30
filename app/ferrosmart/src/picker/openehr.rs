@@ -176,16 +176,22 @@ fn access(
                 .collect(),
             population: None,
         },
-        request: Request {
-            id: None,
-            operation: String::from("ehr_get_by_subject"),
-            operation_system: Some(String::from(OPERATION_SYSTEM)),
-            resource: None,
-            query: Some(ihe_atna::balp::request_text(url)),
-            stored_query: None,
-            client_address: None,
-            correlation: None,
-        },
+        request: request("ehr_get_by_subject", url),
+    }
+}
+
+/// Returns the ITS-REST `operation` at `url`, as the access record of a lookup
+/// names it.
+pub(super) fn request(operation: &str, url: &Url) -> Request {
+    Request {
+        id: None,
+        operation: operation.to_owned(),
+        operation_system: Some(String::from(OPERATION_SYSTEM)),
+        resource: None,
+        query: Some(ihe_atna::balp::request_text(url)),
+        stored_query: None,
+        client_address: None,
+        correlation: None,
     }
 }
 

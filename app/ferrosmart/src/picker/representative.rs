@@ -20,13 +20,13 @@
 use std::net::IpAddr;
 use std::time::Duration;
 
-use ehds_logging::record::{Action, DataSubject, EhrAt, PatientLookup, Request};
+use ehds_logging::record::{Action, DataSubject, EhrAt, PatientLookup};
 use http::StatusCode;
 use serde_json::Value;
 use tokio::time::Instant;
 
 use super::choice::ChoiceError;
-use super::openehr::{self, EHR_SCOPE, FoundEhr, OPERATION_SYSTEM};
+use super::openehr::{self, EHR_SCOPE, FoundEhr};
 use super::send::{Person, as_the};
 use super::{Access, Ask, PickerError};
 use crate::server::AppState;
@@ -181,16 +181,7 @@ fn access(
             }],
             population: None,
         },
-        request: Request {
-            id: None,
-            operation: String::from("ehr_get_by_id"),
-            operation_system: Some(String::from(OPERATION_SYSTEM)),
-            resource: None,
-            query: Some(ihe_atna::balp::request_text(url)),
-            stored_query: None,
-            client_address: None,
-            correlation: None,
-        },
+        request: openehr::request("ehr_get_by_id", url),
     }
 }
 
