@@ -238,6 +238,26 @@ async fn a_live_relation_opens_that_one_record_with_no_role() {
 }
 
 #[tokio::test]
+async fn a_representative_is_offered_what_the_site_allows_and_keeps_no_more() {
+    let registry = Registry::default();
+    registry.opens(PARENT, RECORDS[0].0);
+    let (smart, base, _openehr) = before(&registry, DECIDES).await;
+    let (_, challenge) = at_the_page(&smart, &base, PARENT, &[]).await;
+    let shown = smart.shown(&challenge).await;
+    let mut resource = offered(&shown);
+    resource.retain(|scope| scope.starts_with("patient/") || scope.starts_with("user/"));
+    assert_eq!(vec!["patient/composition-*.r"], resource, "{shown}");
+    let ui = smart.token("ui", "system/interaction").await;
+    let body = json!({ "patient": RECORDS[0].0, "scope": "patient/composition-*.cu" });
+    let (status, _, refused) = smart
+        .api(&route(&challenge, "/accept"), Some(&ui), Some(&body))
+        .await;
+    assert_eq!(StatusCode::BAD_REQUEST, status, "{refused}");
+    assert_eq!(json!("invalid_scope"), refused["error"]);
+    smart.stop().await;
+}
+
+#[tokio::test]
 async fn a_live_relation_opens_the_record_an_ehr_launches() {
     let registry = Registry::default();
     registry.opens(OTHER_PARENT, RECORDS[0].0);

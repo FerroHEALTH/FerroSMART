@@ -619,9 +619,12 @@ fn a_fhir_base_pairs_an_openehr_base_with_a_configured_fhir_server() {
             ),
         ),
     ];
-    for (why, tables) in refused {
+    for (why, said, tables) in refused {
         let answer = with(&tables).map(|_| ()).map_err(|error| *error);
-        assert!(matches!(answer, Err(Error::Resource { .. })), "{why}");
+        assert!(
+            matches!(answer, Err(Error::Resource { rule }) if rule.contains(said)),
+            "{why}"
+        );
     }
 }
 
@@ -660,13 +663,23 @@ fn representatives_belong_to_an_openehr_base_and_get_patient_scopes_alone() {
     let refused = [
         (
             "a FHIR base",
+            "for an openEHR base",
             format!("{fhir}[ferrosmart.resource.representatives]\n"),
         ),
-        ("no subject namespace", openehr("", "")),
-        ("a paired base", format!("{fhir}{}", openehr(&paired, ""))),
-        ("no scope", openehr(named, "scopes = []")),
+        (
+            "no subject namespace",
+            "names its `subject_namespace`",
+            openehr("", ""),
+        ),
+        (
+            "a paired base",
+            "names no `fhir_base`",
+            format!("{fhir}{}", openehr(&paired, "")),
+        ),
+        ("no scope", "at least one", openehr(named, "scopes = []")),
         (
             "a scope about more people",
+            "are `patient/` scopes",
             openehr(named, "scopes = [\"patient/*.rs\", \"user/*.rs\"]"),
         ),
     ];
