@@ -88,11 +88,11 @@ impl wiremock::Respond for Registry {
         let Some((number, ehr_id)) = record else {
             return ResponseTemplate::new(404);
         };
-        let who = claims["fhirUser"].as_str().unwrap_or_default();
+        let who = claims.get("fhirUser").and_then(Value::as_str);
         let open = self.open.lock().expect("held");
         if !open
             .iter()
-            .any(|(person, opened)| *person == who && opened == number)
+            .any(|(person, opened)| Some(*person) == who && opened == number)
         {
             return ResponseTemplate::new(403);
         }
