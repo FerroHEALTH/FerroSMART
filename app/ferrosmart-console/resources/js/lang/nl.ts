@@ -195,6 +195,9 @@ export const nl: ConsoleMessages = {
             launched:
                 'Deze start is voor één dossier, dat u van de server mag openen. Controleer in de app van wie het is.',
             logged: 'In het logboek van toegang komt uw naam te staan.',
+            step: 'Dossier',
+            allow: (app) => `${app} toegang geven tot dit dossier?`,
+            access: 'Toegang tot dit dossier',
         },
     },
     stepUp: {

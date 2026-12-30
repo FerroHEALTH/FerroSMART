@@ -192,6 +192,9 @@ export const en = {
             limited: 'You tried too many numbers that opened no record. Try again in an hour.',
             launched: 'This launch is for one record, whose server lets you open it. Check in the app whose it is.',
             logged: 'The access log will show your name.',
+            step: 'Record',
+            allow: (app: string) => `Allow ${app} to use this record?`,
+            access: 'Access to this record',
         },
     },
     stepUp: {

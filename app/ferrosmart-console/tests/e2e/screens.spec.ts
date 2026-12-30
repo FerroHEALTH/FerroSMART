@@ -157,6 +157,8 @@ test('a representative types a number, and opens the record it finds', async ({ 
     await page.getByRole('radio', { name: /Number ending in 341/ }).check();
     await captureState(page, 'represent-found');
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Allow Ward Board to use this record?' })).toBeVisible();
+    await expect(page.getByText(/your data/)).toHaveCount(0);
     await expect(page.getByText('Number ending in 341')).toBeVisible();
     await expect(page.getByText('The access log will show your name.')).toBeVisible();
     await expect(page.getByRole('switch')).toHaveCount(0);
@@ -194,6 +196,7 @@ test('the representative page in Dutch', async ({ page }) => {
 
 test('a launch from the EHR tells a representative that it is for one record', async ({ page }) => {
     await page.goto(challenge('representlaunch'));
+    await expect(page.getByRole('heading', { level: 1, name: 'Allow Ward Board to use this record?' })).toBeVisible();
     await expect(page.getByText('This launch is for one record, whose server lets you open it.')).toBeVisible();
     await captureState(page, 'represent-launch');
 });
