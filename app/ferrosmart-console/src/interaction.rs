@@ -234,6 +234,8 @@ pub enum Fault {
     BadRequest,
     /// The person has no record of their own here.
     NoOwnRecord,
+    /// The record of the launch is not one the person may open.
+    RecordRefused,
     /// The login's level of assurance is too low.
     Assurance,
     /// The provider refused the login.
@@ -446,6 +448,9 @@ pub struct ConsentChallenge {
     /// Whether the person's own record in context was merged into another, so
     /// it may not be complete (13.6 item 4); none when it could not be read.
     pub own_record_merged: Option<bool>,
+    /// Whether the record server decides which records the person opens, their
+    /// own or that of somebody they act for (13.6 item 16).
+    pub representative: bool,
     /// The deployment's own words on consent.
     pub consent_text: Option<String>,
     /// What the accept must still choose.

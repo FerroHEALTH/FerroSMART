@@ -151,6 +151,7 @@ export const en = {
         patients: 'Patients found',
         identifierOf: (patient: string) => `Identifier of ${patient}`,
         noName: 'Name not known',
+        numbered: (last: string) => `Number ending in ${last}`,
         unnamed: 'This launch is for one patient, whose details could not be read here. Check the patient in the app.',
         unknown: 'not known',
         born: (date: string) => `born ${date}`,
@@ -176,6 +177,22 @@ export const en = {
         logged: "We log every access in the patient's audit trail.",
         refused: 'The search was refused. Check what you entered and try again.',
         unavailable: 'The search could not run. Try again in a moment.',
+        represent: {
+            title: 'Whose record do you want to open?',
+            line: (app: string) =>
+                `${app} opens one record. Type your own number, or the number of the person you act for.`,
+            ways: 'Find a record',
+            number: 'Number',
+            recentLine: 'Records you opened lately',
+            found: (count: number) => (count === 1 ? '1 record found' : `${count} records found`),
+            records: 'Records found',
+            none: (keeper: string) =>
+                `You cannot open this record. If you act for this person, ask ${keeper} to register that.`,
+            keeper: 'the organisation that keeps it',
+            limited: 'You tried too many numbers that opened no record. Try again in an hour.',
+            launched: 'This launch is for one record, whose server lets you open it. Check in the app whose it is.',
+            logged: 'The access log will show your name.',
+        },
     },
     stepUp: {
         title: 'Your login is not strong enough here',
@@ -271,6 +288,10 @@ export const en = {
             no_own_record: {
                 title: () => 'No record of yours is kept here',
                 line: 'This app shows your own record, and this server finds none for your login.',
+            },
+            record_refused: {
+                title: () => 'You cannot open this record',
+                line: 'If you act for this person, ask the organisation that keeps the record to register that.',
             },
             assurance: {
                 title: () => 'A stronger login is needed',

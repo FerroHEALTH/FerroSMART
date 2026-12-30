@@ -50,6 +50,7 @@ export type ConsentProps = {
     rememberAllowed: boolean;
     fhirUserUnknown: boolean;
     ownRecordMerged: boolean;
+    representative: boolean;
     remembered: boolean;
     rememberedScopes: string[];
     consentText: string | null;
@@ -88,6 +89,8 @@ export default function Consent({ consent }: Readonly<{ consent: ConsentProps }>
         <PatientBanner patient={consent.inContext.patient} purpose={purposeWords} />
     ) : consent.inContext ? (
         <p className="text-sm text-muted-foreground">{t.picker.unnamed}</p>
+    ) : consent.representative ? (
+        <p className="text-sm text-muted-foreground">{t.picker.represent.launched}</p>
     ) : null;
     const deny = (
         <Form action="/interaction/consent" method="post">
@@ -109,7 +112,13 @@ export default function Consent({ consent }: Readonly<{ consent: ConsentProps }>
         title: t.picker.step[name],
         state: index < position ? 'done' : index === position ? 'current' : 'todo',
     }));
-    const hint = step === 'patient' ? t.picker.searchLogged : patientId ? t.picker.logged : t.consent.logged;
+    const hint = consent.representative
+        ? t.picker.represent.logged
+        : step === 'patient'
+          ? t.picker.searchLogged
+          : patientId
+            ? t.picker.logged
+            : t.consent.logged;
     return (
         <AuthLayout
             {...useAuthFrame()}
@@ -123,11 +132,12 @@ export default function Consent({ consent }: Readonly<{ consent: ConsentProps }>
         >
             {step === 'patient' && picker ? (
                 <>
-                    <Head title={t.picker.patientTitle} />
+                    <Head title={consent.representative ? t.picker.represent.title : t.picker.patientTitle} />
                     <Notice />
                     <PatientStep
                         challenge={consent.challenge}
                         app={consent.app.name}
+                        representative={consent.representative}
                         picker={picker}
                         purpose={purpose}
                         onPurpose={setPurpose}

@@ -55,6 +55,7 @@ export type Fault =
     | 'other_browser'
     | 'bad_request'
     | 'no_own_record'
+    | 'record_refused'
     | 'assurance'
     | 'refused'
     | 'server_error'

@@ -19,7 +19,7 @@ import {
     TabsList,
     TabsTrigger,
 } from '@ferrohealth/ui';
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 
 import { PatientChoices } from '@/components/PatientChoices';
@@ -35,6 +35,7 @@ import type { PatientShown, Picker } from '@/types/global';
 export function PatientStep({
     challenge,
     app,
+    representative,
     picker,
     purpose,
     onPurpose,
@@ -45,6 +46,7 @@ export function PatientStep({
 }: Readonly<{
     challenge: string;
     app: string;
+    representative: boolean;
     picker: Picker;
     purpose: string;
     onPurpose: (purpose: string) => void;
@@ -53,7 +55,23 @@ export function PatientStep({
     onContinue: () => void;
     cancel: ReactNode;
 }>) {
-    const t = useConsoleMessages().picker;
+    const messages = useConsoleMessages().picker;
+    const organisation = usePage().props.site?.organisation;
+    const represent = messages.represent;
+    // Who opens a record on its server's word types a number, and is told alike of no record and of a refused one.
+    const t = representative
+        ? {
+              ...messages,
+              patientTitle: represent.title,
+              patientLine: represent.line,
+              ways: represent.ways,
+              identifier: represent.number,
+              recentLine: represent.recentLine,
+              found: represent.found,
+              patients: represent.records,
+              noneFound: represent.none(organisation || represent.keeper),
+          }
+        : messages;
     const [name, setName] = useState('');
     const [identifier, setIdentifier] = useState('');
     const [found, setFound] = useState<{ patients: PatientShown[]; more: boolean } | null>(null);
@@ -166,7 +184,7 @@ export function PatientStep({
                     </form>
                     {problem ? (
                         <Alert role="status">
-                            <AlertDescription>{problem === 'refused' ? t.refused : t.unavailable}</AlertDescription>
+                            <AlertDescription>{problem === 'limited' ? represent.limited : t[problem]}</AlertDescription>
                         </Alert>
                     ) : null}
                     {found === null ? null : (
@@ -197,7 +215,7 @@ export function PatientStep({
             <div className="sticky bottom-0 -mx-6 flex flex-col-reverse gap-3 border-t bg-card px-6 pt-4 sm:static sm:mx-0 sm:flex-row sm:justify-end sm:border-0 sm:px-0 sm:pt-0">
                 {cancel}
                 <Button type="button" onClick={onContinue} disabled={chosen === null || blocked}>
-                    {chosen ? t.continueWith(chosen.name ?? t.noName) : t.continue}
+                    {chosen?.name ? t.continueWith(chosen.name) : t.continue}
                 </Button>
             </div>
         </>

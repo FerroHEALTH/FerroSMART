@@ -154,6 +154,7 @@ export const nl: ConsoleMessages = {
         unnamed:
             'Deze start is voor één patiënt, van wie de gegevens hier niet konden worden gelezen. Controleer de patiënt in de app.',
         noName: 'Naam niet bekend',
+        numbered: (last) => `Nummer eindigend op ${last}`,
         unknown: 'niet bekend',
         born: (date) => `geboren ${date}`,
         created: (date) => `dossier sinds ${date}`,
@@ -178,6 +179,23 @@ export const nl: ConsoleMessages = {
         logged: 'Elke toegang wordt vastgelegd in het auditlog van de patiënt.',
         refused: 'De zoekvraag is geweigerd. Controleer wat u invulde en probeer het opnieuw.',
         unavailable: 'De zoekvraag kon niet worden uitgevoerd. Probeer het zo opnieuw.',
+        represent: {
+            title: 'Wiens dossier wilt u openen?',
+            line: (app) =>
+                `${app} opent één dossier. Typ uw eigen nummer, of het nummer van de persoon voor wie u handelt.`,
+            ways: 'Een dossier vinden',
+            number: 'Nummer',
+            recentLine: 'Dossiers die u onlangs opende',
+            found: (count) => (count === 1 ? '1 dossier gevonden' : `${count} dossiers gevonden`),
+            records: 'Gevonden dossiers',
+            none: (keeper) =>
+                `U kunt dit dossier niet openen. Handelt u voor deze persoon, vraag ${keeper} dan om dat vast te leggen.`,
+            keeper: 'de organisatie die het bewaart',
+            limited: 'U probeerde te veel nummers die geen dossier openden. Probeer het over een uur opnieuw.',
+            launched:
+                'Deze start is voor één dossier, dat u van de server mag openen. Controleer in de app van wie het is.',
+            logged: 'In het logboek van toegang komt uw naam te staan.',
+        },
     },
     stepUp: {
         title: 'Uw inlog is hier niet sterk genoeg',
@@ -273,6 +291,10 @@ export const nl: ConsoleMessages = {
             no_own_record: {
                 title: () => 'Hier staat geen dossier van u',
                 line: 'Deze app toont uw eigen dossier, en deze server vindt er geen bij uw inlog.',
+            },
+            record_refused: {
+                title: () => 'U kunt dit dossier niet openen',
+                line: 'Handelt u voor deze persoon, vraag de organisatie die het dossier bewaart dan om dat vast te leggen.',
             },
             assurance: {
                 title: () => 'Een sterkere inlog is nodig',

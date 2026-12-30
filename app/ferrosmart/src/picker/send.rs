@@ -284,14 +284,12 @@ async fn fetch(state: &AppState, ask: &Ask<'_>, token: &str) -> Result<Value, Pi
     if let Some(declared) = ask.purpose {
         request = request.header(declared.header, &declared.purpose.code);
     }
-    // A lookup's URL names the patient, so no error that a log line writes carries it.
-    let unread = |error: reqwest::Error| PickerError::Fetch(error.without_url());
-    let answer = request.send().await.map_err(unread)?;
+    let answer = request.send().await.map_err(PickerError::Fetch)?;
     let status = answer.status();
     if !status.is_success() {
         return Err(PickerError::Refused(status));
     }
-    answer.json::<Value>().await.map_err(unread)
+    answer.json::<Value>().await.map_err(PickerError::Fetch)
 }
 
 /// Revokes the access token `jti` with the record `happening`.

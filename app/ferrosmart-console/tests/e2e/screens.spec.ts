@@ -147,6 +147,63 @@ test('the consent page says above the scopes that the record was merged into ano
     await captureState(page, 'consent-merged-record');
 });
 
+test('a representative types a number, and opens the record it finds', async ({ page }) => {
+    await page.goto(challenge('represent'));
+    await expect(page.getByRole('heading', { level: 1, name: 'Whose record do you want to open?' })).toBeVisible();
+    await expect(page.getByLabel('Name', { exact: true })).toHaveCount(0);
+    await captureState(page, 'represent');
+    await page.getByLabel('Number', { exact: true }).fill('SYNTHETIC-700-341');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await page.getByRole('radio', { name: /Number ending in 341/ }).check();
+    await captureState(page, 'represent-found');
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await expect(page.getByText('Number ending in 341')).toBeVisible();
+    await expect(page.getByText('The access log will show your name.')).toBeVisible();
+    await expect(page.getByRole('switch')).toHaveCount(0);
+    await captureState(page, 'represent-consent');
+});
+
+test('a number that opens nothing gets one answer, and too many of them another', async ({ page }) => {
+    await page.goto(challenge('represent'));
+    await page.getByLabel('Number', { exact: true }).fill('nobody');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(page.getByText(/You cannot open this record\. If you act for this person, ask/)).toBeVisible();
+    await captureState(page, 'represent-none');
+    await page.getByLabel('Number', { exact: true }).fill('limited');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(page.getByText('You tried too many numbers that opened no record.')).toBeVisible();
+    await expect(page.getByText(/You cannot open this record/)).toHaveCount(0);
+    await captureState(page, 'represent-limited');
+});
+
+test('a representative finds the records they opened lately by the end of the number', async ({ page }) => {
+    await page.goto(challenge('represent'));
+    await page.getByRole('tab', { name: 'Chosen lately' }).click();
+    await expect(page.getByRole('radio', { name: /Number ending in 872/ })).toBeVisible();
+    await captureState(page, 'represent-recent');
+});
+
+test('the representative page in Dutch', async ({ page }) => {
+    await page.goto(challenge('representnl'));
+    await expect(page.getByRole('heading', { level: 1, name: 'Wiens dossier wilt u openen?' })).toBeVisible();
+    await page.getByLabel('Nummer', { exact: true }).fill('nobody');
+    await page.getByRole('button', { name: 'Zoeken', exact: true }).click();
+    await expect(page.getByText(/U kunt dit dossier niet openen/)).toBeVisible();
+    await captureState(page, 'represent-nl');
+});
+
+test('a launch from the EHR tells a representative that it is for one record', async ({ page }) => {
+    await page.goto(challenge('representlaunch'));
+    await expect(page.getByText('This launch is for one record, whose server lets you open it.')).toBeVisible();
+    await captureState(page, 'represent-launch');
+});
+
+test('the page of a record that a representative may not open', async ({ page }) => {
+    await page.goto(challenge('recordrefused'));
+    await expect(page.getByRole('heading', { level: 1, name: 'You cannot open this record' })).toBeVisible();
+    await captureState(page, 'record-refused');
+});
+
 test('the decision after a chosen patient says that an app registered itself', async ({ page }) => {
     await page.goto(challenge('selfpicker'));
     await page.getByRole('combobox', { name: 'Purpose of use' }).click();
