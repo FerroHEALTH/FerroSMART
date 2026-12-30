@@ -381,18 +381,22 @@ async fn an_upgraded_database_has_the_schema_of_a_new_one() {
 async fn the_upgrade_rewrites_no_table() {
     let (server, _, _) = with_lasting_access().await;
     let mut connection = connected(&server).await;
-    let files = "SELECT array_agg(pg_relation_filenode(oid)::bigint ORDER BY oid) FROM pg_class \
+    let files = "SELECT relname::text, pg_relation_filenode(oid)::bigint FROM pg_class \
          WHERE relnamespace = current_schema()::regnamespace AND relkind = 'r'";
-    let before: Vec<i64> = sqlx::query_scalar(files)
-        .fetch_one(&mut connection)
+    let before: Vec<(String, i64)> = sqlx::query_as(files)
+        .fetch_all(&mut connection)
         .await
         .expect("the catalog reads");
     server.store.migrate().await.expect("the upgrade runs");
-    let after: Vec<i64> = sqlx::query_scalar(files)
-        .fetch_one(&mut connection)
+    let after: Vec<(String, i64)> = sqlx::query_as(files)
+        .fetch_all(&mut connection)
         .await
         .expect("the catalog reads");
-    assert_eq!(before, after);
+    assert!(!before.is_empty(), "the old database has tables");
+    // A table the upgrade adds has no file to compare.
+    for table in &before {
+        assert!(after.contains(table), "{table:?} was rewritten: {after:?}");
+    }
     drop(connection);
     server.stop().await;
 }

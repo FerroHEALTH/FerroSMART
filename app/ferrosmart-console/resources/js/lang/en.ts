@@ -100,7 +100,7 @@ export const en = {
             online: 'Stays connected while you are signed in.',
             remembered: 'Your choice is remembered, so it does not ask again.',
             token: (minutes: number) =>
-                `Has access through your account now. It ends by itself within ${minutesOf(minutes)}, and it asks again next time.`,
+                `Has access through your account now. Its access ends by itself within ${minutesOf(minutes)}, and it asks again next time.`,
             organisation:
                 'Your organisation registered this app for its staff. You can disconnect it; it works again the next time you sign in to it.',
             firstParty:

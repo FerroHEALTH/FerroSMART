@@ -101,7 +101,7 @@ export const nl: ConsoleMessages = {
             online: 'Blijft verbonden zolang u bent ingelogd.',
             remembered: 'Uw keuze is onthouden, dus de app vraagt het niet opnieuw.',
             token: (minutes) =>
-                `Heeft nu toegang via uw account. Die stopt vanzelf binnen ${minutesOf(minutes)}, en de app vraagt het de volgende keer opnieuw.`,
+                `Heeft nu toegang via uw account. De toegang stopt vanzelf binnen ${minutesOf(minutes)}, en de app vraagt het de volgende keer opnieuw.`,
             organisation:
                 'Uw organisatie registreerde deze app voor haar medewerkers. U kunt de verbinding verbreken; de app werkt weer zodra u er opnieuw bij inlogt.',
             firstParty:

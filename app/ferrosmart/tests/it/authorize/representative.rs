@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 
 use super::*;
 use crate::interface::route;
+use ferrosmart::audit::{Event, Happening};
 use ferrosmart::launch::context::Context;
 use ferrosmart::store::launch::NewLaunch;
 
@@ -192,7 +193,20 @@ pub(super) async fn from_the_ehr(
     })
     .await
     .expect("records");
-    tx.commit().await.expect("commits");
+    let endpoint = Url::parse(base).expect("a URL");
+    let happening = Happening {
+        event: Event::LaunchRegistered,
+        issuer: base,
+        client_id: Some("ui"),
+        subject: None,
+        from: std::net::Ipv4Addr::LOCALHOST.into(),
+        endpoint: &endpoint,
+        details: Vec::new(),
+    };
+    audit(&smart.settings)
+        .commit_happening(tx, &happening)
+        .await
+        .expect("commits");
     let scope = "openid launch patient/composition-*.r";
     let asked = [("aud", base), ("scope", scope), ("launch", launch.as_str())];
     smart.login_holding(&asked, &[], (who, who)).await
@@ -378,7 +392,8 @@ async fn a_silent_record_server_gives_no_token_and_leaves_the_access() {
     let token = body["refresh_token"].as_str().expect("one");
     registry.silent(true);
     let (status, refused) = refresh(&smart, token).await;
-    assert!(status.is_server_error(), "{status} {refused}");
+    assert_eq!(StatusCode::BAD_REQUEST, status, "{refused}");
+    assert_eq!(json!("server_error"), refused["error"]);
     assert!(refused.get("access_token").is_none(), "{refused}");
     registry.silent(false);
     let (status, renewed) = refresh(&smart, token).await;
@@ -454,6 +469,24 @@ async fn a_person_with_a_role_and_a_server_without_the_setting_are_as_they_were(
             .iter()
             .any(|scope| scope.starts_with("patient/")),
         "no role, no patient/ scope: {shown}"
+    );
+    smart.stop().await;
+}
+
+#[tokio::test]
+async fn a_professional_with_no_role_is_no_representative() {
+    const DOCTOR: &str = "Practitioner/synthetic-1";
+    let registry = Registry::default();
+    registry.opens(DOCTOR, RECORDS[0].0);
+    let (smart, base, _openehr) = before(&registry, DECIDES).await;
+    let (_, challenge) = at_the_page(&smart, &base, DOCTOR, &[]).await;
+    let shown = smart.shown(&challenge).await;
+    assert_eq!(json!(false), shown["representative"], "{shown}");
+    assert!(
+        !offered(&shown)
+            .iter()
+            .any(|scope| scope.starts_with("patient/")),
+        "{shown}"
     );
     smart.stop().await;
 }

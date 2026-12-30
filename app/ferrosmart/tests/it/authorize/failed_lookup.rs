@@ -44,25 +44,28 @@ impl Log {
         (log, tracing::subscriber::set_default(subscriber))
     }
 
+    /// Returns the log so far.
+    fn text(&self) -> String {
+        let log = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        String::from_utf8_lossy(&log).into_owned()
+    }
+
     /// Asserts that the log holds the failure `line` with its cause, and
     /// none of `address`, the parts of the lookup's address.
     fn tells(&self, line: &str, address: &[&str]) {
-        let log = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let log = String::from_utf8_lossy(&log);
+        let log = self.text();
         assert!(log.contains(line), "the failure is logged: {log}");
         assert!(
             log.contains("error decoding response body"),
             "with its cause: {log}"
         );
-        drop(log);
         self.withholds(address);
     }
 
     /// Asserts that the log holds none of `address`, the parts of a lookup's
     /// address.
     fn withholds(&self, address: &[&str]) {
-        let log = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let log = String::from_utf8_lossy(&log);
+        let log = self.text();
         for part in address {
             assert!(!log.contains(part), "{part} of the address: {log}");
         }
