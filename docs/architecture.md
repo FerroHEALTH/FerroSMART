@@ -2652,7 +2652,7 @@ token shapes for the two SaaS providers, which no live tenant has run.
   | a refresh token used and kept, for a confidential client whose tokens are sender-constrained (item 11) | `110114` | `refresh-kept` | `E` |
   | a rotated refresh token repeated by its client within the window, answered with the same successor | `110114` | `refresh-repeated` | `E` |
   | a rotated refresh token reused, its grant revoked | `110113` | `refresh-reused` | `E` |
-  | lasting access ended at a refresh, the client's registration or the person's roles no longer carrying it | `110113` | `refresh-ended` | `D` |
+  | lasting access ended at a refresh, the client's registration, the person's roles or the record server no longer carrying it, then with the `record` (13.6 item 16) | `110113` | `refresh-ended` | `D` |
   | a refresh whose access stood though the identity provider gave no answer about the person, naming the provider (13.6 item 15) | `110113` | `refresh-unanswered` | `E` |
   | a code redeemed again, its tokens revoked | `110113` | `code-reused` | `E` |
   | an upstream session ended, by a back-channel or front-channel logout | `110114` | `110123` Logout, `session-ended` | `E` |
@@ -3557,6 +3557,43 @@ specification governs.
       provider then answers `invalid_grant` at the next refresh, the grant
       ends, and the person starts the app again.
     A person with no mapped role, such as a patient, is not concerned.
+16. **A representative.** A parent opens the record of their child, and a
+    person the record of whoever authorised them. Regulation (EU) 2025/327
+    Art 4(2) lets a person authorise others and leaves legal representatives
+    to national law, and SMART App Launch 2.2.0 leaves the choice of the
+    patient to the server's own page (Obtain authorization code). So who may
+    act for whom is a fact of the record, and FerroSMART keeps none of it: it
+    asks the openEHR server, as the person, and takes its answer. That is our
+    own design (#1513).
+    - *For whom.* `[ferrosmart.resource.representatives]` on an openEHR base
+      with a `subject_namespace` and no `fhir_base` says that the server
+      decides who may act for whom; without it nothing changes. It counts for
+      a person whose `fhirUser` is a `Person` or `RelatedPerson` and who holds
+      no mapped role. Their `fhirUser` stays their own in every token, beside
+      the `ehrId` of the record they opened, and no token carries `act`.
+    - *What they get.* The `patient/` scopes the app's ceiling allows, cut to
+      the table's `scopes`, by default those that read and search. No role is
+      needed, and nothing beside `patient/` is offered on this ground.
+    - *How a record opens.* At a standalone launch the person types a number,
+      their own or that of whom they act for, and FerroSMART looks it up (item
+      4). An EHR launch names the `ehrId`, which FerroSMART reads as the
+      person (`GET [base]/ehr/{ehr_id}`, openEHR ITS-REST 1.1.0) before it
+      offers anything; a refusal is the fault `record_refused`.
+    - *What an answer tells.* No such record and one that is not for them (`404`
+      and `403`) get one answer, recorded and counted by the same steps and
+      given at a whole second. That hides a difference in the server's time
+      within a second and not one across it: how long the server takes is the
+      server's own. Ten lookups in an hour that open nothing are the person's
+      limit, after which the API answers `429 too_many_lookups`; the count
+      holds the person and never the number.
+    - *Consent.* It is asked every time and never remembered, since a consent
+      for one record says nothing of another.
+    - *At every refresh* FerroSMART asks for the record again. A refusal, or a
+      site that took the table away, ends the grant with its tokens and commits
+      a `refresh-ended` record that names the record in `record`. A server that
+      gives no answer gives no token (`server_error`) and leaves the grant and
+      the refresh token as they were. An access token already issued lasts its
+      lifetime at a server that does not ask again itself.
 
 ### 13.7 The crate layout
 
@@ -3730,6 +3767,8 @@ kind = "fhir"                                 # or "openehr"
 # fhir_base = "https://ehr.example.org/fhir"  # openEHR only: the platform's FHIR base the picker finds the patient at
 # subject_system = "urn:example:mrn"          # with fhir_base: the Patient.identifier system that names the EHR's subject
 # onward_resources = ["https://cdr.example.org/openehr/v1"]  # openEHR only: the openEHR bases a professional's token for it is exchanged for (13.29)
+# [ferrosmart.resource.representatives]       # openEHR only: the server decides who may act for whom (13.6 item 16)
+# scopes = ["patient/*.rs"]                   # the most a representative is granted there
 # purpose_header = "x-purpose-of-use"         # openEHR only, with purpose: the header a picker lookup declares it in
 # [[ferrosmart.resource.purpose]]             # openEHR only: a purpose of use a professional's picker lookup may declare
 # code = "TREAT"                              # the header's value, visible ASCII with no comma
@@ -6052,7 +6091,8 @@ sequenceDiagram
   `ui_locales` (`oidc core §3.1.2.1`), `remembered`, `remembered_scopes`
   (the offered scopes a remembered consent holds, from which a request
   that asks again starts, 13.6 item 6), `remember_allowed`
-  (false for an app that registered itself), `fhir_user_unknown` (the
+  (false for an app that registered itself and for a representative), `representative` (the
+  record server decides which records the person opens, 13.6 item 16), `fhir_user_unknown` (the
   app asked for `fhirUser` and no single record is known, 13.6 item 9),
   the `prompt` values and the deployment's `consent_text`. An unknown,
   expired or used challenge is one `404 not_found`, whichever it is.

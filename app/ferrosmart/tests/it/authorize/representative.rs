@@ -410,3 +410,22 @@ async fn a_representative_is_asked_each_time_and_nothing_is_remembered() {
     assert_eq!(StatusCode::BAD_REQUEST, status, "{refused}");
     smart.stop().await;
 }
+
+#[tokio::test]
+async fn of_two_parents_the_one_whose_relation_ended_opens_nothing() {
+    let registry = Registry::default();
+    registry.opens(PARENT, RECORDS[0].0);
+    registry.opens(OTHER_PARENT, RECORDS[0].0);
+    let (smart, base, _openehr) = before(&registry, DECIDES).await;
+    registry.ends(PARENT, RECORDS[0].0);
+    for (who, records) in [(PARENT, 0), (OTHER_PARENT, 1)] {
+        let (_, challenge) = at_the_page(&smart, &base, who, &[]).await;
+        let (status, found, _) = typed(&smart, &challenge, RECORDS[0].0).await;
+        assert_eq!(
+            (StatusCode::OK, records),
+            (status, ids(&found["patients"]).len()),
+            "{who}"
+        );
+    }
+    smart.stop().await;
+}

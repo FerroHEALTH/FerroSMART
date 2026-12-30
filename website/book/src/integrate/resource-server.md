@@ -54,6 +54,40 @@ fhir_base = "https://ehr.example.org/fhir"     # the platform's FHIR base, confi
 subject_system = "urn:example:mrn"             # the Patient.identifier that names the EHR's subject
 ```
 
+## Let a person act for another
+
+A parent opens the record of their child, or a person the record of whoever
+authorised them, when the openEHR server itself decides who may act for whom.
+FerroEHR does. FerroSMART asks that server as the person and stores no relation.
+
+```toml
+[[ferrosmart.resource]]
+base = "https://cdr.example.org/openehr/v1"
+kind = "openehr"
+subject_namespace = "examples"
+
+[ferrosmart.resource.representatives]
+scopes = ["patient/*.rs"]                     # the default: read and search
+```
+
+1. **Record the relation in the record server first.** In FerroEHR that is a
+   `represents` relation between two persons, with its ground, the provider and
+   the time it holds. Whoever records it there decides, and ends it there.
+2. **Let the login name the person.** Their `fhirUser` is a `Person` or a
+   `RelatedPerson`, and they hold no mapped role. A `Person` is one login for
+   every child.
+3. **They type the number** of the person they act for, or their own. A number
+   with no record and a record that is not for them get the same answer. Ten in
+   an hour that open nothing are the limit.
+
+The app gets the `ehrId` of that one record, and the token names the person who
+acts. FerroSMART asks the server again at every refresh: once the relation has
+ended there, the app's lasting access ends too. An access token already issued
+lasts as long as its lifetime at a server that does not check each request.
+
+A person whose `fhirUser` is a `Patient` is not a representative here: nothing
+changes for them.
+
 ## On the server's side
 
 The server checks each token as an RFC 9068 JWT:
