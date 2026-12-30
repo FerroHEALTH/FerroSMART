@@ -100,6 +100,9 @@ Actions Security Cheat Sheet, SLSA v1.0, OpenSSF Scorecard, and Sigstore.
   `scripts/checks/vex-coverage.sh` and the `trivy.yaml` gate. `ci.yml` calls it
   while the version of `app/ferrosmart/Cargo.toml` has no tag, so a finding stops
   a release before its tag is set (#1521).
+- `.github/workflows/compile-check.yml`: clippy over the packages named by hand,
+  on one branch, so a change is known to compile before it opens a pull
+  request. It gates no merge, saves no cache and holds no secret.
 - `.github/workflows/ratchet-tighten.yml`: once a day on `main`, runs
   `scripts/checks/duplication.sh --update` and, when the count fell, pushes
   `chore/ratchet-tighten` with only the ratchet files, committed through the

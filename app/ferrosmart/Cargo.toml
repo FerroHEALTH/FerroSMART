@@ -5,7 +5,7 @@ name = "ferrosmart"
 description = "FerroSMART, the SMART App Launch 2.x authorization server of the FerroHEALTH products, with any OpenID Connect provider upstream for login"
 # Its own version line, released as an OCI image and release artefacts by
 # the tag ferrosmart-v<version> (#519).
-version = "0.27.0"
+version = "0.27.1"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -105,6 +105,8 @@ rustls.workspace = true
 tokio-rustls.workspace = true
 # The SAML artifact resolution service's stream.
 tokio = { workspace = true, features = ["io-util"] }
+# The log lines of a failed lookup.
+tracing-subscriber.workspace = true
 # The Brands Bundle held to the SMART App Launch 2.2.0 profiles (#602).
 ferrobridge-validator.workspace = true
 fhir-types.workspace = true

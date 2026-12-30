@@ -67,6 +67,7 @@ pub mod record;
 pub(crate) mod representative;
 pub(crate) mod send;
 pub mod shortcuts;
+pub mod unaddressed;
 
 /// The route of the picker under the issuer.
 pub const PICKER_ROUTE: &str = "/picker";
@@ -376,7 +377,7 @@ pub enum PickerError {
     Backend(#[source] crate::backend::BackendError),
     /// The resource server could not be reached or answered badly.
     #[error("the resource server could not be searched")]
-    Fetch(#[source] reqwest::Error),
+    Fetch(#[source] unaddressed::Unaddressed),
     /// The resource server refused the search or the read.
     #[error("the resource server answered {0}")]
     Refused(http::StatusCode),

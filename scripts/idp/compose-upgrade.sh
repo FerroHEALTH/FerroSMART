@@ -244,9 +244,18 @@ up() {
   }
 }
 servers=(ferrosmart ferrosmart-console ferrosmart-console-ssr)
+# up_released: the released site, with Keycloak answering before the rest starts.
+# NOTE: FerroSMART #1534: up to 0.27.0 the files start FerroSMART beside Keycloak, it ends
+# and starts again until Keycloak answers, and the renderer cannot join its network meanwhile.
+up_released() {
+  "${old[@]}" up --detach --pull missing --quiet-pull keycloak > "$LANE_DIR/up-keycloak.log" 2>&1 ||
+    fail "Keycloak did not start: $(tail -3 "$LANE_DIR/up-keycloak.log")"
+  ready http://localhost:8180/realms/ferrosmart/.well-known/openid-configuration
+  up
+}
 
 # ---- 1. The released images make what a site has ----------------------------
-up
+up_released
 ready "$issuer/health/readiness"
 say "running: $(docker inspect --format '{{.Config.Image}} {{.Image}}' ferrosmart)"
 for name in portal phone chart leaving reports ehr gateway console; do
@@ -393,7 +402,7 @@ sql "SELECT 1" > /dev/null
 "${new[@]}" exec -T postgres createdb -U ferrosmart ferrosmart
 "${new[@]}" exec -T postgres pg_restore -U ferrosmart -d ferrosmart --exit-on-error < "$LANE_DIR/backup.dump"
 now_running=("${old[@]}")
-up
+up_released
 ready "$issuer/health/readiness"
 cmp <(records | head -n "$count") "$LANE_DIR/records-before.jsonl" || fail "the backup does not hold the old records"
 [[ "$(post portal /token -d grant_type=refresh_token -d refresh_token=none | jq -r .error)" = invalid_grant ]] || fail "the restored portal does not authenticate"

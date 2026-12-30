@@ -284,12 +284,18 @@ async fn fetch(state: &AppState, ask: &Ask<'_>, token: &str) -> Result<Value, Pi
     if let Some(declared) = ask.purpose {
         request = request.header(declared.header, &declared.purpose.code);
     }
-    let answer = request.send().await.map_err(PickerError::Fetch)?;
+    read(request).await
+}
+
+/// Sends `request` and returns the JSON it is answered with.
+pub(super) async fn read(request: reqwest::RequestBuilder) -> Result<Value, PickerError> {
+    let unread = |error: reqwest::Error| PickerError::Fetch(error.into());
+    let answer = request.send().await.map_err(unread)?;
     let status = answer.status();
     if !status.is_success() {
         return Err(PickerError::Refused(status));
     }
-    answer.json::<Value>().await.map_err(PickerError::Fetch)
+    answer.json::<Value>().await.map_err(unread)
 }
 
 /// Revokes the access token `jti` with the record `happening`.
