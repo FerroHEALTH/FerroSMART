@@ -3606,8 +3606,9 @@ specification governs.
       FerroEHR answers each of its reasons with the one problem type `forbidden`
       and names the reason in the `detail` text alone, which is written for a
       person. A server that gives no answer gives no token (`server_error`) and
-      leaves the grant and the refresh token as they were. An access token already issued lasts its
-      lifetime at a server that does not ask again itself.
+      leaves the grant and the refresh token as they were. An
+      access token already issued lasts its lifetime at a server that does not
+      ask again itself.
     - *At a real record server.* `scripts/idp/representative-launch.sh` runs in
       CI against the FerroEHR image `docs/VERSIONS.md` pins: a parent with no
       role opens their child's record and their own, another child's number and
