@@ -3603,9 +3603,9 @@ specification governs.
       the app asked for `fhirUser`. A refusal, or a site that took the table
       away, ends the grant with its tokens and commits a `refresh-ended` record
       that names the record in `record`. Every `403` and `404` is a refusal:
-      FerroEHR answers each of its reasons with the one problem type `forbidden`
-      and names the reason in the `detail` text alone, which is written for a
-      person. A server that gives no answer gives no token (`server_error`) and
+      FerroEHR gives each `403` the one problem type `forbidden`, and a refusal of
+      the login names its reason in the `detail` text alone, which is written for
+      a person. A server that gives no answer gives no token (`server_error`) and
       leaves the grant and the refresh token as they were. An
       access token already issued lasts its lifetime at a server that does not
       ask again itself.
