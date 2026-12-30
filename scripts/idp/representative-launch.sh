@@ -56,13 +56,21 @@ finish() {
 }
 trap finish EXIT
 
+# Runs FerroEHR on the configuration `file`: `mode` is docker's -d or --rm, and
+# what follows is FerroEHR's command.
+ehr_run() {
+  local mode=$1 file=$2
+  shift 2
+  docker run "$mode" --name representative-ferroehr --network host \
+    -v "$case_dir/$file:/etc/ferroehr/ferroehr.toml:ro" -v "$LANE_DIR:/lane:ro" \
+    -e FERROEHR_CONFIG=/etc/ferroehr/ferroehr.toml -e "FERROEHR__DATABASE__URL=$LANE_PG/representative_ehr" \
+    -e FERROEHR__USAGE_REPORT__ENABLED=false "$ehr_image" "$@"
+}
+
 # Starts FerroEHR on the configuration `file`, and waits until it is ready.
 ehr_start() {
   local file=$1
-  docker run -d --name representative-ferroehr --network host \
-    -v "$case_dir/$file:/etc/ferroehr/ferroehr.toml:ro" -v "$LANE_DIR:/lane:ro" \
-    -e FERROEHR_CONFIG=/etc/ferroehr/ferroehr.toml -e "FERROEHR__DATABASE__URL=$LANE_PG/representative_ehr" \
-    -e FERROEHR__USAGE_REPORT__ENABLED=false "$ehr_image" > /dev/null
+  ehr_run -d "$file" > /dev/null
   for _ in $(seq 1 90); do
     curl -fsS -o /dev/null http://localhost:9080/health/readiness 2> /dev/null && return 0
     sleep 2
@@ -216,6 +224,18 @@ other_ehr=$(record_of number-other)
 representation=$(represent "$parent" "$child")
 docker stop representative-ferroehr > /dev/null
 docker rm representative-ferroehr > /dev/null
+# A mapping that names its first party table derives other rows, so FerroEHR
+# takes it by a refill with every replica stopped, which refuses until the
+# lease of the one stopped above has run out.
+refilled=
+for _ in $(seq 1 45); do
+  if ehr_run --rm ferroehr.toml party-binding refill > "$LANE_DIR/refill.log" 2>&1; then
+    refilled=yes
+    break
+  fi
+  sleep 2
+done
+[[ -n "$refilled" ]] || fail "FerroEHR did not take the mapping of FerroSMART's logins: $(tail -n 5 "$LANE_DIR/refill.log")"
 
 # 3. The login, whose person holds no role, FerroSMART and the console, and
 #    FerroEHR once more, which now binds the logins of FerroSMART.
