@@ -38,6 +38,14 @@ requests in flight finish, so a load balancer that reads
 The release notes say when a release needs a stop. Then stop every replica
 first, start one of the new release, and start the others when it is ready.
 
+## To 0.27.1
+
+From 0.27.0 or 0.26.1, [roll the replicas](#roll-the-replicas): the database and
+your configuration stay as they are, and nobody signs in again. The security
+repair holds at a replica once it runs the new release, so finish the round.
+From an older release, follow the steps [to 0.26.1](#to-0261) with 0.27.1 in its
+place.
+
 ## To 0.27.0
 
 From 0.26.1, [roll the replicas](#roll-the-replicas). The database stays as it
@@ -138,9 +146,9 @@ those the repository refused or did not get yet.
 
 Stop every replica, restore the backup into an empty database and run the
 previous release on it ([restore](backup.md#restore)). The previous release does
-not start on a database the new one upgraded. 0.26.1 and 0.27.0 have the same
-database, so between those two you change only the image.
+not start on a database the new one upgraded. 0.26.1, 0.27.0 and
+0.27.1 have the same database, so between those you change only the image.
 
 A restored backup brings back the access that was running when you made it.
 After a return to 0.25.0 the faults that 0.26.1 repairs are back too.
-The same holds for the fault that 0.27.0 repairs after a return to 0.26.1.
+The same holds for every repair of a release you go back from.
