@@ -70,13 +70,21 @@ subject_namespace = "examples"
 scopes = ["patient/*.rs"]                     # the default: read and search
 ```
 
-1. **Record the relation in the record server first.** In FerroEHR that is a
-   `represents` relation between two persons, with its ground, the provider and
-   the time it holds. Whoever records it there decides, and ends it there.
-2. **Let the login name the person.** Their `fhirUser` is a `Person` or a
+1. **Let the record server recognise the logins.** In FerroEHR that is an
+   `[auth.issuer.<name>]` table for FerroSMART with a `party` table, and a
+   `PERSON` for each login that holds its `sub` as an identifier.
+   `ferrosmart subject --upstream <name> --sub <their subject>` prints the
+   `sub`. When it is FerroEHR's first `party` table, stop every replica, run
+   `ferroehr party-binding refill` with the new configuration and start them
+   again. The refill refuses until a minute after the last replica stopped.
+2. **Record the relation there.** In FerroEHR that is a `represents` relation
+   between two persons, with its ground, the provider and the time it holds.
+   Whoever records it there decides, and ends it there. Once it has ended,
+   FerroEHR refuses the app's running token at its next request.
+3. **Let the login name the person.** Their `fhirUser` is a `Person` or a
    `RelatedPerson`, and they hold no mapped role. A `Person` is one login for
    every child.
-3. **They type the number** of the person they act for, or their own. A number
+4. **They type the number** of the person they act for, or their own. A number
    with no record and a record that is not for them get the same answer. Ten in
    an hour that open nothing are the limit.
 

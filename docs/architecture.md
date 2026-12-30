@@ -3597,6 +3597,11 @@ specification governs.
       gives no answer gives no token (`server_error`) and leaves the grant and
       the refresh token as they were. An access token already issued lasts its
       lifetime at a server that does not ask again itself.
+    - *At a real record server.* `scripts/idp/representative-launch.sh` runs in
+      CI against the FerroEHR image `docs/VERSIONS.md` pins: a parent with no
+      role opens their child's record and their own, another child's number and
+      a number of nobody get one answer, and once the relation has ended there,
+      FerroEHR refuses the running token and the next refresh ends the access.
 
 ### 13.7 The crate layout
 
