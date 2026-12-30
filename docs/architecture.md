@@ -3580,12 +3580,15 @@ specification governs.
       person (`GET [base]/ehr/{ehr_id}`, openEHR ITS-REST 1.1.0) before it
       offers anything; a refusal is the fault `record_refused`.
     - *What an answer tells.* No such record and one that is not for them (`404`
-      and `403`) get one answer, recorded and counted by the same steps and
-      given at a whole second. That hides a difference in the server's time
-      within a second and not one across it: how long the server takes is the
-      server's own. Ten lookups in an hour that open nothing are the person's
-      limit, after which the API answers `429 too_many_lookups`; the count
-      holds the person and never the number.
+      and `403`) get one answer. FerroSMART takes the same steps for both: it
+      counts the lookup, asks the server by the number with a token of its
+      own, records the access, ends that token and answers at the next whole
+      second. What is left is the server's own time: a server that needs just
+      under a second for one and just over for the other shows a difference,
+      and only the server can take it away, where it looks the record up. The
+      tries are limited to ten in an hour that open nothing, per person and
+      not per app, after which the API answers `429 too_many_lookups`; the
+      count holds the person and never the number.
     - *Consent.* It is asked every time and never remembered, since a consent
       for one record says nothing of another.
     - *At every refresh* FerroSMART asks for the record again. A refusal, or a
