@@ -102,7 +102,7 @@ async fn a_failed_search_at_a_fhir_base_is_logged_without_its_address() {
 
 #[tokio::test]
 async fn a_failed_lookup_at_sign_in_at_an_openehr_base_is_logged_without_its_address() {
-    let platform = super::paired_picker::platform(no_json(), SYSTEM).await;
+    let platform = paired_picker::platform(no_json(), SYSTEM).await;
     let (log, _guard) = Log::start();
     let base = &platform.openehr_base;
     let (_, (status, _, body)) = as_patient(&platform.smart, base, SCOPE, "Patient/p-1").await;
@@ -125,7 +125,7 @@ async fn a_failed_lookup_at_sign_in_at_a_fhir_base_is_logged_without_its_address
 
 #[tokio::test]
 async fn a_failed_lookup_of_a_token_exchange_is_logged_without_its_address() {
-    let platform = super::token_exchange::platform().await;
+    let platform = token_exchange::platform().await;
     let subject = token_at_fhir(&platform, FHIR_SCOPE, "Patient/p-1").await;
     let token = subject["access_token"].as_str().expect("a token");
     // The openEHR base fails first, then the FHIR base that is read before it.
