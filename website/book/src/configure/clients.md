@@ -67,7 +67,7 @@ registers itself sends too. `resources`, `launch_uri`, `upstreams` and
 | `logo_uri` | Optional: the app's logo, absolute `https`, drawn on the consent page; the page's CSP admits that origin for images alone |
 | `policy_uri` | Optional: the app's privacy policy, absolute `https`, linked from the consent page |
 | `tos_uri` | Optional: the app's terms of service, absolute `https`, linked from the consent page |
-| `first_party` | `true` for the organisation's own app, or one that acts for it, whose patients then see no consent page ([the consent rules](consent.md#who-sees-the-page)); only an administrator sets it, and it needs `authorization_code`. `false` by default |
+| `first_party` | `true` for the organisation's own app, or one that acts for it, whose patients then see no consent page, but for a person who may [act for another](../integrate/resource-server.md#let-a-person-act-for-another) ([the consent rules](consent.md#who-sees-the-page)); only an administrator sets it, and it needs `authorization_code`. `false` by default |
 | `scope` | The ceiling, space-separated: every scope the client may ever be granted |
 | `grant_types` | Any of `authorization_code`, `client_credentials`, `refresh_token` and `urn:ietf:params:oauth:grant-type:token-exchange`. The token exchange lets a confidential client that serves a FHIR base exchange a patient's own token there for a token at the paired openEHR base (RFC 8693), and needs both bases in `resources` |
 

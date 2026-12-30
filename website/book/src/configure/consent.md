@@ -40,10 +40,11 @@ The first rule that matches decides.
 | 2 | A public client whose redirect URI in this request is not a claimed `https` URI (a custom scheme, or a loopback address) | Always shown, with a remembered choice ticked | RFC 8252 §8.6: no automatic processing "except when the identity of the client can be assured"; §7.2; RFC 6749 §10.2 |
 | 3 | An app that registered itself | Always shown, with its notice | RFC 7591 §5: its metadata is self-asserted |
 | 4 | A professional (`fhirUser` of type `Practitioner` or `PractitionerRole`), using an app an administrator registered, every scope offered within its ceiling | Not shown | The registration is the organisation's consent for its professionals: "previous administrative consent" (OpenID Connect Core 1.0 §3.1.2.4); RFC 6749 §4.1.1 |
-| 5 | A patient, related person or person, using an app marked `first_party`, every scope offered within its ceiling | Not shown | §3.1.2.4; SMART Best Practices tie consent to apps of another organization; the app is the controller's own or acts for it |
-| 6 | A patient, related person or person, using an app of another party | Shown, unless rule 7 answers | Regulation (EU) 2025/327 Art 3, 4(2) and 7(1): the person, or who represents them, decides which other party's app reads their data |
-| 7 | The page would be shown, and the person ticked "Remember this choice" before, for the same client and the same resource server, and that choice covers every scope offered | Not shown | Remembering is FerroSMART's own design; a request for more scopes, or for another resource server, shows the page again |
-| 8 | Anything else | Shown | SMART App Launch 2.2.0, Obtain authorization code, Response |
+| 5 | A `RelatedPerson` or `Person` with no mapped role, opening a record at a server that decides [who may act for whom](../integrate/resource-server.md#let-a-person-act-for-another) | Always shown, and never remembered | FerroSMART's own design: the record may be another person's, and a consent for one record says nothing of another |
+| 6 | A patient, related person or person, using an app marked `first_party`, every scope offered within its ceiling | Not shown | §3.1.2.4; SMART Best Practices tie consent to apps of another organization; the app is the controller's own or acts for it |
+| 7 | A patient, related person or person, using an app of another party | Shown, unless rule 8 answers | Regulation (EU) 2025/327 Art 3, 4(2) and 7(1): the person, or who represents them, decides which other party's app reads their data |
+| 8 | The page would be shown, and the person ticked "Remember this choice" before, for the same client and the same resource server, and that choice covers every scope offered | Not shown | Remembering is FerroSMART's own design; a request for more scopes, or for another resource server, shows the page again |
+| 9 | Anything else | Shown | SMART App Launch 2.2.0, Obtain authorization code, Response |
 
 A person whose `fhirUser` names no type, or another one, sees the page
 under every rule from 4 on (SMART App Launch 2.2.0, Scopes and Launch

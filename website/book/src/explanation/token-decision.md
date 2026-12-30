@@ -181,6 +181,7 @@ issues.
 |---|---|---|
 | A professional (`fhirUser` a `Practitioner` or `PractitionerRole`) | Registered by an administrator | Not shown: the registration is the organisation's consent ("previous administrative consent", OpenID Connect Core 1.0 §3.1.2.4) |
 | A patient, related person or person | The organisation's own, marked `first_party` | Not shown, the same ground |
+| A related person or person who opens a record where the server decides [who may act for whom](../integrate/resource-server.md#let-a-person-act-for-another) | Any | Shown each time: the record may be another person's |
 | A patient, related person or person | Another party's | Shown: they decide which other party reads their data (Regulation (EU) 2025/327 Art 3, 4(2) and 7(1)) |
 | Anyone | One that registered itself | Shown: its metadata is self-asserted (RFC 7591 §5) |
 | Anyone | A public client without a claimed `https` redirect | Shown: the client's identity cannot be assured (RFC 8252 §8.6) |

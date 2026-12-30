@@ -3261,7 +3261,9 @@ specification governs.
    only for an app marked `first_party`: the controller's own app, or one
    acting for it, which only an administrator sets. An app that registered
    itself asserts its own metadata (`rfc7591 §5`) and always shows the
-   page. No page is skipped for a scope beyond the registration's ceiling;
+   page. A representative at a server that decides for them (item 16) sees
+   the page for a first-party app too, whenever a record opens. No page is
+   skipped for a scope beyond the registration's ceiling;
    the granted scope stays the intersection of the request, the ceiling,
    the roles and the patient context, and the resource server's policy
    still decides every request. Each code records its basis, `page`,
@@ -3589,13 +3591,22 @@ specification governs.
       tries are limited to ten in an hour that open nothing, per person and
       not per app, after which the API answers `429 too_many_lookups`; the
       count holds the person and never the number.
-    - *Consent.* It is asked every time and never remembered, since a consent
-      for one record says nothing of another.
-    - *At every refresh* FerroSMART asks for the record again. A refusal, or a
-      site that took the table away, ends the grant with its tokens and commits
-      a `refresh-ended` record that names the record in `record`. A server that
-      gives no answer gives no token (`server_error`) and leaves the grant and
-      the refresh token as they were. An access token already issued lasts its
+    - *Consent.* It is asked every time a record opens and never remembered,
+      since a consent for one record says nothing of another. A first-party
+      app and an EHR launch are no exception (item 6): the record may be
+      another person's, and the page says that the access log will show the
+      name of who opens it. The server's answer does not say whose record it
+      is, so the person sees the page for their own record there too. A
+      sign-in that asks for no record, and a `Patient` at their own record,
+      follow item 6 alone.
+    - *At every refresh* FerroSMART asks for the record again, whether or not
+      the app asked for `fhirUser`. A refusal, or a site that took the table
+      away, ends the grant with its tokens and commits a `refresh-ended` record
+      that names the record in `record`. Every `403` and `404` is a refusal:
+      FerroEHR answers each of its reasons with the one problem type `forbidden`
+      and names the reason in the `detail` text alone, which is written for a
+      person. A server that gives no answer gives no token (`server_error`) and
+      leaves the grant and the refresh token as they were. An access token already issued lasts its
       lifetime at a server that does not ask again itself.
     - *At a real record server.* `scripts/idp/representative-launch.sh` runs in
       CI against the FerroEHR image `docs/VERSIONS.md` pins: a parent with no

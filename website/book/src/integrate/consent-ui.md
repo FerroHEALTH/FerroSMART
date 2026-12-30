@@ -411,7 +411,8 @@ page with `other_browser`, and a used or expired verifier with `lapsed`.
   `login_required`. `prompt=consent` always does.
 - A consent the person remembered, an administrator's registration for a
   professional and a first-party app still skip the consent step, by
-  [the consent rules](../configure/consent.md).
+  [the consent rules](../configure/consent.md). None of them does when
+  `representative` is `true` and a record opens.
 - A decision never widens the offer, and the person is always the one who
   logged in upstream.
 
