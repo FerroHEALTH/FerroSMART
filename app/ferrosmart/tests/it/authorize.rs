@@ -2765,6 +2765,7 @@ mod provider_silent;
 mod providers;
 mod public_redirect;
 mod registration;
+mod representative;
 mod roles_again;
 mod saml;
 mod secret_basic;

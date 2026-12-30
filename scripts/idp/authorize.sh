@@ -23,6 +23,8 @@
 # CURL_CA_BUNDLE names a private root. LAUNCH_COOKIES names the cookie file of
 # the browser the caller drives, and without it the driver uses one of its own.
 # LAUNCH_REMEMBER, when set, has the person remember their consent.
+# LAUNCH_PATIENT_NUMBER, when set, is the number they search a patient by, in
+# place of the name in LAUNCH_PATIENT_NAME.
 set -euo pipefail
 
 [[ "$#" -ge 2 ]] || {
@@ -107,7 +109,7 @@ esac
 
 # 3. On the console's consent page the person allows every resource scope it
 #    offers. For `launch/patient` the page asks for a patient first: the
-#    person searches by LAUNCH_PATIENT_NAME and picks the first patient
+#    person searches by that number or name and picks the first patient
 #    found. The console sends the browser back to FerroSMART's
 #    `/interaction/return`, which redirects to the app.
 case "$location" in
@@ -138,12 +140,14 @@ case "$location" in
     if jq -e '.props.consent.picker != null' <<< "$props" > /dev/null; then
       jq -e '.props.consent.picker.needsEncounter != true and (.props.consent.picker.purposes // [] | length) == 0' \
         <<< "$props" > /dev/null || fail "the consent asks for an encounter or a purpose, which this driver does not choose"
-      : "${LAUNCH_PATIENT_NAME:?the name the person searches a patient by}"
+      [[ -n "${LAUNCH_PATIENT_NUMBER:-}" ]] || : "${LAUNCH_PATIENT_NAME:?the name the person searches a patient by}"
       found=$(curl -sS -c "$jar" -b "$jar" -H 'Content-Type: application/json' -H 'Accept: application/json' \
         -H "X-CSRF-TOKEN: $token" "$console/interaction/patients" \
-        -d "$(jq -n --arg challenge "$challenge" --arg name "$LAUNCH_PATIENT_NAME" '{challenge: $challenge, name: $name}')")
+        -d "$(jq -n --arg challenge "$challenge" --arg name "${LAUNCH_PATIENT_NAME:-}" \
+          --arg number "${LAUNCH_PATIENT_NUMBER:-}" \
+          '{challenge: $challenge} + if $number == "" then {name: $name} else {identifier: $number} end')")
       patient=$(jq -r '.patients[0].id // empty' <<< "$found" 2> /dev/null || true)
-      [[ -n "$patient" ]] || fail "the console found no patient named $LAUNCH_PATIENT_NAME"
+      [[ -n "$patient" ]] || fail "the console found no patient${LAUNCH_PATIENT_NAME:+ named $LAUNCH_PATIENT_NAME}: $found"
       allow+=(--data-urlencode "patient=$patient")
     fi
     if jq -e .props.consent.asksConsent <<< "$props" > /dev/null; then

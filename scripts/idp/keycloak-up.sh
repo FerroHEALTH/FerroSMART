@@ -11,8 +11,9 @@
 #
 # NAME is the container's name, which the caller removes; PASSWORD the
 # password of the realm's one person, `clinician`; FHIR_USER the `fhirUser`
-# the realm maps for them. It expects docker and curl, and writes the
-# container's log to LANE_DIR/keycloak.log.
+# the realm maps for them. KEYCLOAK_REALM names another realm file to import. It
+# expects docker and curl, and writes the container's log to
+# LANE_DIR/keycloak.log.
 set -euo pipefail
 
 [[ "$#" -eq 3 ]] || {
@@ -36,7 +37,7 @@ esac
 # NOTE: Keycloak's server guide, Importing and exporting realms, Using Environment Variables
 # within the Realm Configuration Files: each placeholder of the realm reads the environment.
 docker run -d --name "$name" --network host \
-  -v "$example/ferrosmart-realm.json:/opt/keycloak/data/import/ferrosmart-realm.json:ro" \
+  -v "${KEYCLOAK_REALM:-$example/ferrosmart-realm.json}:/opt/keycloak/data/import/ferrosmart-realm.json:ro" \
   -e KC_HTTP_PORT=8180 -e KC_HTTP_HOST=127.0.0.1 \
   -e FERROSMART_KEYCLOAK_JWKS_URL=http://localhost:8080/upstream-jwks \
   -e FERROSMART_KEYCLOAK_REDIRECT_URI=http://localhost:8080/callback \

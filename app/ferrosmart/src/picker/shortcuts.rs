@@ -22,7 +22,7 @@ use url::Url;
 
 use super::openehr::{self, FoundEhr};
 use super::send::Person;
-use super::{Access, Ask, Found, Listed, PickerError, fhir_request, record};
+use super::{Access, Ask, Found, Listed, PickerError, fhir_request, record, representative};
 use crate::authorize::consent;
 use crate::config::Assigned;
 use crate::server::AppState;
@@ -89,10 +89,17 @@ pub(super) async fn openehr(
     from: IpAddr,
     namespace: &str,
 ) -> Result<Vec<FoundEhr>, PickerError> {
-    let Ok(declared) = super::purpose::kept(state, pending) else {
-        return Ok(Vec::new());
-    };
     let mut found = Vec::new();
+    if representative::is(state, pending) {
+        for subject_id in recent_ids(state, pending).await? {
+            found
+                .extend(representative::known(state, pending, from, namespace, &subject_id).await?);
+        }
+        return Ok(found);
+    }
+    let Ok(declared) = super::purpose::kept(state, pending) else {
+        return Ok(found);
+    };
     for subject_id in recent_ids(state, pending).await? {
         if let Some(ehr) =
             openehr::by_subject(state, pending, from, namespace, (&subject_id, declared)).await?

@@ -88,6 +88,7 @@ async fn granted(server: &Server, client: &str, basis: &str) -> (String, String,
             upstream_login: None,
             upstream_provider: None,
             own_patient: false,
+            asks_record: false,
         })
         .await
         .expect("recorded");

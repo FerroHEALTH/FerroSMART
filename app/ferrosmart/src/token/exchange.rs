@@ -548,6 +548,7 @@ mod tests {
             upstream_login: None,
             upstream_provider: None,
             own_patient: false,
+            asks_record: false,
             confirmed_at: 0,
         }
     }

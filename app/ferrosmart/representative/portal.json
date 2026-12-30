@@ -1,0 +1,16 @@
+{
+  "client_id": "portal",
+  "client_name": "Example portal",
+  "token_endpoint_auth_method": "none",
+  "redirect_uris": [
+    "http://localhost:9000/callback"
+  ],
+  "scope": "openid fhirUser launch/patient offline_access patient/composition-*.crud user/composition-*.r",
+  "resources": [
+    "http://localhost:9080/ferroehr/rest/openehr/v1"
+  ],
+  "grant_types": [
+    "authorization_code",
+    "refresh_token"
+  ]
+}

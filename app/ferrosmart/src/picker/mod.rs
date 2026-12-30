@@ -64,6 +64,7 @@ pub(crate) mod paired;
 pub mod patient_index;
 pub mod purpose;
 pub mod record;
+pub(crate) mod representative;
 pub(crate) mod send;
 pub mod shortcuts;
 pub mod unaddressed;
@@ -533,6 +534,7 @@ async fn go_on(state: &AppState, pending: &Pending, offered: &str, from: IpAddr)
         pending,
         subject,
         fhir_user: pending.fhir_user.as_deref(),
+        roles: &pending.roles,
         client: &client,
         offered: &offered,
     };

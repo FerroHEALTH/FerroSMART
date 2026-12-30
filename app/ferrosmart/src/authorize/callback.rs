@@ -30,8 +30,10 @@ use crate::config::role::RoleTable;
 use crate::form::Params;
 use crate::picker::fhir_user::{self, Resolved};
 use crate::picker::patient_index::IndexRefusal;
+use crate::picker::representative;
 use crate::server::AppState;
 use crate::store::{Asking, Login, Pending, Purpose};
+use crate::token::mint::Authentication;
 use crate::upstream::again::UpstreamLogin;
 use crate::upstream::wallet::WalletLogin;
 use crate::upstream::{Identity, LoginProvider};
@@ -435,7 +437,10 @@ async fn proceed(
     let own = crate::picker::own_patient(state, &pending.audience, login.fhir_user.as_deref())
         .map(str::to_owned);
     let context = pending.launch_context.as_ref();
-    let fhir_user = FhirUser::of(login.fhir_user.as_deref(), own.as_deref(), context);
+    let fhir_user = match standing_at(state, pending, &login, own.as_deref(), from).await {
+        Ok(fhir_user) => fhir_user,
+        Err(response) => return *response,
+    };
     let offered = offer(
         &pending.scope,
         &client,
@@ -469,10 +474,53 @@ async fn proceed(
         pending,
         subject: &login.subject,
         fhir_user: login.fhir_user.as_deref(),
+        roles: &login.roles,
         client: &client,
         offered: &offered,
     };
     onward(state, &asked, back, from).await
+}
+
+/// Returns what the `fhirUser` of `login` says of the person at the request's
+/// resource server, where `own` is the patient they are. The record an EHR
+/// launch names for a representative is asked for first, as them.
+///
+/// # Errors
+/// Returns the page's answer when that record is not one they may open, or its
+/// server gave no usable answer.
+async fn standing_at<'s>(
+    state: &'s AppState,
+    pending: &Pending,
+    login: &Login,
+    own: Option<&str>,
+    from: IpAddr,
+) -> Result<FhirUser<'s>, Box<Response>> {
+    let audience = &pending.audience;
+    let fhir_user = login.fhir_user.as_deref();
+    let context = pending.launch_context.as_ref();
+    let Some(scopes) = representative::scopes(state, audience, fhir_user, &login.roles) else {
+        return Ok(FhirUser::of(fhir_user, own, context));
+    };
+    let Some(ehr_id) = context.and_then(|context| context.ehr_id.as_deref()) else {
+        return Ok(FhirUser::Representative(scopes));
+    };
+    let person = crate::picker::send::Person {
+        subject: &login.subject,
+        fhir_user,
+        roles: &login.roles,
+        client_id: pending.client_id.as_deref(),
+        display_name: login.display_name.as_deref(),
+        login: Authentication {
+            auth_time: Some(login.auth_time),
+            acr: login.acr,
+        },
+    };
+    let asked = representative::opens(state, &person, from, audience, ehr_id);
+    match Box::pin(asked).await {
+        Ok(true) => Ok(FhirUser::Representative(scopes)),
+        Ok(false) => Err(Box::new(Fault::RecordRefused.into_response())),
+        Err(error) => Err(Box::new(crate::authorize::fault::server_error(&error))),
+    }
 }
 
 /// Puts the person's own record, the `Patient` `patient`, in the launch of the
@@ -602,6 +650,8 @@ pub(crate) struct Asked<'a> {
     pub(crate) subject: &'a str,
     /// The person's `fhirUser`, when the provider carries one.
     pub(crate) fhir_user: Option<&'a str>,
+    /// The mapped roles the person holds.
+    pub(crate) roles: &'a [String],
     /// The client.
     pub(crate) client: &'a Client,
     /// The scopes policy offers (`docs/architecture.md` §13.6 item 5).
@@ -634,7 +684,7 @@ pub(crate) async fn onward(
 /// Returns the basis on which `asked` gets its code with no consent page:
 /// [`without_page`] for the person, or a remembered consent that covers
 /// `offered`, when the client's identity is assured; `None` when the person
-/// is asked.
+/// is asked, as a representative is whenever a record opens.
 ///
 /// # Errors
 /// Returns the [`crate::store::StoreError`] of a remembered consent that
@@ -652,6 +702,13 @@ pub(crate) async fn standing(
     // identity is assured: a confidential client, or a public one's claimed https redirect;
     // RFC 7591 §5, an app that registered itself asserts its own, so it never is.
     if asked.client.registered_itself() || !asked.client.assured_by(&asked.pending.redirect_uri) {
+        return Ok(None);
+    }
+    // NOTE: our own design (docs/architecture.md §13.6 item 16), the record may be another
+    // person's, so a representative sees the page each time, with a first-party app too.
+    let represents =
+        representative::scopes(state, &asked.pending.audience, asked.fhir_user, asked.roles);
+    if represents.is_some() && opens_a_record(asked.offered) {
         return Ok(None);
     }
     if let Some(basis) = without_page(
@@ -678,6 +735,16 @@ pub(crate) async fn standing(
             .all(|wanted| scope.split(' ').any(|given| given == *wanted))
     });
     Ok(covered.then_some(super::consent::Basis::Remembered))
+}
+
+/// Returns whether a grant of `offered` gives the app a person's record, or
+/// says which one it is.
+fn opens_a_record(offered: &[&str]) -> bool {
+    // NOTE: SMART App Launch 2.2.0, Scopes and Launch Context: `launch` and `launch/patient`
+    // bring the record's context, and a `patient/` scope its data.
+    offered
+        .iter()
+        .any(|scope| matches!(*scope, "launch" | "launch/patient") || scope.starts_with("patient/"))
 }
 
 /// Ends `pending`, refused for want of a scope: kept for the error challenge

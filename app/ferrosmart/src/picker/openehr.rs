@@ -106,7 +106,7 @@ pub(super) async fn by_subject_as(
 }
 
 /// Returns `[base]/ehr`.
-fn ehr_url(base: &str) -> Result<Url, PickerError> {
+pub(super) fn ehr_url(base: &str) -> Result<Url, PickerError> {
     Url::parse(&format!("{}/ehr", base.trim_end_matches('/'))).map_err(PickerError::Url)
 }
 
@@ -131,7 +131,7 @@ fn found(subject_id: &str, ehr: &Value) -> Result<FoundEhr, PickerError> {
 /// UUID, an ISO OID or an internet id, with an optional `::` extension
 /// (openEHR BASE, Base Types, `UID_BASED_ID`); the characters those forms
 /// use, at most [`MAX_ID`].
-fn is_ehr_id(id: &str) -> bool {
+pub(super) fn is_ehr_id(id: &str) -> bool {
     (1..=MAX_ID).contains(&id.len())
         && id
             .bytes()
@@ -176,16 +176,22 @@ fn access(
                 .collect(),
             population: None,
         },
-        request: Request {
-            id: None,
-            operation: String::from("ehr_get_by_subject"),
-            operation_system: Some(String::from(OPERATION_SYSTEM)),
-            resource: None,
-            query: Some(ihe_atna::balp::request_text(url)),
-            stored_query: None,
-            client_address: None,
-            correlation: None,
-        },
+        request: request("ehr_get_by_subject", url),
+    }
+}
+
+/// Returns the ITS-REST `operation` at `url`, as the access record of a lookup
+/// names it.
+pub(super) fn request(operation: &str, url: &Url) -> Request {
+    Request {
+        id: None,
+        operation: operation.to_owned(),
+        operation_system: Some(String::from(OPERATION_SYSTEM)),
+        resource: None,
+        query: Some(ihe_atna::balp::request_text(url)),
+        stored_query: None,
+        client_address: None,
+        correlation: None,
     }
 }
 

@@ -268,6 +268,23 @@ async fn a_merged_own_record_reaches_the_page() {
         .equals("consent.ownRecordMerged", true);
 }
 
+// NOTE: docs/architecture.md 13.6 item 16, the record server decides which records the
+// person opens, so the page asks for a number and offers to remember nothing.
+#[tokio::test]
+async fn a_representative_s_consent_reaches_the_page_as_one() {
+    let console = Console::start().await.expect("the console starts");
+    let mut document = consent(None);
+    document["representative"] = serde_json::json!(true);
+    document["remember_allowed"] = serde_json::json!(false);
+    console.challenge(200, document).await;
+    let page = console.app.get(at()).await;
+    page.assert_ok();
+    page.assert_inertia()
+        .component("Auth/Consent")
+        .equals("consent.representative", true)
+        .equals("consent.rememberAllowed", false);
+}
+
 // NOTE: docs/architecture.md 13.6 item 6, a remembered consent the request still
 // asks about reaches the page with the scopes it kept.
 #[tokio::test]

@@ -91,8 +91,8 @@ export const en = {
         at: (server: string) => `On ${server}`,
         title: 'Connected apps',
         line: (minutes: number) =>
-            `These apps can reach your data. An app you disconnect gets no new access, and what it already holds ends within ${minutesOf(minutes)}.`,
-        none: 'No app keeps access to your data.',
+            `These apps have access through your account. An app you disconnect gets no new access, and what it already holds ends within ${minutesOf(minutes)}.`,
+        none: 'No app keeps access through your account.',
         connected: 'Connected now',
         remembered: 'Remembered',
         notes: {
@@ -100,7 +100,7 @@ export const en = {
             online: 'Stays connected while you are signed in.',
             remembered: 'Your choice is remembered, so it does not ask again.',
             token: (minutes: number) =>
-                `Can reach your data now. Its access ends by itself within ${minutesOf(minutes)}, and it asks again next time.`,
+                `Has access through your account now. Its access ends by itself within ${minutesOf(minutes)}, and it asks again next time.`,
             organisation:
                 'Your organisation registered this app for its staff. You can disconnect it; it works again the next time you sign in to it.',
             firstParty:
@@ -109,7 +109,7 @@ export const en = {
         disconnect: 'Disconnect',
         disconnectTitle: (app: string) => `Disconnect ${app}?`,
         disconnectLine: (minutes: number) =>
-            `It gets no new access to your data, on any device, and a choice you had it remember is withdrawn. Access it already holds ends within ${minutesOf(minutes)}.`,
+            `It gets no new access through your account, on any device, and a choice you had it remember is withdrawn. Access it already holds ends within ${minutesOf(minutes)}.`,
         cancel: 'Cancel',
         recent: 'Patients you chose lately',
         recentLine: (count: number) =>
@@ -151,6 +151,7 @@ export const en = {
         patients: 'Patients found',
         identifierOf: (patient: string) => `Identifier of ${patient}`,
         noName: 'Name not known',
+        numbered: (last: string) => `Number ending in ${last}`,
         unnamed: 'This launch is for one patient, whose details could not be read here. Check the patient in the app.',
         unknown: 'not known',
         born: (date: string) => `born ${date}`,
@@ -176,6 +177,25 @@ export const en = {
         logged: "We log every access in the patient's audit trail.",
         refused: 'The search was refused. Check what you entered and try again.',
         unavailable: 'The search could not run. Try again in a moment.',
+        represent: {
+            title: 'Whose record do you want to open?',
+            line: (app: string) =>
+                `${app} opens one record. Type your own number, or the number of the person you act for.`,
+            ways: 'Find a record',
+            number: 'Number',
+            recentLine: 'Records you opened lately',
+            found: (count: number) => (count === 1 ? '1 record found' : `${count} records found`),
+            records: 'Records found',
+            none: (keeper: string) =>
+                `You cannot open this record. If you act for this person, ask ${keeper} to register that.`,
+            keeper: 'the organisation that keeps it',
+            limited: 'You tried too many numbers that opened no record. Try again in an hour.',
+            launched: 'This launch is for one record, whose server lets you open it. Check in the app whose it is.',
+            logged: 'The access log will show your name.',
+            step: 'Record',
+            allow: (app: string) => `Allow ${app} to use this record?`,
+            access: 'Access to this record',
+        },
     },
     stepUp: {
         title: 'Your login is not strong enough here',
@@ -271,6 +291,10 @@ export const en = {
             no_own_record: {
                 title: () => 'No record of yours is kept here',
                 line: 'This app shows your own record, and this server finds none for your login.',
+            },
+            record_refused: {
+                title: () => 'You cannot open this record',
+                line: 'If you act for this person, ask the organisation that keeps the record to register that.',
             },
             assurance: {
                 title: () => 'A stronger login is needed',

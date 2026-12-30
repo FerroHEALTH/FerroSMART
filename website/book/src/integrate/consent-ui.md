@@ -104,6 +104,7 @@ and `insufficient_scope`.
      "remember_allowed": true,
      "fhir_user_unknown": false,
      "own_record_merged": false,
+     "representative": false,
      "prompt": [],
      "consent_text": null,
      "expires_at": 1764763200
@@ -131,6 +132,12 @@ and `insufficient_scope`.
    say that it may not be complete, and ask the person to have the account
    corrected by its administrator. `null` says that the record could not be
    read again, so FerroSMART does not know.
+   When `representative` is `true`, the record server decides which records the
+   person opens, their own or that of somebody they act for. Ask for a number,
+   and say one thing when a search finds nothing: a number with no record and a
+   record that is not for them are answered alike. `429` with
+   `too_many_lookups` means that ten lookups in an hour opened nothing. Say on
+   the page that the access log shows their name.
 3. Your back end sends the decision:
 
    ```text
@@ -294,7 +301,7 @@ browser comes back to `/interaction/return`, goes to your UI's error page:
 `url = "https://ui.example.org/interaction"`, a lapsed request lands on
 `https://ui.example.org/error?code=lapsed`. The codes are `unknown_client`,
 `unknown_redirect`, `lapsed`, `other_browser`, `bad_request`,
-`no_own_record`, `assurance`, `refused`, `server_error` and `no_scope`.
+`no_own_record`, `record_refused`, `assurance`, `refused`, `server_error` and `no_scope`.
 
 ## Logout
 
@@ -404,7 +411,8 @@ page with `other_browser`, and a used or expired verifier with `lapsed`.
   `login_required`. `prompt=consent` always does.
 - A consent the person remembered, an administrator's registration for a
   professional and a first-party app still skip the consent step, by
-  [the consent rules](../configure/consent.md).
+  [the consent rules](../configure/consent.md). None of them does when
+  `representative` is `true` and a record opens.
 - A decision never widens the offer, and the person is always the one who
   logged in upstream.
 

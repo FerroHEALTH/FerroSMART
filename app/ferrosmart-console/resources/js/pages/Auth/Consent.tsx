@@ -50,6 +50,7 @@ export type ConsentProps = {
     rememberAllowed: boolean;
     fhirUserUnknown: boolean;
     ownRecordMerged: boolean;
+    representative: boolean;
     remembered: boolean;
     rememberedScopes: string[];
     consentText: string | null;
@@ -88,6 +89,8 @@ export default function Consent({ consent }: Readonly<{ consent: ConsentProps }>
         <PatientBanner patient={consent.inContext.patient} purpose={purposeWords} />
     ) : consent.inContext ? (
         <p className="text-sm text-muted-foreground">{t.picker.unnamed}</p>
+    ) : consent.representative ? (
+        <p className="text-sm text-muted-foreground">{t.picker.represent.launched}</p>
     ) : null;
     const deny = (
         <Form action="/interaction/consent" method="post">
@@ -106,10 +109,16 @@ export default function Consent({ consent }: Readonly<{ consent: ConsentProps }>
     const position = steps.indexOf(step);
     const stepper: Step[] = steps.map((name, index) => ({
         id: name,
-        title: t.picker.step[name],
+        title: name === 'patient' && consent.representative ? t.picker.represent.step : t.picker.step[name],
         state: index < position ? 'done' : index === position ? 'current' : 'todo',
     }));
-    const hint = step === 'patient' ? t.picker.searchLogged : patientId ? t.picker.logged : t.consent.logged;
+    const hint = consent.representative
+        ? t.picker.represent.logged
+        : step === 'patient'
+          ? t.picker.searchLogged
+          : patientId
+            ? t.picker.logged
+            : t.consent.logged;
     return (
         <AuthLayout
             {...useAuthFrame()}
@@ -123,11 +132,12 @@ export default function Consent({ consent }: Readonly<{ consent: ConsentProps }>
         >
             {step === 'patient' && picker ? (
                 <>
-                    <Head title={t.picker.patientTitle} />
+                    <Head title={consent.representative ? t.picker.represent.title : t.picker.patientTitle} />
                     <Notice />
                     <PatientStep
                         challenge={consent.challenge}
                         app={consent.app.name}
+                        representative={consent.representative}
                         picker={picker}
                         purpose={purpose}
                         onPurpose={setPurpose}
@@ -180,7 +190,10 @@ function Decision({
     deny: ReactNode;
     chosen: { patient: string; encounter: string; purpose: string };
 }>) {
-    const t = useConsoleMessages().consent;
+    const messages = useConsoleMessages();
+    const t = messages.consent;
+    // What a representative allows is somebody's record, which need not be their own.
+    const about = consent.representative ? messages.picker.represent : t;
     const organisation = usePage().props.site?.organisation ?? '';
     // A remembered consent the request still asks about starts from what it kept (13.6 item 6).
     const [off, setOff] = useState<ReadonlySet<string>>(
@@ -200,7 +213,7 @@ function Decision({
     const accessTitle = useId();
     const app = consent.app;
     const kept = consent.asksConsent ? consent.scopes.filter((scope) => !off.has(scope.scope)) : [];
-    const title = t.title(app.name);
+    const title = consent.representative ? messages.picker.represent.allow(app.name) : t.title(app.name);
     const signedIn = [consent.person ? t.signedInAs(consent.person) : '', organisation].filter(Boolean).join(' · ');
     const allow =
         !consent.asksConsent || kept.length === consent.scopes.length
@@ -236,7 +249,7 @@ function Decision({
             ) : null}
             {consent.asksConsent && consent.scopes.length > 0 ? (
                 <FieldSet>
-                    <FieldLegend variant="label">{t.access}</FieldLegend>
+                    <FieldLegend variant="label">{about.access}</FieldLegend>
                     <FieldDescription>{t.untick}</FieldDescription>
                     <FieldGroup className="gap-3">
                         {consent.scopes.map((scope, index) => (
@@ -272,7 +285,7 @@ function Decision({
             {!consent.asksConsent && consent.scopes.length > 0 ? (
                 <section aria-labelledby={accessTitle} className="flex flex-col gap-2 text-sm">
                     <h2 id={accessTitle} className="font-medium">
-                        {t.access}
+                        {about.access}
                     </h2>
                     {consent.basis ? (
                         <p className="text-muted-foreground">{t.notAsked[consent.basis](app.name)}</p>

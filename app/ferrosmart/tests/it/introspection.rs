@@ -207,7 +207,7 @@ impl Server {
             .database
             .as_ref()
             .expect("the first replica")
-            .as_0_25_0()
+            .as_left_at(crate::support::LAST_OF_0_25_0)
             .await;
         let mut settings = self.settings.clone();
         settings.database_url = old.url.clone();
@@ -412,6 +412,7 @@ impl Server {
                 upstream_login: None,
                 upstream_provider: None,
                 own_patient: false,
+                asks_record: false,
             })
             .await
             .expect("recorded");
@@ -506,6 +507,7 @@ impl Server {
                     upstream_login: None,
                     upstream_provider: None,
                     own_patient: false,
+                    asks_record: false,
                 })
                 .await
                 .expect("recorded");
@@ -811,6 +813,7 @@ async fn a_person_s_token_answers_their_mapped_roles() {
             upstream_login: None,
             upstream_provider: None,
             own_patient: false,
+            asks_record: false,
         })
         .await
         .expect("recorded");

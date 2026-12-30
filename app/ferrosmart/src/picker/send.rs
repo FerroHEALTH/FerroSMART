@@ -188,6 +188,7 @@ async fn granted(
             upstream_login: None,
             upstream_provider: None,
             own_patient: false,
+            asks_record: false,
         })
         .await
         .map_err(|error| PickerError::Record(audit::RecordFailure::Store(error)))?;

@@ -174,6 +174,7 @@ const challenges: Record<string, object> = {
         remember_allowed: true,
         fhir_user_unknown: false,
         own_record_merged: false,
+        representative: false,
         prompt: [],
         consent_text: null,
         expires_at: 1_900_000_000,
@@ -207,6 +208,7 @@ const challenges: Record<string, object> = {
         remember_allowed: true,
         fhir_user_unknown: false,
         own_record_merged: false,
+        representative: false,
         prompt: [],
         consent_text: null,
         expires_at: 1_900_000_000,
@@ -242,6 +244,7 @@ const challenges: Record<string, object> = {
         remembered_scopes: [],
         remember_allowed: true,
         fhir_user_unknown: false,
+        representative: false,
         prompt: [],
         consent_text: null,
         expires_at: 1_900_000_000,
@@ -431,6 +434,37 @@ challenges.selfconsent = { ...challenges.consent, client: selfRegistered, rememb
 // NOTE: docs/architecture.md 13.6 item 4, a patient's own record that was merged into another.
 challenges.mergedrecord = { ...challenges.consent, own_record_merged: true };
 challenges.selfpicker = { ...challenges.picker, client: selfRegistered, consent: true, remember_allowed: false };
+
+/** An openEHR record as FerroSMART lists it: a number, its EHR and since when, and no name. */
+const records = [
+    { id: 'SYNTHETIC-700-341', since: '2019-05-14T09:00:00Z' },
+    { id: 'SYNTHETIC-700-872', since: '2021-11-02T09:00:00Z' },
+].map(({ id, since }) => ({
+    id,
+    name: null,
+    birth_date: null,
+    gender: null,
+    identifier: id,
+    time_created: since,
+    ...inUse,
+}));
+// NOTE: docs/architecture.md 13.6 item 16, a person who opens records on the record server's word.
+challenges.represent = {
+    ...challenges.consent,
+    person: { name: 'Sam Example' },
+    representative: true,
+    remember_allowed: false,
+    needs: ['patient'],
+    patients: { recent: records, assigned: [], assigned_more: false },
+    search_by: ['identifier'],
+};
+challenges.representnl = { ...challenges.represent, locale: 'nl' };
+challenges.representlaunch = {
+    ...challenges.consent,
+    representative: true,
+    remember_allowed: false,
+};
+challenges.recordrefused = { ...challenges.redirect, error: 'record_refused' };
 
 /** The last decision the console passed on: its path and its JSON body. */
 let decided: { path: string; body: unknown } | null = null;
@@ -1346,9 +1380,14 @@ const server = createServer((request, response) => {
         } else if (request.method === 'POST' && (parts[3] === 'disconnect' || parts[3] === 'forget')) {
             json(response, 200, document);
         } else if (request.method === 'GET' && parts[3] === 'patients' && parts.length === 4) {
-            const name = new URL(request.url ?? '/', BASE).searchParams.get('name');
+            const asked = new URL(request.url ?? '/', BASE).searchParams;
+            const name = asked.get('name');
+            const number = asked.get('identifier');
             if (name === 'Broken') json(response, 502, { error: 'server_error' });
             else if (name === 'Many') json(response, 200, { patients: many, more: true });
+            else if (number === 'limited') json(response, 429, { error: 'too_many_lookups' });
+            else if (parts[2].startsWith('represent'))
+                json(response, 200, { patients: records.filter((record) => record.id === number), more: false });
             else json(response, 200, { patients, more: false });
         } else if (request.method === 'GET' && parts[3] === 'patients' && parts[5] === 'encounters') {
             json(response, 200, { encounters, more: true });

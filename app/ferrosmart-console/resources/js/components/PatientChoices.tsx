@@ -27,7 +27,8 @@ export function usePatientWords(): (patient: PatientShown) => { name: string; bi
     // A FHIR date may be a year or a month alone; only a full date is written in the page's format.
     const date = (value: string) => (/^\d{4}-\d{2}-\d{2}$/.test(value) ? format.date(value) : value);
     return (patient) => ({
-        name: patient.name ?? t.noName,
+        // An openEHR record holds no name, so the end of its number tells one from another.
+        name: patient.name ?? (patient.identifier?.last ? t.numbered(patient.identifier.last) : t.noName),
         birthDate: patient.birthDate
             ? t.born(date(patient.birthDate))
             : patient.created

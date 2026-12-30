@@ -1127,7 +1127,7 @@
             }
           },
           "400": {
-            "description": "The body is no decision, lacks a patient the request needs, names a choice the request does not ask for or a purpose the server does not list, carries a consent decision where none is asked (`invalid_request`), or keeps a scope outside the offer (`invalid_scope`), or remembers a consent to an app that registered itself (`invalid_request`). A refused decision is recorded and leaves the challenge live. A challenge that is no consent or logout is refused the same way.",
+            "description": "The body is no decision, lacks a patient the request needs, names a choice the request does not ask for or a purpose the server does not list, carries a consent decision where none is asked (`invalid_request`), or keeps a scope outside the offer (`invalid_scope`), or remembers a consent to an app that registered itself or of a representative (`invalid_request`). A refused decision is recorded and leaves the challenge live. A challenge that is no consent or logout is refused the same way.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1164,6 +1164,16 @@
           },
           "415": {
             "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "description": "The person looked up too many numbers in the last hour that opened no record (`too_many_lookups`, RFC 6585 §4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "502": {
             "description": "The resource server failed or refused the search (`server_error`).",
@@ -1380,6 +1390,16 @@
           },
           "404": {
             "$ref": "#/components/responses/NoChallenge"
+          },
+          "429": {
+            "description": "The person looked up too many numbers in the last hour that opened no record (`too_many_lookups`, RFC 6585 §4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "502": {
             "description": "The resource server failed or refused the search (`server_error`).",
@@ -3627,6 +3647,7 @@
           "remember_allowed",
           "fhir_user_unknown",
           "own_record_merged",
+          "representative",
           "prompt",
           "consent_text",
           "expires_at",
@@ -3773,7 +3794,11 @@
           },
           "remember_allowed": {
             "type": "boolean",
-            "description": "Whether the decision may remember the consent; false for an app that registered itself."
+            "description": "Whether the decision may remember the consent; false for an app that registered itself and for a representative."
+          },
+          "representative": {
+            "type": "boolean",
+            "description": "The record server decides which records the person opens, their own or that of somebody they act for (13.6 item 16): the UI asks for a number, and tells no record and a refused one alike."
           },
           "own_record_merged": {
             "type": [
@@ -4390,6 +4415,7 @@
               "other_browser",
               "bad_request",
               "no_own_record",
+              "record_refused",
               "assurance",
               "refused",
               "server_error",

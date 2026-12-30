@@ -315,6 +315,7 @@ mod tests {
             | Fault::OtherBrowser
             | Fault::BadRequest
             | Fault::NoOwnRecord
+            | Fault::RecordRefused
             | Fault::Assurance
             | Fault::Refused
             | Fault::Server => fault,
@@ -338,6 +339,7 @@ mod tests {
             Fault::OtherBrowser,
             Fault::BadRequest,
             Fault::NoOwnRecord,
+            Fault::RecordRefused,
             Fault::Assurance,
             Fault::Refused,
             Fault::Server,

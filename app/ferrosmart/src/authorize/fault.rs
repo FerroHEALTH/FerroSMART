@@ -25,6 +25,9 @@ pub enum Fault {
     /// The person's own record, which their `fhirUser` names, cannot be
     /// read, or has no EHR they may see.
     NoOwnRecord,
+    /// The record of the launch is not one the person may open: there is none,
+    /// or its server does not let them act for whom it is about.
+    RecordRefused,
     /// The person's login does not reach the eIDAS level of assurance the
     /// provider or the deployment holds it to.
     Assurance,
@@ -59,6 +62,7 @@ impl Fault {
             Self::OtherBrowser => "other_browser",
             Self::BadRequest => "bad_request",
             Self::NoOwnRecord => "no_own_record",
+            Self::RecordRefused => "record_refused",
             Self::Assurance => "assurance",
             Self::Refused => "refused",
             Self::Server => "server_error",
@@ -75,7 +79,9 @@ impl Fault {
                 StatusCode::BAD_REQUEST
             }
             Self::Lapsed => StatusCode::NOT_FOUND,
-            Self::OtherBrowser | Self::NoOwnRecord | Self::Assurance => StatusCode::FORBIDDEN,
+            Self::OtherBrowser | Self::NoOwnRecord | Self::RecordRefused | Self::Assurance => {
+                StatusCode::FORBIDDEN
+            }
             Self::Server => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }

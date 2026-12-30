@@ -54,6 +54,75 @@ fhir_base = "https://ehr.example.org/fhir"     # the platform's FHIR base, confi
 subject_system = "urn:example:mrn"             # the Patient.identifier that names the EHR's subject
 ```
 
+## Let a person act for another
+
+A parent opens the record of their child, or a person the record of whoever
+authorised them, when the openEHR server itself decides who may act for whom.
+FerroEHR does. FerroSMART asks that server as the person and stores no relation.
+
+```toml
+[[ferrosmart.resource]]
+base = "https://cdr.example.org/openehr/v1"
+kind = "openehr"
+subject_namespace = "examples"
+
+[ferrosmart.resource.representatives]
+scopes = ["patient/*.rs"]                     # the default: read and search
+```
+
+1. **Let the record server recognise the logins.** In FerroEHR that is an
+   `[auth.issuer.<name>]` table for FerroSMART with a `party` table, and a
+   `PERSON` for each login that holds its `sub` as an identifier.
+   `ferrosmart subject --upstream <name> --sub <their subject>` prints the
+   `sub`. When it is FerroEHR's first `party` table, stop every replica, run
+   `ferroehr party-binding refill` with the new configuration and start them
+   again. The refill refuses until a minute after the last replica stopped.
+   Three more settings of FerroEHR count here.
+   `[authz.party_binding.provider]` names the provider FerroEHR acts for, and a
+   relation recorded for another provider opens nothing.
+   `[[authz.party_binding.person.template]]` maps the template the `PERSON`s
+   are written with. `[authz.rbac] enabled` stays `true`, its default;
+   FerroEHR's downloadable quickstart turns it off. FerroSMART takes each `200`
+   as the server's word, and with the role gate off FerroEHR may answer a login
+   it knows no `PERSON` for.
+2. **Record the relation there.** In FerroEHR that is a `represents` relation
+   between two persons, with its ground, the provider and the time it holds.
+   Whoever records it there decides, and ends it there; one that the
+   representative wrote does not count. Once it has ended, FerroEHR refuses the
+   app's running token at its next request.
+3. **Let the login name the person.** Their `fhirUser` is a `Person` or a
+   `RelatedPerson`, and they hold no mapped role. A `Person` is one login for
+   every child. In FerroEHR their `PERSON` holds no professional `ROLE`: a
+   nurse who is also a parent is refused as a parent, with a second login on
+   the same `PERSON` too.
+4. **Register the app for it.** Its scopes hold `launch/patient`, or `launch`
+   for a launch from the EHR, and the `patient/` scopes it needs.
+5. **They type the number** of the person they act for, or their own. A number
+   with no record and a record that is not for them get the same answer. Ten in
+   an hour that open nothing are the limit.
+
+They see the consent page each time a record opens, also with an app marked
+`first_party` and at a launch from the EHR. The server does not say whose record
+it is, so they see it for their own record there too.
+
+The app gets the `ehrId` of that one record, and the token names the person who
+acts. FerroSMART asks the server again at every refresh: once the relation has
+ended there, the app's lasting access ends too. An access token already issued
+lasts as long as its lifetime at a server that does not check each request.
+
+Every `403` or `404` at a refresh ends the lasting access for good, since the
+answer does not tell FerroSMART its reason in a form made for programs. That
+includes a FerroEHR replica started without the `party` table and a proxy that
+answers `404` while the server is away: each person whose app refreshes then has
+to open the app again. A `5xx` or no answer ends nothing, so let the proxy answer
+`503`, and give every replica the same configuration before it takes requests.
+
+A person whose `fhirUser` is a `Patient` is not a representative here: nothing
+changes for them. FerroEHR up to 6.0.0-rc20 refuses such a person their own
+record once they are recorded as somebody's representative, so let that login
+name a `Person` there
+([FerroEHR #8771](https://github.com/FerroHEALTH/FerroEHR/issues/8771)).
+
 ## On the server's side
 
 The server checks each token as an RFC 9068 JWT:

@@ -326,6 +326,9 @@ pub struct ConsentPage {
     /// Whether the person's own record, which the app gets, was merged into
     /// another and may not be complete (13.6 item 4).
     pub own_record_merged: bool,
+    /// Whether the person opens their own record or that of somebody they act
+    /// for, as the record server decides (13.6 item 16).
+    pub representative: bool,
     /// Whether the consent is remembered already.
     pub remembered: bool,
     /// The offered scopes the remembered consent holds, which the page
@@ -388,6 +391,7 @@ impl ConsentPage {
             remember_allowed: document.remember_allowed,
             fhir_user_unknown: document.fhir_user_unknown,
             own_record_merged: document.own_record_merged == Some(true),
+            representative: document.representative,
             remembered: document.remembered,
             remembered_scopes: document.remembered_scopes,
             consent_text: document.consent_text,

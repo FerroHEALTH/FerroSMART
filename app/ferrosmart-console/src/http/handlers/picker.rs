@@ -99,6 +99,8 @@ impl std::fmt::Debug for Revealed {
 pub enum Unanswered {
     /// FerroSMART refused the lookup, the challenge left live.
     Refused,
+    /// The person looked up too many numbers that opened nothing.
+    Limited,
     /// The challenge is unknown, expired or used.
     Ended,
     /// FerroSMART failed or could not be reached.
@@ -123,6 +125,7 @@ impl IntoResponse for Unanswered {
     fn into_response(self) -> Response {
         let status = match self {
             Self::Refused => StatusCode::BAD_REQUEST,
+            Self::Limited => StatusCode::TOO_MANY_REQUESTS,
             Self::Ended => StatusCode::NOT_FOUND,
             Self::Unavailable => StatusCode::BAD_GATEWAY,
         };
@@ -142,6 +145,9 @@ impl<T: Serialize> IntoResponse for Lookup<T> {
 impl<T> From<InteractionError> for Lookup<T> {
     fn from(error: InteractionError) -> Self {
         match error {
+            InteractionError::Refused { status, .. } if status == StatusCode::TOO_MANY_REQUESTS => {
+                Self::Unanswered(Unanswered::Limited)
+            }
             InteractionError::Refused { .. } => Self::Unanswered(Unanswered::Refused),
             InteractionError::Lapsed => Self::Unanswered(Unanswered::Ended),
             error => {

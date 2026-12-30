@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: BUSL-1.1
+
+# FerroSMART before a FerroEHR that decides who may act for whom
+# (scripts/idp/representative-launch.sh, #1513). The script sets the keys, the
+# database and the console.
+
+[server]
+listen = "127.0.0.1:8080"
+
+[ferrosmart]
+issuer = "http://localhost:8080"
+assurance_minimum = "none"
+
+[[ferrosmart.resource]]
+base = "http://localhost:9080/ferroehr/rest/openehr/v1"
+kind = "openehr"
+subject_namespace = "examples"
+
+[ferrosmart.resource.representatives]
+
+[[ferrosmart.upstream]]
+name = "keycloak"
+preset = "keycloak"
+
+[ferrosmart.upstream.oidc]
+issuer = "http://localhost:8180/realms/ferrosmart"
+client_id = "ferrosmart"
+
+[[ferrosmart.role]]
+name = "clinician"
+scopes = ["user/composition-*.r"]

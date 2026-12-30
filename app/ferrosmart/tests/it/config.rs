@@ -625,6 +625,70 @@ fn a_fhir_base_pairs_an_openehr_base_with_a_configured_fhir_server() {
     }
 }
 
+// NOTE: docs/architecture.md §13.6 item 16, the table belongs to an openEHR base whose
+// EHRs are looked up by number there, and grants `patient/` scopes alone: our own design.
+#[test]
+fn representatives_belong_to_an_openehr_base_and_get_patient_scopes_alone() {
+    const OPENEHR: &str = "https://ehr.example.org/openehr/v1";
+    const FHIR: &str = "https://ehr.example.org/fhir";
+    let keys = Keys::new();
+    let with = |tables: &str| {
+        config(
+            &format!("[ferrosmart]\nissuer = \"https://smart.example.org\"\n{tables}"),
+            &keys,
+        )
+        .resolve()
+        .map_err(Box::new)
+    };
+    let fhir = format!("[[ferrosmart.resource]]\nbase = {FHIR:?}\n");
+    let openehr = |keys: &str, table: &str| {
+        format!(
+            "[[ferrosmart.resource]]\nbase = {OPENEHR:?}\nkind = \"openehr\"\n{keys}\n\
+             [ferrosmart.resource.representatives]\n{table}\n"
+        )
+    };
+    let named = "subject_namespace = \"examples\"";
+    let settings = with(&openehr(named, "")).expect("resolves");
+    assert_eq!(
+        Some(&vec![String::from("patient/*.rs")]),
+        settings.representative_scopes.get(OPENEHR),
+        "reading by default"
+    );
+    let settings = with(&fhir).expect("resolves");
+    assert!(settings.representative_scopes.is_empty(), "off by default");
+    let paired = format!("{named}\nfhir_base = {FHIR:?}\nsubject_system = \"urn:example:mrn\"");
+    let refused = [
+        (
+            "a FHIR base",
+            "for an openEHR base",
+            format!("{fhir}[ferrosmart.resource.representatives]\n"),
+        ),
+        (
+            "no subject namespace",
+            "names its `subject_namespace`",
+            openehr("", ""),
+        ),
+        (
+            "a paired base",
+            "names no `fhir_base`",
+            format!("{fhir}{}", openehr(&paired, "")),
+        ),
+        ("no scope", "at least one", openehr(named, "scopes = []")),
+        (
+            "a scope about more people",
+            "are `patient/` scopes",
+            openehr(named, "scopes = [\"patient/*.rs\", \"user/*.rs\"]"),
+        ),
+    ];
+    for (why, said, tables) in refused {
+        let answer = with(&tables).map(|_| ()).map_err(|error| *error);
+        assert!(
+            matches!(answer, Err(Error::Resource { rule }) if rule.contains(said)),
+            "{why}"
+        );
+    }
+}
+
 /// The upstream table with `extra` under it, the issuer of every case, and
 /// `keys`' current key as the token key.
 fn upstream(keys: &Keys, extra: &str) -> String {

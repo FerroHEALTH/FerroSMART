@@ -80,6 +80,9 @@ pub struct Settings {
     pub subject_namespaces: BTreeMap<String, String>,
     /// The FHIR base each openEHR base that names one is paired with.
     pub pairings: BTreeMap<String, Pairing>,
+    /// What a representative may be granted at each openEHR base that decides
+    /// who may act for whom.
+    pub representative_scopes: BTreeMap<String, Vec<String>>,
     /// The openEHR bases a professional's token for each openEHR base that
     /// names any is exchanged for.
     pub onward_resources: BTreeMap<String, Vec<String>>,
@@ -308,6 +311,7 @@ impl Config {
             token_algorithms: token_algorithms(&section.resource, &keys)?,
             subject_namespaces: subject_namespaces(&section.resource)?,
             pairings: pairings(&section.resource)?,
+            representative_scopes: representative_scopes(&section.resource)?,
             onward_resources: crate::config::onward::onward_resources(&section.resource)?,
             purposes: purposes(&section.resource)?,
             fhir_user_lookups: fhir_user_lookups(&section.resource, &section.upstream)?,
@@ -907,6 +911,37 @@ fn pairings(
         );
     }
     Ok(pairings)
+}
+
+/// Returns what a representative may be granted at each openEHR base in
+/// `sections` that decides who may act for whom.
+fn representative_scopes(
+    sections: &[crate::config::ResourceSection],
+) -> Result<BTreeMap<String, Vec<String>>, Error> {
+    let refuse = |rule| Err(Error::Resource { rule });
+    let mut granted = BTreeMap::new();
+    for section in sections {
+        let Some(representatives) = &section.representatives else {
+            continue;
+        };
+        if section.kind != crate::config::ResourceKind::Openehr {
+            return refuse("`representatives` is for an openEHR base");
+        }
+        if section.subject_namespace.is_none() {
+            return refuse("a base with `representatives` names its `subject_namespace`");
+        }
+        // NOTE: our own design (docs/architecture.md §13.6 item 16), the picker of a paired
+        // base searches its FHIR server, which decides nothing about representation.
+        if section.fhir_base.is_some() {
+            return refuse("a base with `representatives` names no `fhir_base`");
+        }
+        let scopes = &representatives.scopes;
+        if scopes.is_empty() || !scopes.iter().all(|scope| scope.starts_with("patient/")) {
+            return refuse("the `scopes` of `representatives` are `patient/` scopes, at least one");
+        }
+        granted.insert(section.base.clone(), scopes.clone());
+    }
+    Ok(granted)
 }
 
 /// The purposes of use an openEHR base accepts, and their header.

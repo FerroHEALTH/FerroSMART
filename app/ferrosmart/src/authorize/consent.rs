@@ -26,7 +26,7 @@ use super::{
 /// What the person's `fhirUser` says of them at the request's resource
 /// server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FhirUser {
+pub enum FhirUser<'s> {
     /// The provider carries no `fhirUser`.
     Absent,
     /// A `fhirUser` that is not the person's own `Patient` at this server.
@@ -34,9 +34,13 @@ pub enum FhirUser {
     /// The person is the `Patient` their `fhirUser` names at this server, and
     /// no other patient is in the launch.
     ThePatient,
+    /// The record server decides whether the person may open the record of the
+    /// launch, and they may be granted these `patient/` scopes at most
+    /// (`docs/architecture.md` §13.6 item 16).
+    Representative(&'s [String]),
 }
 
-impl FhirUser {
+impl FhirUser<'_> {
     /// Returns what `fhir_user` says of the person of a launch with
     /// `context`: `own` is the patient they are at its server, if any.
     #[must_use]
@@ -84,14 +88,16 @@ pub fn fhir_user_unknown(pending: &Pending) -> bool {
 /// (#647). A person whose `fhirUser` is their own `Patient` at the server
 /// is offered the `patient/` scopes the ceiling allows without a role,
 /// since those reach their own record alone (#673); a launch with another
-/// patient is not theirs. Matching a scope as written is our own design.
+/// patient is not theirs. A representative is offered the `patient/` scopes the
+/// ceiling and the site allow them, once the record server let them open the
+/// record (#1513). Matching a scope as written is our own design.
 #[must_use]
 pub fn offer(
     requested: &str,
     client: &Client,
     held: &[String],
     roles: &std::collections::BTreeMap<String, Vec<String>>,
-    fhir_user: FhirUser,
+    fhir_user: FhirUser<'_>,
     context: Option<&Context>,
     picker: crate::picker::Reach,
 ) -> Vec<String> {
@@ -104,7 +110,17 @@ pub fn offer(
             .scopes
             .iter()
             .any(|allowed| allowed == "launch/patient");
-    let patient = chosen_by_picker || context.is_some_and(|context| context.patient.is_some());
+    // NOTE: SMART on openEHR draft, Context Selection, `ehrId` names the record of a launch
+    // at an openEHR server, which that server let a representative open.
+    let represented = matches!(fhir_user, FhirUser::Representative(_));
+    let patient = chosen_by_picker
+        || context.is_some_and(|context| {
+            if represented {
+                context.ehr_id.is_some()
+            } else {
+                context.patient.is_some()
+            }
+        });
     // NOTE: SMART App Launch 2.2.0, Scopes and Launch Context, Standalone apps,
     // `launch/encounter` SHOULD be provided, by the picker at a FHIR server.
     let encounter = context.is_some_and(|context| context.encounter.is_some())
@@ -131,7 +147,11 @@ pub fn offer(
                 // patient's own patient/ scopes need no role, as they reach that record alone.
                 patient
                     && ceiling(single)
-                    && (granted_by_role(single) || fhir_user == FhirUser::ThePatient)
+                    && match fhir_user {
+                        FhirUser::ThePatient => true,
+                        FhirUser::Representative(scopes) => crate::scopes::admits(scopes, single),
+                        FhirUser::Absent | FhirUser::Present => granted_by_role(single),
+                    }
             }
             // NOTE: SMART App Launch 2.2.0, Scopes and Launch Context, Extensibility, an
             // extension scope is the server's own; a role grants it, never the request alone.
@@ -265,7 +285,8 @@ impl Person {
 /// their data (Regulation (EU) 2025/327 Art 3, 4(2), 7(1)), so they skip the
 /// page only for a first-party app. An app that registered itself asserts
 /// its own metadata (RFC 7591 §5) and always shows the page. Every offered
-/// scope lies within the registration's ceiling.
+/// scope lies within the registration's ceiling. A representative who opens a
+/// record at a server that decides for them is asked before this is.
 #[must_use]
 pub fn without_page(client: &Client, person: Person, offered: &[&str]) -> Option<Basis> {
     if client.registered_itself()
@@ -363,6 +384,8 @@ pub(super) async fn approve(
         upstream_login,
         upstream_provider: pending.upstream_provider.clone(),
         own_patient: FhirUser::of(fhir_user, own, launch_context) == FhirUser::ThePatient,
+        asks_record: launch_context.is_some_and(|context| context.ehr_id.is_some())
+            && crate::picker::representative::is(state, pending),
         scope,
     };
     if let Err(error) = issue_code(state, &hash, &grant, basis, from, through).await {

@@ -321,6 +321,11 @@ pub struct ResourceSection {
     /// a professional chooses on the patient picker (`docs/architecture.md`
     /// §13.6 item 4); empty, the lookup declares none.
     pub purpose: Vec<PurposeSection>,
+    /// For an openEHR server that decides itself who may act for whom, what a
+    /// representative may be granted there (`docs/architecture.md` §13.6
+    /// item 16); unset, a person with no role gets none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub representatives: Option<RepresentativesSection>,
     /// For a FHIR server, the search the patient picker lists a
     /// professional's assigned patients by; unset, it lists none.
     pub assigned: Option<Assigned>,
@@ -329,6 +334,22 @@ pub struct ResourceSection {
     /// `ML-DSA-65` for a server that verifies it (RFC 9964).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub access_token_signing_alg: Option<ferrohealth_smart::jws::algorithm::Algorithm>,
+}
+
+/// The `[ferrosmart.resource.representatives]` table.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct RepresentativesSection {
+    /// The `patient/` scopes a representative may be granted at most.
+    pub scopes: Vec<String>,
+}
+
+impl Default for RepresentativesSection {
+    fn default() -> Self {
+        Self {
+            scopes: vec![String::from("patient/*.rs")],
+        }
+    }
 }
 
 /// The search that lists the patients assigned to a professional, by the

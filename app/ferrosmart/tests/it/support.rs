@@ -426,6 +426,8 @@ const SHARED_LOCK: i64 = 7_175_170_517;
 
 /// The last migration FerroSMART 0.25.0 carries.
 pub(crate) const LAST_OF_0_25_0: i64 = 8;
+/// The last migration FerroSMART 0.27.1 carries.
+pub(crate) const LAST_OF_0_27_1: i64 = 9;
 
 /// Returns `admin` naming the database [`SHARED`], with `search_path` set
 /// to `schema` when one is named.
@@ -446,13 +448,13 @@ impl Database {
         Self::migrated_to(None).await
     }
 
-    /// Creates a schema as FerroSMART 0.25.0 left it, holding every row of
-    /// this one in the columns that release has.
+    /// Creates a schema as the release whose last migration is `last` left it,
+    /// holding every row of this one in the columns that release has.
     ///
-    /// The tables come from the files 0.25.0 applied, which
+    /// The tables come from the files that release applied, which
     /// `scripts/checks/migration-immutability.sh` holds to that release.
-    pub(crate) async fn as_0_25_0(&self) -> Self {
-        let old = Self::migrated_to(Some(LAST_OF_0_25_0)).await;
+    pub(crate) async fn as_left_at(&self, last: i64) -> Self {
+        let old = Self::migrated_to(Some(last)).await;
         let mut connection = sqlx::PgConnection::connect(&self.shared)
             .await
             .expect("the shared database answers");
