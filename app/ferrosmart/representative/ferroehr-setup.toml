@@ -20,7 +20,7 @@ subject_index = "local"
 provider = { issuer = "urn:oid:2.999.7.9", id = "representative-lane" }
 
 [authz.grants]
-allowed = ["access_demographic", "write_representation"]
+allowed = ["access_demographic", "commit_composition", "write_representation"]
 
 [authz.rbac]
 first_admin = "lane-admin"

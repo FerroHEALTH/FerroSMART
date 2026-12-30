@@ -184,7 +184,9 @@ export function PatientStep({
                     </form>
                     {problem ? (
                         <Alert role="status">
-                            <AlertDescription>{problem === 'limited' ? represent.limited : t[problem]}</AlertDescription>
+                            <AlertDescription>
+                                {problem === 'limited' ? represent.limited : t[problem]}
+                            </AlertDescription>
                         </Alert>
                     ) : null}
                     {found === null ? null : (
