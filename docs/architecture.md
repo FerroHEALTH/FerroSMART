@@ -3992,7 +3992,7 @@ presets or the commands: our own design.
 | A forged, replayed or stolen EHR launch | a launch value bound to an authenticated EHR client, the app and the `aud`, single use and five minutes long, stored hashed; or a launch JWT checked like a client assertion, its `jti` used once | our own design (13.6 item 3) |
 | An upstream IdP that is compromised or misconfigured | one configured issuer per upstream, its ID Token checked by `oidc core §3.1.3.7`, claims mapped explicitly, nothing taken from unlisted claims | `oidc core §3.1.3.7` |
 | Patient data on the picker page | the search, or at an openEHR server the EHR lookup, runs with the user's own delegated access; the page shows only display fields and the one EHR id | our own design |
-| Credential leakage in logs | no token, code, secret or assertion in a log line or `Debug`, as the library crates already hold | `CLAUDE.md` hard rule |
+| Credential leakage in logs | no token, code, secret or assertion in a log line or `Debug`, as the library crates already hold; a failed lookup is logged without its address | `CLAUDE.md` hard rule; our own design |
 | Request flooding | per-client and per-address rate limits on `/token` and `/authorize`, the body ceiling of `ferrohealth-server` | `rfc6819 §4.4.1.11` |
 
 ### 13.13 The Inferno test groups

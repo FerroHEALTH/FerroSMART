@@ -1794,6 +1794,7 @@ dependencies = [
  "toml",
  "tower",
  "tracing",
+ "tracing-subscriber",
  "unicode-normalization",
  "url",
  "wiremock",

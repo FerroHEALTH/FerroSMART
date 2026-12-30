@@ -105,6 +105,8 @@ rustls.workspace = true
 tokio-rustls.workspace = true
 # The SAML artifact resolution service's stream.
 tokio = { workspace = true, features = ["io-util"] }
+# The log lines of a failed lookup.
+tracing-subscriber.workspace = true
 # The Brands Bundle held to the SMART App Launch 2.2.0 profiles (#602).
 ferrobridge-validator.workspace = true
 fhir-types.workspace = true

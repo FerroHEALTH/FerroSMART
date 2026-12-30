@@ -1,0 +1,1 @@
+- A failed lookup is logged without its address (GHSA-4qxr-48q4-qcpr).
