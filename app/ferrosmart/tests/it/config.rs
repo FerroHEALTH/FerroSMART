@@ -619,12 +619,9 @@ fn a_fhir_base_pairs_an_openehr_base_with_a_configured_fhir_server() {
             ),
         ),
     ];
-    for (why, said, tables) in refused {
+    for (why, tables) in refused {
         let answer = with(&tables).map(|_| ()).map_err(|error| *error);
-        assert!(
-            matches!(answer, Err(Error::Resource { rule }) if rule.contains(said)),
-            "{why}"
-        );
+        assert!(matches!(answer, Err(Error::Resource { .. })), "{why}");
     }
 }
 
@@ -683,9 +680,12 @@ fn representatives_belong_to_an_openehr_base_and_get_patient_scopes_alone() {
             openehr(named, "scopes = [\"patient/*.rs\", \"user/*.rs\"]"),
         ),
     ];
-    for (why, tables) in refused {
+    for (why, said, tables) in refused {
         let answer = with(&tables).map(|_| ()).map_err(|error| *error);
-        assert!(matches!(answer, Err(Error::Resource { .. })), "{why}");
+        assert!(
+            matches!(answer, Err(Error::Resource { rule }) if rule.contains(said)),
+            "{why}"
+        );
     }
 }
 
