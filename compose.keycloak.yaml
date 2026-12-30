@@ -79,6 +79,16 @@ services:
       - "${FERROSMART_BIND_HOST:-127.0.0.1}:${FERROSMART_PORT:-8080}:8080"
       - "${FERROSMART_BIND_HOST:-127.0.0.1}:8081:8081"
       - "${FERROSMART_BIND_HOST:-127.0.0.1}:8180:8180"
+    # Healthy once the realm is imported and its discovery document answers.
+    # The image ships bash and no curl.
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "exec 3<>/dev/tcp/127.0.0.1/8180; printf 'GET /realms/ferrosmart/.well-known/openid-configuration HTTP/1.1\\r\\nHost: localhost:8180\\r\\nConnection: close\\r\\n\\r\\n' >&3; grep -q '^HTTP/1.1 200' <&3"
+      interval: 5s
+      timeout: 5s
+      # A cold start on a busy machine can take minutes.
+      retries: 120
     cap_drop:
       - ALL
     security_opt:
@@ -87,9 +97,10 @@ services:
   ferrosmart:
     network_mode: service:keycloak
     ports: !reset []
+    # FerroSMART reads the realm's metadata when it starts and ends without it.
     depends_on:
       keycloak:
-        condition: service_started
+        condition: service_healthy
     environment:
       # A workforce login with no eIDAS level of assurance (docs/architecture.md §13.28).
       FERROSMART__FERROSMART__ASSURANCE_MINIMUM: none

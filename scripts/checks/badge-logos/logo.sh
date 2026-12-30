@@ -28,6 +28,10 @@
 #                            an open upstream report holds when the caller
 #                            names them, or, with no count, is not the
 #                            informational blue
+#   badge_one_line_check FILE...
+#                            fails for each endpoint badge whose label,
+#                            message or colour spans lines or holds another
+#                            control character
 #   badge_length_check FILE...
 #                            fails for each endpoint badge whose label runs
 #                            past badge_label_max characters, whose message
@@ -44,7 +48,8 @@
 #   badge_length_self_test   the cases of the four above and of
 #                            badge_logo_readme
 #   badge_count_color_self_test
-#                            the cases of badge_count_color
+#                            the cases of badge_count_color,
+#                            badge_color_check and badge_one_line_check
 #   badge_post_quantum TSV [HELD]
 #                            the endpoint JSON of the post-quantum badge of
 #                            the inventory TSV: label post-quantum, message
@@ -203,9 +208,30 @@ badge_count_color_self_test() {
     rmdir "$work"
     return 1
   fi
+  local check refused
+  jq -cn '{label: "TP", message: "2/4\n3/4", color: "yellow"}' > "$work/b.json"
+  for check in badge_color_check badge_length_check; do
+    if refused="$(set -u && "$check" "$work/b.json" 2>&1)" ||
+      [[ "$refused" != "badge logo: $work/b.json has a message that spans lines or holds a control character" ]]; then
+      echo "badge colour: self-test FAILED: $check does not refuse a message of two lines by its file: $refused" >&2
+      rm -f "$work/b.json"
+      rmdir "$work"
+      return 1
+    fi
+  done
   rm -f "$work/b.json"
   rmdir "$work"
   echo "badge colour: self-test OK"
+}
+
+badge_one_line_check() {
+  local file field failures=0
+  [[ "$#" -gt 0 ]] || return 0
+  while IFS=$'\x1f' read -r file field; do
+    echo "badge logo: $file has a $field that spans lines or holds a control character" >&2
+    failures=$((failures + 1))
+  done < <(jq -r '. as $badge | ("label", "message", "color") | select($badge[.] | tostring | test("[[:cntrl:]]")) | "\(input_filename)\u001f\(.)"' "$@")
+  [[ "$failures" -eq 0 ]]
 }
 
 badge_color_check() {
@@ -221,6 +247,7 @@ badge_color_check() {
       helds+=(0)
     fi
   done
+  badge_one_line_check "${files[@]}" || return 1
   while IFS=$'\x1f' read -r file message color; do
     held="${helds[$i]}"
     i=$((i + 1))
@@ -244,6 +271,7 @@ badge_message_max=20
 badge_length_check() {
   local file label message label_length message_length failures=0 seen=0
   [[ "$#" -gt 0 ]] || return 0
+  badge_one_line_check "$@" || return 1
   while IFS=$'\x1f' read -r file label message label_length message_length; do
     seen=$((seen + 1))
     if [[ "$label_length" -gt "$badge_label_max" ]]; then
