@@ -137,7 +137,7 @@ and `insufficient_scope`.
    and say one thing when a search finds nothing: a number with no record and a
    record that is not for them are answered alike. `429` with
    `too_many_lookups` means that ten lookups in an hour opened nothing. Say on
-   the page that the access log will show their name.
+   the page that the access log shows their name.
 3. Your back end sends the decision:
 
    ```text

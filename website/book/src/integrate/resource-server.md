@@ -77,15 +77,14 @@ scopes = ["patient/*.rs"]                     # the default: read and search
    `sub`. When it is FerroEHR's first `party` table, stop every replica, run
    `ferroehr party-binding refill` with the new configuration and start them
    again. The refill refuses until a minute after the last replica stopped.
-   Three more settings of FerroEHR count here:
-   - `[authz.party_binding.provider]` names the provider FerroEHR acts for. A
-     relation recorded for another provider opens nothing.
-   - `[[authz.party_binding.person.template]]` maps the template the `PERSON`s
-     are written with.
-   - `[authz.rbac] enabled` stays `true`, its default; FerroEHR's downloadable
-     quickstart turns it off. FerroSMART takes each `200` as the server's word,
-     and with the role gate off FerroEHR may answer a login it knows no
-     `PERSON` for.
+   Three more settings of FerroEHR count here.
+   `[authz.party_binding.provider]` names the provider FerroEHR acts for, and a
+   relation recorded for another provider opens nothing.
+   `[[authz.party_binding.person.template]]` maps the template the `PERSON`s
+   are written with. `[authz.rbac] enabled` stays `true`, its default;
+   FerroEHR's downloadable quickstart turns it off. FerroSMART takes each `200`
+   as the server's word, and with the role gate off FerroEHR may answer a login
+   it knows no `PERSON` for.
 2. **Record the relation there.** In FerroEHR that is a `represents` relation
    between two persons, with its ground, the provider and the time it holds.
    Whoever records it there decides, and ends it there; one that the
