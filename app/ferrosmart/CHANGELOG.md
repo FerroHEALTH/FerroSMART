@@ -12,6 +12,32 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.27.1] - 2026-12-30
+
+This is a small release with one security repair, named under Security, and a
+quickstart that starts once Keycloak answers.
+
+**The upgrade**
+
+From 0.27.0 or 0.26.1, replace the replicas one at a time: the database and your
+configuration stay as they are, and nobody signs in again. With the quickstart,
+take the new files and run `setup` once more before `up`. From an older release,
+follow the steps under "To 0.26.1" on the book's
+[upgrade page](https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.27.1/website/book/src/operate/upgrades.md#to-0261),
+with 0.27.1 in the place of 0.26.1.
+
+### Fixed
+
+- The quickstart with `compose.keycloak.yaml` starts FerroSMART once Keycloak
+  answers. FerroSMART ended and started again until then, and when the
+  console's renderer started at such a moment, `docker compose up` failed (#1534).
+
+### Security
+
+Shipped with functional changes because: `main` already held the repair of the quickstart (#1534), and no maintenance branch of 0.27.0 exists.
+
+- A failed lookup is logged without its address (GHSA-4qxr-48q4-qcpr) (#1539).
+
 ## [0.27.0] - 2026-12-29
 
 This release holds one security repair, in the token exchange. It concerns you
@@ -2203,7 +2229,8 @@ Shipped with functional changes because: the `url` fix is a lockfile move on `ma
   read its token response (SMART App Launch 2.2.0, Considerations for CORS
   support). Every other origin gets no CORS header (#560).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.27.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.27.1...HEAD
+[0.27.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.27.0...ferrosmart-v0.27.1
 [0.27.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.26.1...ferrosmart-v0.27.0
 [0.26.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.26.0...ferrosmart-v0.26.1
 [0.26.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.25.0...ferrosmart-v0.26.0
