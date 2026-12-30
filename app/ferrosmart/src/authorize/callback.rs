@@ -437,37 +437,10 @@ async fn proceed(
     let own = crate::picker::own_patient(state, &pending.audience, login.fhir_user.as_deref())
         .map(str::to_owned);
     let context = pending.launch_context.as_ref();
-    let represented = representative::scopes(
-        state,
-        &pending.audience,
-        login.fhir_user.as_deref(),
-        &login.roles,
-    );
-    if represented.is_some()
-        && let Some(ehr_id) = context.and_then(|context| context.ehr_id.as_deref())
-    {
-        let person = crate::picker::send::Person {
-            subject: &login.subject,
-            fhir_user: login.fhir_user.as_deref(),
-            roles: &login.roles,
-            client_id: pending.client_id.as_deref(),
-            display_name: login.display_name.as_deref(),
-            login: Authentication {
-                auth_time: Some(auth_time),
-                acr,
-            },
-        };
-        let asked = representative::opens(state, &person, from, &pending.audience, ehr_id);
-        match Box::pin(asked).await {
-            Ok(true) => {}
-            Ok(false) => return Fault::RecordRefused.into_response(),
-            Err(error) => return crate::authorize::fault::server_error(&error),
-        }
-    }
-    let fhir_user = represented.map_or_else(
-        || FhirUser::of(login.fhir_user.as_deref(), own.as_deref(), context),
-        FhirUser::Representative,
-    );
+    let fhir_user = match standing_at(state, pending, &login, own.as_deref(), from).await {
+        Ok(fhir_user) => fhir_user,
+        Err(response) => return *response,
+    };
     let offered = offer(
         &pending.scope,
         &client,
@@ -505,6 +478,48 @@ async fn proceed(
         offered: &offered,
     };
     onward(state, &asked, back, from).await
+}
+
+/// Returns what the `fhirUser` of `login` says of the person at the request's
+/// resource server, where `own` is the patient they are. The record an EHR
+/// launch names for a representative is asked for first, as them.
+///
+/// # Errors
+/// Returns the page's answer when that record is not one they may open, or its
+/// server gave no usable answer.
+async fn standing_at<'s>(
+    state: &'s AppState,
+    pending: &Pending,
+    login: &Login,
+    own: Option<&str>,
+    from: IpAddr,
+) -> Result<FhirUser<'s>, Box<Response>> {
+    let audience = &pending.audience;
+    let fhir_user = login.fhir_user.as_deref();
+    let context = pending.launch_context.as_ref();
+    let Some(scopes) = representative::scopes(state, audience, fhir_user, &login.roles) else {
+        return Ok(FhirUser::of(fhir_user, own, context));
+    };
+    let Some(ehr_id) = context.and_then(|context| context.ehr_id.as_deref()) else {
+        return Ok(FhirUser::Representative(scopes));
+    };
+    let person = crate::picker::send::Person {
+        subject: &login.subject,
+        fhir_user,
+        roles: &login.roles,
+        client_id: pending.client_id.as_deref(),
+        display_name: login.display_name.as_deref(),
+        login: Authentication {
+            auth_time: Some(login.auth_time),
+            acr: login.acr,
+        },
+    };
+    let asked = representative::opens(state, &person, from, audience, ehr_id);
+    match Box::pin(asked).await {
+        Ok(true) => Ok(FhirUser::Representative(scopes)),
+        Ok(false) => Err(Box::new(Fault::RecordRefused.into_response())),
+        Err(error) => Err(Box::new(crate::authorize::fault::server_error(&error))),
+    }
 }
 
 /// Puts the person's own record, the `Patient` `patient`, in the launch of the

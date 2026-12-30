@@ -22,25 +22,25 @@ use ferrosmart::store::launch::NewLaunch;
 /// The namespace of the numbers.
 const NAMESPACE: &str = "examples";
 /// The records the server holds: the number and the EHR it opens.
-const RECORDS: [(&str, &str); 3] = [
+pub(super) const RECORDS: [(&str, &str); 3] = [
     ("number-child-1", "11111111-4199-4bad-97dc-d78268e01398"),
     ("number-child-2", "22222222-4199-4bad-97dc-d78268e01398"),
     ("number-parent", "33333333-4199-4bad-97dc-d78268e01398"),
 ];
 /// A number no record has.
-const NOBODY: &str = "number-nobody";
+pub(super) const NOBODY: &str = "number-nobody";
 /// The two parents.
-const PARENT: &str = "Person/parent-1";
+pub(super) const PARENT: &str = "Person/parent-1";
 const OTHER_PARENT: &str = "RelatedPerson/parent-2";
 /// What the app asks for: a read, a write and a scope about more people.
 const ASKED: &str = "openid fhirUser launch/patient patient/composition-*.r \
                      patient/composition-*.cu user/composition-*.r offline_access";
 /// The setting that says the server decides.
-const DECIDES: &str = "[ferrosmart.resource.representatives]\n";
+pub(super) const DECIDES: &str = "[ferrosmart.resource.representatives]\n";
 
 /// The openEHR server, which knows who may open which record.
 #[derive(Clone, Default)]
-struct Registry {
+pub(super) struct Registry {
     /// Who may open which number, by their `fhirUser`.
     open: Arc<Mutex<BTreeSet<(&'static str, &'static str)>>>,
     /// Whether it answers `503` to everything.
@@ -48,7 +48,7 @@ struct Registry {
 }
 
 impl Registry {
-    fn opens(&self, who: &'static str, number: &'static str) {
+    pub(super) fn opens(&self, who: &'static str, number: &'static str) {
         self.open.lock().expect("held").insert((who, number));
     }
 
@@ -101,7 +101,7 @@ impl wiremock::Respond for Registry {
 }
 
 /// Starts FerroSMART before `registry` with `setting` on its resource table.
-async fn before(registry: &Registry, setting: &str) -> (Smart, String, MockServer) {
+pub(super) async fn before(registry: &Registry, setting: &str) -> (Smart, String, MockServer) {
     let openehr = MockServer::start().await;
     Mock::given(matchers::method("GET"))
         .respond_with(registry.clone())
@@ -125,9 +125,29 @@ async fn before(registry: &Registry, setting: &str) -> (Smart, String, MockServe
     (smart, base, openehr)
 }
 
+impl Smart {
+    /// Returns the server once the site gives a representative at `base` the
+    /// `scopes` at most, or took the table away.
+    async fn now_allowing(mut self, base: &str, scopes: Option<&str>) -> Self {
+        let allowed = &mut self.settings.representative_scopes;
+        allowed.remove(base);
+        allowed.extend(scopes.map(|scopes| (base.to_owned(), vec![scopes.to_owned()])));
+        let providers = crate::support::providers(&self.settings).await;
+        let audit = audit(&self.settings);
+        let state = AppState::new(self.settings.clone(), self.store.clone(), audit);
+        self.app = router(Arc::new(state.with_login(providers)));
+        self
+    }
+}
+
 /// Signs `who` in with `roles` for a standalone launch, and returns the cookie
 /// and the challenge of the page.
-async fn at_the_page(smart: &Smart, base: &str, who: &str, roles: &[&str]) -> (String, String) {
+pub(super) async fn at_the_page(
+    smart: &Smart,
+    base: &str,
+    who: &str,
+    roles: &[&str],
+) -> (String, String) {
     let asked = [("aud", base), ("scope", ASKED), ("prompt", "consent")];
     let (cookie, back) = smart.login_holding(&asked, roles, (who, who)).await;
     let challenge = smart.challenged(&cookie, &back).await;
@@ -135,7 +155,7 @@ async fn at_the_page(smart: &Smart, base: &str, who: &str, roles: &[&str]) -> (S
 }
 
 /// Opens the record `number` as `who`, and returns the token response.
-async fn opened(smart: &Smart, base: &str, who: &str, number: &str) -> Value {
+pub(super) async fn opened(smart: &Smart, base: &str, who: &str, number: &str) -> Value {
     let (cookie, challenge) = at_the_page(smart, base, who, &[]).await;
     let body = json!({ "patient": number, "scope": "patient/composition-*.r" });
     let back = smart.accept((&cookie, &challenge), &body).await;
@@ -150,7 +170,12 @@ async fn typed(smart: &Smart, challenge: &str, number: &str) -> (StatusCode, Val
 }
 
 /// Registers an EHR launch of the record `ehr_id` at `base`, and logs `who` in.
-async fn from_the_ehr(smart: &Smart, base: &str, who: &str, ehr_id: &str) -> (String, Url) {
+pub(super) async fn from_the_ehr(
+    smart: &Smart,
+    base: &str,
+    who: &str,
+    ehr_id: &str,
+) -> (String, Url) {
     let context = Context {
         ehr_id: Some(ehr_id.to_owned()),
         ..Context::default()
@@ -358,6 +383,48 @@ async fn a_silent_record_server_gives_no_token_and_leaves_the_access() {
     registry.silent(false);
     let (status, renewed) = refresh(&smart, token).await;
     assert_eq!(StatusCode::OK, status, "the same token: {renewed}");
+    smart.stop().await;
+}
+
+#[tokio::test]
+async fn a_refresh_carries_what_the_site_still_allows_a_representative() {
+    let registry = Registry::default();
+    registry.opens(PARENT, RECORDS[0].0);
+    let setting = format!("{DECIDES}scopes = [\"patient/composition-*.crud\"]\n");
+    let (smart, base, _openehr) = before(&registry, &setting).await;
+    let (cookie, challenge) = at_the_page(&smart, &base, PARENT, &[]).await;
+    let both = "patient/composition-*.r patient/composition-*.cu";
+    let body = json!({ "patient": RECORDS[0].0, "scope": both });
+    let back = smart.accept((&cookie, &challenge), &body).await;
+    let given = smart.redeem(&back).await;
+    let holds = |body: &Value| {
+        let scope = access(body)["scope"].as_str().expect("scopes").to_owned();
+        both.split(' ')
+            .map(|one| scope.split(' ').any(|held| held == one))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(vec![true, true], holds(&given), "{given}");
+    let smart = smart.now_allowing(&base, Some("patient/*.rs")).await;
+    let token = given["refresh_token"].as_str().expect("one");
+    let (status, renewed) = refresh(&smart, token).await;
+    assert_eq!(StatusCode::OK, status, "{renewed}");
+    assert_eq!(vec![true, false], holds(&renewed), "{renewed}");
+    smart.stop().await;
+}
+
+#[tokio::test]
+async fn a_site_that_took_the_setting_away_ends_the_access_at_the_next_refresh() {
+    let registry = Registry::default();
+    registry.opens(PARENT, RECORDS[0].0);
+    let (smart, base, _openehr) = before(&registry, DECIDES).await;
+    let given = opened(&smart, &base, PARENT, RECORDS[0].0).await;
+    let smart = smart.now_allowing(&base, None).await;
+    let token = given["refresh_token"].as_str().expect("one");
+    let (status, refused) = refresh(&smart, token).await;
+    assert_eq!(StatusCode::BAD_REQUEST, status, "{refused}");
+    assert_eq!(json!("invalid_grant"), refused["error"]);
+    let jti = access(&given)["jti"].as_str().expect("a jti").to_owned();
+    assert!(smart.store.revoked(&jti).await.expect("read"));
     smart.stop().await;
 }
 

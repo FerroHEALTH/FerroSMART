@@ -12,7 +12,7 @@ use super::{Store, StoreError};
 /// The window the lookups of one person are counted over.
 const WINDOW: Duration = Duration::from_hours(1);
 
-/// How many lookups in [`WINDOW`] may open no record.
+/// How many of one person's lookups in an hour may open no record.
 pub const MISSES: i64 = 10;
 
 impl Store {

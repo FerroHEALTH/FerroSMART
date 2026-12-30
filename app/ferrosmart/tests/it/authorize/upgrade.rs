@@ -1,17 +1,19 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! What a person and their app meet after the upgrade of a database of
-//! FerroSMART 0.25.0 (`docs/architecture.md` §13.9): the access they had is
-//! over, and the consent they remembered answers for them.
+//! What a person and their app meet after the upgrade of a database
+//! (`docs/architecture.md` §13.9). From FerroSMART 0.25.0 the access they had
+//! is over, and the consent they remembered answers for them; from 0.27.1 the
+//! access they had stays.
 
 use super::*;
+use crate::support::{LAST_OF_0_25_0, LAST_OF_0_27_1};
 
 impl Smart {
-    /// Returns the server on the database 0.25.0 would have left it, upgraded,
-    /// with no client applied again.
-    async fn upgraded(mut self) -> Self {
-        let old = self.database.as_0_25_0().await;
+    /// Returns the server on the database the release whose last migration is
+    /// `last` would have left it, upgraded, with no client applied again.
+    async fn upgraded(mut self, last: i64) -> Self {
+        let old = self.database.as_left_at(last).await;
         let store = Store::connect(&old.url, 2).await.expect("connects");
         store.migrate().await.expect("the upgrade runs");
         let providers = crate::support::providers(&self.settings).await;
@@ -54,7 +56,7 @@ async fn the_app_starts_anew_and_the_person_is_not_asked_about_consent_again() {
     let before = smart.redeem(&back).await;
     let held = roles_again::token_of(&before);
 
-    let smart = smart.upgraded().await;
+    let smart = smart.upgraded(LAST_OF_0_25_0).await;
 
     let (status, refused) = refresh(&smart, held).await;
     assert_eq!(StatusCode::BAD_REQUEST, status, "{refused}");
@@ -83,7 +85,7 @@ async fn a_code_that_waited_gives_nothing() {
     let back = smart.accept((&cookie, &challenge), &allowed).await;
     let code = param(&back, "code").expect("a code");
 
-    let smart = smart.upgraded().await;
+    let smart = smart.upgraded(LAST_OF_0_25_0).await;
 
     let exchange = [
         ("grant_type", "authorization_code"),
@@ -112,7 +114,7 @@ async fn a_consent_that_waited_for_its_answer_is_over() {
     let smart = serving().await;
     let (_, challenge) = smart.to_challenge(&[]).await;
 
-    let smart = smart.upgraded().await;
+    let smart = smart.upgraded(LAST_OF_0_25_0).await;
 
     let ui = smart.token("ui", "system/interaction").await;
     let allowed = json!({ "scope": "user/Observation.rs" });
@@ -120,5 +122,29 @@ async fn a_consent_that_waited_for_its_answer_is_over() {
         .api(&route(&challenge, "/accept"), Some(&ui), Some(&allowed))
         .await;
     assert_eq!(StatusCode::NOT_FOUND, status, "{answer}");
+    smart.stop().await;
+}
+
+#[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn an_access_of_0_27_1_stays_and_rests_on_no_record_server() {
+    let smart = serving().await;
+    let (cookie, challenge) = smart.to_challenge(&[]).await;
+    let allowed = json!({ "scope": "user/Observation.rs" });
+    let back = smart.accept((&cookie, &challenge), &allowed).await;
+    let before = smart.redeem(&back).await;
+    let held = roles_again::token_of(&before);
+
+    let smart = smart.upgraded(LAST_OF_0_27_1).await;
+
+    let hash = ferrosmart::authorize::sha256(held);
+    let record = smart.store.refresh_token(&hash).await.expect("reads");
+    let grant = record.expect("the access is there").grant;
+    assert!(!grant.asks_record, "no server is asked at its refresh");
+    let (status, body) = refresh(&smart, held).await;
+    assert_eq!(StatusCode::OK, status, "{body}");
     smart.stop().await;
 }

@@ -207,7 +207,7 @@ impl Server {
             .database
             .as_ref()
             .expect("the first replica")
-            .as_0_25_0()
+            .as_left_at(crate::support::LAST_OF_0_25_0)
             .await;
         let mut settings = self.settings.clone();
         settings.database_url = old.url.clone();

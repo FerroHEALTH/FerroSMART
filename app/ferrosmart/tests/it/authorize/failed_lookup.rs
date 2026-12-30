@@ -9,6 +9,9 @@ use std::sync::{Mutex, PoisonError};
 
 use super::ehr_picker::{SCOPE, SUBJECT, ehr_launch};
 use super::paired_picker::{RECORD, SYSTEM};
+use super::representative::{
+    self, DECIDES, NOBODY, PARENT, RECORDS, Registry, at_the_page, from_the_ehr, opened,
+};
 use super::token_exchange::{FHIR_SCOPE, exchange, token_at_fhir};
 use super::*;
 
@@ -51,6 +54,15 @@ impl Log {
             log.contains("error decoding response body"),
             "with its cause: {log}"
         );
+        drop(log);
+        self.withholds(address);
+    }
+
+    /// Asserts that the log holds none of `address`, the parts of a lookup's
+    /// address.
+    fn withholds(&self, address: &[&str]) {
+        let log = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let log = String::from_utf8_lossy(&log);
         for part in address {
             assert!(!log.contains(part), "{part} of the address: {log}");
         }
@@ -140,4 +152,41 @@ async fn a_failed_lookup_of_a_token_exchange_is_logged_without_its_address() {
         log.tells("the patient's EHR could not be looked up", &address);
     }
     platform.smart.stop().await;
+}
+
+#[tokio::test]
+async fn a_representative_s_failed_lookups_are_logged_without_the_number_or_the_record() {
+    let registry = Registry::default();
+    registry.opens(PARENT, RECORDS[0].0);
+    let (number, ehr_id) = RECORDS[0];
+    let address = [number, ehr_id, "subject_id", "/ehr"];
+    let (smart, base, openehr) = representative::before(&registry, DECIDES).await;
+    let given = opened(&smart, &base, PARENT, number).await;
+    let token = given["refresh_token"].as_str().expect("one");
+    let (_, challenge) = at_the_page(&smart, &base, PARENT, &[]).await;
+    let (log, guard) = Log::start();
+    for refused in [NOBODY, RECORDS[1].0] {
+        let (status, _) = search(&smart, &challenge, &format!("identifier={refused}")).await;
+        assert_eq!(StatusCode::OK, status);
+        log.withholds(&[refused, "subject_id"]);
+    }
+    drop(guard);
+
+    garble(&openehr).await;
+    let (log, guard) = Log::start();
+    let (status, found) = search(&smart, &challenge, &format!("identifier={number}")).await;
+    assert_eq!(StatusCode::BAD_GATEWAY, status, "{found}");
+    log.tells("an interaction request failed", &address);
+    drop(guard);
+
+    let (log, guard) = Log::start();
+    let (status, body) = refresh(&smart, token).await;
+    assert_eq!(json!("server_error"), body["error"], "{status}: {body}");
+    log.tells("the record server gave no usable answer", &address);
+    drop(guard);
+
+    let (log, _guard) = Log::start();
+    from_the_ehr(&smart, &base, PARENT, ehr_id).await;
+    log.tells("a page failed", &address);
+    smart.stop().await;
 }
