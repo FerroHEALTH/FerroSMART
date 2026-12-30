@@ -621,6 +621,7 @@ fn asked<'a>(held: &'a Held, client: &'a Client, offer: &'a [&'a str]) -> Asked<
         pending: &held.pending,
         subject: held.pending.subject.as_deref().unwrap_or_default(),
         fhir_user: held.pending.fhir_user.as_deref(),
+        roles: &held.pending.roles,
         client,
         offered: offer,
     }

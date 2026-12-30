@@ -534,6 +534,7 @@ async fn go_on(state: &AppState, pending: &Pending, offered: &str, from: IpAddr)
         pending,
         subject,
         fhir_user: pending.fhir_user.as_deref(),
+        roles: &pending.roles,
         client: &client,
         offered: &offered,
     };

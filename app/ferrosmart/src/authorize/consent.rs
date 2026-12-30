@@ -285,7 +285,8 @@ impl Person {
 /// their data (Regulation (EU) 2025/327 Art 3, 4(2), 7(1)), so they skip the
 /// page only for a first-party app. An app that registered itself asserts
 /// its own metadata (RFC 7591 §5) and always shows the page. Every offered
-/// scope lies within the registration's ceiling.
+/// scope lies within the registration's ceiling. A representative who opens a
+/// record at a server that decides for them is asked before this is.
 #[must_use]
 pub fn without_page(client: &Client, person: Person, offered: &[&str]) -> Option<Basis> {
     if client.registered_itself()

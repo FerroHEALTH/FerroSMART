@@ -474,6 +474,7 @@ async fn proceed(
         pending,
         subject: &login.subject,
         fhir_user: login.fhir_user.as_deref(),
+        roles: &login.roles,
         client: &client,
         offered: &offered,
     };
@@ -649,6 +650,8 @@ pub(crate) struct Asked<'a> {
     pub(crate) subject: &'a str,
     /// The person's `fhirUser`, when the provider carries one.
     pub(crate) fhir_user: Option<&'a str>,
+    /// The mapped roles the person holds.
+    pub(crate) roles: &'a [String],
     /// The client.
     pub(crate) client: &'a Client,
     /// The scopes policy offers (`docs/architecture.md` §13.6 item 5).
@@ -681,7 +684,7 @@ pub(crate) async fn onward(
 /// Returns the basis on which `asked` gets its code with no consent page:
 /// [`without_page`] for the person, or a remembered consent that covers
 /// `offered`, when the client's identity is assured; `None` when the person
-/// is asked.
+/// is asked, as a representative is whenever a record opens.
 ///
 /// # Errors
 /// Returns the [`crate::store::StoreError`] of a remembered consent that
@@ -701,17 +704,19 @@ pub(crate) async fn standing(
     if asked.client.registered_itself() || !asked.client.assured_by(&asked.pending.redirect_uri) {
         return Ok(None);
     }
+    // NOTE: our own design (docs/architecture.md §13.6 item 16), the record may be another
+    // person's, so a representative sees the page each time, with a first-party app too.
+    let represents =
+        representative::scopes(state, &asked.pending.audience, asked.fhir_user, asked.roles);
+    if represents.is_some() && opens_a_record(asked.offered) {
+        return Ok(None);
+    }
     if let Some(basis) = without_page(
         asked.client,
         super::consent::Person::of(asked.fhir_user),
         asked.offered,
     ) {
         return Ok(Some(basis));
-    }
-    // NOTE: our own design (docs/architecture.md §13.6 item 16), a consent for one person's
-    // record says nothing of another's, so a representative is asked each time.
-    if representative::is(state, asked.pending) {
-        return Ok(None);
     }
     // NOTE: docs/architecture.md §13.6 item 6, a consent the person chose to
     // remember answers again, for this client at this resource server, while it covers every scope offered.
@@ -730,6 +735,16 @@ pub(crate) async fn standing(
             .all(|wanted| scope.split(' ').any(|given| given == *wanted))
     });
     Ok(covered.then_some(super::consent::Basis::Remembered))
+}
+
+/// Returns whether a grant of `offered` gives the app a person's record, or
+/// says which one it is.
+fn opens_a_record(offered: &[&str]) -> bool {
+    // NOTE: SMART App Launch 2.2.0, Scopes and Launch Context: `launch` and `launch/patient`
+    // bring the record's context, and a `patient/` scope its data.
+    offered
+        .iter()
+        .any(|scope| matches!(*scope, "launch" | "launch/patient") || scope.starts_with("patient/"))
 }
 
 /// Ends `pending`, refused for want of a scope: kept for the error challenge

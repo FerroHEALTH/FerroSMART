@@ -155,14 +155,13 @@ pub(super) async fn opened(
     grant: &GrantRecord,
     from: IpAddr,
 ) -> Result<Answer, Refusal> {
-    let fhir_user = grant.fhir_user.as_deref();
-    let decides = representative::scopes(state, &grant.audience, fhir_user, &grant.roles);
-    let (Some(_), Some(ehr_id)) = (decides, record_of(grant)) else {
+    let decides = &state.settings().representative_scopes;
+    let Some(ehr_id) = record_of(grant).filter(|_| decides.contains_key(&grant.audience)) else {
         return Ok(Answer::Ended);
     };
     let person = Person {
         subject: &grant.subject,
-        fhir_user,
+        fhir_user: grant.fhir_user.as_deref(),
         roles: &grant.roles,
         client_id: Some(&grant.client_id),
         display_name: None,
@@ -295,13 +294,13 @@ pub(super) async fn standing(
     answer: Answer,
     (presented, next): (&str, &str),
 ) -> Result<Standing, Refusal> {
-    let represented = representative::scopes(
-        state,
-        &grant.audience,
-        grant.fhir_user.as_deref(),
-        &grant.roles,
-    )
-    .filter(|_| grant.asks_record);
+    let settings = state.settings();
+    // NOTE: docs/architecture.md §13.6 item 16, who the person is was read at the launch: the
+    // grant keeps a `fhirUser` only for an app that asked for it.
+    let represented = settings
+        .representative_scopes
+        .get(&grant.audience)
+        .filter(|_| grant.asks_record);
     let allowed = grant
         .scope
         .split(' ')
@@ -331,7 +330,6 @@ pub(super) async fn standing(
         }
         return hold(tx, grant, (Vec::new(), allowed), None, false).await;
     }
-    let settings = state.settings();
     let lifetime = settings.role_access_lifetime.as_secs();
     if now.is_none() && !grant.stands_unasked(lifetime, jiff::Timestamp::now().as_second()) {
         return Ok(Standing::Ended);
