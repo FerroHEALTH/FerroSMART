@@ -273,18 +273,19 @@ impl Store {
     /// # Errors
     /// Returns [`StoreError::Database`] when the statement fails.
     pub async fn finish(&self, id: &str) -> Result<Option<Pending>, StoreError> {
-        let row = sqlx::query(
-            "DELETE FROM pending_authorization WHERE id = $1 AND expires_at > now() \
-             RETURNING id, client_id, redirect_uri, scope, state, nonce, code_challenge, dpop_jkt, audience, \
-             upstream_state, upstream_nonce, upstream_verifier, form_token, subject, fhir_user, \
-             display_name, offered_scope, auth_time, extract(epoch FROM expires_at)::bigint AS expires, purpose, \
-             upstream_session, launch_context, roles, prompt, max_age, ui_locales, login_hint, reauthenticated, \
-             upstream_provider, person_claims, purpose_of_use, asked_acr, acr, upstream_login",
-        )
-        .bind(id)
-        .fetch_optional(&self.pool)
-        .await?;
-        row.map(|row| read_pending(&row)).transpose()
+        end_request(&self.pool, id).await
+    }
+
+    /// Ends the live request `id` in a transaction that stays open, so the
+    /// code its approval issues is stored in the same one. Dropped without a
+    /// commit, the request still waits.
+    ///
+    /// # Errors
+    /// Returns [`StoreError::Database`] when a statement fails.
+    pub async fn take(&self, id: &str) -> Result<Option<Taken>, StoreError> {
+        let mut tx = self.begin().await?;
+        let pending = end_request(&mut *tx.tx, id).await?;
+        Ok(pending.map(|pending| Taken { tx, pending }))
     }
 
     /// Returns the code whose SHA-256 is `hash`, with whether it was
@@ -339,7 +340,8 @@ impl Store {
     /// the SHA-256 of one and when it lapses, all in one transaction.
     ///
     /// A code issued on a remembered consent is redeemed only while that
-    /// consent stands.
+    /// consent stands, and a code of a login session only while that
+    /// session lasts.
     ///
     /// # Errors
     /// Returns [`StoreError::Database`] when a statement fails; the code is
@@ -358,7 +360,9 @@ impl Store {
              WHERE c.code_hash = $1 AND c.redeemed_at IS NULL \
              AND (c.basis IS DISTINCT FROM 'remembered' OR EXISTS (SELECT 1 FROM consent k \
                WHERE k.subject = c.subject AND k.client_id = c.client_id \
-               AND k.audience = c.audience))",
+               AND k.audience = c.audience)) \
+             AND NOT EXISTS (SELECT 1 FROM upstream_session s \
+               WHERE s.id = c.upstream_session AND s.ended_at IS NOT NULL)",
         )
         .bind(hash)
         .bind(grant.id)
@@ -384,6 +388,34 @@ impl Store {
         tx.commit().await?;
         Ok(Redemption::Opened)
     }
+}
+
+/// A request that was live, ended in a transaction still open.
+#[derive(Debug)]
+pub struct Taken {
+    /// The transaction the request ended in.
+    pub tx: Transaction,
+    /// The request.
+    pub pending: Pending,
+}
+
+/// Ends the request `id` through `executor` and returns it when it was live.
+async fn end_request<'e, E>(executor: E, id: &str) -> Result<Option<Pending>, StoreError>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    let row = sqlx::query(
+        "DELETE FROM pending_authorization WHERE id = $1 AND expires_at > now() \
+         RETURNING id, client_id, redirect_uri, scope, state, nonce, code_challenge, dpop_jkt, audience, \
+         upstream_state, upstream_nonce, upstream_verifier, form_token, subject, fhir_user, \
+         display_name, offered_scope, auth_time, extract(epoch FROM expires_at)::bigint AS expires, purpose, \
+         upstream_session, launch_context, roles, prompt, max_age, ui_locales, login_hint, reauthenticated, \
+         upstream_provider, person_claims, purpose_of_use, asked_acr, acr, upstream_login",
+    )
+    .bind(id)
+    .fetch_optional(executor)
+    .await?;
+    row.map(|row| read_pending(&row)).transpose()
 }
 
 /// What became of a code presented for redemption ([`Store::redeem`]).

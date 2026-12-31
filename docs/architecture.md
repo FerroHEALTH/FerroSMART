@@ -3286,9 +3286,12 @@ specification governs.
    a Disconnect form: it ends every code the app has not redeemed, forgets the
    remembered consent and revokes every grant and token of the app about the
    person, with a `consent-withdrawn` record, and leaves the registration
-   standing. A code is redeemed and its grant recorded in one transaction, so
-   a Disconnect ends the code or the grant it opened, and a code on a
-   remembered consent is redeemed only while that consent stands; `offline_access` lasts "as
+   standing. A request ends and its code is stored in one transaction, as a
+   code is redeemed and its grant recorded in one, so a Disconnect
+   ends the code or the grant it opened, and a logout the request, the code or
+   the grant. A code on a remembered
+   consent is redeemed only while that consent stands, and a code of a login
+   session only while that session lasts; `offline_access` lasts "as
    long as the authorization server and end-user will allow" (`smart
    scopes`), so no app holds lasting access the person cannot end. Neither
    the registration nor a remembered consent answers for a public client

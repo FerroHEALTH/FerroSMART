@@ -16,11 +16,12 @@ use crate::authorize::fault::Fault;
 use crate::clients::{Client, GrantType};
 use crate::launch::context::Context;
 use crate::server::AppState;
-use crate::store::{Code, Pending};
+use crate::store::authorization::Taken;
+use crate::store::{Code, Pending, Transaction};
 
 use super::{
-    Back, CODE_SECONDS, CONSENT_ROUTE, Denial, logged_in, now, random, registered, see_other,
-    sha256,
+    Back, CODE_SECONDS, CONSENT_ROUTE, Denial, forget, logged_in, now, random, registered,
+    see_other, sha256,
 };
 
 /// What the person's `fhirUser` says of them at the request's resource
@@ -303,18 +304,51 @@ pub fn without_page(client: &Client, person: Person, offered: &[&str]) -> Option
     }
 }
 
-/// Issues the code for the offered fixed scopes and the resource scopes the
-/// person kept, and sends the browser back to the app with it; `through`
-/// names the external UI's client when the person decided there.
+/// Answers the request `taken` with a code for the offered fixed scopes and
+/// the resource scopes the person kept, and sends the browser back to the
+/// app; `through` names the external UI's client when the person decided
+/// there. The request ends whether or not a code is issued.
 pub(super) async fn approve(
     state: &AppState,
-    pending: &Pending,
+    taken: Taken,
     selected: &[&str],
     basis: Basis,
     back: &Back,
     from: IpAddr,
     through: Option<&str>,
 ) -> Response {
+    let Taken { tx, pending } = taken;
+    match code_of(state, tx, &pending, selected, basis, from, through).await {
+        Ok(code) => back.grant(&code),
+        Err(refused) => {
+            forget(state, &pending).await;
+            match refused {
+                Unissued::Denied(denial) => back.deny(denial),
+                Unissued::Lapsed => Fault::Lapsed.into_response(),
+            }
+        }
+    }
+}
+
+/// Why an approval issued no code.
+enum Unissued {
+    /// The app is told.
+    Denied(Denial),
+    /// The request names no person or client.
+    Lapsed,
+}
+
+/// Issues the code of [`approve`] in the transaction `tx`, which ended the
+/// request `pending`, and commits both.
+async fn code_of(
+    state: &AppState,
+    tx: Transaction,
+    pending: &Pending,
+    selected: &[&str],
+    basis: Basis,
+    from: IpAddr,
+    through: Option<&str>,
+) -> Result<String, Unissued> {
     let offered = pending.offered_scope.as_deref().unwrap_or_default();
     let mut granted: Vec<&str> = offered
         .split(' ')
@@ -334,22 +368,22 @@ pub(super) async fn approve(
         granted.retain(|scope| !scope.starts_with("patient/") && !scope.starts_with("launch/"));
     }
     if granted.is_empty() {
-        return back.deny(Denial {
+        return Err(Unissued::Denied(Denial {
             error: "access_denied",
             description: "the person granted no scope",
-        });
+        }));
     }
     let (Some(subject), Some(auth_time), Some(client_id)) =
         (&pending.subject, pending.auth_time, &pending.client_id)
     else {
-        return Fault::Lapsed.into_response();
+        return Err(Unissued::Lapsed);
     };
     let issued = random().map(|code| (sha256(&code), code));
     let Ok((hash, code)) = issued else {
-        return back.deny(Denial {
+        return Err(Unissued::Denied(Denial {
             error: "server_error",
             description: "no code could be drawn",
-        });
+        }));
     };
     let scope = granted.join(" ");
     let asked_with = pending
@@ -357,10 +391,10 @@ pub(super) async fn approve(
         .as_ref()
         .filter(|_| crate::upstream::again::lasts(&scope));
     let Ok(upstream_login) = asked_with.map(|login| login.sealed(&code)).transpose() else {
-        return back.deny(Denial {
+        return Err(Unissued::Denied(Denial {
             error: "server_error",
             description: "the code could not be sealed",
-        });
+        }));
     };
     let fhir_user = pending.fhir_user.as_deref();
     let own = crate::picker::own_patient(state, &pending.audience, fhir_user);
@@ -388,21 +422,22 @@ pub(super) async fn approve(
             && crate::picker::representative::is(state, pending),
         scope,
     };
-    if let Err(error) = issue_code(state, &hash, &grant, basis, from, through).await {
+    if let Err(error) = issue_code(state, tx, &hash, &grant, basis, from, through).await {
         tracing::error!(error = %ferrohealth_server::run::chain(&error), "the code could not be stored");
-        return back.deny(Denial {
+        return Err(Unissued::Denied(Denial {
             error: "server_error",
             description: "the code could not be stored",
-        });
+        }));
     }
-    back.grant(&code)
+    Ok(code)
 }
 
 /// Stores the code `grant` under `hash`, with the person's consent when
 /// they chose to remember it and the record of the registration it rests
-/// on when it skipped the page, in one transaction.
+/// on when it skipped the page, and commits `tx`.
 async fn issue_code(
     state: &AppState,
+    mut tx: Transaction,
     hash: &str,
     grant: &Code,
     basis: Basis,
@@ -425,11 +460,6 @@ async fn issue_code(
         details,
     };
     let lane = state.audit();
-    let mut tx = state
-        .store()
-        .begin()
-        .await
-        .map_err(audit::RecordFailure::Store)?;
     tx.issue_code(hash, grant)
         .await
         .map_err(audit::RecordFailure::Store)?;
