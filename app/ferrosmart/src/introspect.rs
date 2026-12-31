@@ -52,7 +52,7 @@ pub(crate) enum Found {
     /// A refresh token, found by the SHA-256 of its value.
     Refresh {
         /// Its record.
-        record: RefreshRecord,
+        record: Box<RefreshRecord>,
     },
 }
 
@@ -322,7 +322,9 @@ pub(crate) async fn find(state: &AppState, token: &str) -> Result<Option<Found>,
         .refresh_token(&hash)
         .await
         .map_err(|error| server_error("the token record cannot be read", &error))?;
-    Ok(record.map(|record| Found::Refresh { record }))
+    Ok(record.map(|record| Found::Refresh {
+        record: Box::new(record),
+    }))
 }
 
 /// Returns the `jti` of `token` when it is an RFC 9068 access token signed
