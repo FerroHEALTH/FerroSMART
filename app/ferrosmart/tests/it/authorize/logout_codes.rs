@@ -300,30 +300,42 @@ async fn an_administrator_s_end_of_the_sessions_ends_a_code_that_is_being_stored
 async fn a_logout_at_the_provider_ends_a_code_that_is_being_stored() {
     let smart = onward_write::platform().await;
     let request = waiting(&smart, LEAVES).await;
+    with_sid(&smart).await;
     let code = ended_while_answered(&smart, answered(&smart, &request), notice(&smart)).await;
     ended(&smart, &code).await;
     smart.stop().await;
 }
 
-// NOTE: docs/architecture.md §13.6 item 6, a remembered consent answers with no page, so
-// the code follows the login at once.
+// NOTE: docs/architecture.md §13.6 item 6, the administrator's registration answers for a
+// professional with no page, so the code follows the login at once.
 #[tokio::test]
-#[expect(
-    clippy::disallowed_types,
-    reason = "the test's fixtures and wire assertions are JSON"
-)]
 async fn an_end_of_the_sessions_ends_a_code_that_is_being_stored_with_no_page() {
     let smart = onward_write::platform().await;
-    let (cookie, challenge) = waiting(&smart, LEAVES).await;
-    let remembered = json!({ "scope": SCOPE, "remember": true });
-    let back = smart.accept((&cookie, &challenge), &remembered).await;
-    let (_, signed_in) = redeemed(&smart, &param(&back, "code").expect("a code")).await;
+    let (_, signed_in) = redeemed(&smart, &code_of(&smart, LEAVES).await).await;
     let claims = jwt_claims(&signed_in, "access_token");
     let subject = claims["sub"].as_str().expect("a sub");
     let path = authorize_path(&[("aud", TASK), ("scope", SCOPE)]);
     let login = smart.login_through(&path, &["clinician"], LEAVES);
     let (_, back) = ended_while_answered(&smart, login, end_sessions(&smart, subject)).await;
     ended(&smart, &param(&back, "code").expect("a code with no page")).await;
+    smart.stop().await;
+}
+
+#[tokio::test]
+async fn disabling_a_client_ends_a_code_that_is_being_stored() {
+    let smart = onward_write::platform().await;
+    let request = waiting(&smart, LEAVES).await;
+    let disabling = async {
+        let mut tx = smart.store.begin().await.expect("begins");
+        tx.disable_client("app").await.expect("disabled");
+        commit(tx).await;
+    };
+    ended_while_answered(&smart, answered(&smart, &request), disabling).await;
+    let codes: i64 = sqlx::query_scalar("SELECT count(*) FROM authorization_code")
+        .fetch_one(&mut connected(&smart).await)
+        .await
+        .expect("counted");
+    assert_eq!(0, codes, "the client keeps no code");
     smart.stop().await;
 }
 

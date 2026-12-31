@@ -261,8 +261,13 @@ impl Transaction {
         .bind(client_id)
         .execute(&mut *self.tx)
         .await?;
-        // NOTE: no specification governs this: our own design, the codes go first, so a
-        // redemption that holds one commits its grant before the grants are read.
+        // NOTE: no specification governs this: our own design, the requests and then the codes
+        // go first, so an approval stores its code before the codes are read, and a redemption
+        // that holds one commits its grant before the grants are read.
+        sqlx::query("DELETE FROM pending_authorization WHERE client_id = $1")
+            .bind(client_id)
+            .execute(&mut *self.tx)
+            .await?;
         sqlx::query("DELETE FROM authorization_code WHERE client_id = $1 AND redeemed_at IS NULL")
             .bind(client_id)
             .execute(&mut *self.tx)
@@ -291,7 +296,6 @@ impl Transaction {
         .rows_affected();
         for statement in [
             "DELETE FROM launch WHERE client_id = $1 AND used_at IS NULL",
-            "DELETE FROM pending_authorization WHERE client_id = $1",
             "DELETE FROM pushed_request WHERE client_id = $1",
         ] {
             sqlx::query(statement)
