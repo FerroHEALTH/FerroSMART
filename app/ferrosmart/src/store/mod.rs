@@ -886,8 +886,6 @@ pub struct Login {
     pub offered_scope: String,
     /// When they logged in.
     pub auth_time: i64,
-    /// The upstream session they logged in under.
-    pub upstream_session: Option<String>,
     /// Their roles a `[[ferrosmart.role]]` names, sorted.
     pub roles: Vec<String>,
     /// The upstream ID Token's standard claims.

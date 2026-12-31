@@ -21,6 +21,7 @@ mod oidc;
 pub mod par;
 pub mod request;
 pub mod saml;
+mod session;
 pub mod step_up;
 pub mod wallet;
 
@@ -210,9 +211,10 @@ impl Back {
     }
 }
 
-/// Ends `pending` before the browser is sent back, logging a failure: the
-/// request lapses on its own then.
+/// Ends `pending` and its login session before the browser is sent back,
+/// logging a failure: the request lapses on its own then.
 async fn forget(state: &AppState, pending: &Pending) {
+    session::end_login(state, pending).await;
     if let Err(error) = state.store().finish(&pending.id).await {
         tracing::warn!(error = %ferrohealth_server::run::chain(&error), "a pending authorization was not ended");
     }
