@@ -12,6 +12,41 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.28.2] - 2026-12-31
+
+This release holds one security repair, named under Security. It ends a login that
+is still being completed when the person logs out.
+
+**The upgrade**
+
+From 0.28.1 or 0.28.0, replace the replicas one at a time: the database and your
+configuration stay as they are, and nobody signs in again. The repair holds once
+the last replica runs 0.28.2, so finish the round. With the quickstart, take the new
+files. From 0.27.1, 0.27.0 or 0.26.1, back up the database first and follow the
+steps to 0.28.0 with 0.28.2 in its place; from an older release the upgrade needs a
+stop. The steps are on the book's
+[upgrade page](https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.28.2/website/book/src/operate/upgrades.md#to-0282).
+
+**Who has to act**
+
+Everybody who runs FerroSMART upgrades. After that nobody has to do or set
+anything. If you still run 0.27.1 or older: the score of
+[GHSA-xpvh-gcjh-g6f2](https://github.com/FerroHEALTH/FerroSMART/security/advisories/GHSA-xpvh-gcjh-g6f2),
+which 0.28.0 repaired, was raised to 7.3, high. Read
+[the page of 0.28.0](https://github.com/FerroHEALTH/FerroSMART/releases/tag/ferrosmart-v0.28.0)
+too: it says who has to act.
+
+**What people may notice**
+
+The session list of the console also shows a login that was refused, as an ended
+session with no person.
+
+### Security
+
+- A logout, a logout at the identity provider and an administrator's end of a person's sessions
+  also end a login that is still being completed, and a login that is refused or that nobody
+  finishes ends its session (GHSA-3rw2-g6mv-v3xp) (#1565).
+
 ## [0.28.1] - 2026-12-31
 
 This release holds one security repair, named under Security. It completes one of
@@ -2357,7 +2392,8 @@ Shipped with functional changes because: the `url` fix is a lockfile move on `ma
   read its token response (SMART App Launch 2.2.0, Considerations for CORS
   support). Every other origin gets no CORS header (#560).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.28.1...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.28.2...HEAD
+[0.28.2]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.28.1...ferrosmart-v0.28.2
 [0.28.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.28.0...ferrosmart-v0.28.1
 [0.28.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.27.1...ferrosmart-v0.28.0
 [0.27.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.27.0...ferrosmart-v0.27.1
