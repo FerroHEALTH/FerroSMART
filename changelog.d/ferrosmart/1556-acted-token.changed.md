@@ -4,7 +4,7 @@
   apps hold only `offline_access` is now sent on to their identity provider's logout too, at a
   site with several providers.
 - A logout, and an administrator's end of a person's sessions, also ends the authorization codes
-  no app has redeemed yet.
+  no app has redeemed yet and the consent pages the person has not answered.
 - The exchange of a professional's token at an openEHR server counts the `composition-`,
   `template-` and `aql-` scopes of that token. An app asks for these by name; a scope for FHIR
   resources does not stand for them.

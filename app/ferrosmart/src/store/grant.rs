@@ -646,8 +646,8 @@ impl Transaction {
     /// Ends the live upstream sessions of the provider `issuer` that a
     /// Logout Token names: the one whose `sid` is `sid`, or with no `sid`
     /// every session of the person `subject` there (OpenID Connect
-    /// Back-Channel Logout 1.0 §2.4, §2.7). It drops the unredeemed codes
-    /// issued in them, revokes the `online_access` grants in them with every
+    /// Back-Channel Logout 1.0 §2.4, §2.7). It drops the unanswered
+    /// requests and the unredeemed codes of them, revokes the `online_access` grants in them with every
     /// token under them, and returns the ids of the sessions that ended.
     ///
     /// # Errors
@@ -669,8 +669,12 @@ impl Transaction {
         .bind(sid)
         .fetch_all(&mut *self.tx)
         .await?;
-        // NOTE: no specification governs this: our own design, the codes go first, so a
-        // redemption that holds one commits its grant before the grants are read.
+        // NOTE: no specification governs this: our own design, these go first, so a
+        // redemption that holds a code commits its grant before the grants are read.
+        sqlx::query("DELETE FROM pending_authorization WHERE upstream_session = ANY($1)")
+            .bind(&ended)
+            .execute(&mut *self.tx)
+            .await?;
         sqlx::query(
             "DELETE FROM authorization_code WHERE redeemed_at IS NULL AND upstream_session = ANY($1)",
         )

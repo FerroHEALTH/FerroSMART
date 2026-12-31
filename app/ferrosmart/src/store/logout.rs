@@ -168,14 +168,18 @@ impl Store {
 }
 
 impl Transaction {
-    /// Drops the authorization codes of the person `subject` that no client
-    /// redeemed.
+    /// Drops the authorization requests the person `subject` logged in for and
+    /// has not answered, and their authorization codes that no client redeemed.
     ///
     /// # Errors
     /// Returns [`StoreError::Database`] when the statement fails.
-    pub(super) async fn drop_codes(&mut self, subject: &str) -> Result<(), StoreError> {
-        // NOTE: no specification governs this: our own design; a caller drops the codes
-        // first, so a redemption that holds one commits its grant before the grants are read.
+    pub(super) async fn drop_unfinished(&mut self, subject: &str) -> Result<(), StoreError> {
+        // NOTE: no specification governs this: our own design; a caller drops these first,
+        // so a redemption that holds a code commits its grant before the grants are read.
+        sqlx::query("DELETE FROM pending_authorization WHERE subject = $1")
+            .bind(subject)
+            .execute(&mut *self.tx)
+            .await?;
         sqlx::query("DELETE FROM authorization_code WHERE subject = $1 AND redeemed_at IS NULL")
             .bind(subject)
             .execute(&mut *self.tx)
@@ -184,9 +188,9 @@ impl Transaction {
     }
 
     /// Ends the person `subject`'s live `online_access` grants, their
-    /// unredeemed codes and every upstream session a grant of theirs was issued
-    /// under, returning the grants ended (OpenID Connect RP-Initiated Logout 1.0 §2: "the OP MUST log
-    /// out the End-User").
+    /// unanswered requests, their unredeemed codes and every upstream session a
+    /// grant of theirs was issued under, returning the grants ended (OpenID
+    /// Connect RP-Initiated Logout 1.0 §2: "the OP MUST log out the End-User").
     ///
     /// An `offline_access` grant outlives the login, as it does a
     /// back-channel logout (`docs/architecture.md` §13.6 item 7).
@@ -194,7 +198,7 @@ impl Transaction {
     /// # Errors
     /// Returns [`StoreError::Database`] when a statement fails.
     pub async fn log_out_person(&mut self, subject: &str) -> Result<Vec<String>, StoreError> {
-        self.drop_codes(subject).await?;
+        self.drop_unfinished(subject).await?;
         let grants: Vec<String> = sqlx::query_scalar(
             "SELECT id FROM authorization_grant WHERE subject = $1 AND access = 'online' \
              AND revoked_at IS NULL ORDER BY id",

@@ -3321,6 +3321,7 @@ specification governs.
    forwards to the upstream's end-session endpoint; FerroSMART notifies no
    app of the logout, whose revoked refresh token fails at its next use. Each
    of these, and an administrator's end of a person's sessions, also drops the
+   authorization requests the person has not answered yet and the
    authorization codes nobody redeemed: those of the sessions a provider's
    notice ends, else all of the person's. Our own design.
 8. **Introspection access.** `smart token-introspection` lets the endpoint
