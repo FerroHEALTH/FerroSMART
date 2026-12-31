@@ -132,7 +132,8 @@ pub(crate) struct Grant<'a> {
     /// What the token is bound to.
     pub(crate) confirmation: &'a Confirmation,
     /// The client acting for the subject, written as the token's `act`; none
-    /// but under the exchange of a trusted issuer's assertion.
+    /// but under the exchange of a trusted issuer's assertion or for an onward
+    /// exchange the operator allows (13.29).
     pub(crate) actor: Option<&'a str>,
 }
 
@@ -256,6 +257,8 @@ pub(crate) fn mint(state: &AppState, client: &Client, grant: Grant<'_>) -> Resul
         exp: expires_at,
         code_hash: grant.code_hash.map(str::to_owned),
         grant_id: grant.under.map(str::to_owned),
+        actor: grant.actor.map(str::to_owned),
+        roles: grant.actor.map(|_| grant.roles.to_vec()),
     })
 }
 

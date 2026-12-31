@@ -2752,6 +2752,7 @@ mod interaction_step_up;
 mod logout;
 mod onward_exchange;
 mod onward_resource;
+mod onward_write;
 mod operator;
 mod own_record;
 mod paired_picker;

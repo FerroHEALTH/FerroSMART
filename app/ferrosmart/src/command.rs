@@ -390,6 +390,33 @@ async fn listen_and_serve(settings: Settings, provenance: Provenance) -> Result<
             );
         }
     }
+    for ((client_id, resource), exchange) in &settings.onward_exchanges {
+        let known = store
+            .client(client_id)
+            .await
+            .map_err(|error| Failure::not_up(error).with_context("cannot read a client"))?;
+        if known.is_none() {
+            tracing::warn!(
+                client_id = %client_id,
+                "`ferrosmart.token_exchange.onward` lists a client that does not exist or is disabled"
+            );
+            continue;
+        }
+        let left_out: Vec<&String> = settings
+            .roles
+            .keys()
+            .filter(|role| !exchange.roles.contains(role))
+            .collect();
+        tracing::info!(
+            target: "ferrosmart::audit",
+            client_id = %client_id,
+            resource = %resource,
+            scopes = ?exchange.scopes,
+            roles = ?exchange.roles,
+            roles_left_out = ?left_out,
+            "a client may act for a professional at an onward resource"
+        );
+    }
     let mut state = AppState::new(settings, store, audit).with_provenance(provenance);
     if let Some(brands) = brands {
         state = state.with_brands(brands);

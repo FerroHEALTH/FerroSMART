@@ -395,6 +395,10 @@ pub(crate) struct Issued {
     code_hash: Option<String>,
     /// The grant it was issued under; none for a client credentials token.
     grant_id: Option<String>,
+    /// The client acting for the person, its `act`.
+    actor: Option<String>,
+    /// The roles it carries, when it names an actor.
+    roles: Option<Vec<String>>,
 }
 
 impl Issued {
@@ -422,6 +426,8 @@ impl Issued {
             expires_at: self.exp,
             code_hash: self.code_hash.as_deref(),
             grant_id: self.grant_id.as_deref(),
+            actor: self.actor.as_deref(),
+            roles: self.roles.as_deref(),
         }
     }
 }

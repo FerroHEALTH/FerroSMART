@@ -42,7 +42,7 @@ ferrohealth-server.workspace = true
 # The signing key ring with its rotation and JWK Set, the SMART discovery
 # document builder the resource servers use too (13.7), and the guard of
 # the admin API (13.8).
-ferrohealth-smart = { workspace = true, features = ["axum", "fetch", "oidc", "server-tls", "xml"] }
+ferrohealth-smart = { workspace = true, features = ["axum", "fetch", "oidc", "openehr-scopes", "server-tls", "xml"] }
 # The upstream SAML 2.0 login (docs/architecture.md 13.24): the XML tree the
 # shared reader parses, the certificates of the keys, the redirect DEFLATE.
 roxmltree.workspace = true

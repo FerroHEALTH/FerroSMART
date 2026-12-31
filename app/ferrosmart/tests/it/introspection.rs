@@ -463,6 +463,8 @@ impl Server {
                 issued_at: now,
                 expires_at: now + lifetime,
                 code_hash: None,
+                actor: None,
+                roles: None,
                 grant_id,
             })
             .await
@@ -528,6 +530,8 @@ impl Server {
                 issued_at: now,
                 expires_at: now + 300,
                 code_hash: None,
+                actor: None,
+                roles: None,
                 grant_id: person.then_some(grant.as_str()),
             })
             .await

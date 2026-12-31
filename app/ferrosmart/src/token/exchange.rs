@@ -19,7 +19,9 @@
 //!
 //! It reads and never writes, but for a client `[ferrosmart.token_exchange]`
 //! lists: that one may ask for the write a person's consent needs, when the
-//! person's own token may write a `Consent`.
+//! person's own token may write a `Consent`, or, at an onward resource, for
+//! the scopes its entry names. A token under such an entry names the client
+//! in `act` and carries only the roles the entry names.
 
 #![expect(
     clippy::disallowed_types,
@@ -33,6 +35,7 @@ use serde_json::{Map, Value};
 
 use crate::clients::{Client, ClientKind, GrantType};
 use crate::config::settings::same_url;
+use crate::config::token_exchange::OnwardExchange;
 use crate::form::Params;
 use crate::server::AppState;
 use crate::store::grant::GrantRecord;
@@ -103,17 +106,68 @@ pub(super) async fn token_exchange(
     {
         return super::asserted::exchange(state, &client, &confirmation, form).await;
     }
+    let outcome = own_token(state, &client, form, from, &confirmation).await;
+    if let Err(refusal) = &outcome {
+        tracing::info!(
+            target: "ferrosmart::audit",
+            event = "token.exchange",
+            client_id = %client.client_id,
+            audience = named_resource(state, form),
+            error = refusal.error,
+            reason = refusal.description,
+            "the exchange of a person's token was refused"
+        );
+    }
+    outcome
+}
+
+/// Returns the configured resource server the request `form` names, for the
+/// audit line, which never carries text of the client's own.
+fn named_resource<'s>(state: &'s AppState, form: &Params) -> Option<&'s str> {
+    let named = form.get("resource").or_else(|| form.get("audience"))?;
+    state
+        .settings()
+        .resources
+        .iter()
+        .find(|base| *base == named)
+        .map(String::as_str)
+}
+
+/// Exchanges the person's own access token of `form` for `client`, from the
+/// address `from`, for a token bound to `confirmation`.
+async fn own_token(
+    state: &AppState,
+    client: &Client,
+    form: &Params,
+    from: IpAddr,
+    confirmation: &super::sender::Confirmation,
+) -> Result<Issued, Refusal> {
     let subject_token = read_request(form)?;
     let (jti, record) = patient_token(state, subject_token).await?;
     let not_a_person = Refusal::request("the subject token is not a person's own");
     let grant = record.grant.as_ref().ok_or(not_a_person.clone())?;
     let subject = Subject::of(&record.audience, grant).ok_or(not_a_person)?;
     let settings = state.settings();
+    let at_openehr = settings.openehr_resources.contains(&record.audience);
+    let entry = match &subject {
+        Subject::Professional if at_openehr => {
+            let base = professional_target(state, &record.audience, form)?;
+            settings
+                .onward_exchanges
+                .get(&(client.client_id.clone(), base.to_owned()))
+        }
+        Subject::Professional | Subject::Patient(_) => None,
+    };
+    let roles = match entry {
+        Some(entry) => acting_roles(entry, &record, &grant.roles)?,
+        None => grant.roles.clone(),
+    };
     let asked = Asked {
         requested: form.get("scope"),
         held: &record.scope,
-        at_openehr: settings.openehr_resources.contains(&record.audience),
+        at_openehr,
         consent_writer: settings.consent_writers.contains(&client.client_id),
+        onward: entry.map(|entry| entry.scopes.as_slice()),
     };
     let scope = exchanged_scope(&client.scopes, &asked, &subject)?;
     let person = crate::picker::send::Person {
@@ -144,7 +198,7 @@ pub(super) async fn token_exchange(
             grant.fhir_user.as_deref(),
         ),
     };
-    target(&client, &record.audience, &base, form)?;
+    target(client, &record.audience, &base, form)?;
     let now = jiff::Timestamp::now().as_second();
     let left = u64::try_from(record.expires_at.saturating_sub(now))
         .ok()
@@ -152,13 +206,13 @@ pub(super) async fn token_exchange(
         .ok_or(Refusal::request("the subject token has expired"))?;
     let issued = mint(
         state,
-        &client,
+        client,
         Grant {
             subject: &record.subject,
             audience: &base,
             scope: &scope,
             fhir_user,
-            roles: &grant.roles,
+            roles: &roles,
             login: Some(Authentication::of(grant)),
             code_hash: None,
             token_type: "Bearer",
@@ -168,8 +222,10 @@ pub(super) async fn token_exchange(
             identity: None,
             under: Some(&grant.id),
             context: &context,
-            confirmation: &confirmation,
-            actor: None,
+            confirmation,
+            // NOTE: RFC 8693 §1.1 and §4.1, a client the operator lets write acts for the
+            // person, which the token says in `act`.
+            actor: entry.map(|_| client.client_id.as_str()),
         },
     )?;
     tracing::info!(
@@ -178,10 +234,40 @@ pub(super) async fn token_exchange(
         client_id = %client.client_id,
         subject_jti = %jti,
         issued_jti = %issued.jti,
+        audience = %base,
         scope = %scope,
+        roles = ?roles,
         "a person's token was exchanged for their openEHR base"
     );
     Ok(issued.exchanged())
+}
+
+/// Returns the roles of `held` a token under the onward `entry` carries for
+/// the person of the subject token `record`.
+///
+/// A person whose login is known to have ended is refused, whatever access
+/// their app keeps, and so is one who holds none of the entry's roles.
+fn acting_roles(
+    entry: &OnwardExchange,
+    record: &crate::store::grant::AccessRecord,
+    held: &[String],
+) -> Result<Vec<String>, Refusal> {
+    // NOTE: RFC 8693 §2.2.2, a subject token "unacceptable based on policy" is
+    // invalid_request.
+    if record.signed_out {
+        return Err(Refusal::request("the person has signed out"));
+    }
+    let roles: Vec<String> = held
+        .iter()
+        .filter(|role| entry.roles.contains(role))
+        .cloned()
+        .collect();
+    if roles.is_empty() {
+        return Err(Refusal::request(
+            "the person holds no role the exchange may carry",
+        ));
+    }
+    Ok(roles)
 }
 
 /// Returns the subject token of the request `form`, refused unless it is an
@@ -234,6 +320,11 @@ async fn patient_token(
         .map_err(|error| server_error("the token record cannot be read", &error))?
         .filter(|record| record.active)
         .ok_or(refused)?;
+    // NOTE: RFC 8693 §4.1, a token with an actor is that actor's to use; exchanged
+    // again it would lose the actor's name and regain the roles left out.
+    if record.actor.is_some() {
+        return Err(Refusal::request("the subject token is not a person's own"));
+    }
     Ok((jti, record))
 }
 
@@ -380,6 +471,9 @@ struct Asked<'a> {
     at_openehr: bool,
     /// Whether the operator lets the client ask for [`CONSENT_WRITE`].
     consent_writer: bool,
+    /// The widest scopes the operator lets the client ask for at the onward
+    /// resource, in place of the subject's ceiling.
+    onward: Option<&'a [String]>,
 }
 
 /// Returns the scope the exchanged token carries: the requested scopes, or
@@ -397,6 +491,7 @@ fn exchanged_scope(
         held,
         at_openehr,
         consent_writer,
+        onward,
     } = *asked;
     // NOTE: RFC 8693 §2.1, the issued token is no wider than the subject token, whose
     // scopes at an openEHR base are SMART on openEHR scopes like the issued ones.
@@ -415,7 +510,10 @@ fn exchanged_scope(
     if !reads {
         return Err(invalid("the subject token reads nothing"));
     }
-    let mut widest: Vec<String> = ceiling.iter().map(|scope| (*scope).to_owned()).collect();
+    let mut widest: Vec<String> = onward.map_or_else(
+        || ceiling.iter().map(|scope| (*scope).to_owned()).collect(),
+        <[String]>::to_vec,
+    );
     // NOTE: no specification governs this: our own design over RFC 8693 §2.1 (13.29);
     // a token at an openEHR base shows no write on the FHIR `Consent`.
     if consent_writer && !at_openehr && writes_consent(context, held) {
@@ -424,6 +522,7 @@ fn exchanged_scope(
     let defaults: Vec<&str> = ceiling
         .iter()
         .copied()
+        .filter(|scope| crate::scopes::admits(&widest, scope))
         .filter(|scope| crate::scopes::admits(scopes, scope))
         .filter(|scope| {
             bound
@@ -584,6 +683,7 @@ mod tests {
                 held,
                 at_openehr,
                 consent_writer: true,
+                onward: None,
             };
             exchanged_scope(&scopes, &asked, &Subject::Professional)
         };

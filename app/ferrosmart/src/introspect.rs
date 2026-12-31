@@ -350,8 +350,19 @@ fn access_answer(state: &AppState, record: &AccessRecord, cnf: Option<Value>) ->
     if let Some(cnf) = cnf {
         answer.insert(String::from("cnf"), cnf);
     }
+    // NOTE: RFC 8693 §4.1, an introspection answer names the token's actor as the token does.
+    if let Some(actor) = &record.actor {
+        answer.insert(String::from("act"), json!({ "sub": actor }));
+    }
     if let Some(grant) = &record.grant {
         context(&mut answer, grant);
+    }
+    // NOTE: 13.29, a token with an actor may carry fewer roles than its grant.
+    if let Some(roles) = &record.roles {
+        answer.remove("roles");
+        if !roles.is_empty() {
+            answer.insert(String::from("roles"), json!(roles));
+        }
     }
     Value::Object(answer)
 }

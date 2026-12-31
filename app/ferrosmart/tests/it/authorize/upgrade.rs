@@ -144,6 +144,19 @@ async fn an_access_of_0_27_1_stays_and_rests_on_no_record_server() {
     let record = smart.store.refresh_token(&hash).await.expect("reads");
     let grant = record.expect("the access is there").grant;
     assert!(!grant.asks_record, "no server is asked at its refresh");
+    let jti = jwt_claims(&before, "access_token")["jti"].clone();
+    let token = smart
+        .store
+        .access_token(jti.as_str().expect("a jti"))
+        .await
+        .expect("reads")
+        .expect("the token is there");
+    assert!(token.active, "a running token stays");
+    assert_eq!(
+        (None, None),
+        (token.actor, token.roles),
+        "no actor is in it"
+    );
     let (status, body) = refresh(&smart, held).await;
     assert_eq!(StatusCode::OK, status, "{body}");
     smart.stop().await;

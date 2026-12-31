@@ -230,6 +230,12 @@ pub struct AccessRecord {
     pub expires_at: i64,
     /// Whether it is unexpired and neither it nor its grant is revoked.
     pub active: bool,
+    /// Whether the login it rests on is known to have ended.
+    pub signed_out: bool,
+    /// The client acting for the person, the token's `act`, if any.
+    pub actor: Option<String>,
+    /// The roles a token with an `actor` carries.
+    pub roles: Option<Vec<String>>,
     /// The grant it was issued under; none for a client credentials token.
     pub grant: Option<GrantRecord>,
 }
@@ -386,8 +392,10 @@ impl Store {
              extract(epoch FROM t.issued_at)::bigint AS issued, \
              extract(epoch FROM t.expires_at)::bigint AS expires, \
              (t.revoked_at IS NULL AND t.expires_at > now() AND g.revoked_at IS NULL) AS active, \
+             (s.ended_at IS NOT NULL) AS signed_out, t.actor, t.roles, \
              {GRANT_COLUMNS} \
              FROM access_token t LEFT JOIN authorization_grant g ON g.id = t.grant_id \
+             LEFT JOIN upstream_session s ON s.id = g.upstream_session \
              WHERE t.jti = $1"
         )))
         .bind(jti)
@@ -408,6 +416,9 @@ impl Store {
             issued_at: row.try_get("issued")?,
             expires_at: row.try_get("expires")?,
             active: row.try_get("active")?,
+            signed_out: row.try_get("signed_out")?,
+            actor: row.try_get("actor")?,
+            roles: row.try_get("roles")?,
             grant,
         }))
     }

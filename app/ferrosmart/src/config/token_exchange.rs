@@ -7,11 +7,13 @@
 //! No specification governs the setting: our own design over RFC 8693 §2.1,
 //! which leaves the scope of the issued token to the server.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
+use ferrohealth_smart::openehr::smart_scopes::{Compartment, ResourceSelector, SmartScope};
 use serde::{Deserialize, Serialize};
 
 use crate::config::error::Error;
+use crate::config::role::RoleTable;
 
 /// `[ferrosmart.token_exchange]`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -20,7 +22,40 @@ pub struct TokenExchangeSection {
     /// The `client_id` of each server that may ask for the write a person's
     /// consent needs in the CDR, `composition-*.cru`; empty for none.
     pub consent_writers: Vec<String>,
+    /// `[[ferrosmart.token_exchange.onward]]`: the servers that may act for a
+    /// professional at an onward resource beyond the reads; empty for none.
+    pub onward: Vec<OnwardSection>,
 }
+
+/// One `[[ferrosmart.token_exchange.onward]]`: what one client may ask of the
+/// exchange of a professional's token for one at one onward resource.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct OnwardSection {
+    /// The `client_id` of the server that acts for the person.
+    pub client_id: String,
+    /// The onward openEHR base its tokens are for.
+    pub resource: String,
+    /// The widest scopes its tokens carry: `user/` scopes of SMART on
+    /// openEHR, at least one.
+    pub scopes: Vec<String>,
+    /// The roles its tokens may carry, of those the person holds, at least
+    /// one.
+    pub roles: Vec<String>,
+}
+
+/// What a client may ask of the exchange for one onward resource.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OnwardExchange {
+    /// The widest scopes an issued token carries.
+    pub scopes: Vec<String>,
+    /// The roles an issued token may carry.
+    pub roles: Vec<String>,
+}
+
+/// The onward exchanges the operator allows, by the `client_id` and the
+/// onward resource.
+pub type OnwardExchanges = BTreeMap<(String, String), OnwardExchange>;
 
 /// Returns the clients of `section` that may ask for the write a person's
 /// consent needs, each named once.
@@ -40,6 +75,84 @@ pub(super) fn consent_writers(section: &TokenExchangeSection) -> Result<BTreeSet
     Ok(writers)
 }
 
+/// Returns the onward exchanges `section` allows.
+///
+/// Each names a client and an onward resource of `onward_resources` once,
+/// `user/` scopes of SMART on openEHR with the permissions its families have,
+/// and roles of `known`, so a misspelt role never drops one that restricts.
+pub(super) fn onward_exchanges(
+    section: &TokenExchangeSection,
+    onward_resources: &BTreeMap<String, Vec<String>>,
+    known: &RoleTable,
+) -> Result<OnwardExchanges, Error> {
+    let refused = |rule| Error::TokenExchange { rule };
+    let mut exchanges = OnwardExchanges::new();
+    for entry in &section.onward {
+        if entry.client_id.is_empty() || entry.client_id.trim() != entry.client_id {
+            return Err(refused(
+                "an `onward` entry has no `client_id`, or one with a space around it",
+            ));
+        }
+        if !onward_resources
+            .values()
+            .flatten()
+            .any(|base| *base == entry.resource)
+        {
+            return Err(refused(
+                "the `resource` of an `onward` entry is one of the `onward_resources` of a `ferrosmart.resource`",
+            ));
+        }
+        if entry.scopes.is_empty() || !entry.scopes.iter().all(|scope| persons_own(scope)) {
+            return Err(refused(
+                "the `scopes` of an `onward` entry are `user/composition-`, `user/template-` or `user/aql-` scopes, at least one",
+            ));
+        }
+        let named_once = entry.roles.iter().collect::<BTreeSet<_>>().len() == entry.roles.len();
+        if entry.roles.is_empty() || !named_once {
+            return Err(refused(
+                "an `onward` entry names the `roles` its tokens may carry, each once",
+            ));
+        }
+        if !entry.roles.iter().all(|role| known.contains_key(role)) {
+            return Err(refused(
+                "a role of an `onward` entry is no `[[ferrosmart.role]]`",
+            ));
+        }
+        let allowed = OnwardExchange {
+            scopes: entry.scopes.clone(),
+            roles: entry.roles.clone(),
+        };
+        let key = (entry.client_id.clone(), entry.resource.clone());
+        if exchanges.insert(key, allowed).is_some() {
+            return Err(refused(
+                "two `onward` entries name one `client_id` and `resource`",
+            ));
+        }
+    }
+    Ok(exchanges)
+}
+
+/// Returns whether `scope` is a `user/` scope of a family of SMART on
+/// openEHR with permissions that family has.
+fn persons_own(scope: &str) -> bool {
+    let SmartScope::Resource(resource) = SmartScope::parse(scope) else {
+        return false;
+    };
+    // NOTE: SMART on openEHR, master08 §Resource Scopes, the table of scopes: `s` is a
+    // permission of the `aql-` family alone.
+    let has_permissions = match resource.resource {
+        ResourceSelector::Composition(_) | ResourceSelector::Template(_) => {
+            !resource.permissions.search
+        }
+        ResourceSelector::Aql(_) => true,
+        ResourceSelector::Extension(..) => false,
+    };
+    ferrohealth_smart::scope::is_scope_token(scope)
+        && resource.compartment == Compartment::User
+        && has_permissions
+        && crate::scopes::covers(scope, scope)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -47,6 +160,7 @@ mod tests {
     fn section(clients: &[&str]) -> TokenExchangeSection {
         TokenExchangeSection {
             consent_writers: clients.iter().map(|client| (*client).to_owned()).collect(),
+            ..TokenExchangeSection::default()
         }
     }
 
@@ -65,6 +179,124 @@ mod tests {
                     Err(Error::TokenExchange { .. })
                 ),
                 "{clients:?}"
+            );
+        }
+    }
+
+    const CDR: &str = "https://cdr.example.org/openehr/v1";
+
+    /// Returns what a section with `entries` allows, at a server whose one
+    /// onward resource is [`CDR`] and whose roles are `clinician` and `admin`.
+    fn allowed(entries: Vec<OnwardSection>) -> Result<OnwardExchanges, Error> {
+        let onward = BTreeMap::from([(
+            String::from("https://task.example.org/openehr/v1"),
+            vec![String::from(CDR)],
+        )]);
+        let known = ["clinician", "admin"]
+            .into_iter()
+            .map(|role| (role.to_owned(), Vec::new()))
+            .collect();
+        let section = TokenExchangeSection {
+            onward: entries,
+            ..TokenExchangeSection::default()
+        };
+        onward_exchanges(&section, &onward, &known)
+    }
+
+    /// Returns an entry that keeps every rule.
+    fn entry() -> OnwardSection {
+        OnwardSection {
+            client_id: String::from("task"),
+            resource: String::from(CDR),
+            scopes: vec![
+                String::from("user/composition-*.cru"),
+                String::from("user/template-*.cr"),
+                String::from("user/aql-*.s"),
+            ],
+            roles: vec![String::from("clinician")],
+        }
+    }
+
+    #[test]
+    fn an_onward_exchange_is_allowed_by_its_client_and_resource() {
+        assert!(allowed(Vec::new()).expect("resolves").is_empty());
+        let exchanges = allowed(vec![entry()]).expect("resolves");
+        let key = (String::from("task"), String::from(CDR));
+        assert_eq!(
+            vec![(
+                &key,
+                &OnwardExchange {
+                    scopes: entry().scopes,
+                    roles: entry().roles,
+                }
+            )],
+            exchanges.iter().collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn an_onward_entry_that_breaks_a_rule_is_refused() {
+        type Change = fn(&mut OnwardSection);
+        let cases: [(&str, Change); 9] = [
+            ("no client", |entry| entry.client_id.clear()),
+            ("a client with a space", |entry| entry.client_id.push(' ')),
+            ("no resource", |entry| entry.resource.clear()),
+            ("a resource nothing names onward", |entry| {
+                entry.resource = String::from("https://task.example.org/openehr/v1");
+            }),
+            ("no scope", |entry| entry.scopes.clear()),
+            ("no role", |entry| entry.roles.clear()),
+            ("a role twice", |entry| {
+                entry.roles.push(String::from("clinician"));
+            }),
+            ("a role no table names", |entry| {
+                entry.roles.push(String::from("clinican"));
+            }),
+            ("a role in other letters", |entry| {
+                entry.roles = vec![String::from("Clinician")];
+            }),
+        ];
+        for (name, change) in cases {
+            let mut changed = entry();
+            change(&mut changed);
+            assert!(
+                matches!(allowed(vec![changed]), Err(Error::TokenExchange { .. })),
+                "{name}"
+            );
+        }
+        assert!(
+            matches!(
+                allowed(vec![entry(), entry()]),
+                Err(Error::TokenExchange { .. })
+            ),
+            "one client and resource twice"
+        );
+    }
+
+    // NOTE: SMART on openEHR, master08 §Resource Scopes: only the `user` compartment is
+    // a person's own, and `s` is a permission of the `aql-` family alone.
+    #[test]
+    fn a_scope_that_is_no_person_s_own_openehr_scope_is_refused() {
+        for scope in [
+            "system/composition-*.c",
+            "patient/composition-*.c",
+            "user/*.cruds",
+            "user/Observation.rs",
+            "user/composition-*.s",
+            "user/template-*.rs",
+            "user/composition-*.rc",
+            "user/composition-*.write",
+            "user/composition-*",
+            "openid",
+            "offline_access",
+            "__ferroehr",
+            "",
+        ] {
+            let mut changed = entry();
+            changed.scopes.push(scope.to_owned());
+            assert!(
+                matches!(allowed(vec![changed]), Err(Error::TokenExchange { .. })),
+                "{scope:?}"
             );
         }
     }

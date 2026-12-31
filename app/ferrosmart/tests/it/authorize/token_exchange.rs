@@ -306,6 +306,8 @@ async fn a_machine_s_token_is_never_exchanged_and_is_recorded() {
             issued_at: now,
             expires_at: now + 300,
             code_hash: None,
+            actor: None,
+            roles: None,
             grant_id: None,
         })
         .await
@@ -364,6 +366,8 @@ async fn an_expired_revoked_or_foreign_subject_token_is_refused() {
             issued_at: now - 310,
             expires_at: now - 10,
             code_hash: None,
+            actor: None,
+            roles: None,
             grant_id: None,
         })
         .await

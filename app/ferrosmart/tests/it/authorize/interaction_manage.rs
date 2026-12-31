@@ -209,6 +209,8 @@ async fn granted(smart: &Smart, subject: &str, id: &str, (audience, scope): (&st
             issued_at: now,
             expires_at: now + 300,
             code_hash: None,
+            actor: None,
+            roles: None,
             grant_id: Some(id),
         })
         .await

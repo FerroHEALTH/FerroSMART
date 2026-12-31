@@ -610,6 +610,11 @@ pub struct IssuedToken<'a> {
     pub grant_id: Option<&'a str>,
     /// The SHA-256 of the authorization code it was issued for, if any.
     pub code_hash: Option<&'a str>,
+    /// The client acting for the person, the token's `act`, if any.
+    pub actor: Option<&'a str>,
+    /// The roles a token with an `actor` carries; none for one that carries
+    /// those of its grant.
+    pub roles: Option<&'a [String]>,
 }
 
 /// An authorization request between the authorization endpoint and the
@@ -963,8 +968,8 @@ pub(crate) async fn insert_token<'e, E: sqlx::PgExecutor<'e>>(
     token: &IssuedToken<'_>,
 ) -> Result<(), StoreError> {
     sqlx::query(
-        "INSERT INTO access_token (jti, client_id, subject, audience, scope, issued_at, expires_at, code_hash, grant_id) \
-         VALUES ($1, $2, $3, $4, $5, to_timestamp($6), to_timestamp($7), $8, $9)",
+        "INSERT INTO access_token (jti, client_id, subject, audience, scope, issued_at, expires_at, code_hash, grant_id, actor, roles) \
+         VALUES ($1, $2, $3, $4, $5, to_timestamp($6), to_timestamp($7), $8, $9, $10, $11)",
     )
     .bind(token.jti)
     .bind(token.client_id)
@@ -975,6 +980,8 @@ pub(crate) async fn insert_token<'e, E: sqlx::PgExecutor<'e>>(
     .bind(token.expires_at)
     .bind(token.code_hash)
     .bind(token.grant_id)
+    .bind(token.actor)
+    .bind(token.roles)
     .execute(executor)
     .await?;
     Ok(())
