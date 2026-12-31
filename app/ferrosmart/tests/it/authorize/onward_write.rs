@@ -10,6 +10,7 @@ use super::failed_lookup::Log;
 use super::logout::{SID, decide, with_sid};
 use super::onward_resource::{exchange_as, token_holding};
 use super::*;
+use crate::support::LAST_OF_0_27_1;
 
 /// The base of the server that acts for the person.
 const TASK: &str = "https://task.example.org/openehr/v1";
@@ -62,7 +63,7 @@ async fn platform() -> Smart {
     let entry = |(client_id, _): (&str, &str)| {
         format!(
             "[[ferrosmart.token_exchange.onward]]\nclient_id = {client_id:?}\nresource = {CDR:?}\n\
-             scopes = {ENTRY}\nroles = [\"clinician\", \"read-only\"]\n"
+             scopes = {ENTRY}\nroles = [\"clinician\", \"read-only\"]\nroles_left_out = [\"administrator\"]\n"
         )
     };
     let smart = Smart::serving(Over {
@@ -540,4 +541,53 @@ async fn the_audit_line_says_who_asked_what_and_why_it_was_refused() {
         );
     }
     smart.stop().await;
+}
+
+// NOTE: 0.27.1 kept the login of an `online_access` grant alone, so nobody could say
+// when the login of any other ended. The upgrade signs nobody out; an entry waits for a login.
+#[tokio::test]
+async fn after_the_upgrade_access_stays_and_an_entry_waits_for_the_next_login() {
+    let smart = platform().await;
+    let before = person(&smart, ALL, &["clinician"]).await;
+    forget_logins(&smart).await;
+    let smart = smart.upgraded(LAST_OF_0_27_1).await;
+
+    let answer = introspected(&smart, &before).await;
+    assert_eq!(
+        json!(true),
+        answer["active"],
+        "nobody is signed out: {answer}"
+    );
+    assert_eq!(json!(["clinician"]), answer["roles"]);
+    let (status, body) = exchange_as(&smart, UNLISTED, &before, &[("resource", CDR)]).await;
+    assert_eq!(StatusCode::OK, status, "the reads go on: {body}");
+    ended(&smart, &before).await;
+
+    let after = person(&smart, ALL, &["clinician"]).await;
+    let (status, body) = exchange_as(
+        &smart,
+        TASK_CLIENT,
+        &after,
+        &[("resource", CDR), ("scope", WRITE)],
+    )
+    .await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+    smart.stop().await;
+}
+
+/// Leaves the grants of `smart` as 0.27.1 did, which kept the login of an
+/// `online_access` grant alone.
+async fn forget_logins(smart: &Smart) {
+    use sqlx::Connection as _;
+    let mut connection =
+        sqlx::PgConnection::connect(secrecy::ExposeSecret::expose_secret(&smart.database.url))
+            .await
+            .expect("connects");
+    sqlx::query(
+        "UPDATE authorization_grant SET upstream_session = NULL \
+         WHERE access IS DISTINCT FROM 'online'",
+    )
+    .execute(&mut connection)
+    .await
+    .expect("updated");
 }

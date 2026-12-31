@@ -55,6 +55,16 @@ pub enum Error {
         /// The rule broken.
         rule: &'static str,
     },
+    /// A `[[ferrosmart.token_exchange.onward]]` says nothing about a role.
+    #[error(
+        "`ferrosmart.token_exchange.onward` of `{client_id}`: neither `roles` nor `roles_left_out` names {missing}"
+    )]
+    UnnamedRoles {
+        /// The entry's client.
+        client_id: String,
+        /// The configured roles it does not name.
+        missing: String,
+    },
     /// `[ferrosmart.backend]` breaks a rule.
     #[error("`ferrosmart.backend`: {rule}")]
     Backend {

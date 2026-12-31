@@ -5560,11 +5560,13 @@ choice to the server, the rules below are our own design.
   resource, such as FerroTASK committing a note as the nurse who wrote it,
   needs more than the reads. `[[ferrosmart.token_exchange.onward]]`, absent
   by default, names one `client_id`, one onward `resource`, the `scopes` that
-  replace the two reads for that pair, and the `roles` its tokens may carry.
+  replace the two reads for that pair, the `roles` its tokens may carry, and
+  in `roles_left_out` every other configured role.
   The start refuses an entry whose scopes are not `user/` scopes of the
   `composition-`, `template-` or `aql-` family with permissions the table of
-  `master08 §Resource Scopes` gives that family, one with no role or a role
-  no `[[ferrosmart.role]]` names, one whose resource no base names onward,
+  `master08 §Resource Scopes` gives that family, one that carries no role,
+  names a role no `[[ferrosmart.role]]` names, or says nothing about one that
+  is, since a role that restricts would be lost unseen, one whose resource no base names onward,
   and a second entry for the same pair. The issued scope is what was asked,
   within the entry, the client's registration and the subject token's own
   scopes, `invalid_scope` beyond any of them (`rfc8693 §2.1`, `rfc9700
@@ -5574,9 +5576,10 @@ choice to the server, the rules below are our own design.
   client in `act` (`rfc8693 §4.1`), so the resource server records the person
   and the application. A person whose login FerroSMART knows to have ended,
   by a logout or an administrator, is refused with `invalid_request` while
-  their access token still runs. A change of the entries counts once every
-  replica has restarted. Each entry is logged at start with the configured
-  roles it leaves out, since a role that restricts is lost with them.
+  their access token still runs, and so is one whose access dates from a
+  release that did not keep the login of every grant, until they sign in again. A change of the entries counts once every
+  replica has restarted. Each entry is logged at start with the
+  roles it carries and leaves out.
 - **What the entry costs.** A stolen client secret gives nothing without a
   live token of a person, and a stolen token of a person nothing without the
   client's authentication. Whoever holds both, as one who takes the server

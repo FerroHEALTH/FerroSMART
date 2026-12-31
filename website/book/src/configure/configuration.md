@@ -313,13 +313,15 @@ that token reaches. Without an entry the token only reads.
 | `resource` | The openEHR base the token is for, one of the `onward_resources` of a `[[ferrosmart.resource]]`. Required |
 | `scopes` | The widest scopes of the token: `user/composition-…`, `user/template-…` or `user/aql-…`. Required |
 | `roles` | The roles the token may carry, each the name of a `[[ferrosmart.role]]`. Required |
+| `roles_left_out` | Every other `[[ferrosmart.role]]`, which the token never carries. Required when there is one |
 
 ```toml
 [[ferrosmart.token_exchange.onward]]
 client_id = "ferrotask"
 resource = "https://cdr.example.org/openehr/v1"
 scopes = ["user/composition-*.cr", "user/template-*.r", "user/aql-*.crs"]
-roles = ["clinician"]
+roles = ["clinician", "READONLY"]
+roles_left_out = ["ADMIN"]
 ```
 
 This is what FerroTASK needs: it reads and commits compositions, reads the
@@ -333,18 +335,26 @@ that names no scope gets the reads.
 **Roles.** The token carries the roles the person holds and the entry names. A
 person who holds none of them is refused.
 
-- Name the role clinicians use at the CDR, and no administrator role. The
-  server acts for a person at work on a record, and a CDR that decides by role
-  alone would let it administer the CDR as well.
-- Name every role that restricts at the CDR, such as the read-only role of
-  FerroEHR. A role you leave out is not in the token, so its restriction does
-  not hold there. The start logs the roles each entry leaves out.
+- `roles` holds the role clinicians use at the CDR.
+- `roles` also holds every role that restricts there. `READONLY` is FerroEHR's
+  read-only role, which forbids its holder every write. Without it in the token
+  that person could write through the server.
+- `roles_left_out` holds the administrator role, FerroEHR's `ADMIN`. The server
+  acts for a person at work on a record, and a CDR that decides by role alone
+  would let it administer the CDR as well.
+
+FerroSMART does not start while an entry leaves a configured role unnamed, and
+the message names the role. When you add a `[[ferrosmart.role]]`, decide about it
+in each entry.
 
 The token names the person as its subject and the server in `act`. It lives at
 most five minutes, never longer than the person's own token, and has no refresh
 token. Once the person has signed out, or an administrator has ended their
 sessions, the exchange is refused until they sign in again, for an app with
-`offline_access` too.
+`offline_access` too. FerroSMART 0.27.1 and older kept the login
+of an access only with `online_access`. After an upgrade from one of them
+everybody keeps their access. Whoever has any other access signs in once more
+before a server in this table can act for them.
 
 Anyone who holds both the server's credential and a person's token can write as
 that person while that token lives. Let the server authenticate with

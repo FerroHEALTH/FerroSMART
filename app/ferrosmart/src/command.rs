@@ -359,18 +359,13 @@ async fn announce_exchangers(store: &Store, settings: &Settings) -> Result<(), F
             );
             continue;
         }
-        let left_out: Vec<&String> = settings
-            .roles
-            .keys()
-            .filter(|role| !exchange.roles.contains(role))
-            .collect();
         tracing::info!(
             target: "ferrosmart::audit",
             client_id = %client_id,
             resource = %resource,
             scopes = ?exchange.scopes,
             roles = ?exchange.roles,
-            roles_left_out = ?left_out,
+            roles_left_out = ?exchange.roles_left_out,
             "a client may act for a professional at an onward resource"
         );
     }

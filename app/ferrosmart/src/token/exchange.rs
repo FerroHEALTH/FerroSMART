@@ -245,8 +245,9 @@ async fn own_token(
 /// Returns the roles of `held` a token under the onward `entry` carries for
 /// the person of the subject token `record`.
 ///
-/// A person whose login is known to have ended is refused, whatever access
-/// their app keeps, and so is one who holds none of the entry's roles.
+/// A person whose login has ended is refused, whatever access their app
+/// keeps, and so are one whose access from before migration 0011 does not say
+/// which login it rests on, and one who holds none of the entry's roles.
 fn acting_roles(
     entry: &OnwardExchange,
     record: &crate::store::grant::AccessRecord,
@@ -254,8 +255,10 @@ fn acting_roles(
 ) -> Result<Vec<String>, Refusal> {
     // NOTE: RFC 8693 §2.2.2, a subject token "unacceptable based on policy" is
     // invalid_request.
-    if record.signed_out {
-        return Err(Refusal::request("the person has signed out"));
+    if !record.signed_in {
+        return Err(Refusal::request(
+            "the person's login has ended or is not known",
+        ));
     }
     let roles: Vec<String> = held
         .iter()

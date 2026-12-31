@@ -42,6 +42,8 @@ pub struct OnwardSection {
     /// The roles its tokens may carry, of those the person holds, at least
     /// one.
     pub roles: Vec<String>,
+    /// Every other configured role, which its tokens never carry.
+    pub roles_left_out: Vec<String>,
 }
 
 /// What a client may ask of the exchange for one onward resource.
@@ -51,6 +53,8 @@ pub struct OnwardExchange {
     pub scopes: Vec<String>,
     /// The roles an issued token may carry.
     pub roles: Vec<String>,
+    /// The configured roles it never carries.
+    pub roles_left_out: Vec<String>,
 }
 
 /// The onward exchanges the operator allows, by the `client_id` and the
@@ -79,7 +83,8 @@ pub(super) fn consent_writers(section: &TokenExchangeSection) -> Result<BTreeSet
 ///
 /// Each names a client and an onward resource of `onward_resources` once,
 /// `user/` scopes of SMART on openEHR with the permissions its families have,
-/// and roles of `known`, so a misspelt role never drops one that restricts.
+/// and every role of `known` as carried or left out, so nobody drops a role
+/// that restricts without saying so.
 pub(super) fn onward_exchanges(
     section: &TokenExchangeSection,
     onward_resources: &BTreeMap<String, Vec<String>>,
@@ -107,20 +112,39 @@ pub(super) fn onward_exchanges(
                 "the `scopes` of an `onward` entry are `user/composition-`, `user/template-` or `user/aql-` scopes, at least one",
             ));
         }
-        let named_once = entry.roles.iter().collect::<BTreeSet<_>>().len() == entry.roles.len();
-        if entry.roles.is_empty() || !named_once {
+        if entry.roles.is_empty() {
             return Err(refused(
-                "an `onward` entry names the `roles` its tokens may carry, each once",
+                "an `onward` entry names the `roles` its tokens may carry",
             ));
         }
-        if !entry.roles.iter().all(|role| known.contains_key(role)) {
-            return Err(refused(
-                "a role of an `onward` entry is no `[[ferrosmart.role]]`",
-            ));
+        let mut named = BTreeSet::new();
+        for role in entry.roles.iter().chain(&entry.roles_left_out) {
+            if !known.contains_key(role) {
+                return Err(refused(
+                    "a role of an `onward` entry is no `[[ferrosmart.role]]`",
+                ));
+            }
+            if !named.insert(role) {
+                return Err(refused(
+                    "an `onward` entry names a role twice in `roles` and `roles_left_out`",
+                ));
+            }
+        }
+        let missing: Vec<String> = known
+            .keys()
+            .filter(|role| !named.contains(role))
+            .map(|role| format!("`{role}`"))
+            .collect();
+        if !missing.is_empty() {
+            return Err(Error::UnnamedRoles {
+                client_id: entry.client_id.clone(),
+                missing: missing.join(", "),
+            });
         }
         let allowed = OnwardExchange {
             scopes: entry.scopes.clone(),
             roles: entry.roles.clone(),
+            roles_left_out: entry.roles_left_out.clone(),
         };
         let key = (entry.client_id.clone(), entry.resource.clone());
         if exchanges.insert(key, allowed).is_some() {
@@ -214,6 +238,7 @@ mod tests {
                 String::from("user/aql-*.s"),
             ],
             roles: vec![String::from("clinician")],
+            roles_left_out: vec![String::from("admin")],
         }
     }
 
@@ -228,6 +253,7 @@ mod tests {
                 &OnwardExchange {
                     scopes: entry().scopes,
                     roles: entry().roles,
+                    roles_left_out: entry().roles_left_out,
                 }
             )],
             exchanges.iter().collect::<Vec<_>>()
@@ -237,7 +263,7 @@ mod tests {
     #[test]
     fn an_onward_entry_that_breaks_a_rule_is_refused() {
         type Change = fn(&mut OnwardSection);
-        let cases: [(&str, Change); 9] = [
+        let cases: [(&str, Change); 11] = [
             ("no client", |entry| entry.client_id.clear()),
             ("a client with a space", |entry| entry.client_id.push(' ')),
             ("no resource", |entry| entry.resource.clear()),
@@ -249,8 +275,14 @@ mod tests {
             ("a role twice", |entry| {
                 entry.roles.push(String::from("clinician"));
             }),
+            ("a role left out twice", |entry| {
+                entry.roles_left_out.push(String::from("admin"));
+            }),
+            ("a role carried and left out", |entry| {
+                entry.roles.push(String::from("admin"));
+            }),
             ("a role no table names", |entry| {
-                entry.roles.push(String::from("clinican"));
+                entry.roles_left_out.push(String::from("read-olny"));
             }),
             ("a role in other letters", |entry| {
                 entry.roles = vec![String::from("Clinician")];
@@ -271,6 +303,23 @@ mod tests {
             ),
             "one client and resource twice"
         );
+    }
+
+    // NOTE: no specification governs this: our own design; a role can restrict, so one
+    // left out unseen could widen what the person may do.
+    #[test]
+    fn an_entry_that_says_nothing_about_a_role_is_refused_and_names_it() {
+        let mut silent = entry();
+        silent.roles_left_out.clear();
+        let refused = allowed(vec![silent]).expect_err("refused");
+        assert_eq!(
+            "`ferrosmart.token_exchange.onward` of `task`: neither `roles` nor `roles_left_out` names `admin`",
+            refused.to_string()
+        );
+        let mut both = entry();
+        both.roles.push(String::from("admin"));
+        both.roles_left_out.clear();
+        assert!(allowed(vec![both]).is_ok(), "every role is carried");
     }
 
     // NOTE: SMART on openEHR, master08 §Resource Scopes: only the `user` compartment is

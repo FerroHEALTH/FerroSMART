@@ -12,7 +12,7 @@ use crate::support::{LAST_OF_0_25_0, LAST_OF_0_27_1};
 impl Smart {
     /// Returns the server on the database the release whose last migration is
     /// `last` would have left it, upgraded, with no client applied again.
-    async fn upgraded(mut self, last: i64) -> Self {
+    pub(super) async fn upgraded(mut self, last: i64) -> Self {
         let old = self.database.as_left_at(last).await;
         let store = Store::connect(&old.url, 2).await.expect("connects");
         store.migrate().await.expect("the upgrade runs");
