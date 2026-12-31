@@ -38,6 +38,14 @@ requests in flight finish, so a load balancer that reads
 The release notes say when a release needs a stop. Then stop every replica
 first, start one of the new release, and start the others when it is ready.
 
+## To 0.28.2
+
+From 0.28.1 or 0.28.0, [roll the replicas](#roll-the-replicas): the database and
+your configuration stay as they are, and nobody signs in again. The security
+repair holds once the last replica runs the new release, so finish the round.
+From 0.27.1, 0.27.0 or 0.26.1, follow the steps [to 0.28.0](#to-0280), and from
+an older release those [to 0.26.1](#to-0261), with 0.28.2 in its place.
+
 ## To 0.28.1
 
 From 0.28.0, [roll the replicas](#roll-the-replicas): the database and your
@@ -176,8 +184,8 @@ Stop every replica, restore the backup into an empty database and run the
 previous release on it ([restore](backup.md#restore)). The previous release does
 not start on a database the new one upgraded. 0.26.1, 0.27.0 and
 0.27.1 have the same database, so between those you change only the image. From
-0.28.0 or 0.28.1 the way back to any of them is the backup you made before the
-upgrade. Between 0.28.0 and 0.28.1 you change only the image.
+0.28.0, 0.28.1 or 0.28.2 the way back to any of them is the backup you made before
+the upgrade. Between 0.28.0, 0.28.1 and 0.28.2 you change only the image.
 
 A restored backup brings back the access that was running when you made it.
 After a return to 0.25.0 the faults that 0.26.1 repairs are back too.
