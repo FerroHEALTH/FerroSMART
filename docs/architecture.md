@@ -1358,10 +1358,12 @@ access tokens with no Ferro-specific claim, read by the defaults above; the
 launch context claims (`patient`, `encounter`, `fhirUser`, `ehrId`, §13.6
 item 2) need no key. A product trusts FerroSMART in one issuer table that
 names only its issuer, which also reads a client credentials token as
-`System`. FerroSMART grants one token exchange, of a patient's own token for
-the openEHR base paired with its FHIR base (13.29); the issued token names
-the exchanging client as `client_id` and no `act`, so a product reads it as
-the patient. FerroSMART's own tests read the tokens it issues the same way.
+`System`. FerroSMART exchanges a patient's own token for the openEHR base
+paired with its FHIR base (13.29); the issued token names the exchanging
+client as `client_id` and no `act`, so a product reads it as the patient. A
+token under an onward entry, and one for a trusted issuer's assertion
+(13.35), names the client in `act`, so a product reads it as the person with
+that client acting for them. FerroSMART's own tests read the tokens it issues the same way.
 
 **A national binding as a federation table.** The products ship no country
 content (owner rule, #732). The harmonised BgZ and eOverdracht
@@ -3719,7 +3721,7 @@ stored as their SHA-256, client secrets as Argon2id hashes.
 | `authorization_code` | code hash | the grant it opens, the PKCE challenge, the `DPoP` key it is bound to (13.31), the redirect URI, expiry, redemption time, the basis of its consent (13.6 item 6) |
 | `authorization_grant` | grant id | client, subject, `fhirUser`, `aud`, scope, launch context, `auth_time`, upstream session, access (`offline`, `online`, none), the basis of its consent, the `DPoP` key a public client's refresh token is bound to (13.31), the standard claims its scope passes on, which the UserInfo Endpoint answers (`oidc core §5.3`; none without `openid`), creation and revocation times (`grant` is an SQL keyword, so the table takes RFC 6749 §1.3's full name) |
 | `refresh_token` | token hash | grant, predecessor, idle expiry, use time (set when rotated, kept for reuse detection), revocation |
-| `access_token` | `jti` | grant or client, `aud`, scope, `exp`, revocation, so introspection and revocation answer for a JWT |
+| `access_token` | `jti` | grant or client, `aud`, scope, `exp`, revocation, and for a token with an `act` the actor and the roles it carries (13.29), so introspection and revocation answer for a JWT |
 | `launch` | launch hash | EHR client, the app's `client_id`, `aud`, context, expiry, use time |
 | `pushed_request` | `request_uri` hash | the pushed authorization request without its client authentication, the client that pushed it, expiry; deleted when taken (13.30) |
 | `consent` | subject, client | the scope set the user chose to remember, times, revocation |
@@ -5497,7 +5499,7 @@ choice to the server, the rules below are our own design.
   and `patient/aql-*.s` for a patient, `user/composition-*.r` and
   `user/aql-*.s` for a professional (reading compositions and running a
   query in the subject's own compartment, `master08 §Resource Scopes`), with
-  the write below as the one exception, and
+  the two exceptions below, and
   the client's ceiling, `invalid_scope` beyond it, and those of the two the client's
   ceiling admits when named none. SMART on openEHR has no scope for a
   demographic read, so the exchange issues none. A requested scope with a
@@ -5521,7 +5523,7 @@ choice to the server, the rules below are our own design.
   record, as the paired picker does; a patient with
   no EHR there is `invalid_target`.
 - **The write a consent needs.** An exchanged token reads and never
-  writes, with one exception, which is our own design: `rfc8693 §2.1`
+  writes, but for this rule and the onward entry below, both our own design: `rfc8693 §2.1`
   leaves the scope of the issued token to the server. A person gives or
   withdraws consent through a FHIR facade that writes their `EHR_ACCESS`
   in the CDR as them. The exchange issues `patient/composition-*.cru` for a
@@ -5552,22 +5554,55 @@ choice to the server, the rules below are our own design.
   no `scope` named, it is the scopes of the ceiling that the subject token
   and the client both admit.
   The exchanging client's `resources` lists both bases.
+- **The onward entry.** A server that acts for a professional at an onward
+  resource, such as FerroTASK committing a note as the nurse who wrote it,
+  needs more than the reads. `[[ferrosmart.token_exchange.onward]]`, absent
+  by default, names one `client_id`, one onward `resource`, the `scopes` that
+  replace the two reads for that pair, and the `roles` its tokens may carry.
+  The start refuses an entry whose scopes are not `user/` scopes of the
+  `composition-`, `template-` or `aql-` family with permissions the table of
+  `master08 §Resource Scopes` gives that family, one with no role or a role
+  no `[[ferrosmart.role]]` names, one whose resource no base names onward,
+  and a second entry for the same pair. The issued scope is what was asked,
+  within the entry, the client's registration and the subject token's own
+  scopes, `invalid_scope` beyond any of them (`rfc8693 §2.1`, `rfc9700
+  §2.3`); with no `scope` named, it is the reads all of them admit. The
+  token carries the person's roles the entry names; a person who holds none of
+  them is refused with `invalid_request` (`rfc8693 §2.2.2`). It names the
+  client in `act` (`rfc8693 §4.1`), so the resource server records the person
+  and the application. A person whose login FerroSMART knows to have ended,
+  by a logout or an administrator, is refused with `invalid_request` while
+  their access token still runs. A change of the entries counts once every
+  replica has restarted. Each entry is logged at start with the configured
+  roles it leaves out, since a role that restricts is lost with them.
+- **What the entry costs.** A stolen client secret gives nothing without a
+  live token of a person, and a stolen token of a person nothing without the
+  client's authentication. Whoever holds both, as one who takes the server
+  over does for everybody signed in to it, may write what the entry allows as
+  that person, for as long as the person's token lives. The client therefore
+  authenticates with `private_key_jwt` or a certificate (`rfc9700 §2.5`).
 - **The issued token.** An RFC 9068 access token with the subject token's
   `sub`, `aud` the openEHR base, `client_id` the exchanging client and no
-  `act`; for a patient `fhirUser` as the absolute URL of the patient at the
+  `act` but under an onward entry; for a patient `fhirUser` as the absolute URL of the patient at the
   FHIR base, `patient` and `ehrId`; for a professional their `fhirUser` and
   no patient; the subject's `acr` and `auth_time` (13.28) and
-  its roles, the scope granted, and a lifetime of at most five minutes,
+  its roles, or under an onward entry those it names, the scope granted, and
+  a lifetime of at most five minutes,
   never past the subject token's `exp`. It is recorded under the subject
   token's grant, so revoking the grant revokes it. The response names
   `issued_token_type` as an access token (`rfc8693 §2.2.1`), and an audit
-  line names the client, both tokens' `jti` and the scope, never a token.
+  line names the client, both tokens' `jti`, the base, the scope and the
+  roles, or for a refusal the client, the configured base it named, the error
+  and the reason, never a token. The token's record keeps its `act` and its
+  roles, which introspection answers. A token with an `act` is no subject
+  token: exchanged again it would lose the actor and regain the roles left out.
 - **What a product reads.** Under the `ferrosmart` preset the issued
   token reads as `CallerKind::Patient` for a patient, and
   `is_the_person` for either (3.13, 3.14).
 
 The tests are `app/ferrosmart/tests/it/authorize/token_exchange.rs`,
-`consent_write.rs`, `onward_exchange.rs` and `onward_resource.rs`.
+`consent_write.rs`, `onward_exchange.rs`, `onward_resource.rs` and
+`onward_write.rs`.
 
 ### 13.30 Pushed authorization requests
 
