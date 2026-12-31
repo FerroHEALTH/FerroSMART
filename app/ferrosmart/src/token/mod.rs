@@ -251,7 +251,9 @@ pub(crate) async fn answered(
     from: std::net::IpAddr,
     certificates: Option<&ferrohealth_server::tls::PeerCertificates>,
 ) -> Result<Result<Issued, Refusal>, audit::RecordFailure> {
-    let answer = issue(state, headers, body, from, certificates).await;
+    let mut subject = None;
+    let answer = issue(state, headers, body, from, certificates, &mut subject).await;
+    let subject = subject.as_ref();
     // NOTE: a form that cannot be read names no client; the record then says so.
     let form = Params::parse(body, &[]).ok();
     let endpoint = state.settings().endpoint_url(TOKEN_ROUTE);
@@ -264,7 +266,7 @@ pub(crate) async fn answered(
             .and_then(|value| value.to_str().ok()),
         body,
     };
-    match commit(state, &answer, &request).await {
+    match commit(state, &answer, &request, subject).await {
         // NOTE: RFC 6749 §5.2, invalid_grant: the access was withdrawn while the token
         // was made, so nothing of it is sent.
         Err(audit::RecordFailure::Store(StoreError::GrantEnded)) => {
@@ -272,19 +274,35 @@ pub(crate) async fn answered(
                 error: "invalid_grant",
                 description: "the access was withdrawn",
             });
-            commit(state, &refused, &request).await?;
+            commit(state, &refused, &request, subject).await?;
             Ok(refused)
         }
         recorded => recorded.map(|()| answer),
     }
 }
 
+/// A person's access token an exchange presented, as the audit names it when
+/// the exchange is refused.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct SubjectToken {
+    /// Its `jti`.
+    jti: String,
+    /// The client it was issued to.
+    client_id: String,
+    /// Its `aud`.
+    audience: String,
+    /// The person, its `sub`.
+    subject: String,
+}
+
 /// Commits the record of `request` answered `answer`: an issued token
-/// together with its record, a refusal's record alone.
+/// together with its record, a refusal's record alone, with the person of the
+/// token `subject` an exchange presented.
 async fn commit(
     state: &AppState,
     answer: &Result<Issued, Refusal>,
     request: &TokenRequest<'_>,
+    subject: Option<&SubjectToken>,
 ) -> Result<(), audit::RecordFailure> {
     let lane = state.audit();
     match answer {
@@ -298,6 +316,7 @@ async fn commit(
                     audience: &issued.audience,
                     subject: issued.person.as_deref(),
                 }),
+                None,
             );
             let mut tx = state
                 .store()
@@ -317,8 +336,19 @@ async fn commit(
             .await
         }
         Err(refusal) => {
-            let exchange = token_request(request, Err(refusal.error));
-            let row = lane.row(&exchange, "token", None, request.client_id)?;
+            let person = subject.map(|token| token.subject.as_str());
+            let exchange = token_request(
+                request,
+                Err(refusal.error),
+                subject.map(|token| Token {
+                    issuer: &state.settings().issuer,
+                    jti: &token.jti,
+                    client_id: &token.client_id,
+                    audience: &token.audience,
+                    subject: person,
+                }),
+            );
+            let row = lane.row(&exchange, "token", person, request.client_id)?;
             lane.record(state.store(), &row).await
         }
     }
@@ -395,10 +425,6 @@ pub(crate) struct Issued {
     code_hash: Option<String>,
     /// The grant it was issued under; none for a client credentials token.
     grant_id: Option<String>,
-    /// The client acting for the person, its `act`.
-    actor: Option<String>,
-    /// The roles it carries, when it names an actor.
-    roles: Option<Vec<String>>,
 }
 
 impl Issued {
@@ -426,19 +452,19 @@ impl Issued {
             expires_at: self.exp,
             code_hash: self.code_hash.as_deref(),
             grant_id: self.grant_id.as_deref(),
-            actor: self.actor.as_deref(),
-            roles: self.roles.as_deref(),
         }
     }
 }
 
-/// Answers the token request `body`.
+/// Answers the token request `body`, writing the token an exchange presents
+/// into `subject` once it is known.
 async fn issue(
     state: &AppState,
     headers: &HeaderMap,
     body: &[u8],
     from: std::net::IpAddr,
     certificates: Option<&ferrohealth_server::tls::PeerCertificates>,
+    subject: &mut Option<SubjectToken>,
 ) -> Result<Issued, Refusal> {
     let form = read_form(headers, body)?;
     let grant = form
@@ -457,7 +483,7 @@ async fn issue(
         "authorization_code" => authorization_code(from, state, headers, &form, &presented).await,
         "refresh_token" => crate::refresh::refresh(state, headers, &form, from, &presented).await,
         exchange::TOKEN_EXCHANGE => {
-            exchange::token_exchange(state, headers, &form, from, &presented).await
+            exchange::token_exchange(state, headers, &form, (from, &presented), subject).await
         }
         _ => Err(unsupported),
     }

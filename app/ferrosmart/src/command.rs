@@ -327,7 +327,8 @@ async fn migrated(settings: &Settings, connections: u32) -> Result<Store, Failur
 }
 
 /// Logs each client `[ferrosmart.token_exchange]` lets exchange a person's
-/// token for more than the reads, and warns of one that does not exist.
+/// token for more than the reads, and warns of one that does not exist or
+/// whose registration does not allow what its entry does.
 async fn announce_exchangers(store: &Store, settings: &Settings) -> Result<(), Failure> {
     for client_id in &settings.consent_writers {
         let known = store
@@ -352,12 +353,20 @@ async fn announce_exchangers(store: &Store, settings: &Settings) -> Result<(), F
             .client(client_id)
             .await
             .map_err(|error| Failure::not_up(error).with_context("cannot read a client"))?;
-        if known.is_none() {
+        let Some(client) = known else {
             tracing::warn!(
                 client_id = %client_id,
                 "`ferrosmart.token_exchange.onward` lists a client that does not exist or is disabled"
             );
             continue;
+        };
+        if let Some(reason) = exchange.unusable_by(&client, resource, &settings.onward_resources) {
+            tracing::warn!(
+                client_id = %client_id,
+                resource = %resource,
+                reason,
+                "a client cannot use its whole `ferrosmart.token_exchange.onward` entry"
+            );
         }
         tracing::info!(
             target: "ferrosmart::audit",

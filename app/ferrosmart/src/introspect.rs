@@ -45,14 +45,14 @@ pub(crate) enum Found {
         /// Its `jti`.
         jti: String,
         /// Its record.
-        record: Box<AccessRecord>,
-        /// Its `cnf` claim, when it is sender-constrained.
-        cnf: Option<Value>,
+        record: AccessRecord,
+        /// Its claims, as the token itself carries them.
+        claims: Value,
     },
     /// A refresh token, found by the SHA-256 of its value.
     Refresh {
         /// Its record.
-        record: Box<RefreshRecord>,
+        record: RefreshRecord,
     },
 }
 
@@ -172,8 +172,8 @@ async fn answer(
     let found = find(state, token).await.map_err(Refused::Request)?;
     let inactive = json!({ "active": false });
     let answer = match found {
-        Some(Found::Access { record, cnf, .. }) if record.active => {
-            access_answer(state, &record, cnf)
+        Some(Found::Access { record, claims, .. }) if record.active => {
+            access_answer(state, &record, &claims)
         }
         Some(Found::Refresh { record, .. }) if record.active => refresh_answer(state, &record),
         _ => inactive,
@@ -304,7 +304,6 @@ pub(crate) async fn find(state: &AppState, token: &str) -> Result<Option<Found>,
     if let Some(claims) = crate::token::own_jwt(state.settings(), token, "at+jwt")
         && let Some(jti) = claims.get("jti").and_then(Value::as_str).map(str::to_owned)
     {
-        let cnf = claims.get("cnf").cloned();
         let record = state
             .store()
             .access_token(&jti)
@@ -312,8 +311,8 @@ pub(crate) async fn find(state: &AppState, token: &str) -> Result<Option<Found>,
             .map_err(|error| server_error("the token record cannot be read", &error))?;
         return Ok(record.map(|record| Found::Access {
             jti,
-            record: Box::new(record),
-            cnf,
+            record,
+            claims,
         }));
     }
     let hash = crate::authorize::sha256(token);
@@ -322,9 +321,7 @@ pub(crate) async fn find(state: &AppState, token: &str) -> Result<Option<Found>,
         .refresh_token(&hash)
         .await
         .map_err(|error| server_error("the token record cannot be read", &error))?;
-    Ok(record.map(|record| Found::Refresh {
-        record: Box::new(record),
-    }))
+    Ok(record.map(|record| Found::Refresh { record }))
 }
 
 /// Returns the `jti` of `token` when it is an RFC 9068 access token signed
@@ -338,11 +335,24 @@ pub(crate) fn own_access_token(state: &AppState, token: &str) -> Option<String> 
     claims.get("jti").and_then(Value::as_str).map(str::to_owned)
 }
 
-/// Returns the answer for the active access token `record`: the members
-/// RFC 7662 §2.2 names, and those SMART App Launch 2.2.0, Token
-/// Introspection, requires (`scope`, `client_id`, `exp`, the launch
-/// context, the ID Token's `iss`, `sub` and `fhirUser`).
-fn access_answer(state: &AppState, record: &AccessRecord, cnf: Option<Value>) -> Value {
+/// The claims of an exchanged token that its grant would answer for any
+/// other: whom it is about, who acts, and how the person logged in.
+const EXCHANGED_CLAIMS: [&str; 8] = [
+    "patient",
+    "encounter",
+    "ehrId",
+    "fhirUser",
+    "roles",
+    "act",
+    "auth_time",
+    "acr",
+];
+
+/// Returns the answer for the active access token `record` with the claims
+/// `claims`: the members RFC 7662 §2.2 names, and those SMART App Launch
+/// 2.2.0, Token Introspection, requires (`scope`, `client_id`, `exp`, the
+/// launch context, the ID Token's `iss`, `sub` and `fhirUser`).
+fn access_answer(state: &AppState, record: &AccessRecord, claims: &Value) -> Value {
     let mut answer = Map::new();
     answer.insert(String::from("active"), json!(true));
     answer.insert(String::from("scope"), json!(record.scope));
@@ -353,24 +363,24 @@ fn access_answer(state: &AppState, record: &AccessRecord, cnf: Option<Value>) ->
     answer.insert(String::from("aud"), json!(record.audience));
     answer.insert(String::from("iss"), json!(state.settings().issuer));
     // NOTE: RFC 9449 §6.2 and RFC 8705 §3.2, the answer carries the token's `cnf`.
-    if let Some(cnf) = cnf {
-        answer.insert(String::from("cnf"), cnf);
-    }
-    // NOTE: RFC 8693 §4.1, an introspection answer names the token's actor as the token does.
-    if let Some(actor) = &record.actor {
-        answer.insert(String::from("act"), json!({ "sub": actor }));
-    }
-    if let Some(grant) = &record.grant {
-        context(&mut answer, grant);
-    }
-    // NOTE: 13.29, a token with an actor may carry fewer roles than its grant.
-    if let Some(roles) = &record.roles {
-        answer.remove("roles");
-        if !roles.is_empty() {
-            answer.insert(String::from("roles"), json!(roles));
-        }
+    copy(&mut answer, claims, &["cnf"]);
+    match &record.grant {
+        Some(grant) if record.is_of(grant) => context(&mut answer, grant),
+        // NOTE: RFC 8693 §2.2 and §4.1, an exchanged token has a context, roles and an
+        // actor of its own, so the answer says what the token says.
+        Some(_) => copy(&mut answer, claims, &EXCHANGED_CLAIMS),
+        None => {}
     }
     Value::Object(answer)
+}
+
+/// Adds each claim of `claims` that `names` lists to `answer`.
+fn copy(answer: &mut Map<String, Value>, claims: &Value, names: &[&str]) {
+    for name in names {
+        if let Some(value) = claims.get(name) {
+            answer.insert((*name).to_owned(), value.clone());
+        }
+    }
 }
 
 /// Returns the answer for the active refresh token `record`: its grant's

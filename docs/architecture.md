@@ -2606,7 +2606,8 @@ token shapes for the two SaaS providers, which no live tenant has run.
   server (`AuthzOauthService`) as agents, the person as `agent:user` when
   one logged in, and the one `token-request` entity holding the HTTP
   request with the values of `code_verifier`, `code`, `refresh_token`,
-  `client_secret` and `client_assertion` left out. A login at the upstream
+  `client_secret`, `client_assertion`, `subject_token` and `actor_token`
+  left out; a refused exchange names the person of the token presented. A login at the upstream
   provider is a DICOM User Authentication event of type `110122` Login
   (DICOM PS3.15 A.5.3.12), whose `AuditEvent` form is our own design. An
   issued token and its record commit in one transaction; a refusal or a
@@ -3315,10 +3316,13 @@ specification governs.
    session of its own to clear), which ends the sessions of that `sid` as
    the back-channel path does; a request without both, or from another
    issuer, ends nothing. The end-session endpoint (`rpinitiated §2`) ends
-   the `online_access` grants of the person its `id_token_hint` names, and
+   the `online_access` grants and every login session of the person its
+   `id_token_hint` names, on every device, and
    forwards to the upstream's end-session endpoint; FerroSMART notifies no
-   app of the logout, whose revoked refresh token fails at its next use. Our
-   own design.
+   app of the logout, whose revoked refresh token fails at its next use. Each
+   of these, and an administrator's end of a person's sessions, also drops the
+   authorization codes nobody redeemed: those of the sessions a provider's
+   notice ends, else all of the person's. Our own design.
 8. **Introspection access.** `smart token-introspection` lets the endpoint
    take a SMART bearer token and leaves any other access rule "out of scope
    for the SMART App Launch IG"; `rfc7662 §2.1` admits "client
@@ -3723,7 +3727,7 @@ stored as their SHA-256, client secrets as Argon2id hashes.
 | `authorization_code` | code hash | the grant it opens, the PKCE challenge, the `DPoP` key it is bound to (13.31), the redirect URI, expiry, redemption time, the basis of its consent (13.6 item 6) |
 | `authorization_grant` | grant id | client, subject, `fhirUser`, `aud`, scope, launch context, `auth_time`, upstream session, access (`offline`, `online`, none), the basis of its consent, the `DPoP` key a public client's refresh token is bound to (13.31), the standard claims its scope passes on, which the UserInfo Endpoint answers (`oidc core §5.3`; none without `openid`), creation and revocation times (`grant` is an SQL keyword, so the table takes RFC 6749 §1.3's full name) |
 | `refresh_token` | token hash | grant, predecessor, idle expiry, use time (set when rotated, kept for reuse detection), revocation |
-| `access_token` | `jti` | grant or client, `aud`, scope, `exp`, revocation, and for a token with an `act` the actor and the roles it carries (13.29), so introspection and revocation answer for a JWT |
+| `access_token` | `jti` | grant or client, `aud`, scope, `exp`, revocation, so introspection and revocation answer for a JWT |
 | `launch` | launch hash | EHR client, the app's `client_id`, `aud`, context, expiry, use time |
 | `pushed_request` | `request_uri` hash | the pushed authorization request without its client authentication, the client that pushed it, expiry; deleted when taken (13.30) |
 | `consent` | subject, client | the scope set the user chose to remember, times, revocation |
@@ -5550,9 +5554,11 @@ choice to the server, the rules below are our own design.
   target as `resource` or `audience`, which may be left out when the base
   names one onward resource and is `invalid_request` when it names several;
   a target the base does not name onward, and a token for a base that names
-  none, is `invalid_target` (`rfc8693 §2.2.2`). The scopes of the subject
-  token are SMART on openEHR scopes like the issued ones, so the issued
-  scope also lies within them, `invalid_scope` beyond (`rfc8693 §2.1`); with
+  none, is `invalid_target` (`rfc8693 §2.2.2`). The issued
+  scope also lies within the subject token's own scopes of the
+  `composition-`, `template-` and `aql-` families, the ones that say something
+  at an openEHR base (`master08 §Resource Scopes`), `invalid_scope` beyond
+  (`rfc8693 §2.1`); with
   no `scope` named, it is the scopes of the ceiling that the subject token
   and the client both admit.
   The exchanging client's `resources` lists both bases.
@@ -5579,7 +5585,8 @@ choice to the server, the rules below are our own design.
   their access token still runs, and so is one whose access dates from a
   release that did not keep the login of every grant, until they sign in again. A change of the entries counts once every
   replica has restarted. Each entry is logged at start with the
-  roles it carries and leaves out.
+  roles it carries and leaves out, and a client whose registration does not
+  allow all of it with a warning and the reason.
 - **What the entry costs.** A stolen client secret gives nothing without a
   live token of a person, and a stolen token of a person nothing without the
   client's authentication. Whoever holds both, as one who takes the server
@@ -5597,9 +5604,11 @@ choice to the server, the rules below are our own design.
   token's grant, so revoking the grant revokes it. The response names
   `issued_token_type` as an access token (`rfc8693 §2.2.1`), and an audit
   line names the client, both tokens' `jti`, the base, the scope and the
-  roles, or for a refusal the client, the configured base it named, the error
-  and the reason, never a token. The token's record keeps its `act` and its
-  roles, which introspection answers. A token with an `act` is no subject
+  roles, or for a refusal the client, the person and the `jti` of the token
+  presented, the configured base it named, the error and the reason, never a
+  token. Introspection answers the issued token's own claims, its context,
+  `fhirUser`, roles and `act`, never those of the grant it is recorded under
+  (`rfc7662 §2.2`). A token with an `act` is no subject
   token: exchanged again it would lose the actor and regain the roles left out.
 - **What a product reads.** Under the `ferrosmart` preset the issued
   token reads as `CallerKind::Patient` for a patient, and

@@ -332,6 +332,19 @@ List only the scopes the server uses. A token never holds more than the entry,
 the server's own `scope` and the person's own token all allow. A request
 that names no scope gets the reads.
 
+**Scopes that match.** A request for one scope too many is refused whole, with
+`invalid_scope`. A server that asks for all its scopes each time, as FerroTASK
+does with its `scope_ceiling`, then gets no token for that person, not even to
+read. So give the same scopes to the entry, the server's own `scope`, its
+`scope_ceiling`, the person's app and each role in `roles`. Write the letters
+of one family together: `user/composition-*.c` and `user/composition-*.r` side
+by side do not allow `user/composition-*.cr`.
+
+At an openEHR server only `composition-`, `template-` and `aql-` scopes of the
+person's token count, in every exchange. A scope such as `user/*.rs` names FHIR
+resources. An app that asks only for that one gets a token no server can exchange
+there, so let it ask for the openEHR scopes.
+
 **Roles.** The token carries the roles the person holds and the entry names. A
 person who holds none of them is refused.
 
@@ -351,7 +364,17 @@ The token names the person as its subject and the server in `act`. It lives at
 most five minutes, never longer than the person's own token, and has no refresh
 token. Once the person has signed out, or an administrator has ended their
 sessions, the exchange is refused until they sign in again, for an app with
-`offline_access` too. FerroSMART 0.27.1 and older kept the login
+`offline_access` too. A logout at FerroSMART counts for all the person's devices.
+A logout whose app sent no `id_token_hint` names no person, so it ends no
+session here unless the identity provider reports it. A token issued before the
+logout runs to its end, at most five minutes, at a CDR that checks the
+signature itself.
+
+Upgrade every replica first, then add the entry. A replica of 0.27.1 or older
+names no `act` when a CDR asks it about such a token, and answers every role the
+person holds.
+
+FerroSMART 0.27.1 and older kept the login
 of an access only with `online_access`. After an upgrade from one of them
 everybody keeps their access. Whoever has any other access signs in once more
 before a server in this table can act for them.
@@ -362,8 +385,9 @@ that person while that token lives. Let the server authenticate with
 that runs in a browser. To stop a server at once, take the scopes off its own
 registration.
 
-Each entry is logged when the server starts, with a warning when its client
-does not exist or is disabled. A change counts once every replica has restarted.
+Each entry is logged when the server starts. A warning follows when its client
+does not exist or is disabled, or when the client's registration does not allow
+all of the entry; it gives the reason. A change counts once every replica has restarted.
 
 ## `[ferrosmart.brand]`
 

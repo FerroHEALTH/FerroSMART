@@ -42,7 +42,7 @@ use crate::store::grant::GrantRecord;
 
 use super::grants::{may_use, unauthorized_client};
 use super::mint::{Authentication, Grant, mint};
-use super::{Issued, Refusal, server_error};
+use super::{Issued, Refusal, SubjectToken, server_error};
 
 /// The `grant_type` of a token exchange (RFC 8693 §2.1).
 pub const TOKEN_EXCHANGE: &str = "urn:ietf:params:oauth:grant-type:token-exchange";
@@ -76,13 +76,14 @@ const CONSENT_WRITE: &str = "composition-*.cru";
 pub const EXCHANGE_LIFETIME: Duration = Duration::from_secs(300);
 
 /// The token exchange grant (RFC 8693 §2.1) of the confidential client of
-/// `headers` and `form`, from the address `from`.
+/// `headers` and `form`, from the address `from`, writing the person's token
+/// it presents into `subject` once its record is found.
 pub(super) async fn token_exchange(
     state: &AppState,
     headers: &http::HeaderMap,
     form: &Params,
-    from: IpAddr,
-    presented: &super::sender::Presented,
+    (from, presented): (IpAddr, &super::sender::Presented),
+    subject: &mut Option<SubjectToken>,
 ) -> Result<Issued, Refusal> {
     let client = super::grants::identify(
         state,
@@ -106,12 +107,14 @@ pub(super) async fn token_exchange(
     {
         return super::asserted::exchange(state, &client, &confirmation, form).await;
     }
-    let outcome = own_token(state, &client, form, from, &confirmation).await;
+    let outcome = own_token(state, &client, form, (from, &confirmation), subject).await;
     if let Err(refusal) = &outcome {
         tracing::info!(
             target: "ferrosmart::audit",
             event = "token.exchange",
             client_id = %client.client_id,
+            sub = subject.as_ref().map(|token| token.subject.as_str()),
+            subject_jti = subject.as_ref().map(|token| token.jti.as_str()),
             audience = named_resource(state, form),
             error = refusal.error,
             reason = refusal.description,
@@ -134,16 +137,17 @@ fn named_resource<'s>(state: &'s AppState, form: &Params) -> Option<&'s str> {
 }
 
 /// Exchanges the person's own access token of `form` for `client`, from the
-/// address `from`, for a token bound to `confirmation`.
+/// address `from`, for a token bound to `confirmation`, writing the presented
+/// one into `presented`.
 async fn own_token(
     state: &AppState,
     client: &Client,
     form: &Params,
-    from: IpAddr,
-    confirmation: &super::sender::Confirmation,
+    (from, confirmation): (IpAddr, &super::sender::Confirmation),
+    presented: &mut Option<SubjectToken>,
 ) -> Result<Issued, Refusal> {
     let subject_token = read_request(form)?;
-    let (jti, record) = patient_token(state, subject_token).await?;
+    let (jti, record) = patient_token(state, subject_token, presented).await?;
     let not_a_person = Refusal::request("the subject token is not a person's own");
     let grant = record.grant.as_ref().ok_or(not_a_person.clone())?;
     let subject = Subject::of(&record.audience, grant).ok_or(not_a_person)?;
@@ -246,8 +250,8 @@ async fn own_token(
 /// the person of the subject token `record`.
 ///
 /// A person whose login has ended is refused, whatever access their app
-/// keeps, and so are one whose access from before migration 0011 does not say
-/// which login it rests on, and one who holds none of the entry's roles.
+/// keeps, and so are one whose access does not say which login it rests on, as
+/// 0.27.1 and older left it, and one who holds none of the entry's roles.
 fn acting_roles(
     entry: &OnwardExchange,
     record: &crate::store::grant::AccessRecord,
@@ -308,24 +312,41 @@ pub(super) fn no_actor_for_an_access_token(form: &Params) -> Result<(), Refusal>
 }
 
 /// Returns the `jti` and the record of the live access token FerroSMART
-/// issued whose value is `token`.
+/// issued whose value is `token`, writing it into `presented` when it is a
+/// person's, live or not.
 async fn patient_token(
     state: &AppState,
     token: &str,
+    presented: &mut Option<SubjectToken>,
 ) -> Result<(String, crate::store::grant::AccessRecord), Refusal> {
     let refused = Refusal::request("the subject token is not an active access token");
     // NOTE: RFC 8693 §2.2.2, a subject token that is not valid is invalid_request.
-    let jti = crate::introspect::own_access_token(state, token).ok_or(refused.clone())?;
+    let claims = super::own_jwt(state.settings(), token, "at+jwt").ok_or(refused.clone())?;
+    let jti = claims
+        .get("jti")
+        .and_then(Value::as_str)
+        .ok_or(refused.clone())?
+        .to_owned();
     let record = state
         .store()
         .access_token(&jti)
         .await
         .map_err(|error| server_error("the token record cannot be read", &error))?
-        .filter(|record| record.active)
-        .ok_or(refused)?;
+        .ok_or(refused.clone())?;
+    if record.grant.is_some() {
+        *presented = Some(SubjectToken {
+            jti: jti.clone(),
+            client_id: record.client_id.clone(),
+            audience: record.audience.clone(),
+            subject: record.subject.clone(),
+        });
+    }
+    if !record.active {
+        return Err(refused);
+    }
     // NOTE: RFC 8693 §4.1, a token with an actor is that actor's to use; exchanged
     // again it would lose the actor's name and regain the roles left out.
-    if record.actor.is_some() {
+    if claims.get("act").is_some() {
         return Err(Refusal::request("the subject token is not a person's own"));
     }
     Ok((jti, record))
@@ -483,7 +504,7 @@ struct Asked<'a> {
 /// those of the `subject`'s ceiling the client's ceiling `scopes` admits
 /// when none is named, each within both ceilings, and only while the subject
 /// token reads in the subject's context. A subject token at an openEHR base
-/// holds the issued scope to its own as well.
+/// holds the issued scope to its own openEHR scopes as well.
 fn exchanged_scope(
     scopes: &[String],
     asked: &Asked<'_>,
@@ -496,10 +517,14 @@ fn exchanged_scope(
         consent_writer,
         onward,
     } = *asked;
-    // NOTE: RFC 8693 §2.1, the issued token is no wider than the subject token, whose
-    // scopes at an openEHR base are SMART on openEHR scopes like the issued ones.
+    // NOTE: SMART on openEHR, master08 §Resource Scopes, a token at an openEHR base
+    // holds what its scopes of the three families say, and its exchange no more.
+    let held: Vec<&str> = held
+        .split(' ')
+        .filter(|scope| !at_openehr || crate::scopes::is_openehr(scope))
+        .collect();
     let bound: Option<Vec<String>> =
-        at_openehr.then(|| held.split(' ').map(str::to_owned).collect());
+        at_openehr.then(|| held.iter().map(|scope| (*scope).to_owned()).collect());
     let invalid = |description| Refusal {
         error: "invalid_scope",
         description,
@@ -508,7 +533,7 @@ fn exchanged_scope(
     // NOTE: RFC 8693 §2.1, the scope of the issued token is no wider than what the
     // subject token lets its holder do: a read in its own context.
     let reads = held
-        .split(' ')
+        .iter()
         .any(|scope| scope.starts_with(context) && crate::scopes::reads(scope));
     if !reads {
         return Err(invalid("the subject token reads nothing"));
@@ -519,7 +544,7 @@ fn exchanged_scope(
     );
     // NOTE: no specification governs this: our own design over RFC 8693 §2.1 (13.29);
     // a token at an openEHR base shows no write on the FHIR `Consent`.
-    if consent_writer && !at_openehr && writes_consent(context, held) {
+    if consent_writer && !at_openehr && writes_consent(context, &held) {
         widest.push(format!("{context}{CONSENT_WRITE}"));
     }
     let defaults: Vec<&str> = ceiling
@@ -556,8 +581,11 @@ fn exchanged_scope(
 /// Returns whether the scope `held` lets its holder create or update a FHIR
 /// `Consent` in `context`. A scope that query parameters narrow is no write
 /// on every `Consent`, so it does not count.
-fn writes_consent(context: &str, held: &str) -> bool {
-    let held: Vec<String> = held.split(' ').map(crate::scopes::v2_form).collect();
+fn writes_consent(context: &str, held: &[&str]) -> bool {
+    let held: Vec<String> = held
+        .iter()
+        .map(|scope| crate::scopes::v2_form(scope))
+        .collect();
     ['c', 'u']
         .iter()
         .any(|letter| crate::scopes::admits(&held, &format!("{context}Consent.{letter}")))
@@ -670,7 +698,50 @@ mod tests {
             ("patient/Observation.cruds", false),
             ("patient/composition-*.cru", false),
         ] {
-            assert_eq!(writes, writes_consent("patient/", held), "{held}");
+            let scopes: Vec<&str> = held.split(' ').collect();
+            assert_eq!(writes, writes_consent("patient/", &scopes), "{held}");
+        }
+    }
+
+    // NOTE: SMART on openEHR, master08 §Resource Scopes, names three families; a scope
+    // of another resource says nothing at an openEHR base.
+    #[test]
+    fn a_token_at_an_openehr_base_is_held_to_its_openehr_scopes() {
+        let scopes = PROFESSIONAL_CEILING.map(String::from);
+        for (held, requested, granted) in [
+            (
+                "openid user/composition-*.r user/aql-*.s",
+                None,
+                Some("user/composition-*.r user/aql-*.s"),
+            ),
+            (
+                "user/*.cruds user/composition-*.r",
+                None,
+                Some("user/composition-*.r"),
+            ),
+            (
+                "user/*.cruds user/composition-*.r",
+                Some("user/aql-*.s"),
+                None,
+            ),
+            ("user/*.cruds", None, None),
+            ("user/*.cruds", Some("user/composition-*.r"), None),
+            ("user/Observation.rs user/aql-*.s", None, None),
+        ] {
+            let asked = Asked {
+                requested,
+                held,
+                at_openehr: true,
+                consent_writer: false,
+                onward: None,
+            };
+            assert_eq!(
+                granted,
+                exchanged_scope(&scopes, &asked, &Subject::Professional)
+                    .ok()
+                    .as_deref(),
+                "{held}, {requested:?}"
+            );
         }
     }
 

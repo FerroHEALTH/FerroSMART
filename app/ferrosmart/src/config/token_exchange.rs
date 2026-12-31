@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ferrohealth_smart::openehr::smart_scopes::{Compartment, ResourceSelector, SmartScope};
 use serde::{Deserialize, Serialize};
 
+use crate::clients::{Client, ClientKind, GrantType};
 use crate::config::error::Error;
 use crate::config::role::RoleTable;
 
@@ -55,6 +56,40 @@ pub struct OnwardExchange {
     pub roles: Vec<String>,
     /// The configured roles it never carries.
     pub roles_left_out: Vec<String>,
+}
+
+impl OnwardExchange {
+    /// Returns why `client` cannot use all of this entry for `resource`, one of
+    /// the `onward_resources` by the base each is onward from; none when its
+    /// registration allows what the entry does.
+    #[must_use]
+    pub fn unusable_by(
+        &self,
+        client: &Client,
+        resource: &str,
+        onward_resources: &BTreeMap<String, Vec<String>>,
+    ) -> Option<&'static str> {
+        let serves_a_base = onward_resources.iter().any(|(base, onward)| {
+            onward.iter().any(|named| named == resource) && client.reaches(base)
+        });
+        if client.kind() == ClientKind::Public {
+            Some("the client is public")
+        } else if !client.grant_types.contains(&GrantType::TokenExchange) {
+            Some("the client has no token exchange grant")
+        } else if !client.reaches(resource) {
+            Some("the client's `resources` do not list the onward resource")
+        } else if !serves_a_base {
+            Some("the client's `resources` list no base the resource is onward from")
+        } else if !self
+            .scopes
+            .iter()
+            .all(|scope| crate::scopes::admits(&client.scopes, scope))
+        {
+            Some("the client's `scope` lacks a scope of the entry")
+        } else {
+            None
+        }
+    }
 }
 
 /// The onward exchanges the operator allows, by the `client_id` and the

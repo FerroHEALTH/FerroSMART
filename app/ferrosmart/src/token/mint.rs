@@ -257,8 +257,6 @@ pub(crate) fn mint(state: &AppState, client: &Client, grant: Grant<'_>) -> Resul
         exp: expires_at,
         code_hash: grant.code_hash.map(str::to_owned),
         grant_id: grant.under.map(str::to_owned),
-        actor: grant.actor.map(str::to_owned),
-        roles: grant.actor.map(|_| grant.roles.to_vec()),
     })
 }
 

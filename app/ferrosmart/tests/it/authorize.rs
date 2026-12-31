@@ -2750,6 +2750,7 @@ mod interaction_logout;
 mod interaction_manage;
 mod interaction_step_up;
 mod logout;
+mod logout_codes;
 mod onward_exchange;
 mod onward_resource;
 mod onward_write;

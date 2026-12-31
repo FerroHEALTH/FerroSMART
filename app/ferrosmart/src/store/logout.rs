@@ -168,9 +168,24 @@ impl Store {
 }
 
 impl Transaction {
-    /// Ends the person `subject`'s live `online_access` grants and every
-    /// upstream session a grant of theirs was issued under, returning the
-    /// grants ended (OpenID Connect RP-Initiated Logout 1.0 §2: "the OP MUST log
+    /// Drops the authorization codes of the person `subject` that no client
+    /// redeemed.
+    ///
+    /// # Errors
+    /// Returns [`StoreError::Database`] when the statement fails.
+    pub(super) async fn drop_codes(&mut self, subject: &str) -> Result<(), StoreError> {
+        // NOTE: no specification governs this: our own design; a caller drops the codes
+        // first, so a redemption that holds one commits its grant before the grants are read.
+        sqlx::query("DELETE FROM authorization_code WHERE subject = $1 AND redeemed_at IS NULL")
+            .bind(subject)
+            .execute(&mut *self.tx)
+            .await?;
+        Ok(())
+    }
+
+    /// Ends the person `subject`'s live `online_access` grants, their
+    /// unredeemed codes and every upstream session a grant of theirs was issued
+    /// under, returning the grants ended (OpenID Connect RP-Initiated Logout 1.0 §2: "the OP MUST log
     /// out the End-User").
     ///
     /// An `offline_access` grant outlives the login, as it does a
@@ -179,6 +194,7 @@ impl Transaction {
     /// # Errors
     /// Returns [`StoreError::Database`] when a statement fails.
     pub async fn log_out_person(&mut self, subject: &str) -> Result<Vec<String>, StoreError> {
+        self.drop_codes(subject).await?;
         let grants: Vec<String> = sqlx::query_scalar(
             "SELECT id FROM authorization_grant WHERE subject = $1 AND access = 'online' \
              AND revoked_at IS NULL ORDER BY id",

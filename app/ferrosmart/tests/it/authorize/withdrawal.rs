@@ -207,8 +207,6 @@ async fn the_store_records_no_token_under_a_revoked_grant() {
             expires_at: 1,
             grant_id: Some(&grant),
             code_hash: None,
-            actor: None,
-            roles: None,
         })
         .await;
     assert!(

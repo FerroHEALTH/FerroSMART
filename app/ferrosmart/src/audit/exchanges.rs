@@ -80,10 +80,14 @@ pub fn raw_request(request: &TokenRequest<'_>) -> SecretString {
 }
 
 /// Returns the ITI-71 record of `request` in the form of BALP 1.1.4's
-/// `IHE.IUA.71`: `issued` when a token was issued, or the OAuth `error` it
-/// was refused with.
+/// `IHE.IUA.71`: the token issued, or the OAuth `error` it was refused with
+/// and the token `presented` for the exchange it asked for, once known.
 #[must_use]
-pub fn token_request(request: &TokenRequest<'_>, answer: Result<Token<'_>, &str>) -> Exchange {
+pub fn token_request(
+    request: &TokenRequest<'_>,
+    answer: Result<Token<'_>, &str>,
+    presented: Option<Token<'_>>,
+) -> Exchange {
     let client = Peer {
         who: request
             .client_id
@@ -92,27 +96,9 @@ pub fn token_request(request: &TokenRequest<'_>, answer: Result<Token<'_>, &str>
             .to_owned(),
         network: NetworkAddress::Ip(request.from),
     };
-    let (outcome, outcome_description, on_behalf) = match answer {
-        Ok(token) => (
-            Outcome::Success,
-            None,
-            token.subject.map_or(OnBehalfOf::System, |subject| {
-                OnBehalfOf::User(
-                    User::new(
-                        token.issuer.to_owned(),
-                        subject.to_owned(),
-                        token.client_id.to_owned(),
-                    )
-                    .with_audience(Some(token.audience.to_owned()))
-                    .with_token(Some(AccessToken::Jwt(token.jti.to_owned()))),
-                )
-            }),
-        ),
-        Err(error) => (
-            Outcome::MinorFailure,
-            Some(error.to_owned()),
-            OnBehalfOf::System,
-        ),
+    let (outcome, outcome_description, named) = match answer {
+        Ok(token) => (Outcome::Success, None, Some(token)),
+        Err(error) => (Outcome::MinorFailure, Some(error.to_owned()), presented),
     };
     Exchange {
         kind: EventKind {
@@ -130,10 +116,26 @@ pub fn token_request(request: &TokenRequest<'_>, answer: Result<Token<'_>, &str>
             client,
             endpoint: NetworkAddress::uri(request.endpoint),
         },
-        on_behalf,
+        on_behalf: named.map_or(OnBehalfOf::System, person_of),
         entities: vec![Entity::Query(raw_request(request))],
         security: Vec::new(),
     }
+}
+
+/// Returns the person `token` was issued for, with the token's `jti`, or the
+/// system for a token no person holds.
+fn person_of(token: Token<'_>) -> OnBehalfOf {
+    token.subject.map_or(OnBehalfOf::System, |subject| {
+        OnBehalfOf::User(
+            User::new(
+                token.issuer.to_owned(),
+                subject.to_owned(),
+                token.client_id.to_owned(),
+            )
+            .with_audience(Some(token.audience.to_owned()))
+            .with_token(Some(AccessToken::Jwt(token.jti.to_owned()))),
+        )
+    })
 }
 
 /// A person who logged in, as the record of the login names them.

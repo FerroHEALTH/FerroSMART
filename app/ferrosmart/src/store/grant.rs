@@ -233,12 +233,17 @@ pub struct AccessRecord {
     pub active: bool,
     /// Whether the login it rests on is known and has not ended.
     pub signed_in: bool,
-    /// The client acting for the person, the token's `act`, if any.
-    pub actor: Option<String>,
-    /// The roles a token with an `actor` carries.
-    pub roles: Option<Vec<String>>,
     /// The grant it was issued under; none for a client credentials token.
     pub grant: Option<GrantRecord>,
+}
+
+impl AccessRecord {
+    /// Returns whether the token is the access `grant` gave its client, not
+    /// one exchanged under it for another client or resource server.
+    #[must_use]
+    pub fn is_of(&self, grant: &GrantRecord) -> bool {
+        self.client_id == grant.client_id && self.audience == grant.audience
+    }
 }
 
 /// A recorded refresh token.
@@ -393,7 +398,7 @@ impl Store {
              extract(epoch FROM t.issued_at)::bigint AS issued, \
              extract(epoch FROM t.expires_at)::bigint AS expires, \
              (t.revoked_at IS NULL AND t.expires_at > now() AND g.revoked_at IS NULL) AS active, \
-             (s.id IS NOT NULL AND s.ended_at IS NULL) AS signed_in, t.actor, t.roles, \
+             (s.id IS NOT NULL AND s.ended_at IS NULL) AS signed_in, \
              {GRANT_COLUMNS} \
              FROM access_token t LEFT JOIN authorization_grant g ON g.id = t.grant_id \
              LEFT JOIN upstream_session s ON s.id = g.upstream_session \
@@ -418,8 +423,6 @@ impl Store {
             expires_at: row.try_get("expires")?,
             active: row.try_get("active")?,
             signed_in: row.try_get("signed_in")?,
-            actor: row.try_get("actor")?,
-            roles: row.try_get("roles")?,
             grant,
         }))
     }
@@ -643,9 +646,9 @@ impl Transaction {
     /// Ends the live upstream sessions of the provider `issuer` that a
     /// Logout Token names: the one whose `sid` is `sid`, or with no `sid`
     /// every session of the person `subject` there (OpenID Connect
-    /// Back-Channel Logout 1.0 §2.4, §2.7). It revokes the `online_access`
-    /// grants in them with every token under them, and returns the ids of
-    /// the sessions that ended.
+    /// Back-Channel Logout 1.0 §2.4, §2.7). It drops the unredeemed codes
+    /// issued in them, revokes the `online_access` grants in them with every
+    /// token under them, and returns the ids of the sessions that ended.
     ///
     /// # Errors
     /// Returns [`StoreError::Database`] when a statement fails; nothing is
@@ -665,6 +668,14 @@ impl Transaction {
         .bind(subject)
         .bind(sid)
         .fetch_all(&mut *self.tx)
+        .await?;
+        // NOTE: no specification governs this: our own design, the codes go first, so a
+        // redemption that holds one commits its grant before the grants are read.
+        sqlx::query(
+            "DELETE FROM authorization_code WHERE redeemed_at IS NULL AND upstream_session = ANY($1)",
+        )
+        .bind(&ended)
+        .execute(&mut *self.tx)
         .await?;
         let grants: Vec<String> = sqlx::query_scalar(
             "SELECT id FROM authorization_grant WHERE access = 'online' AND revoked_at IS NULL \

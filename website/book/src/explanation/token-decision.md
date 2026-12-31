@@ -226,10 +226,13 @@ Two derived tokens follow the same rules:
   `patient` and `ehrId` and the `patient/` reads; a professional's becomes
   one with the `user/` reads and no patient. The new token keeps the
   person's `sub`, `fhirUser`, `acr` and `auth_time`, names the exchanging
-  client as `client_id`, and carries no `act`: the product acts for the
-  person, never as someone else. It carries a write only for a server you
-  list, for a person who may write a `Consent`
-  ([the setting](../configure/configuration.md#ferrosmarttoken_exchange)).
+  client as `client_id`, and reads. It carries more only for a server you
+  list: the write of a consent, for a person who may write a `Consent`
+  ([the setting](../configure/configuration.md#ferrosmarttoken_exchange)),
+  or what an entry allows at one openEHR server
+  ([the entry](../configure/configuration.md#ferrosmarttoken_exchangeonward)).
+  A token under an entry names the server in `act` and carries only the
+  roles the entry names. Every other exchanged token carries no `act`.
 - **The picker's token.** The patient picker searches with a token of the
   person for one server, under a grant of theirs to FerroSMART. It lives
   30 seconds and is revoked after the request.

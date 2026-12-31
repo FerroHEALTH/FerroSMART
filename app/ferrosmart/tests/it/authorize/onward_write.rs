@@ -21,12 +21,11 @@ const OTHER: &str = "https://other.example.org/openehr/v1";
 /// Every scope a person may be granted here.
 const ALL: &str = "openid user/composition-*.crud user/template-*.crud user/aql-*.crus";
 /// What the app of the person is registered for.
-const APP: &str =
-    "[\"openid\", \"user/composition-*.crud\", \"user/template-*.crud\", \"user/aql-*.crus\"]";
+const APP: &str = "[\"openid\", \"user/composition-*.crud\", \"user/template-*.crud\", \"user/aql-*.crus\", \"user/*.cruds\"]";
 /// What a client is registered for, with scopes no exchange may issue.
 const CEILING: &str = "[\"openid\", \"user/composition-*.crud\", \"user/template-*.crud\", \"user/aql-*.crus\", \"system/composition-*.c\", \"patient/composition-*.c\", \"__synthetic_admin\"]";
 /// What a role may grant.
-const ROLE: &str = "[\"user/composition-*.crud\", \"user/template-*.crud\", \"user/aql-*.crus\"]";
+const ROLE: &str = "[\"user/composition-*.crud\", \"user/template-*.crud\", \"user/aql-*.crus\", \"user/*.cruds\"]";
 /// What an entry allows.
 const ENTRY: &str = "[\"user/composition-*.cru\", \"user/template-*.cr\", \"user/aql-*.crs\"]";
 /// The write of a composition.
@@ -42,7 +41,7 @@ const READER: (&str, &str) = ("reader", "synthetic-reader-secret");
 /// Starts FerroSMART for the platform [`TASK`] whose onward resources are
 /// [`CDR`] and [`OTHER`], with an entry at the first for `task` and `reader`
 /// alone, whose tokens may carry the role `clinician` or `read-only`.
-async fn platform() -> Smart {
+pub(super) async fn platform() -> Smart {
     // NOTE: the harness ends the last client's table with its `scope`.
     let client = |(client_id, _): (&str, &str)| {
         format!(
@@ -218,15 +217,21 @@ async fn an_entry_gives_nothing_the_client_s_registration_lacks() {
 #[tokio::test]
 async fn an_entry_gives_nothing_the_person_s_token_lacks() {
     let smart = platform().await;
-    let held = "openid user/composition-*.r user/aql-*.s";
-    let token = person(&smart, held, &["clinician"]).await;
-    for scope in [
-        WRITE,
-        "user/composition-*.cr",
-        "user/template-*.r",
-        "user/aql-*.cr",
+    // NOTE: SMART on openEHR, master08 §Resource Scopes, the scopes of its three
+    // families are the ones that say something at an openEHR base.
+    for held in [
+        "openid user/composition-*.r user/aql-*.s",
+        "openid user/composition-*.r user/aql-*.s user/*.cruds",
     ] {
-        refused(&smart, TASK_CLIENT, &token, (CDR, scope), "invalid_scope").await;
+        let token = person(&smart, held, &["clinician"]).await;
+        for scope in [
+            WRITE,
+            "user/composition-*.cr",
+            "user/template-*.r",
+            "user/aql-*.cr",
+        ] {
+            refused(&smart, TASK_CLIENT, &token, (CDR, scope), "invalid_scope").await;
+        }
     }
     smart.stop().await;
 }
@@ -486,6 +491,195 @@ async fn a_person_whose_access_an_administrator_revoked_is_refused() {
     smart.stop().await;
 }
 
+/// Asserts that introspection answers each claim of the exchanged token of
+/// `body` as the token carries it, and names none it does not carry.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+pub(super) async fn answered_as_carried(smart: &Smart, body: &Value) {
+    let token = body["access_token"].as_str().expect("a token");
+    let carried = jwt_claims(body, "access_token");
+    let answer = introspected(smart, token).await;
+    assert_eq!(json!(true), answer["active"], "{answer}");
+    for claim in [
+        "sub",
+        "aud",
+        "client_id",
+        "scope",
+        "exp",
+        "iat",
+        "patient",
+        "encounter",
+        "ehrId",
+        "fhirUser",
+        "roles",
+        "act",
+        "auth_time",
+        "acr",
+    ] {
+        assert_eq!(carried.get(claim), answer.get(claim), "{claim}: {answer}");
+    }
+}
+
+// NOTE: no specification governs this: our own design; the start warns with the reason.
+#[tokio::test]
+async fn an_entry_says_what_its_client_s_registration_lacks() {
+    let smart = platform().await;
+    let of = |client_id: &'static str| {
+        smart
+            .settings
+            .onward_exchanges
+            .get(&(client_id.to_owned(), CDR.to_owned()))
+            .expect("an entry")
+    };
+    let onward = &smart.settings.onward_resources;
+    let client = async |client_id: &str| {
+        let read = smart.store.client(client_id).await.expect("reads");
+        read.expect("registered")
+    };
+    let task = client("task").await;
+    assert_eq!(None, of("task").unusable_by(&task, CDR, onward));
+    let without = |change: fn(&mut ferrosmart::clients::Client)| {
+        let mut changed = task.clone();
+        change(&mut changed);
+        of("task").unusable_by(&changed, CDR, onward)
+    };
+    for (reason, found) in [
+        (
+            "is public",
+            of("task").unusable_by(&client("app").await, CDR, onward),
+        ),
+        (
+            "no token exchange grant",
+            without(|client| client.grant_types.clear()),
+        ),
+        (
+            "do not list the onward resource",
+            without(|client| client.resources.retain(|base| base != CDR)),
+        ),
+        (
+            "no base the resource is onward from",
+            without(|client| client.resources.retain(|base| base != TASK)),
+        ),
+        (
+            "lacks a scope",
+            of("reader").unusable_by(&client("reader").await, CDR, onward),
+        ),
+    ] {
+        assert!(
+            found.is_some_and(|found| found.contains(reason)),
+            "{reason}: {found:?}"
+        );
+    }
+    smart.stop().await;
+}
+
+// NOTE: RFC 7662 §2.2, the answer describes the token it was asked about, which here
+// was exchanged from one with a launch context.
+#[tokio::test]
+async fn introspection_says_of_an_exchanged_token_what_the_token_says() {
+    let smart = platform().await;
+    let token = person(&smart, ALL, &["clinician", "administrator"]).await;
+    run(
+        &smart,
+        "UPDATE authorization_grant SET context = \
+         '{\"patient\": \"synthetic-patient\", \"encounter\": \"synthetic-encounter\"}'",
+    )
+    .await;
+    let own = introspected(&smart, &token).await;
+    assert_eq!(json!("synthetic-patient"), own["patient"], "{own}");
+    for client in [TASK_CLIENT, UNLISTED] {
+        let (status, body) = exchange_as(&smart, client, &token, &[("resource", CDR)]).await;
+        assert_eq!(StatusCode::OK, status, "{body}");
+        answered_as_carried(&smart, &body).await;
+    }
+    smart.stop().await;
+}
+
+// NOTE: BALP 1.1.4 `IHE.IUA.71`, the person is the record's `agent:user`; a refused
+// exchange names them too, so a token in the wrong hands can be traced.
+#[tokio::test]
+async fn a_refusal_names_the_person_and_their_token_and_never_its_value() {
+    let smart = platform().await;
+    let token = person(&smart, ALL, &["clinician"]).await;
+    let (subject, jti) = (claim_of(&token, "sub"), claim_of(&token, "jti"));
+    let (log, _guard) = Log::start();
+    let forbidden = (CDR, "user/composition-*.d");
+    refused(&smart, TASK_CLIENT, &token, forbidden, "invalid_scope").await;
+    let mut tx = smart.store.begin().await.expect("begins");
+    tx.revoke_access_token(&jti).await.expect("revokes");
+    commit(tx).await;
+    refused(&smart, TASK_CLIENT, &token, (CDR, WRITE), "invalid_request").await;
+
+    let text = log.text();
+    let lines: Vec<&str> = text
+        .lines()
+        .filter(|line| line.contains("the exchange of a person's token was refused"))
+        .collect();
+    assert_eq!(2, lines.len(), "{text}");
+    for line in lines {
+        assert!(line.contains(&subject) && line.contains(&jti), "{line}");
+    }
+    assert!(!text.contains(&token), "never the token: {text}");
+
+    let filed = smart
+        .store
+        .audit_records(&ferrosmart::store::audit::AuditQuery {
+            subject: Some(subject.clone()),
+            client: Some(String::from(TASK_CLIENT.0)),
+            limit: 100,
+            ..ferrosmart::store::audit::AuditQuery::default()
+        })
+        .await
+        .expect("the records read");
+    assert_eq!(2, filed.len(), "both are filed under the person: {filed:?}");
+    for record in filed {
+        let record = json!(record).to_string();
+        for part in [&subject, &jti] {
+            assert!(record.contains(part), "{part}: {record}");
+        }
+    }
+    smart.stop().await;
+}
+
+// NOTE: RFC 6749 §10.3, an access token is kept confidential, so the request a record
+// holds leaves it out.
+#[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn the_record_of_an_exchange_leaves_the_tokens_out() {
+    use base64::Engine as _;
+    let smart = platform().await;
+    let token = person(&smart, ALL, &["clinician"]).await;
+    let actor = "synthetic-actor-token";
+    for extra in [&[("resource", CDR)][..], &[("actor_token", actor)]] {
+        exchange_as(&smart, TASK_CLIENT, &token, extra).await;
+    }
+    let requests: Vec<String> = records(&smart.store)
+        .await
+        .iter()
+        .filter_map(|record| record.pointer("/entity/0/query").and_then(Value::as_str))
+        .map(|query| {
+            let raw = base64::engine::general_purpose::STANDARD
+                .decode(query)
+                .expect("base64");
+            String::from_utf8(raw).expect("UTF-8")
+        })
+        .filter(|request| request.contains("token-exchange"))
+        .collect();
+    assert_eq!(2, requests.len(), "{requests:?}");
+    for request in requests {
+        assert!(request.contains("subject_token="), "it was sent: {request}");
+        for secret in [token.as_str(), actor] {
+            assert!(!request.contains(secret), "{request}");
+        }
+    }
+    smart.stop().await;
+}
+
 #[tokio::test]
 async fn the_audit_line_says_who_asked_what_and_why_it_was_refused() {
     let smart = platform().await;
@@ -578,16 +772,23 @@ async fn after_the_upgrade_access_stays_and_an_entry_waits_for_the_next_login() 
 /// Leaves the grants of `smart` as 0.27.1 did, which kept the login of an
 /// `online_access` grant alone.
 async fn forget_logins(smart: &Smart) {
+    run(
+        smart,
+        "UPDATE authorization_grant SET upstream_session = NULL \
+         WHERE access IS DISTINCT FROM 'online'",
+    )
+    .await;
+}
+
+/// Runs `statement` on the database of `smart`.
+async fn run(smart: &Smart, statement: &'static str) {
     use sqlx::Connection as _;
     let mut connection =
         sqlx::PgConnection::connect(secrecy::ExposeSecret::expose_secret(&smart.database.url))
             .await
             .expect("connects");
-    sqlx::query(
-        "UPDATE authorization_grant SET upstream_session = NULL \
-         WHERE access IS DISTINCT FROM 'online'",
-    )
-    .execute(&mut connection)
-    .await
-    .expect("updated");
+    sqlx::query(statement)
+        .execute(&mut connection)
+        .await
+        .expect("updated");
 }

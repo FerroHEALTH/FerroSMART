@@ -211,6 +211,7 @@ async fn a_patient_s_own_token_is_exchanged_for_their_ehr_at_the_paired_base() {
         issued_exp <= original_exp,
         "never outlives its subject token"
     );
+    onward_write::answered_as_carried(smart, &body).await;
     // NOTE: docs/architecture.md §3.13, the openEHR server reads the issued token as
     // the person under the `ferrosmart` preset, with the exchanging client admitted.
     let (_, _, jwks) = smart.get("/jwks", None).await;
@@ -306,8 +307,6 @@ async fn a_machine_s_token_is_never_exchanged_and_is_recorded() {
             issued_at: now,
             expires_at: now + 300,
             code_hash: None,
-            actor: None,
-            roles: None,
             grant_id: None,
         })
         .await
@@ -366,8 +365,6 @@ async fn an_expired_revoked_or_foreign_subject_token_is_refused() {
             issued_at: now - 310,
             expires_at: now - 10,
             code_hash: None,
-            actor: None,
-            roles: None,
             grant_id: None,
         })
         .await
