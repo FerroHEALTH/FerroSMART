@@ -63,7 +63,8 @@ pub struct NewGrant<'a> {
     pub auth_time: Option<i64>,
     /// The refresh access granted, if any.
     pub access: Option<Access>,
-    /// The upstream session an `online_access` grant lives in.
+    /// The upstream session of the login, which an `online_access` grant ends
+    /// with.
     pub upstream_session: Option<&'a str>,
     /// What its consent rests on: `page`, `remembered`, `administrative` or
     /// `first-party`, which clearing a first-party mark revokes it by.

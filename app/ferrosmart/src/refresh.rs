@@ -466,10 +466,7 @@ pub(crate) async fn open(
         context: &context_value,
         auth_time: Some(code.auth_time),
         access,
-        upstream_session: code
-            .upstream_session
-            .as_deref()
-            .filter(|_| access == Some(Access::Online)),
+        upstream_session: code.upstream_session.as_deref(),
         basis: code.basis.as_deref(),
         roles: &code.roles,
         acr: code.acr,

@@ -7,7 +7,7 @@
 //! No specification governs the setting: our own design.
 
 use super::failed_lookup::Log;
-use super::logout::{SID, with_sid};
+use super::logout::{SID, decide, with_sid};
 use super::onward_resource::{exchange_as, token_holding};
 use super::*;
 
@@ -373,6 +373,49 @@ async fn a_person_who_signed_out_at_the_provider_is_refused() {
     smart.stop().await;
 }
 
+// NOTE: OpenID Connect RP-Initiated Logout 1.0 §2, the person confirms the logout
+// at FerroSMART itself, where no `online_access` grant has to exist.
+#[tokio::test]
+async fn a_person_who_signed_out_at_ferrosmart_is_refused() {
+    let smart = platform().await;
+    let subject = token_holding(&smart, TASK, ALL, &["clinician"]).await;
+    let token = subject["access_token"].as_str().expect("a token");
+    let hint = subject["id_token"].as_str().expect("an ID Token");
+    let (cookie, challenge) =
+        interaction_logout::to_logout_with(&smart, &[("id_token_hint", hint)]).await;
+    let (status, body) = exchange_as(&smart, TASK_CLIENT, token, &[("resource", CDR)]).await;
+    assert_eq!(
+        StatusCode::OK,
+        status,
+        "nothing ends before the yes: {body}"
+    );
+    let (status, _) = decide(&smart, (&cookie, &challenge), true).await;
+    assert_eq!(StatusCode::SEE_OTHER, status);
+    ended(&smart, token).await;
+    smart.stop().await;
+}
+
+// NOTE: a second login is another session, so its token is not refused for the first.
+#[tokio::test]
+async fn a_person_who_signs_in_again_is_served_again() {
+    let smart = platform().await;
+    let first = person(&smart, ALL, &["clinician"]).await;
+    let mut tx = smart.store.begin().await.expect("begins");
+    tx.end_sessions(&subject_of(&first)).await.expect("ends");
+    commit(tx).await;
+    let second = person(&smart, ALL, &["clinician"]).await;
+    ended(&smart, &first).await;
+    let (status, body) = exchange_as(
+        &smart,
+        TASK_CLIENT,
+        &second,
+        &[("resource", CDR), ("scope", WRITE)],
+    )
+    .await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+    smart.stop().await;
+}
+
 /// Returns the `sub` of `token`.
 fn subject_of(token: &str) -> String {
     jwt_claims(&json!({ "access_token": token }), "access_token")["sub"]
@@ -387,7 +430,7 @@ async fn a_person_whose_sessions_an_administrator_ended_is_refused() {
     let token = person(&smart, ALL, &["clinician"]).await;
     let mut tx = smart.store.begin().await.expect("begins");
     tx.end_sessions(&subject_of(&token)).await.expect("ends");
-    crate::support::commit(tx).await;
+    commit(tx).await;
     ended(&smart, &token).await;
     smart.stop().await;
 }
@@ -408,7 +451,7 @@ async fn a_person_whose_access_an_administrator_revoked_is_refused() {
     tx.revoke_subject_grant(&subject_of(&token), &grant)
         .await
         .expect("revokes");
-    crate::support::commit(tx).await;
+    commit(tx).await;
     ended(&smart, &token).await;
     smart.stop().await;
 }

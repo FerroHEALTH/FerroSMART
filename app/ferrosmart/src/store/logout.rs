@@ -168,9 +168,9 @@ impl Store {
 }
 
 impl Transaction {
-    /// Ends the person `subject`'s live `online_access` grants and the
-    /// upstream sessions they were issued under, returning the grants
-    /// ended (OpenID Connect RP-Initiated Logout 1.0 §2: "the OP MUST log
+    /// Ends the person `subject`'s live `online_access` grants and every
+    /// upstream session a grant of theirs was issued under, returning the
+    /// grants ended (OpenID Connect RP-Initiated Logout 1.0 §2: "the OP MUST log
     /// out the End-User").
     ///
     /// An `offline_access` grant outlives the login, as it does a
@@ -188,9 +188,9 @@ impl Transaction {
         .await?;
         sqlx::query(
             "UPDATE upstream_session SET ended_at = now() WHERE ended_at IS NULL AND id IN \
-             (SELECT upstream_session FROM authorization_grant WHERE id = ANY($1))",
+             (SELECT upstream_session FROM authorization_grant WHERE subject = $1)",
         )
-        .bind(&grants)
+        .bind(subject)
         .execute(&mut *self.tx)
         .await?;
         for grant in &grants {

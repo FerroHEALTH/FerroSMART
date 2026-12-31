@@ -45,7 +45,7 @@ pub(crate) enum Found {
         /// Its `jti`.
         jti: String,
         /// Its record.
-        record: AccessRecord,
+        record: Box<AccessRecord>,
         /// Its `cnf` claim, when it is sender-constrained.
         cnf: Option<Value>,
     },
@@ -310,7 +310,11 @@ pub(crate) async fn find(state: &AppState, token: &str) -> Result<Option<Found>,
             .access_token(&jti)
             .await
             .map_err(|error| server_error("the token record cannot be read", &error))?;
-        return Ok(record.map(|record| Found::Access { jti, record, cnf }));
+        return Ok(record.map(|record| Found::Access {
+            jti,
+            record: Box::new(record),
+            cnf,
+        }));
     }
     let hash = crate::authorize::sha256(token);
     let record = state

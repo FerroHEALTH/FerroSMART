@@ -3299,7 +3299,9 @@ specification governs.
    mechanism in SMART. FerroSMART ties an online refresh token to the
    upstream login session: it ends at upstream logout and after the
    configured idle time (`online_idle`). The callback records each login as
-   an `upstream_session` with the provider's `sid`; a Logout Token posted to
+   an `upstream_session` with the provider's `sid`, and every grant keeps the
+   session it was given in, which the onward exchange asks about (13.29); a
+   Logout Token posted to
    `/backchannel-logout` (Back-Channel Logout 1.0 §2.6) ends the session it
    names, or every session of its `sub` without a `sid`, and revokes the
    `online_access` grants in them ("SHOULD be revoked", §2.7), never an

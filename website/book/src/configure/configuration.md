@@ -339,7 +339,8 @@ person who holds none of them is refused.
 The token names the person as its subject and the server in `act`. It lives at
 most five minutes, never longer than the person's own token, and has no refresh
 token. Once the person has signed out, or an administrator has ended their
-sessions, the exchange is refused.
+sessions, the exchange is refused until they sign in again, for an app with
+`offline_access` too.
 
 Anyone who holds both the server's credential and a person's token can write as
 that person while that token lives. Let the server authenticate with

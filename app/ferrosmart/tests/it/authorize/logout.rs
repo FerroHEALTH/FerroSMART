@@ -161,7 +161,7 @@ fn end_session_path(pairs: &[(&str, &str)]) -> String {
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-async fn decide(
+pub(super) async fn decide(
     smart: &Smart,
     (cookie, challenge): (&str, &str),
     logout: bool,
