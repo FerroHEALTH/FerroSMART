@@ -136,6 +136,9 @@ pub struct Settings {
     /// The clients that may ask the token exchange for the write a person's
     /// consent needs, from `[ferrosmart.token_exchange]`.
     pub consent_writers: std::collections::BTreeSet<String>,
+    /// The onward exchanges a client may ask for beyond the reads, by its
+    /// `client_id` and the onward resource.
+    pub onward_exchanges: crate::config::token_exchange::OnwardExchanges,
 }
 
 /// The UI that answers the screens of an authorization, resolved
@@ -186,6 +189,13 @@ impl Settings {
     #[must_use]
     pub fn endpoint(&self, route: &str) -> String {
         format!("{}{route}", self.issuer.trim_end_matches('/'))
+    }
+
+    /// Returns the bases a grant for `audience` reaches: its own, and the FHIR
+    /// base paired with it (`docs/architecture.md` §13.6 item 11).
+    pub fn reached<'a>(&'a self, audience: &'a str) -> impl Iterator<Item = &'a str> {
+        let paired = self.pairings.get(audience);
+        std::iter::once(audience).chain(paired.map(|pairing| pairing.fhir_base.as_str()))
     }
 
     /// Returns [`Settings::endpoint`] as a URL.
@@ -294,6 +304,13 @@ impl Config {
             &section.assertion_issuer,
             &openehr_resources,
         )?;
+        let onward_resources = crate::config::onward::onward_resources(&section.resource)?;
+        let roles = role::roles(&section.role)?;
+        let onward_exchanges = crate::config::token_exchange::onward_exchanges(
+            &section.token_exchange,
+            &onward_resources,
+            &roles,
+        )?;
         Ok(Settings {
             server: self.server.clone(),
             issuer: section.issuer.clone(),
@@ -312,7 +329,7 @@ impl Config {
             subject_namespaces: subject_namespaces(&section.resource)?,
             pairings: pairings(&section.resource)?,
             representative_scopes: representative_scopes(&section.resource)?,
-            onward_resources: crate::config::onward::onward_resources(&section.resource)?,
+            onward_resources,
             purposes: purposes(&section.resource)?,
             fhir_user_lookups: fhir_user_lookups(&section.resource, &section.upstream)?,
             patient_indexes: patient_indexes(&section.resource)?,
@@ -320,7 +337,7 @@ impl Config {
             recent_retention: section.picker.recent_retention.get(),
             upstreams: upstreams(&section.upstream, &keys, section.assurance_minimum, &issuer)?,
             saml: service_provider(section)?,
-            roles: role::roles(&section.role)?,
+            roles,
             provider_roles: role::by_provider(&section.role, &section.upstream)?,
             assurance_minimum: section.assurance_minimum,
             require_pushed_authorization_requests: section.require_pushed_authorization_requests,
@@ -335,6 +352,7 @@ impl Config {
             consent_writers: crate::config::token_exchange::consent_writers(
                 &section.token_exchange,
             )?,
+            onward_exchanges,
         })
     }
 }

@@ -275,8 +275,9 @@ patient or a proxy. Each table is logged when the server starts.
 | Key | Default | What it is |
 |---|---|---|
 | `consent_writers` | `[]` | The `client_id` of each server that may exchange a person's token for one that writes compositions, `patient/composition-*.cru` or `user/composition-*.cru` |
+| `[[ferrosmart.token_exchange.onward]]` | none | What one server may do for a signed-in professional at one onward resource, see [below](#ferrosmarttoken_exchangeonward) |
 
-An exchanged token only reads. A FHIR server that writes a person's consent
+An exchanged token only reads, unless this table says otherwise. A FHIR server that writes a person's consent
 into the CDR as that person needs the write, because the consent is part of
 their record there. FerroSMART issues it when all of these hold:
 
@@ -299,6 +300,94 @@ professional's token qualifies when their app holds one.
 A change of the list counts once every replica has restarted. To stop a client
 at once, take the write off its own `scope`. Each listed client is logged when
 the server starts, with a warning when it does not exist or is disabled.
+
+### `[[ferrosmart.token_exchange.onward]]`
+
+A server such as FerroTASK writes into the CDR as the person who is signed in
+to it. It exchanges their token for one at the CDR, and this table says how far
+that token reaches. Without an entry the token only reads.
+
+| Key | What it is |
+|---|---|
+| `client_id` | The server that acts for the person. Required |
+| `resource` | The openEHR base the token is for, one of the `onward_resources` of a `[[ferrosmart.resource]]`. Required |
+| `scopes` | The widest scopes of the token: `user/composition-…`, `user/template-…` or `user/aql-…`. Required |
+| `roles` | The roles the token may carry, each the name of a `[[ferrosmart.role]]`. Required |
+| `roles_left_out` | Every other `[[ferrosmart.role]]`, which the token never carries. Required when there is one |
+
+```toml
+[[ferrosmart.token_exchange.onward]]
+client_id = "ferrotask"
+resource = "https://cdr.example.org/openehr/v1"
+scopes = ["user/composition-*.cr", "user/template-*.r", "user/aql-*.crs"]
+roles = ["clinician", "READONLY"]
+roles_left_out = ["ADMIN"]
+```
+
+This is what FerroTASK needs: it reads and commits compositions, reads the
+templates a plan names, and registers and runs the queries of a plan. It changes
+no template, and updates and deletes nothing.
+
+List only the scopes the server uses. A token never holds more than the entry,
+the server's own `scope` and the person's own token all allow. A request
+that names no scope gets the reads.
+
+**Scopes that match.** A request for one scope too many is refused whole, with
+`invalid_scope`. A server that asks for all its scopes each time, as FerroTASK
+does with its `scope_ceiling`, then gets no token for that person, not even to
+read. So give the same scopes to the entry, the server's own `scope`, its
+`scope_ceiling`, the person's app and each role in `roles`. Write the letters
+of one family together: `user/composition-*.c` and `user/composition-*.r` side
+by side do not allow `user/composition-*.cr`.
+
+At an openEHR server only `composition-`, `template-` and `aql-` scopes of the
+person's token count, in every exchange. A scope such as `user/*.rs` names FHIR
+resources. An app that asks only for that one gets a token no server can exchange
+there, so let it ask for the openEHR scopes.
+
+**Roles.** The token carries the roles the person holds and the entry names. A
+person who holds none of them is refused.
+
+- `roles` holds the role clinicians use at the CDR.
+- `roles` also holds every role that restricts there. `READONLY` is FerroEHR's
+  read-only role, which forbids its holder every write. Without it in the token
+  that person could write through the server.
+- `roles_left_out` holds the administrator role, FerroEHR's `ADMIN`. The server
+  acts for a person at work on a record, and a CDR that decides by role alone
+  would let it administer the CDR as well.
+
+FerroSMART does not start while an entry leaves a configured role unnamed, and
+the message names the role. When you add a `[[ferrosmart.role]]`, decide about it
+in each entry.
+
+The token names the person as its subject and the server in `act`. It lives at
+most five minutes, never longer than the person's own token, and has no refresh
+token. Once the person has signed out, or an administrator has ended their
+sessions, the exchange is refused until they sign in again, for an app with
+`offline_access` too. A logout at FerroSMART counts for all the person's devices.
+A logout whose app sent no `id_token_hint` names no person, so it ends no
+session here unless the identity provider reports it. A token issued before the
+logout runs to its end, at most five minutes, at a CDR that checks the
+signature itself.
+
+Upgrade every replica first, then add the entry. A replica of 0.27.1 or older
+names no `act` when a CDR asks it about such a token, and answers every role the
+person holds.
+
+FerroSMART 0.27.1 and older kept the login
+of an access only with `online_access`. After an upgrade from one of them
+everybody keeps their access. Whoever has any other access signs in once more
+before a server in this table can act for them.
+
+Anyone who holds both the server's credential and a person's token can write as
+that person while that token lives. Let the server authenticate with
+`private_key_jwt` or a certificate, not with a secret, and never list an app
+that runs in a browser. To stop a server at once, take the scopes off its own
+registration.
+
+Each entry is logged when the server starts. A warning follows when its client
+does not exist or is disabled, or when the client's registration does not allow
+all of the entry; it gives the reason. A change counts once every replica has restarted.
 
 ## `[ferrosmart.brand]`
 

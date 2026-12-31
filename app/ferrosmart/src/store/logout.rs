@@ -168,10 +168,29 @@ impl Store {
 }
 
 impl Transaction {
-    /// Ends the person `subject`'s live `online_access` grants and the
-    /// upstream sessions they were issued under, returning the grants
-    /// ended (OpenID Connect RP-Initiated Logout 1.0 §2: "the OP MUST log
-    /// out the End-User").
+    /// Drops the authorization requests the person `subject` logged in for and
+    /// has not answered, and their authorization codes that no client redeemed.
+    ///
+    /// # Errors
+    /// Returns [`StoreError::Database`] when the statement fails.
+    pub(super) async fn drop_unfinished(&mut self, subject: &str) -> Result<(), StoreError> {
+        // NOTE: no specification governs this: our own design; a caller drops these first,
+        // so a redemption that holds a code commits its grant before the grants are read.
+        sqlx::query("DELETE FROM pending_authorization WHERE subject = $1")
+            .bind(subject)
+            .execute(&mut *self.tx)
+            .await?;
+        sqlx::query("DELETE FROM authorization_code WHERE subject = $1 AND redeemed_at IS NULL")
+            .bind(subject)
+            .execute(&mut *self.tx)
+            .await?;
+        Ok(())
+    }
+
+    /// Ends the person `subject`'s live `online_access` grants, their
+    /// unanswered requests, their unredeemed codes and every upstream session a
+    /// grant of theirs was issued under, returning the grants ended (OpenID
+    /// Connect RP-Initiated Logout 1.0 §2: "the OP MUST log out the End-User").
     ///
     /// An `offline_access` grant outlives the login, as it does a
     /// back-channel logout (`docs/architecture.md` §13.6 item 7).
@@ -179,6 +198,7 @@ impl Transaction {
     /// # Errors
     /// Returns [`StoreError::Database`] when a statement fails.
     pub async fn log_out_person(&mut self, subject: &str) -> Result<Vec<String>, StoreError> {
+        self.drop_unfinished(subject).await?;
         let grants: Vec<String> = sqlx::query_scalar(
             "SELECT id FROM authorization_grant WHERE subject = $1 AND access = 'online' \
              AND revoked_at IS NULL ORDER BY id",
@@ -188,9 +208,9 @@ impl Transaction {
         .await?;
         sqlx::query(
             "UPDATE upstream_session SET ended_at = now() WHERE ended_at IS NULL AND id IN \
-             (SELECT upstream_session FROM authorization_grant WHERE id = ANY($1))",
+             (SELECT upstream_session FROM authorization_grant WHERE subject = $1)",
         )
-        .bind(&grants)
+        .bind(subject)
         .execute(&mut *self.tx)
         .await?;
         for grant in &grants {

@@ -857,7 +857,7 @@ export const en = {
         state: 'State',
         active: 'Active',
         endedAt: (at: string) => `Ended ${at}`,
-        providerNote: 'A session at an identity provider holds the online grants made in it.',
+        providerNote: 'A session at an identity provider holds the grants made in it. Its end stops the online ones.',
         unknown: 'Not known yet',
         openPerson: 'Open person',
         revoke: 'Revoke grant',

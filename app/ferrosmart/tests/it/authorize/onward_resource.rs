@@ -71,38 +71,73 @@ async fn platform() -> Smart {
     smart
 }
 
-/// Logs a professional in at the openEHR base `aud`, asking `scope`,
-/// approves every scope offered, and returns the token response.
+/// Logs a professional holding `roles` in at the openEHR base `aud`, asking
+/// `scope`, approves every scope offered, and returns the token response.
 #[expect(
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-async fn token_at(smart: &Smart, aud: &str, scope: &str) -> Value {
+pub(super) async fn token_holding(smart: &Smart, aud: &str, scope: &str, roles: &[&str]) -> Value {
+    let code = code_for(
+        smart,
+        (aud, scope),
+        roles,
+        ("synthetic-professional", "Practitioner/synthetic-1"),
+    )
+    .await;
+    let (status, body) = redeemed(smart, &code).await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+    body
+}
+
+/// Logs the `person`, by their upstream `sub` and `fhirUser`, in with `roles`
+/// at the openEHR base `aud`, asking `scope`, approves every scope offered,
+/// and returns the code.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+pub(super) async fn code_for(
+    smart: &Smart,
+    (aud, scope): (&str, &str),
+    roles: &[&str],
+    person: (&str, &str),
+) -> String {
     let path = authorize_path(&[("aud", aud), ("scope", scope)]);
-    let (cookie, mut back) = smart
-        .login_through(
-            &path,
-            &["clinician"],
-            ("synthetic-professional", "Practitioner/synthetic-1"),
-        )
-        .await;
+    let (cookie, mut back) = smart.login_through(&path, roles, person).await;
     if back.path() == "/consent" {
         let challenge = smart.challenged(&cookie, &back).await;
         back = smart
             .accept((&cookie, &challenge), &json!({ "scope": scope }))
             .await;
     }
-    let code = param(&back, "code").expect("a code");
+    param(&back, "code").expect("a code")
+}
+
+/// Redeems `code` as the app, and returns the status and the JSON body.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+pub(super) async fn redeemed(smart: &Smart, code: &str) -> (StatusCode, Value) {
     let redeem = [
         ("grant_type", "authorization_code"),
-        ("code", code.as_str()),
+        ("code", code),
         ("redirect_uri", REDIRECT),
         ("code_verifier", VERIFIER),
         ("client_id", "app"),
     ];
     let (status, _, body) = smart.post("/token", &redeem, None).await;
-    assert_eq!(StatusCode::OK, status, "{body}");
-    serde_json::from_str(&body).expect("JSON")
+    (status, serde_json::from_str(&body).expect("JSON"))
+}
+
+/// Returns the token response of a clinician at `aud` who granted `scope`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn token_at(smart: &Smart, aud: &str, scope: &str) -> Value {
+    token_holding(smart, aud, scope, &["clinician"]).await
 }
 
 /// Exchanges `subject_token` as `client` with its `secret` and `extra`
@@ -111,7 +146,7 @@ async fn token_at(smart: &Smart, aud: &str, scope: &str) -> Value {
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-async fn exchange_as(
+pub(super) async fn exchange_as(
     smart: &Smart,
     (client, secret): (&str, &str),
     subject_token: &str,

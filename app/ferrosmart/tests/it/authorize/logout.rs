@@ -11,11 +11,11 @@ use super::*;
 use crate::interface::route;
 
 /// The upstream session id the cases give the login.
-const SID: &str = "synthetic-sid";
+pub(super) const SID: &str = "synthetic-sid";
 
 /// Gives every upstream session of `smart` the session id [`SID`], as a
 /// provider that sends `sid` in its ID Token would have.
-async fn with_sid(smart: &Smart) {
+pub(super) async fn with_sid(smart: &Smart) {
     use sqlx::Connection as _;
     let mut connection =
         sqlx::PgConnection::connect(secrecy::ExposeSecret::expose_secret(&smart.database.url))
@@ -161,7 +161,7 @@ fn end_session_path(pairs: &[(&str, &str)]) -> String {
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-async fn decide(
+pub(super) async fn decide(
     smart: &Smart,
     (cookie, challenge): (&str, &str),
     logout: bool,

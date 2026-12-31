@@ -326,6 +326,61 @@ async fn migrated(settings: &Settings, connections: u32) -> Result<Store, Failur
     Ok(store)
 }
 
+/// Logs each client `[ferrosmart.token_exchange]` lets exchange a person's
+/// token for more than the reads, and warns of one that does not exist or
+/// whose registration does not allow what its entry does.
+async fn announce_exchangers(store: &Store, settings: &Settings) -> Result<(), Failure> {
+    for client_id in &settings.consent_writers {
+        let known = store
+            .client(client_id)
+            .await
+            .map_err(|error| Failure::not_up(error).with_context("cannot read a client"))?;
+        if known.is_some() {
+            tracing::info!(
+                target: "ferrosmart::audit",
+                client_id = %client_id,
+                "a client may exchange a person's token for one that writes compositions"
+            );
+        } else {
+            tracing::warn!(
+                client_id = %client_id,
+                "`ferrosmart.token_exchange.consent_writers` lists a client that does not exist or is disabled"
+            );
+        }
+    }
+    for ((client_id, resource), exchange) in &settings.onward_exchanges {
+        let known = store
+            .client(client_id)
+            .await
+            .map_err(|error| Failure::not_up(error).with_context("cannot read a client"))?;
+        let Some(client) = known else {
+            tracing::warn!(
+                client_id = %client_id,
+                "`ferrosmart.token_exchange.onward` lists a client that does not exist or is disabled"
+            );
+            continue;
+        };
+        if let Some(reason) = exchange.unusable_by(&client, resource, &settings.onward_resources) {
+            tracing::warn!(
+                client_id = %client_id,
+                resource = %resource,
+                reason,
+                "a client cannot use its whole `ferrosmart.token_exchange.onward` entry"
+            );
+        }
+        tracing::info!(
+            target: "ferrosmart::audit",
+            client_id = %client_id,
+            resource = %resource,
+            scopes = ?exchange.scopes,
+            roles = ?exchange.roles,
+            roles_left_out = ?exchange.roles_left_out,
+            "a client may act for a professional at an onward resource"
+        );
+    }
+    Ok(())
+}
+
 /// Serves the state `settings` describe until `SIGTERM` or `SIGINT`.
 async fn listen_and_serve(settings: Settings, provenance: Provenance) -> Result<ExitCode, Failure> {
     settings.database_transport.warn();
@@ -372,24 +427,7 @@ async fn listen_and_serve(settings: Settings, provenance: Provenance) -> Result<
             "a trusted assertion issuer may exchange assertions of professionals"
         );
     }
-    for client_id in &settings.consent_writers {
-        let known = store
-            .client(client_id)
-            .await
-            .map_err(|error| Failure::not_up(error).with_context("cannot read a client"))?;
-        if known.is_some() {
-            tracing::info!(
-                target: "ferrosmart::audit",
-                client_id = %client_id,
-                "a client may exchange a person's token for one that writes compositions"
-            );
-        } else {
-            tracing::warn!(
-                client_id = %client_id,
-                "`ferrosmart.token_exchange.consent_writers` lists a client that does not exist or is disabled"
-            );
-        }
-    }
+    announce_exchangers(&store, &settings).await?;
     let mut state = AppState::new(settings, store, audit).with_provenance(provenance);
     if let Some(brands) = brands {
         state = state.with_brands(brands);

@@ -216,7 +216,7 @@ and a reused one ends the grant.
 
 ![The provider sessions: each session at an identity provider with its person, provider, login level, last seen time, grants and state](../integrate/img/sessions-provider.png)
 
-A provider session holds the online grants made in it; a session no
+A provider session holds the grants made in it, and its end stops the online ones; a session no
 login has made known names no person yet.
 [Dark theme](../integrate/img/sessions-provider-dark.png).
 

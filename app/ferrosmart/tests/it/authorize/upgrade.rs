@@ -12,7 +12,7 @@ use crate::support::{LAST_OF_0_25_0, LAST_OF_0_27_1};
 impl Smart {
     /// Returns the server on the database the release whose last migration is
     /// `last` would have left it, upgraded, with no client applied again.
-    async fn upgraded(mut self, last: i64) -> Self {
+    pub(super) async fn upgraded(mut self, last: i64) -> Self {
         let old = self.database.as_left_at(last).await;
         let store = Store::connect(&old.url, 2).await.expect("connects");
         store.migrate().await.expect("the upgrade runs");
@@ -125,6 +125,20 @@ async fn a_consent_that_waited_for_its_answer_is_over() {
     smart.stop().await;
 }
 
+// NOTE: `docs/architecture.md` §13.6 item 7, an online access lasts as long as its login,
+// which the upgrade does not end.
+#[tokio::test]
+async fn a_person_signed_in_under_0_27_1_stays_signed_in() {
+    for access in ["online_access", "offline_access"] {
+        let (smart, body) = launch_with(access).await;
+        let token = body["refresh_token"].as_str().expect("a refresh token");
+        let smart = smart.upgraded(LAST_OF_0_27_1).await;
+        let (status, renewed) = refresh(&smart, token).await;
+        assert_eq!(StatusCode::OK, status, "{access}: {renewed}");
+        smart.stop().await;
+    }
+}
+
 #[tokio::test]
 #[expect(
     clippy::disallowed_types,
@@ -144,6 +158,14 @@ async fn an_access_of_0_27_1_stays_and_rests_on_no_record_server() {
     let record = smart.store.refresh_token(&hash).await.expect("reads");
     let grant = record.expect("the access is there").grant;
     assert!(!grant.asks_record, "no server is asked at its refresh");
+    let jti = jwt_claims(&before, "access_token")["jti"].clone();
+    let token = smart
+        .store
+        .access_token(jti.as_str().expect("a jti"))
+        .await
+        .expect("reads")
+        .expect("the token is there");
+    assert!(token.active, "a running token stays");
     let (status, body) = refresh(&smart, held).await;
     assert_eq!(StatusCode::OK, status, "{body}");
     smart.stop().await;

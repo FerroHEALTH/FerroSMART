@@ -18,6 +18,8 @@
 //! query parameters, or any when the listed scope names none. Every other
 //! scope is matched as written (our own design).
 
+use ferrohealth_smart::openehr::smart_scopes::SmartScope;
+
 /// Returns the v2 form of the clinical scope `scope`: its v1 suffix
 /// replaced by the v2 letters, or the scope itself when it carries none.
 #[must_use]
@@ -141,6 +143,13 @@ pub fn reads(scope: &str) -> bool {
 #[must_use]
 pub fn is_extension(scope: &str) -> bool {
     scope.len() > 2 && scope.starts_with("__")
+}
+
+/// Returns whether `scope` is a resource scope of SMART on openEHR: one of its
+/// `composition-`, `template-` or `aql-` families (master08 §Resource Scopes).
+#[must_use]
+pub fn is_openehr(scope: &str) -> bool {
+    matches!(SmartScope::parse(scope), SmartScope::Resource(_))
 }
 
 /// Returns the scope of a standalone request, `requested`, with

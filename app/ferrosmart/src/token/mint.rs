@@ -132,7 +132,8 @@ pub(crate) struct Grant<'a> {
     /// What the token is bound to.
     pub(crate) confirmation: &'a Confirmation,
     /// The client acting for the subject, written as the token's `act`; none
-    /// but under the exchange of a trusted issuer's assertion.
+    /// but under the exchange of a trusted issuer's assertion or for an onward
+    /// exchange the operator allows (13.29).
     pub(crate) actor: Option<&'a str>,
 }
 

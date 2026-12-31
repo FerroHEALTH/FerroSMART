@@ -68,13 +68,15 @@ pub const AUTHZ_OAUTH_SERVICE: Coded = Coded::fixed(
 ///
 /// They are the PKCE verifier the profile names, and the credentials RFC
 /// 6749 has kept confidential (§10.3 to §10.5) with the client assertion of
-/// RFC 7521.
-pub const WITHHELD: [&str; 5] = [
+/// RFC 7521 and the tokens of an exchange (RFC 8693 §2.1).
+pub const WITHHELD: [&str; 7] = [
     "code_verifier",
     "code",
     "refresh_token",
     "client_secret",
     "client_assertion",
+    "subject_token",
+    "actor_token",
 ];
 
 /// How a client that named no `client_id` is shown as the source of a
