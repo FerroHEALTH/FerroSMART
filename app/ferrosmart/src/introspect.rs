@@ -364,13 +364,23 @@ fn access_answer(state: &AppState, record: &AccessRecord, claims: &Value) -> Val
     // NOTE: RFC 9449 §6.2 and RFC 8705 §3.2, the answer carries the token's `cnf`.
     copy(&mut answer, claims, &["cnf"]);
     match &record.grant {
-        Some(grant) if record.is_of(grant) => context(&mut answer, grant),
+        Some(grant) if is_own(state, record, grant) => context(&mut answer, grant),
         // NOTE: RFC 8693 §2.2 and §4.1, an exchanged token has a context, roles and an
         // actor of its own, so the answer says what the token says.
         Some(_) => copy(&mut answer, claims, &EXCHANGED_CLAIMS),
         None => {}
     }
     Value::Object(answer)
+}
+
+/// Returns whether `record` is the access `grant` gave its own client, at a
+/// base the grant reaches, and not one exchanged under it.
+fn is_own(state: &AppState, record: &AccessRecord, grant: &GrantRecord) -> bool {
+    record.client_id == grant.client_id
+        && state
+            .settings()
+            .reached(&grant.audience)
+            .any(|base| base == record.audience)
 }
 
 /// Adds each claim of `claims` that `names` lists to `answer`.

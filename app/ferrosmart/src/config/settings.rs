@@ -191,6 +191,13 @@ impl Settings {
         format!("{}{route}", self.issuer.trim_end_matches('/'))
     }
 
+    /// Returns the bases a grant for `audience` reaches: its own, and the FHIR
+    /// base paired with it (`docs/architecture.md` §13.6 item 11).
+    pub fn reached<'a>(&'a self, audience: &'a str) -> impl Iterator<Item = &'a str> {
+        let paired = self.pairings.get(audience);
+        std::iter::once(audience).chain(paired.map(|pairing| pairing.fhir_base.as_str()))
+    }
+
     /// Returns [`Settings::endpoint`] as a URL.
     #[must_use]
     pub fn endpoint_url(&self, route: &str) -> Url {

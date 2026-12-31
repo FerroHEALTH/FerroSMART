@@ -613,14 +613,9 @@ fn narrowed(granted: &str, requested: &str) -> Result<String, Refusal> {
 /// (`docs/architecture.md` §13.6 item 11). Any other is `invalid_target`
 /// (RFC 8707 §2).
 fn reachable(state: &AppState, audience: &str, named: &str) -> Result<String, Refusal> {
-    let paired = state
+    state
         .settings()
-        .pairings
-        .get(audience)
-        .map(|pairing| pairing.fhir_base.as_str());
-    [Some(audience), paired]
-        .into_iter()
-        .flatten()
+        .reached(audience)
         .find(|base| same_url(base, named))
         .map(str::to_owned)
         .ok_or(Refusal {

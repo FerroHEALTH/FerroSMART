@@ -237,15 +237,6 @@ pub struct AccessRecord {
     pub grant: Option<GrantRecord>,
 }
 
-impl AccessRecord {
-    /// Returns whether the token is the access `grant` gave its client, not
-    /// one exchanged under it for another client or resource server.
-    #[must_use]
-    pub fn is_of(&self, grant: &GrantRecord) -> bool {
-        self.client_id == grant.client_id && self.audience == grant.audience
-    }
-}
-
 /// A recorded refresh token.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RefreshRecord {

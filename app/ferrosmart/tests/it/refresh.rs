@@ -468,7 +468,11 @@ async fn paired() -> (Server, String) {
             fhir_user: Some("Patient/123"),
             audience: OPENEHR,
             scope: PAIRED_SCOPE,
-            context: &json!({"patient": "123", "ehrId": "7d44b88c-4199-4bad-97dc-d78268e01398"}),
+            context: &json!({
+                "patient": "123", "ehrId": "7d44b88c-4199-4bad-97dc-d78268e01398",
+                "encounter": "456", "intent": "reconcile-medications",
+                "fhirContext": [{"reference": "Task/789"}],
+            }),
             auth_time: Some(jiff::Timestamp::now().as_second()),
             access: Some(Access::Offline),
             upstream_session: None,
@@ -516,6 +520,39 @@ async fn a_refresh_naming_the_paired_fhir_base_issues_a_token_for_it_alone() {
     assert_eq!(json!(PAIRED_SCOPE), body["scope"]);
     let access = body["access_token"].as_str().expect("an access token");
     assert_eq!(json!(OPENEHR), server.introspect(access).await["aud"]);
+    server.stop().await;
+}
+
+// NOTE: SMART App Launch 2.2.0, Token Introspection, the answer carries the launch
+// context, whichever base of the grant the token is for.
+#[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn a_token_for_each_base_of_the_grant_introspects_with_its_launch_context() {
+    let (server, mut token) = paired().await;
+    for base in [OPENEHR, RESOURCE] {
+        let (status, _, body) = server
+            .post("/token", &targeted(&token, base, None), None)
+            .await;
+        assert_eq!(StatusCode::OK, status, "{body}");
+        let access = body["access_token"].as_str().expect("an access token");
+        let answer = server.introspect(access).await;
+        assert_eq!(json!(base), answer["aud"]);
+        assert_eq!(json!("123"), answer["patient"], "{base}");
+        assert_eq!(json!("456"), answer["encounter"], "{base}");
+        assert_eq!(json!("reconcile-medications"), answer["intent"], "{base}");
+        assert_eq!(
+            json!([{"reference": "Task/789"}]),
+            answer["fhirContext"],
+            "{base}"
+        );
+        token = body["refresh_token"]
+            .as_str()
+            .expect("a refresh token")
+            .to_owned();
+    }
     server.stop().await;
 }
 
