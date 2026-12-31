@@ -38,6 +38,26 @@ requests in flight finish, so a load balancer that reads
 The release notes say when a release needs a stop. Then stop every replica
 first, start one of the new release, and start the others when it is ready.
 
+## To 0.28.0
+
+From 0.27.1, 0.27.0 or 0.26.1, back up the database and
+[roll the replicas](#roll-the-replicas). Your configuration stays as it is and
+nobody is signed out.
+
+- The first new replica adds two columns and a table to the database, and changes
+  no row. A replica of the older release runs on until you replace it, but it does
+  not start again on that database.
+- The security repairs of 0.28.0 hold at a replica once it runs the new release,
+  so finish the round.
+- Look at the apps that use an openEHR server whose tokens another server
+  exchanges. Only their `composition-`, `template-` and `aql-` scopes count there
+  ([scopes that match](../configure/configuration.md#ferrosmarttoken_exchangeonward)).
+- Add a `[[ferrosmart.token_exchange.onward]]` entry only when every replica runs
+  0.28.0.
+
+From an older release, follow the steps [to 0.26.1](#to-0261) with 0.28.0 in its
+place.
+
 ## To 0.27.1
 
 From 0.27.0 or 0.26.1, [roll the replicas](#roll-the-replicas): the database and
@@ -147,7 +167,8 @@ those the repository refused or did not get yet.
 Stop every replica, restore the backup into an empty database and run the
 previous release on it ([restore](backup.md#restore)). The previous release does
 not start on a database the new one upgraded. 0.26.1, 0.27.0 and
-0.27.1 have the same database, so between those you change only the image.
+0.27.1 have the same database, so between those you change only the image. From
+0.28.0 the way back to any of them is the backup you made before the upgrade.
 
 A restored backup brings back the access that was running when you made it.
 After a return to 0.25.0 the faults that 0.26.1 repairs are back too.

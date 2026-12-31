@@ -12,6 +12,106 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-31
+
+A server such as FerroTASK can now write into the CDR as the professional who is
+signed in to it, and a person can open the record of somebody they act for. Both
+are off until you configure them. The release also holds four security repairs,
+named under Security, so upgrade also when you use neither.
+
+**The upgrade**
+
+From 0.27.1, 0.27.0 or 0.26.1, back up the database and replace the replicas one
+at a time; no stop is needed. The first new replica adds two columns and a table.
+Your configuration needs no change, and nobody is signed out. The repairs hold at
+a replica once it runs 0.28.0, so finish the round. FerroSMART 0.27.1 does not
+start on the upgraded database: the backup is the way back. With the quickstart,
+take the new files. From an older release the upgrade needs a stop. The steps are
+on the book's
+[upgrade page](https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.28.0/website/book/src/operate/upgrades.md#to-0280).
+
+**Who has to act**
+
+- You run apps at an openEHR server whose tokens another server exchanges. Look at
+  their scopes: `user/*.rs` and the like no longer count there. Such an app has to
+  ask for the `composition-`, `template-` and `aql-` scopes by name, and its
+  registration and the person's role have to allow them. Until then the exchange
+  is refused with `invalid_scope`.
+- You want a server to write for a professional. Bring every replica to 0.28.0
+  first, then add its `[[ferrosmart.token_exchange.onward]]` entry. It names every
+  role you configured, as carried or as left out, or FerroSMART does not start.
+- You let servers exchange tokens, and you keep or forward the audit records.
+  Records made before 0.28.0 hold the token each exchange presented. A token of
+  FerroSMART lives five minutes by default and one hour at most, so a day after
+  the last replica runs 0.28.0 all of them have expired, and you need not erase
+  anything for this. Until then somebody who reads the records could use one that
+  still runs: whoever reads the database or a copy of it, a client with
+  `system/AuditEvent.rs`, an operator of the console, and whoever reads the Audit
+  Record Repository when `[ferrosmart.audit.feed]` is set. A token of another
+  issuer that a server sent there lives as long as that issuer says. The log
+  lines never held a token.
+- You built your own UI on the interaction API and turn representatives on. It
+  needs the three additions named under Added.
+
+**What people may notice**
+
+- A logout ends more: the person's login on every device, a sign-in that waits at
+  the consent page and an access an app has not collected yet. Apps with
+  `offline_access` keep working, but no server writes for the person until they
+  sign in again.
+- Somebody with only `offline_access` apps is sent on to their identity
+  provider's logout too, at a site with several providers.
+- A person who signed in before the upgrade without `online_access` signs in once
+  more before a server can write for them.
+- A refused exchange now has a line in the log and names the person in its audit
+  record, with the reason.
+
+### Added
+
+- A person opens the record of somebody they act for, at an openEHR server that decides
+  who may act for whom. `[ferrosmart.resource.representatives]` turns it on for a server, and
+  its `scopes` say what such a person may be granted, reading by default. FerroSMART asks the
+  server at the start and at every refresh, and stores no relation. The person sees the
+  consent page each time a record opens, with a first-party app too (#1513).
+- The consent document of the interaction API names `representative`, a lookup can answer
+  `429 too_many_lookups`, and `record_refused` is a new fault. A UI of your own needs all three (#1513).
+- A server such as FerroTASK can write into the CDR, read a template and register a query there,
+  as the professional who is signed in to it. `[[ferrosmart.token_exchange.onward]]` names the
+  server, the CDR, the scopes and the roles its tokens may carry, and `roles_left_out` every
+  other role: the start refuses an entry that leaves one unnamed. Without an entry an exchanged
+  token only reads, as before. The token names the server in `act`, and the exchange is refused
+  once the person has signed out (#1556).
+- The audit log has a line for each refused exchange of a person's token, with the client, the
+  person, the `jti` of their token and the reason, and the line of a granted one also names the
+  base and the roles (#1556).
+- The audit record of a refused exchange names the person whose token was presented (#1556).
+- The start warns of an onward entry whose client is not registered for all of it, with the reason (#1556).
+
+### Changed
+
+- Access from before this release does not say which login it rests on, so a person signs in
+  once more before a server of an onward entry can act for them. Nobody is signed out (#1556).
+- A logout at FerroSMART ends every login session of the person, on every device. Someone whose
+  apps hold only `offline_access` is now sent on to their identity provider's logout too, at a
+  site with several providers (#1556).
+- A logout, and an administrator's end of a person's sessions, also ends the authorization codes
+  no app has redeemed yet and the consent pages the person has not answered (#1556).
+- The exchange of a professional's token at an openEHR server counts the `composition-`,
+  `template-` and `aql-` scopes of that token. An app asks for these by name; a scope for FHIR
+  resources does not stand for them (#1556).
+- Introspection answers the launch context, `fhirUser`, roles and `act` an exchanged token itself
+  carries. A token with an `act` is refused as the subject token of another exchange (#1556).
+- The audit record of a token request leaves out the values of `subject_token` and `actor_token` (#1556).
+
+### Security
+
+Shipped with functional changes because: `main` already held the representatives (#1513) with a new database step, the repairs share their code with the onward entries (#1556), and no maintenance branch of 0.27.1 exists.
+
+- The exchange of a professional's token at an openEHR server no longer counts scopes for FHIR resources (GHSA-pgvf-3vg8-3j7h) (#1556).
+- Introspection names no patient that an exchanged token does not name (GHSA-j6gh-chcj-qjcf) (#1556).
+- A logout, and an administrator's end of a person's sessions, ends the codes and the consent pages that were not finished (GHSA-xpvh-gcjh-g6f2) (#1556).
+- The audit record of a token exchange leaves the exchanged token out (GHSA-hpxf-rm73-mpwm) (#1556).
+
 ## [0.27.1] - 2026-12-30
 
 This is a small release with one security repair, named under Security, and a
@@ -2229,7 +2329,8 @@ Shipped with functional changes because: the `url` fix is a lockfile move on `ma
   read its token response (SMART App Launch 2.2.0, Considerations for CORS
   support). Every other origin gets no CORS header (#560).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.27.1...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.28.0...HEAD
+[0.28.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.27.1...ferrosmart-v0.28.0
 [0.27.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.27.0...ferrosmart-v0.27.1
 [0.27.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.26.1...ferrosmart-v0.27.0
 [0.26.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.26.0...ferrosmart-v0.26.1
