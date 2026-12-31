@@ -863,7 +863,8 @@ export const nl: ConsoleMessages = {
         state: 'Status',
         active: 'Actief',
         endedAt: (at: string) => `Beëindigd ${at}`,
-        providerNote: 'Een sessie bij een identiteitsprovider houdt de toegangen die erin zijn gegeven. Het einde ervan stopt de online toegangen.',
+        providerNote:
+            'Een sessie bij een identiteitsprovider houdt de toegangen die erin zijn gegeven. Het einde ervan stopt de online toegangen.',
         unknown: 'Nog niet bekend',
         openPerson: 'Persoon openen',
         revoke: 'Toegang intrekken',
