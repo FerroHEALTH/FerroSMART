@@ -17,6 +17,7 @@
     reason = "an OAuth 2.0, OpenID Connect or SMART document is a JSON object whose members take any JSON type"
 )]
 
+use std::net::IpAddr;
 use std::sync::Arc;
 
 use axum::extract::{RawQuery, State};
@@ -29,12 +30,13 @@ use crate::authorize::fault::{Fault, Faulted};
 use crate::config::settings::Interaction;
 use crate::form::Params;
 use crate::server::AppState;
-use crate::store::interaction::{Choice, Kind, Target};
+use crate::store::authorization::Taken;
+use crate::store::interaction::{Choice, Decision, Kind, Target, Verified};
 use crate::store::{Pending, Purpose};
 
 use super::consent::{Basis, approve};
 use super::{
-    Back, COOKIE, Denial, constant_eq, cookie, found, random, see_other, set_cookie, sha256,
+    Back, COOKIE, Denial, constant_eq, cookie, forget, found, random, see_other, set_cookie, sha256,
 };
 
 /// The return from the external UI under the issuer.
@@ -184,7 +186,7 @@ pub async fn interaction_return(
 /// return with it.
 async fn come_back(
     state: &AppState,
-    from: std::net::IpAddr,
+    from: IpAddr,
     headers: &HeaderMap,
     query: Option<&str>,
 ) -> Response {
@@ -218,31 +220,67 @@ async fn come_back(
     if returned.decision.choice == Choice::Login {
         return log_in(state, target, returned.decision.upstream.as_deref()).await;
     }
-    let pending = match found(state.store().finish(target).await) {
-        Ok(pending) => pending,
+    let decided = if returned.decision.choice == Choice::Accept {
+        accepted(state, target, &returned.decision, from).await
+    } else {
+        declined(state, target, &returned).await
+    };
+    let mut response = match decided {
+        Ok(response) => response,
         Err(response) => return *response,
     };
+    set_cookie(state, &mut response, COOKIE, "", 0);
+    response
+}
+
+/// Sends the browser back with the code of the request `target`, which the
+/// person approved with `decision`.
+///
+/// # Errors
+/// Returns the page to show when the request is over or the decision names
+/// no basis.
+async fn accepted(
+    state: &AppState,
+    target: &str,
+    decision: &Decision,
+    from: IpAddr,
+) -> Result<Response, Box<Response>> {
+    let taken = found(state.store().take(target).await)?;
+    let code = decision.basis.as_deref().unwrap_or("page");
+    let Some(basis) = Basis::of(code, decision.remember) else {
+        let Taken { tx, pending } = taken;
+        drop(tx);
+        forget(state, &pending).await;
+        return Err(Box::new(Fault::Server.into_response()));
+    };
+    // NOTE: docs/architecture.md §13.6 item 6, a code on another basis than the
+    // person's decision grants every scope offered.
+    let offered = taken.pending.offered_scope.clone().unwrap_or_default();
+    let kept: Vec<&str> = match basis {
+        Basis::Person { .. } => decision.scope.split(' ').collect(),
+        _ => offered.split(' ').collect(),
+    };
+    let kept: Vec<&str> = kept.into_iter().filter(|scope| !scope.is_empty()).collect();
+    let through = Some(decision.interaction_client.as_str());
+    let back = Back::of(state, &taken.pending);
+    Ok(approve(state, taken, &kept, basis, &back, from, through).await)
+}
+
+/// Ends the request `target`, which the person did not approve, and sends
+/// the browser on.
+///
+/// # Errors
+/// Returns the page to show when the request is over.
+async fn declined(
+    state: &AppState,
+    target: &str,
+    returned: &Verified,
+) -> Result<Response, Box<Response>> {
+    let pending = found(state.store().finish(target).await)?;
     let back = Back::of(state, &pending);
     let stepped_up = super::step_up::refusal(returned.detail.as_ref());
-    let decision = returned.decision;
-    let mut response = match decision.choice {
-        Choice::Accept => {
-            let code = decision.basis.as_deref().unwrap_or("page");
-            let Some(basis) = Basis::of(code, decision.remember) else {
-                return Fault::Server.into_response();
-            };
-            // NOTE: docs/architecture.md §13.6 item 6, a code on another basis than the
-            // person's decision grants every scope offered.
-            let offered = pending.offered_scope.clone().unwrap_or_default();
-            let kept: Vec<&str> = match basis {
-                Basis::Person { .. } => decision.scope.split(' ').collect(),
-                _ => offered.split(' ').collect(),
-            };
-            let kept: Vec<&str> = kept.into_iter().filter(|scope| !scope.is_empty()).collect();
-            let through = Some(decision.interaction_client.as_str());
-            approve(state, &pending, &kept, basis, &back, from, through).await
-        }
-        Choice::Login => Fault::Server.into_response(),
+    Ok(match returned.decision.choice {
+        Choice::Accept | Choice::Login => Fault::Server.into_response(),
         // NOTE: docs/architecture.md §13.28, a step-up the person turns down ends the
         // request with the refusal of the check that found the login too weak.
         Choice::Reject if pending.purpose == Purpose::Manage => Fault::Assurance.into_response(),
@@ -259,9 +297,7 @@ async fn come_back(
                 description: "the person declined",
             })
         }
-    };
-    set_cookie(state, &mut response, COOKIE, "", 0);
-    response
+    })
 }
 
 /// Begins the login of the request `pending_id` at the provider `upstream`

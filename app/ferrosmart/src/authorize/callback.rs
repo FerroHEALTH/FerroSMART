@@ -672,11 +672,11 @@ pub(crate) async fn onward(
         Ok(None) => return see_other(&state.settings().endpoint(CONSENT_ROUTE)),
         Err(error) => return crate::authorize::fault::server_error(&error),
     };
-    let pending = match found(state.store().finish(&asked.pending.id).await) {
-        Ok(pending) => pending,
+    let taken = match found(state.store().take(&asked.pending.id).await) {
+        Ok(taken) => taken,
         Err(response) => return *response,
     };
-    let mut response = approve(state, &pending, asked.offered, basis, back, from, None).await;
+    let mut response = approve(state, taken, asked.offered, basis, back, from, None).await;
     set_cookie(state, &mut response, COOKIE, "", 0);
     response
 }

@@ -8,6 +8,7 @@
 
 use super::logout::{SID, decide, with_sid};
 use super::onward_resource::{code_for, redeemed};
+use super::withdrawal::connected;
 use super::*;
 
 /// The openEHR base the person signs in at.
@@ -173,5 +174,204 @@ async fn a_logout_at_the_provider_ends_the_codes_of_its_session() {
     notice(&smart).await;
     ended(&smart, &code).await;
     stands(&smart, &later).await;
+    smart.stop().await;
+}
+
+/// Holds every code at its storing until the advisory lock `1` is free.
+const HELD_CODES: [&str; 2] = [
+    "CREATE FUNCTION hold_code() RETURNS trigger LANGUAGE plpgsql AS \
+     'BEGIN PERFORM pg_advisory_xact_lock(1); RETURN NULL; END'",
+    "CREATE TRIGGER hold_code AFTER INSERT ON authorization_code \
+     FOR EACH ROW EXECUTE FUNCTION hold_code()",
+];
+
+/// Refuses to store a code.
+const REFUSED_CODES: [&str; 2] = [
+    "CREATE FUNCTION refuse_code() RETURNS trigger LANGUAGE plpgsql AS \
+     'BEGIN RAISE EXCEPTION ''no code is stored''; END'",
+    "CREATE TRIGGER refuse_code BEFORE INSERT ON authorization_code \
+     FOR EACH ROW EXECUTE FUNCTION refuse_code()",
+];
+
+/// Runs `statements` on `connection`.
+async fn run(connection: &mut sqlx::PgConnection, statements: &[&'static str]) {
+    for statement in statements {
+        sqlx::query(*statement)
+            .execute(&mut *connection)
+            .await
+            .expect("runs");
+    }
+}
+
+/// Waits until `count` statements in the database wait for a lock.
+async fn waiting_for_locks(watching: &mut sqlx::PgConnection, count: i64) {
+    let reached = async {
+        loop {
+            let waiting: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM pg_stat_activity \
+                 WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0",
+            )
+            .fetch_one(&mut *watching)
+            .await
+            .expect("read");
+            if waiting >= count {
+                return;
+            }
+            tokio::task::yield_now().await;
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(20), reached)
+        .await
+        .expect("the statements wait");
+}
+
+/// Runs `ending` while the code of `answer` is being stored, and returns what
+/// `answer` gave: the storing goes on once `ending` is over or waits for it.
+async fn ended_while_answered<T>(
+    smart: &Smart,
+    answer: impl Future<Output = T>,
+    ending: impl Future<Output = ()>,
+) -> T {
+    let mut holding = connected(smart).await;
+    run(&mut holding, &HELD_CODES).await;
+    run(&mut holding, &["SELECT pg_advisory_lock(1)"]).await;
+    let mut watching = connected(smart).await;
+    let between = async {
+        waiting_for_locks(&mut watching, 1).await;
+        let mut ending = std::pin::pin!(ending);
+        let over = tokio::select! {
+            () = &mut ending => true,
+            () = waiting_for_locks(&mut watching, 2) => false,
+        };
+        run(&mut holding, &["SELECT pg_advisory_unlock(1)"]).await;
+        if !over {
+            ending.await;
+        }
+    };
+    let (answered, ()) = tokio::join!(answer, between);
+    answered
+}
+
+/// Answers the consent page of `held` and returns the code the app gets.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn answered(smart: &Smart, held: &(String, String)) -> String {
+    let back = smart
+        .accept((&held.0, &held.1), &json!({ "scope": SCOPE }))
+        .await;
+    param(&back, "code").expect("a code")
+}
+
+/// Ends the sessions of `subject` as an administrator does.
+async fn end_sessions(smart: &Smart, subject: &str) {
+    let mut tx = smart.store.begin().await.expect("begins");
+    tx.end_sessions(subject).await.expect("ends");
+    commit(tx).await;
+}
+
+#[tokio::test]
+async fn a_logout_at_ferrosmart_ends_a_code_that_is_being_stored() {
+    let smart = onward_write::platform().await;
+    let (_, signed_in) = redeemed(&smart, &code_of(&smart, LEAVES).await).await;
+    let hint = signed_in["id_token"].as_str().expect("an ID Token");
+    let request = waiting(&smart, LEAVES).await;
+    let code =
+        ended_while_answered(&smart, answered(&smart, &request), log_out(&smart, hint)).await;
+    ended(&smart, &code).await;
+    smart.stop().await;
+}
+
+#[tokio::test]
+async fn an_administrator_s_end_of_the_sessions_ends_a_code_that_is_being_stored() {
+    let smart = onward_write::platform().await;
+    let (_, signed_in) = redeemed(&smart, &code_of(&smart, LEAVES).await).await;
+    let claims = jwt_claims(&signed_in, "access_token");
+    let subject = claims["sub"].as_str().expect("a sub");
+    let request = waiting(&smart, LEAVES).await;
+    let ending = end_sessions(&smart, subject);
+    let code = ended_while_answered(&smart, answered(&smart, &request), ending).await;
+    ended(&smart, &code).await;
+    smart.stop().await;
+}
+
+#[tokio::test]
+async fn a_logout_at_the_provider_ends_a_code_that_is_being_stored() {
+    let smart = onward_write::platform().await;
+    let request = waiting(&smart, LEAVES).await;
+    with_sid(&smart).await;
+    let code = ended_while_answered(&smart, answered(&smart, &request), notice(&smart)).await;
+    ended(&smart, &code).await;
+    smart.stop().await;
+}
+
+// NOTE: docs/architecture.md §13.6 item 6, the administrator's registration answers for a
+// professional with no page, so the code follows the login at once.
+#[tokio::test]
+async fn an_end_of_the_sessions_ends_a_code_that_is_being_stored_with_no_page() {
+    let smart = onward_write::platform().await;
+    let (_, signed_in) = redeemed(&smart, &code_of(&smart, LEAVES).await).await;
+    let claims = jwt_claims(&signed_in, "access_token");
+    let subject = claims["sub"].as_str().expect("a sub");
+    let path = authorize_path(&[("aud", TASK), ("scope", SCOPE)]);
+    let login = smart.login_through(&path, &["clinician"], LEAVES);
+    let (_, back) = ended_while_answered(&smart, login, end_sessions(&smart, subject)).await;
+    ended(&smart, &param(&back, "code").expect("a code with no page")).await;
+    smart.stop().await;
+}
+
+#[tokio::test]
+async fn disabling_a_client_ends_a_code_that_is_being_stored() {
+    let smart = onward_write::platform().await;
+    let request = waiting(&smart, LEAVES).await;
+    let disabling = async {
+        let mut tx = smart.store.begin().await.expect("begins");
+        tx.disable_client("app").await.expect("disabled");
+        commit(tx).await;
+    };
+    ended_while_answered(&smart, answered(&smart, &request), disabling).await;
+    let codes: i64 = sqlx::query_scalar("SELECT count(*) FROM authorization_code")
+        .fetch_one(&mut connected(&smart).await)
+        .await
+        .expect("counted");
+    assert_eq!(0, codes, "the client keeps no code");
+    smart.stop().await;
+}
+
+#[tokio::test]
+async fn a_code_of_a_session_that_ended_is_refused() {
+    let smart = onward_write::platform().await;
+    let code = code_of(&smart, LEAVES).await;
+    run(
+        &mut connected(&smart).await,
+        &["UPDATE upstream_session SET ended_at = now()"],
+    )
+    .await;
+    let later = code_of(&smart, LEAVES).await;
+    ended(&smart, &code).await;
+    stands(&smart, &later).await;
+    smart.stop().await;
+}
+
+#[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn a_request_whose_code_could_not_be_stored_is_over() {
+    let smart = onward_write::platform().await;
+    let (cookie, challenge) = waiting(&smart, LEAVES).await;
+    let mut connection = connected(&smart).await;
+    run(&mut connection, &REFUSED_CODES).await;
+    let back = smart
+        .accept((&cookie, &challenge), &json!({ "scope": SCOPE }))
+        .await;
+    assert_eq!(Some("server_error"), param(&back, "error").as_deref());
+    let requests: i64 = sqlx::query_scalar("SELECT count(*) FROM pending_authorization")
+        .fetch_one(&mut connection)
+        .await
+        .expect("counted");
+    assert_eq!(0, requests, "the request is over");
     smart.stop().await;
 }

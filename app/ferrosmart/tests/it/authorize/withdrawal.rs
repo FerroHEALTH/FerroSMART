@@ -44,7 +44,7 @@ async fn launched() -> (Smart, Url) {
 }
 
 /// Opens a connection of its own to the database of `smart`.
-async fn connected(smart: &Smart) -> sqlx::PgConnection {
+pub(super) async fn connected(smart: &Smart) -> sqlx::PgConnection {
     sqlx::PgConnection::connect(secrecy::ExposeSecret::expose_secret(&smart.database.url))
         .await
         .expect("connects")
