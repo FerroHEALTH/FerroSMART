@@ -21,10 +21,12 @@ pub(super) enum Unfinished {
     Answered(Box<Response>),
 }
 
-/// Returns who logged in at `party`: the ID Token the code exchange
-/// answers, recorded as a login session at once and then completed by the provider's UserInfo Response when its metadata
-/// names a UserInfo Endpoint (OpenID Connect Core 1.0 §5.3), which holds the
-/// ID Token's `sub` and adds the claims the ID Token leaves out.
+/// Returns who logged in at `party`: the ID Token the code exchange answers.
+///
+/// It is recorded as a login session at once, then completed by the
+/// provider's UserInfo Response when its metadata names a UserInfo Endpoint
+/// (OpenID Connect Core 1.0 §5.3), which holds the ID Token's `sub` and adds
+/// the claims the ID Token leaves out.
 pub(super) async fn signed_in(
     state: &AppState,
     pending: &Pending,

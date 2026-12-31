@@ -20,7 +20,7 @@ use crate::interface::route;
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-async fn logged_in(
+pub(super) async fn logged_in(
     smart: &Smart,
     (cookie, challenge, ui): (&str, &str, &str),
     (upstream, provider, acr): (&str, &Provider, &str),

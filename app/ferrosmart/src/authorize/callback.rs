@@ -192,6 +192,7 @@ async fn judged(
     }
     // NOTE: docs/architecture.md §13.6 item 5, a role counts from the providers it names alone.
     let Some(table) = state.settings().provider_roles.get(&upstream.name) else {
+        end_login(state, pending).await;
         return Fault::Server.into_response();
     };
     let signed_in = SignedIn {
@@ -411,6 +412,7 @@ async fn proceed(
         client_id: pending.client_id.as_deref(),
     };
     if let Err(response) = record_login(state, upstream, Ok(person)).await {
+        end_login(state, pending).await;
         return *response;
     }
     if pending.purpose == Purpose::Manage {
@@ -422,14 +424,20 @@ async fn proceed(
     }
     let client = match registered(state, pending).await {
         Ok(client) => client,
-        Err(response) => return *response,
+        Err(response) => {
+            end_login(state, pending).await;
+            return *response;
+        }
     };
     let own = crate::picker::own_patient(state, &pending.audience, login.fhir_user.as_deref())
         .map(str::to_owned);
     let context = pending.launch_context.as_ref();
     let fhir_user = match standing_at(state, pending, &login, own.as_deref(), from).await {
         Ok(fhir_user) => fhir_user,
-        Err(response) => return *response,
+        Err(response) => {
+            end_login(state, pending).await;
+            return *response;
+        }
     };
     let offered = offer(
         &pending.scope,

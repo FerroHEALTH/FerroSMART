@@ -254,6 +254,8 @@ async fn refused(status: u16, body: Value, error: &str) {
     assert!(back.as_str().starts_with(REDIRECT), "{back}");
     assert_eq!(Some(error.to_owned()), param(&back, "error"), "{back}");
     assert_eq!(None, param(&back, "code"), "no code: {back}");
+    let sessions = login_session::sessions(&wallet.smart).await;
+    assert_eq!((0, 1), sessions, "the login session has ended");
     let recorded = logins(&wallet.smart.store).await;
     let login = recorded.last().expect("the refusal is recorded");
     assert!(login.contains("patient index"), "{login}");
