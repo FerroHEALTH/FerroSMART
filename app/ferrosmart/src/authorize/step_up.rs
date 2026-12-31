@@ -103,14 +103,12 @@ async fn hand_back(
     let (Ok(upstream_state), Ok(nonce), Ok(verifier)) = fresh else {
         return crate::authorize::fault::Fault::Server.into_response();
     };
-    match state
+    let asked = state
         .store()
         .step_up(&pending.id, [&upstream_state, &nonce, &verifier])
-        .await
-    {
-        Ok(true) => {}
-        Ok(false) => return crate::authorize::fault::Fault::Lapsed.into_response(),
-        Err(error) => return crate::authorize::fault::server_error(&error),
+        .await;
+    if let Err(response) = super::still_there(asked) {
+        return *response;
     }
     match super::interaction::challenge_url(state, pending, ui, (Kind::Login, Some(detail))).await {
         Ok(url) => see_other(url.as_str()),

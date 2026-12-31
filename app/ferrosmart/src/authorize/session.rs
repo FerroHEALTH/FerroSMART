@@ -4,10 +4,9 @@
 //! The login session of a request: recorded once the provider names the
 //! person, and ended when the login leads to no access.
 
-use axum::response::{IntoResponse as _, Response};
+use axum::response::Response;
 use ferrohealth_smart::oidc::{Callback, PendingSignIn};
 
-use super::fault::Fault;
 use super::random;
 use crate::server::AppState;
 use crate::store::{Pending, Purpose};
@@ -76,11 +75,7 @@ pub(super) async fn begin_session(
         random().map_err(|error| Box::new(crate::authorize::fault::server_error(&error)))?;
     // NOTE: no specification governs this: our own design, the request names the session
     // first, so whoever finds the session finds the request.
-    match state.store().within(&pending.id, &session).await {
-        Ok(true) => {}
-        Ok(false) => return Err(Box::new(Fault::Lapsed.into_response())),
-        Err(error) => return Err(Box::new(crate::authorize::fault::server_error(&error))),
-    }
+    super::still_there(state.store().within(&pending.id, &session).await)?;
     state
         .store()
         .begin_session(

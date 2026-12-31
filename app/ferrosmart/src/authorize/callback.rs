@@ -458,10 +458,8 @@ async fn proceed(
     login.ask_again = UpstreamLogin::kept(upstream, identity, &login);
     // NOTE: OpenID Connect Back-Channel Logout 1.0 §2.7, a logout since the login was
     // recorded has ended the request with its session.
-    match state.store().logged_in(&pending.id, &login).await {
-        Ok(true) => {}
-        Ok(false) => return Fault::Lapsed.into_response(),
-        Err(error) => return crate::authorize::fault::server_error(&error),
+    if let Err(response) = super::still_there(state.store().logged_in(&pending.id, &login).await) {
+        return *response;
     }
     let offered: Vec<&str> = offered.iter().map(String::as_str).collect();
     // NOTE: SMART App Launch 2.2.0, Obtain authorization code, the patient is
