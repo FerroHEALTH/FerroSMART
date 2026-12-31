@@ -254,7 +254,8 @@ impl Store {
 
     /// Deletes the assertion ids, the SAML assertion ids, the wallet answers,
     /// the access and refresh tokens, the launches and the pushed requests
-    /// past their expiry, and the grants an hour old with no token left.
+    /// past their expiry, the authorization requests with their login sessions,
+    /// and the grants an hour old with no token left.
     ///
     /// # Errors
     /// Returns [`StoreError::Database`] when a statement fails.
@@ -283,9 +284,19 @@ impl Store {
         )
         .execute(&self.pool)
         .await?;
+        // NOTE: no specification governs this: our own design, an approval ends its request,
+        // so the session of one that lapsed led to no access; `now()` is one instant here.
+        let mut tx = self.pool.begin().await?;
+        sqlx::query(
+            "UPDATE upstream_session SET ended_at = now() WHERE ended_at IS NULL AND id IN \
+             (SELECT upstream_session FROM pending_authorization WHERE expires_at < now())",
+        )
+        .execute(&mut *tx)
+        .await?;
         sqlx::query("DELETE FROM pending_authorization WHERE expires_at < now()")
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
+        tx.commit().await?;
         sqlx::query("DELETE FROM authorization_code WHERE expires_at < now()")
             .execute(&self.pool)
             .await?;

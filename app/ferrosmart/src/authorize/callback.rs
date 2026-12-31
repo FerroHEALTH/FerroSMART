@@ -192,7 +192,7 @@ async fn judged(
     }
     // NOTE: docs/architecture.md §13.6 item 5, a role counts from the providers it names alone.
     let Some(table) = state.settings().provider_roles.get(&upstream.name) else {
-        end_login(state, pending).await;
+        end_login(state, &pending.id).await;
         return Fault::Server.into_response();
     };
     let signed_in = SignedIn {
@@ -283,7 +283,7 @@ fn freshness(asking: &Asking, upstream: Option<i64>, now: i64) -> Fresh {
 /// `prompt=login` (a SAML request's `ForceAuthn`), as its authentication
 /// was older than the request's `max_age`.
 async fn again(state: &AppState, pending: &Pending, provider: &LoginProvider) -> Response {
-    end_login(state, pending).await;
+    end_login(state, &pending.id).await;
     let mut asking = pending.asking.clone();
     asking.prompt.login = true;
     let Ok((departure, [upstream_state, nonce, verifier])) =
@@ -412,7 +412,7 @@ async fn proceed(
         client_id: pending.client_id.as_deref(),
     };
     if let Err(response) = record_login(state, upstream, Ok(person)).await {
-        end_login(state, pending).await;
+        end_login(state, &pending.id).await;
         return *response;
     }
     if pending.purpose == Purpose::Manage {
@@ -425,7 +425,7 @@ async fn proceed(
     let client = match registered(state, pending).await {
         Ok(client) => client,
         Err(response) => {
-            end_login(state, pending).await;
+            end_login(state, &pending.id).await;
             return *response;
         }
     };
@@ -435,7 +435,7 @@ async fn proceed(
     let fhir_user = match standing_at(state, pending, &login, own.as_deref(), from).await {
         Ok(fhir_user) => fhir_user,
         Err(response) => {
-            end_login(state, pending).await;
+            end_login(state, &pending.id).await;
             return *response;
         }
     };
@@ -758,7 +758,7 @@ async fn end_refused(
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     // NOTE: our own design (docs/architecture.md §13.34), the request outlives the
     // refusal only for its error challenge, and lapses with its 600 s.
-    end_login(state, pending).await;
+    end_login(state, &pending.id).await;
     state.store().seal(&pending.id, &random()?).await?;
     Ok(())
 }

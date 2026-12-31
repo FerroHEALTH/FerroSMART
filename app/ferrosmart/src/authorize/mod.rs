@@ -214,7 +214,7 @@ impl Back {
 /// Ends `pending` and its login session before the browser is sent back,
 /// logging a failure: the request lapses on its own then.
 async fn forget(state: &AppState, pending: &Pending) {
-    session::end_login(state, pending).await;
+    session::end_login(state, &pending.id).await;
     if let Err(error) = state.store().finish(&pending.id).await {
         tracing::warn!(error = %ferrohealth_server::run::chain(&error), "a pending authorization was not ended");
     }

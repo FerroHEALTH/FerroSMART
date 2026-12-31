@@ -139,37 +139,37 @@ async fn noticed(smart: &Smart, app: &Router, sid: &str) {
     assert_eq!(StatusCode::OK, status, "the logout succeeds: {body}");
 }
 
-/// Comes back from the login at `callback`, has `app` take the notice about
-/// `sid` while `held` keeps the login waiting, and returns the callback's
-/// answer.
-async fn noticed_while(
+/// Comes back from the login at `callback`, runs `end` while `held` keeps the
+/// login waiting, and returns the callback's answer.
+async fn meanwhile(
     smart: &Smart,
     (cookie, callback): (&str, &str),
     held: &Held,
-    (app, sid): (&Router, &str),
+    end: impl Future<Output = ()>,
 ) -> (StatusCode, http::HeaderMap, String) {
     let mut answer = pin!(smart.get(callback, Some(cookie)));
     tokio::select! {
         _ = &mut answer => panic!("the login waits for the held server"),
         () = held.asked.notified() => {}
     }
-    noticed(smart, app, sid).await;
+    end.await;
     held.go.notify_one();
     answer.await
 }
 
 /// Asserts that the login which came back with `answer` is over: the browser
-/// with `cookie` reads that it lapsed, no consent step waits, and no session
-/// lives.
+/// with `cookie` reads that it lapsed, no consent step waits, and `ended`
+/// sessions have ended and none lives.
 async fn over(
     smart: &Smart,
     cookie: &str,
     (status, headers, _): (StatusCode, http::HeaderMap, String),
+    ended: i64,
 ) {
     assert_eq!("lapsed", error_code(status, &headers), "the login is over");
     let (status, headers, _) = smart.get("/consent", Some(cookie)).await;
     assert_eq!("lapsed", error_code(status, &headers), "no consent step");
-    assert_eq!((0, 1), sessions(smart).await, "the session has ended");
+    assert_eq!((0, ended), sessions(smart).await, "no session lives");
 }
 
 /// Returns another replica of `smart`: its settings over its database.
@@ -193,8 +193,14 @@ async fn a_logout_at_the_provider_ends_a_login_that_waits_for_userinfo() {
     let smart = with_userinfo_at(&held).await;
     let (cookie, upstream) = begun(&smart, &[]).await;
     let callback = answered(&smart, &upstream, &json!({ "fhir_user": PERSON })).await;
-    let answer = noticed_while(&smart, (&cookie, &callback), &held, (&smart.app, SID)).await;
-    over(&smart, &cookie, answer).await;
+    let answer = meanwhile(
+        &smart,
+        (&cookie, &callback),
+        &held,
+        noticed(&smart, &smart.app, SID),
+    )
+    .await;
+    over(&smart, &cookie, answer, 1).await;
     smart.stop().await;
 }
 
@@ -209,8 +215,14 @@ async fn a_logout_at_one_replica_ends_a_login_that_waits_at_another() {
     let other = replica(&smart).await;
     let (cookie, upstream) = begun(&smart, &[]).await;
     let callback = answered(&smart, &upstream, &json!({ "fhir_user": PERSON })).await;
-    let answer = noticed_while(&smart, (&cookie, &callback), &held, (&other, SID)).await;
-    over(&smart, &cookie, answer).await;
+    let answer = meanwhile(
+        &smart,
+        (&cookie, &callback),
+        &held,
+        noticed(&smart, &other, SID),
+    )
+    .await;
+    over(&smart, &cookie, answer, 1).await;
     drop(other);
     smart.stop().await;
 }
@@ -240,8 +252,14 @@ async fn a_logout_at_the_provider_ends_a_login_that_waits_for_its_lookup() {
     .await;
     let (cookie, upstream) = begun(&smart, &[("aud", &base)]).await;
     let callback = answered(&smart, &upstream, &json!({ "staff_id": "synthetic-7" })).await;
-    let answer = noticed_while(&smart, (&cookie, &callback), &held, (&smart.app, SID)).await;
-    over(&smart, &cookie, answer).await;
+    let answer = meanwhile(
+        &smart,
+        (&cookie, &callback),
+        &held,
+        noticed(&smart, &smart.app, SID),
+    )
+    .await;
+    over(&smart, &cookie, answer, 1).await;
     smart.stop().await;
 }
 
@@ -255,14 +273,97 @@ async fn a_login_goes_on_when_another_session_ends() {
     let smart = with_userinfo_at(&held).await;
     let (cookie, upstream) = begun(&smart, &[]).await;
     let callback = answered(&smart, &upstream, &json!({ "fhir_user": PERSON })).await;
-    let other = (&smart.app, "synthetic-other-sid");
-    let (status, headers, body) = noticed_while(&smart, (&cookie, &callback), &held, other).await;
+    let other = noticed(&smart, &smart.app, "synthetic-other-sid");
+    let (status, headers, body) = meanwhile(&smart, (&cookie, &callback), &held, other).await;
     assert_eq!(StatusCode::SEE_OTHER, status, "{body}");
     let challenge = smart.challenged(&cookie, &location(&headers)).await;
     let back = smart.accept((&cookie, &challenge), &json!({})).await;
     let tokens = smart.redeem(&back).await;
     assert_eq!(json!(PERSON), jwt_claims(&tokens, "id_token")["fhirUser"]);
     assert_eq!((1, 0), sessions(&smart).await, "the session lives");
+    smart.stop().await;
+}
+
+/// Ends the sessions of the provider's person `person` as an administrator.
+async fn ended_by_an_administrator(smart: &Smart, person: &str) {
+    let subject = ferrosmart::upstream::pairwise(&smart.provider.server.uri(), person);
+    let mut tx = smart.store.begin().await.expect("begins");
+    tx.end_sessions(&subject).await.expect("ends");
+    commit(tx).await;
+}
+
+#[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn an_administrator_s_end_of_the_sessions_ends_a_login_that_waits() {
+    let held = Held::userinfo().await;
+    let smart = with_userinfo_at(&held).await;
+    let (cookie, upstream) = begun(&smart, &[]).await;
+    let callback = answered(&smart, &upstream, &json!({ "fhir_user": PERSON })).await;
+    let end = ended_by_an_administrator(&smart, "synthetic-person");
+    let answer = meanwhile(&smart, (&cookie, &callback), &held, end).await;
+    over(&smart, &cookie, answer, 1).await;
+    smart.stop().await;
+}
+
+#[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn a_login_goes_on_when_an_administrator_ends_another_person_s_sessions() {
+    let held = Held::userinfo().await;
+    let smart = with_userinfo_at(&held).await;
+    let (cookie, upstream) = begun(&smart, &[]).await;
+    let callback = answered(&smart, &upstream, &json!({ "fhir_user": PERSON })).await;
+    let end = ended_by_an_administrator(&smart, "synthetic-other");
+    let (status, headers, body) = meanwhile(&smart, (&cookie, &callback), &held, end).await;
+    assert_eq!(StatusCode::SEE_OTHER, status, "{body}");
+    assert_eq!("/consent", location(&headers).path(), "the login goes on");
+    assert_eq!((1, 0), sessions(&smart).await, "the session lives");
+    smart.stop().await;
+}
+
+#[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn a_logout_at_ferrosmart_ends_the_person_s_login_that_waits() {
+    let held = Held::userinfo().await;
+    let smart = with_userinfo_at(&held).await;
+    let person = json!({ "fhir_user": PERSON });
+    held.go.notify_one();
+    let (cookie, upstream) = begun(&smart, &[]).await;
+    let callback = answered(&smart, &upstream, &person).await;
+    let (_, headers, _) = smart.get(&callback, Some(&cookie)).await;
+    held.asked.notified().await;
+    let challenge = smart.challenged(&cookie, &location(&headers)).await;
+    let back = smart.accept((&cookie, &challenge), &json!({})).await;
+    let tokens = smart.redeem(&back).await;
+    let hint = tokens["id_token"].as_str().expect("an ID Token");
+
+    let (cookie, upstream) = begun(&smart, &[]).await;
+    let callback = answered(&smart, &upstream, &person).await;
+    let end = logout_codes::log_out(&smart, hint);
+    let answer = meanwhile(&smart, (&cookie, &callback), &held, end).await;
+    over(&smart, &cookie, answer, 2).await;
+    smart.stop().await;
+}
+
+#[tokio::test]
+async fn a_login_nobody_finishes_leaves_no_live_session() {
+    let smart = Smart::serving(Over::default()).await;
+    smart.to_challenge(&[]).await;
+    assert_eq!((1, 0), sessions(&smart).await, "it lives while it waits");
+    sqlx::query("UPDATE pending_authorization SET expires_at = now() - interval '1 second'")
+        .execute(&mut connected(&smart).await)
+        .await
+        .expect("lapsed");
+    smart.store.sweep().await.expect("swept");
+    assert_eq!((0, 1), sessions(&smart).await);
     smart.stop().await;
 }
 

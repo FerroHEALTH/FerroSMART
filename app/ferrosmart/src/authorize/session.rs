@@ -93,10 +93,10 @@ pub(super) async fn begin_session(
         .map_err(|error| Box::new(crate::authorize::fault::server_error(&error)))
 }
 
-/// Ends the login session of `pending`, whose login leads to no access,
-/// logging a failure.
-pub(super) async fn end_login(state: &AppState, pending: &Pending) {
-    if let Err(error) = state.store().end_login(&pending.id).await {
+/// Ends the login session of the request `id`, whose login leads to no
+/// access, logging a failure.
+pub(super) async fn end_login(state: &AppState, id: &str) {
+    if let Err(error) = state.store().end_login(id).await {
         tracing::warn!(error = %ferrohealth_server::run::chain(&error), "a refused login was not ended");
     }
 }

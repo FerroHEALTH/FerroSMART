@@ -98,7 +98,7 @@ async fn hand_back(
     ui: &Interaction,
     detail: &Value,
 ) -> Response {
-    super::session::end_login(state, pending).await;
+    super::session::end_login(state, &pending.id).await;
     let fresh = (random(), random(), random());
     let (Ok(upstream_state), Ok(nonce), Ok(verifier)) = fresh else {
         return crate::authorize::fault::Fault::Server.into_response();

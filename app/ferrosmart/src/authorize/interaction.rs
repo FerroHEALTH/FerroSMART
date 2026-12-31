@@ -276,6 +276,7 @@ async fn declined(
     target: &str,
     returned: &Verified,
 ) -> Result<Response, Box<Response>> {
+    super::session::end_login(state, target).await;
     let pending = found(state.store().finish(target).await)?;
     let back = Back::of(state, &pending);
     let stepped_up = super::step_up::refusal(returned.detail.as_ref());

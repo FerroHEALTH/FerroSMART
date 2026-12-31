@@ -75,7 +75,7 @@ async fn answerable(smart: &Smart, held: &(String, String)) {
 }
 
 /// Logs the person `hint` names out at FerroSMART, as they confirm it.
-async fn log_out(smart: &Smart, hint: &str) {
+pub(super) async fn log_out(smart: &Smart, hint: &str) {
     let (cookie, challenge) =
         interaction_logout::to_logout_with(smart, &[("id_token_hint", hint)]).await;
     let (status, _) = decide(smart, (&cookie, &challenge), true).await;
