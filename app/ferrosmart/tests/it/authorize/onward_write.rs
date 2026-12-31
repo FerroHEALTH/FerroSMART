@@ -18,16 +18,16 @@ const CDR: &str = "https://cdr.example.org/openehr/v1";
 /// Another onward resource, which no entry names.
 const OTHER: &str = "https://other.example.org/openehr/v1";
 /// Every scope a person may be granted here.
-const ALL: &str = "openid user/composition-*.crud user/template-*.crud user/aql-*.rs";
+const ALL: &str = "openid user/composition-*.crud user/template-*.crud user/aql-*.crus";
 /// What the app of the person is registered for.
 const APP: &str =
-    "[\"openid\", \"user/composition-*.crud\", \"user/template-*.crud\", \"user/aql-*.rs\"]";
+    "[\"openid\", \"user/composition-*.crud\", \"user/template-*.crud\", \"user/aql-*.crus\"]";
 /// What a client is registered for, with scopes no exchange may issue.
-const CEILING: &str = "[\"openid\", \"user/composition-*.crud\", \"user/template-*.crud\", \"user/aql-*.rs\", \"system/composition-*.c\", \"patient/composition-*.c\", \"__synthetic_admin\"]";
+const CEILING: &str = "[\"openid\", \"user/composition-*.crud\", \"user/template-*.crud\", \"user/aql-*.crus\", \"system/composition-*.c\", \"patient/composition-*.c\", \"__synthetic_admin\"]";
 /// What a role may grant.
-const ROLE: &str = "[\"user/composition-*.crud\", \"user/template-*.crud\", \"user/aql-*.rs\"]";
+const ROLE: &str = "[\"user/composition-*.crud\", \"user/template-*.crud\", \"user/aql-*.crus\"]";
 /// What an entry allows.
-const ENTRY: &str = "[\"user/composition-*.cru\", \"user/template-*.cr\", \"user/aql-*.s\"]";
+const ENTRY: &str = "[\"user/composition-*.cru\", \"user/template-*.cr\", \"user/aql-*.crs\"]";
 /// The write of a composition.
 const WRITE: &str = "user/composition-*.c";
 
@@ -132,6 +132,7 @@ async fn a_listed_client_gets_each_scope_its_entry_names() {
         "user/composition-*.u",
         "user/template-*.r",
         "user/template-*.c",
+        "user/aql-*.cr",
         "user/composition-*.cr user/aql-*.s",
     ] {
         let (status, body) = exchange_as(
@@ -176,7 +177,7 @@ async fn a_request_without_a_scope_gets_the_reads() {
 async fn a_client_in_no_entry_only_reads() {
     let smart = platform().await;
     let token = person(&smart, ALL, &["clinician", "administrator"]).await;
-    for scope in [WRITE, "user/template-*.r"] {
+    for scope in [WRITE, "user/template-*.r", "user/aql-*.cr"] {
         refused(&smart, UNLISTED, &token, (CDR, scope), "invalid_scope").await;
     }
     let (status, body) = exchange_as(&smart, UNLISTED, &token, &[("resource", CDR)]).await;
@@ -191,7 +192,7 @@ async fn a_client_in_no_entry_only_reads() {
 async fn an_entry_counts_at_its_own_resource_alone() {
     let smart = platform().await;
     let token = person(&smart, ALL, &["clinician"]).await;
-    for scope in [WRITE, "user/template-*.r"] {
+    for scope in [WRITE, "user/template-*.r", "user/aql-*.cr"] {
         refused(&smart, TASK_CLIENT, &token, (OTHER, scope), "invalid_scope").await;
     }
     smart.stop().await;
@@ -201,7 +202,7 @@ async fn an_entry_counts_at_its_own_resource_alone() {
 async fn an_entry_gives_nothing_the_client_s_registration_lacks() {
     let smart = platform().await;
     let token = person(&smart, ALL, &["clinician"]).await;
-    for scope in [WRITE, "user/template-*.r"] {
+    for scope in [WRITE, "user/template-*.r", "user/aql-*.cr"] {
         refused(&smart, READER, &token, (CDR, scope), "invalid_scope").await;
     }
     smart.stop().await;
@@ -212,7 +213,12 @@ async fn an_entry_gives_nothing_the_person_s_token_lacks() {
     let smart = platform().await;
     let held = "openid user/composition-*.r user/aql-*.s";
     let token = person(&smart, held, &["clinician"]).await;
-    for scope in [WRITE, "user/composition-*.cr", "user/template-*.r"] {
+    for scope in [
+        WRITE,
+        "user/composition-*.cr",
+        "user/template-*.r",
+        "user/aql-*.cr",
+    ] {
         refused(&smart, TASK_CLIENT, &token, (CDR, scope), "invalid_scope").await;
     }
     smart.stop().await;
@@ -225,7 +231,7 @@ async fn a_scope_the_entry_does_not_name_is_refused() {
     for scope in [
         "user/composition-*.d",
         "user/template-*.u",
-        "user/aql-*.rs",
+        "user/aql-*.u",
         "user/*.c",
         "user/composition-*.c user/composition-*.d",
         "system/composition-*.c",

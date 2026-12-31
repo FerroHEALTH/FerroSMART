@@ -318,9 +318,13 @@ that token reaches. Without an entry the token only reads.
 [[ferrosmart.token_exchange.onward]]
 client_id = "ferrotask"
 resource = "https://cdr.example.org/openehr/v1"
-scopes = ["user/composition-*.cr", "user/template-*.r", "user/aql-*.s"]
+scopes = ["user/composition-*.cr", "user/template-*.r", "user/aql-*.crs"]
 roles = ["clinician"]
 ```
+
+This is what FerroTASK needs: it reads and commits compositions, reads the
+templates a plan names, and registers and runs the queries of a plan. It changes
+no template, and updates and deletes nothing.
 
 List only the scopes the server uses. A token never holds more than the entry,
 the server's own `scope` and the person's own token all allow. A request
