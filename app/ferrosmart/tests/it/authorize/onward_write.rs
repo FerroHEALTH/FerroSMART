@@ -91,6 +91,10 @@ async fn platform() -> Smart {
 
 /// Returns the access token of a person holding `roles` who granted `scope`
 /// at [`TASK`].
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn person(smart: &Smart, scope: &str, roles: &[&str]) -> String {
     token_holding(smart, TASK, scope, roles)
         .await
