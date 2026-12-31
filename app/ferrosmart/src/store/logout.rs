@@ -182,7 +182,7 @@ impl Transaction {
         let begun: Vec<(String, String, String)> = sqlx::query_as(
             "SELECT s.id, s.issuer, s.subject FROM upstream_session s \
              JOIN pending_authorization p ON p.upstream_session = s.id \
-             WHERE s.ended_at IS NULL AND p.subject IS NULL",
+             WHERE s.ended_at IS NULL",
         )
         .fetch_all(&mut *self.tx)
         .await?;
@@ -192,13 +192,16 @@ impl Transaction {
             .map(|(id, _, _)| id)
             .collect();
         // NOTE: no specification governs this: our own design, the order of `log_out`:
-        // sessions, requests, codes, so two logouts never wait for each other.
+        // sessions by their id, requests, codes, so two logouts take their locks in one order.
+        // A redemption takes a key share of the session, which NO KEY UPDATE lets through.
         let ended: Vec<String> = sqlx::query_scalar(
-            "UPDATE upstream_session SET ended_at = now() WHERE ended_at IS NULL AND id IN \
+            "WITH held AS (SELECT id FROM upstream_session WHERE ended_at IS NULL AND id IN \
              (SELECT upstream_session FROM authorization_grant WHERE subject = $1 \
               UNION SELECT upstream_session FROM authorization_code WHERE subject = $1 \
               UNION SELECT upstream_session FROM pending_authorization WHERE subject = $1 \
-              UNION SELECT unnest($2::text[])) RETURNING id",
+              UNION SELECT unnest($2::text[])) ORDER BY id FOR NO KEY UPDATE) \
+             UPDATE upstream_session SET ended_at = now() \
+             WHERE id IN (SELECT id FROM held) RETURNING id",
         )
         .bind(subject)
         .bind(&theirs)

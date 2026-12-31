@@ -288,8 +288,10 @@ impl Store {
         // so the session of one that lapsed led to no access; `now()` is one instant here.
         let mut tx = self.pool.begin().await?;
         sqlx::query(
-            "UPDATE upstream_session SET ended_at = now() WHERE ended_at IS NULL AND id IN \
-             (SELECT upstream_session FROM pending_authorization WHERE expires_at < now())",
+            "WITH held AS (SELECT id FROM upstream_session WHERE ended_at IS NULL AND id IN \
+             (SELECT upstream_session FROM pending_authorization WHERE expires_at < now()) \
+             ORDER BY id FOR NO KEY UPDATE) \
+             UPDATE upstream_session SET ended_at = now() WHERE id IN (SELECT id FROM held)",
         )
         .execute(&mut *tx)
         .await?;

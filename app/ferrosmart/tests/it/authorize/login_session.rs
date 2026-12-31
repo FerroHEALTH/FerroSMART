@@ -92,6 +92,33 @@ async fn with_userinfo_at(held: &Held) -> Smart {
     Smart::serving_at(provider, over).await
 }
 
+/// Starts FerroSMART with a FHIR server that keeps the lookup of a login
+/// without a `fhirUser` waiting, and returns both and the server's base.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn with_a_held_lookup() -> (Smart, Held, String) {
+    let held = Held::answering(json!({
+        "resourceType": "Bundle", "type": "searchset",
+        "entry": [{ "resource": { "resourceType": "Practitioner", "id": "synthetic-1" } }]
+    }))
+    .await;
+    let base = format!("{}/fhir", held.base);
+    let resource = format!(
+        "[[ferrosmart.resource]]\nbase = {base:?}\n\
+         [[ferrosmart.resource.fhir_user_lookup]]\nresource_type = \"Practitioner\"\n\
+         claim = \"staff_id\"\nsystem = \"urn:example:staff\"\n"
+    );
+    let smart = Smart::serving(Over {
+        ceiling: CEILING,
+        resource: &resource,
+        ..Over::default()
+    })
+    .await;
+    (smart, held, base)
+}
+
 /// Begins a request with `overrides` and returns the cookie and where the
 /// browser is sent to log in.
 async fn begun(smart: &Smart, overrides: &[(&str, &str)]) -> (String, Url) {
@@ -233,23 +260,7 @@ async fn a_logout_at_one_replica_ends_a_login_that_waits_at_another() {
     reason = "the test's fixtures and wire assertions are JSON"
 )]
 async fn a_logout_at_the_provider_ends_a_login_that_waits_for_its_lookup() {
-    let held = Held::answering(json!({
-        "resourceType": "Bundle", "type": "searchset",
-        "entry": [{ "resource": { "resourceType": "Practitioner", "id": "synthetic-1" } }]
-    }))
-    .await;
-    let base = format!("{}/fhir", held.base);
-    let resource = format!(
-        "[[ferrosmart.resource]]\nbase = {base:?}\n\
-         [[ferrosmart.resource.fhir_user_lookup]]\nresource_type = \"Practitioner\"\n\
-         claim = \"staff_id\"\nsystem = \"urn:example:staff\"\n"
-    );
-    let smart = Smart::serving(Over {
-        ceiling: CEILING,
-        resource: &resource,
-        ..Over::default()
-    })
-    .await;
+    let (smart, held, base) = with_a_held_lookup().await;
     let (cookie, upstream) = begun(&smart, &[("aud", &base)]).await;
     let callback = answered(&smart, &upstream, &json!({ "staff_id": "synthetic-7" })).await;
     let answer = meanwhile(
@@ -305,6 +316,27 @@ async fn an_administrator_s_end_of_the_sessions_ends_a_login_that_waits() {
     let end = ended_by_an_administrator(&smart, "synthetic-person");
     let answer = meanwhile(&smart, (&cookie, &callback), &held, end).await;
     over(&smart, &cookie, answer, 1).await;
+    smart.stop().await;
+}
+
+#[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn an_administrator_s_end_of_the_sessions_ends_the_second_login_of_a_request() {
+    let (smart, held, base) = with_a_held_lookup().await;
+    let (cookie, upstream) = begun(&smart, &[("aud", &base)]).await;
+    let first = json!({ "sub": "synthetic-first", "fhir_user": PERSON });
+    let callback = answered(&smart, &upstream, &first).await;
+    let (_, headers, _) = smart.get(&callback, Some(&cookie)).await;
+    assert_eq!("/consent", location(&headers).path(), "the first login");
+    let callback = answered(&smart, &upstream, &json!({ "staff_id": "synthetic-7" })).await;
+    let end = ended_by_an_administrator(&smart, "synthetic-person");
+    let (status, headers, _) = meanwhile(&smart, (&cookie, &callback), &held, end).await;
+    assert_eq!("lapsed", error_code(status, &headers), "the second is over");
+    let (_, ended) = sessions(&smart).await;
+    assert_eq!(1, ended, "the second person's session");
     smart.stop().await;
 }
 
