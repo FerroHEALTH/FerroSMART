@@ -185,6 +185,14 @@ const HELD_CODES: [&str; 2] = [
      FOR EACH ROW EXECUTE FUNCTION hold_code()",
 ];
 
+/// Holds every grant before it is stored until the advisory lock `1` is free.
+const HELD_GRANTS: [&str; 2] = [
+    "CREATE FUNCTION hold_grant() RETURNS trigger LANGUAGE plpgsql AS \
+     'BEGIN PERFORM pg_advisory_xact_lock(1); RETURN NEW; END'",
+    "CREATE TRIGGER hold_grant BEFORE INSERT ON authorization_grant \
+     FOR EACH ROW EXECUTE FUNCTION hold_grant()",
+];
+
 /// Refuses to store a code.
 const REFUSED_CODES: [&str; 2] = [
     "CREATE FUNCTION refuse_code() RETURNS trigger LANGUAGE plpgsql AS \
@@ -232,8 +240,19 @@ async fn ended_while_answered<T>(
     answer: impl Future<Output = T>,
     ending: impl Future<Output = ()>,
 ) -> T {
+    ended_while_held(smart, &HELD_CODES, answer, ending).await
+}
+
+/// Runs `ending` while `answer` waits at what the statements `held` hold, and
+/// returns what `answer` gave: it goes on once `ending` is over or waits too.
+async fn ended_while_held<T>(
+    smart: &Smart,
+    held: &[&'static str],
+    answer: impl Future<Output = T>,
+    ending: impl Future<Output = ()>,
+) -> T {
     let mut holding = connected(smart).await;
-    run(&mut holding, &HELD_CODES).await;
+    run(&mut holding, held).await;
     run(&mut holding, &["SELECT pg_advisory_lock(1)"]).await;
     let mut watching = connected(smart).await;
     let between = async {
@@ -303,6 +322,25 @@ async fn a_logout_at_the_provider_ends_a_code_that_is_being_stored() {
     with_sid(&smart).await;
     let code = ended_while_answered(&smart, answered(&smart, &request), notice(&smart)).await;
     ended(&smart, &code).await;
+    smart.stop().await;
+}
+
+// NOTE: PostgreSQL 19 §13.3.2, a foreign key takes FOR KEY SHARE, which only FOR UPDATE
+// blocks: the logout holds the session and waits for the code, the redemption the reverse.
+#[tokio::test]
+async fn a_logout_beside_a_redemption_lets_both_finish() {
+    let smart = onward_write::platform().await;
+    let code = code_of(&smart, LEAVES).await;
+    with_sid(&smart).await;
+    let redemption = redeemed(&smart, &code);
+    let (status, body) = ended_while_held(&smart, &HELD_GRANTS, redemption, notice(&smart)).await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+    let live: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM upstream_session WHERE ended_at IS NULL")
+            .fetch_one(&mut connected(&smart).await)
+            .await
+            .expect("counted");
+    assert_eq!(0, live, "the session has ended");
     smart.stop().await;
 }
 
