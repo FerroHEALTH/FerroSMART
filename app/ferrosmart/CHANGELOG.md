@@ -12,6 +12,34 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.28.1] - 2026-12-31
+
+This release holds one security repair, named under Security. It completes one of
+the four repairs of 0.28.0.
+
+**The upgrade**
+
+From 0.28.0, replace the replicas one at a time: the database and your
+configuration stay as they are, and nobody signs in again. The repair holds once
+the last replica runs 0.28.1, so finish the round. With the quickstart, take the new
+files. From 0.27.1, 0.27.0 or 0.26.1, back up the database first and follow the
+steps to 0.28.0 with 0.28.1 in its place; from an older release the upgrade needs a
+stop. The steps are on the book's
+[upgrade page](https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.28.1/website/book/src/operate/upgrades.md#to-0281).
+
+**Who has to act**
+
+Everybody who runs FerroSMART upgrades. After that nobody has to do or set
+anything. If you come from a release before 0.28.0, read
+[its page](https://github.com/FerroHEALTH/FerroSMART/releases/tag/ferrosmart-v0.28.0)
+too: it says who has to act.
+
+### Security
+
+- A logout, a logout at the identity provider and an administrator's end of a person's sessions
+  also end the code of an approval that is being stored at that moment, and a code is redeemed
+  only while its login session lasts (GHSA-wh78-4qj2-9852) (#1562).
+
 ## [0.28.0] - 2026-12-31
 
 A server such as FerroTASK can now write into the CDR as the professional who is
@@ -2329,7 +2357,8 @@ Shipped with functional changes because: the `url` fix is a lockfile move on `ma
   read its token response (SMART App Launch 2.2.0, Considerations for CORS
   support). Every other origin gets no CORS header (#560).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.28.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.28.1...HEAD
+[0.28.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.28.0...ferrosmart-v0.28.1
 [0.28.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.27.1...ferrosmart-v0.28.0
 [0.27.1]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.27.0...ferrosmart-v0.27.1
 [0.27.0]: https://github.com/FerroHEALTH/FerroSMART/compare/ferrosmart-v0.26.1...ferrosmart-v0.27.0
