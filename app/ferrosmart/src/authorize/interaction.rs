@@ -208,10 +208,8 @@ async fn come_back(
     if !ours {
         return Fault::OtherBrowser.into_response();
     }
-    match state.store().use_verifier(&hash).await {
-        Ok(true) => {}
-        Ok(false) => return Fault::Lapsed.into_response(),
-        Err(error) => return crate::authorize::fault::server_error(&error),
+    if let Err(response) = super::still_there(state.store().use_verifier(&hash).await) {
+        return *response;
     }
     if let Target::Logout(id) = &returned.target {
         let confirmed = returned.decision.choice == Choice::Accept;
@@ -276,6 +274,7 @@ async fn declined(
     target: &str,
     returned: &Verified,
 ) -> Result<Response, Box<Response>> {
+    super::session::end_login(state, target).await;
     let pending = found(state.store().finish(target).await)?;
     let back = Back::of(state, &pending);
     let stepped_up = super::step_up::refusal(returned.detail.as_ref());

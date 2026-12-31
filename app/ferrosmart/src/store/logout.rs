@@ -168,28 +168,68 @@ impl Store {
 }
 
 impl Transaction {
-    /// Drops the authorization requests the person `subject` logged in for and
-    /// has not answered, and their authorization codes that no client redeemed.
+    /// Ends every live login session of the person `subject` and what no app
+    /// has collected in them, and returns the sessions ended.
+    ///
+    /// The sessions are those a grant, a code or a request of theirs names,
+    /// and those of a login still being completed, which the issuer and the
+    /// subject of its ID Token tell. With them go the requests nobody
+    /// answered and the codes no client redeemed.
     ///
     /// # Errors
-    /// Returns [`StoreError::Database`] when the statement fails.
-    pub(super) async fn drop_unfinished(&mut self, subject: &str) -> Result<(), StoreError> {
-        // NOTE: no specification governs this: our own design; a caller drops these first,
-        // so a redemption that holds a code commits its grant before the grants are read.
-        sqlx::query("DELETE FROM pending_authorization WHERE subject = $1")
-            .bind(subject)
-            .execute(&mut *self.tx)
-            .await?;
-        sqlx::query("DELETE FROM authorization_code WHERE subject = $1 AND redeemed_at IS NULL")
-            .bind(subject)
-            .execute(&mut *self.tx)
-            .await?;
-        Ok(())
+    /// Returns [`StoreError::Database`] when a statement fails.
+    pub(super) async fn end_logins(&mut self, subject: &str) -> Result<Vec<String>, StoreError> {
+        let begun: Vec<(String, String, String)> = sqlx::query_as(
+            "SELECT s.id, s.issuer, s.subject FROM upstream_session s \
+             JOIN pending_authorization p ON p.upstream_session = s.id \
+             WHERE s.ended_at IS NULL",
+        )
+        .fetch_all(&mut *self.tx)
+        .await?;
+        let theirs: Vec<String> = begun
+            .into_iter()
+            .filter(|(_, issuer, person)| crate::upstream::pairwise(issuer, person) == subject)
+            .map(|(id, _, _)| id)
+            .collect();
+        // NOTE: no specification governs this: our own design, the order of `log_out`:
+        // sessions by their id, requests, codes, so two logouts take their locks in one order.
+        // A redemption takes a key share of the session, which NO KEY UPDATE lets through.
+        let ended: Vec<String> = sqlx::query_scalar(
+            "WITH held AS (SELECT id FROM upstream_session WHERE ended_at IS NULL AND id IN \
+             (SELECT upstream_session FROM authorization_grant WHERE subject = $1 \
+              UNION SELECT upstream_session FROM authorization_code WHERE subject = $1 \
+              UNION SELECT upstream_session FROM pending_authorization WHERE subject = $1 \
+              UNION SELECT unnest($2::text[])) ORDER BY id FOR NO KEY UPDATE) \
+             UPDATE upstream_session SET ended_at = now() \
+             WHERE id IN (SELECT id FROM held) RETURNING id",
+        )
+        .bind(subject)
+        .bind(&theirs)
+        .fetch_all(&mut *self.tx)
+        .await?;
+        // NOTE: no specification governs this: our own design, a redemption that holds a
+        // code commits its grant before a caller reads the grants.
+        sqlx::query(
+            "DELETE FROM pending_authorization WHERE subject = $1 OR upstream_session = ANY($2)",
+        )
+        .bind(subject)
+        .bind(&ended)
+        .execute(&mut *self.tx)
+        .await?;
+        sqlx::query(
+            "DELETE FROM authorization_code WHERE redeemed_at IS NULL \
+             AND (subject = $1 OR upstream_session = ANY($2))",
+        )
+        .bind(subject)
+        .bind(&ended)
+        .execute(&mut *self.tx)
+        .await?;
+        Ok(ended)
     }
 
-    /// Ends the person `subject`'s live `online_access` grants, their
-    /// unanswered requests, their unredeemed codes and every upstream session a
-    /// grant of theirs was issued under, returning the grants ended (OpenID
+    /// Ends the person `subject`'s live `online_access` grants, their login
+    /// sessions, their unanswered requests and their unredeemed codes, a login
+    /// still being completed included, and returns the grants ended (OpenID
     /// Connect RP-Initiated Logout 1.0 §2: "the OP MUST log out the End-User").
     ///
     /// An `offline_access` grant outlives the login, as it does a
@@ -198,20 +238,13 @@ impl Transaction {
     /// # Errors
     /// Returns [`StoreError::Database`] when a statement fails.
     pub async fn log_out_person(&mut self, subject: &str) -> Result<Vec<String>, StoreError> {
-        self.drop_unfinished(subject).await?;
+        self.end_logins(subject).await?;
         let grants: Vec<String> = sqlx::query_scalar(
             "SELECT id FROM authorization_grant WHERE subject = $1 AND access = 'online' \
              AND revoked_at IS NULL ORDER BY id",
         )
         .bind(subject)
         .fetch_all(&mut *self.tx)
-        .await?;
-        sqlx::query(
-            "UPDATE upstream_session SET ended_at = now() WHERE ended_at IS NULL AND id IN \
-             (SELECT upstream_session FROM authorization_grant WHERE subject = $1)",
-        )
-        .bind(subject)
-        .execute(&mut *self.tx)
         .await?;
         for grant in &grants {
             super::grant::revoke_in(&mut self.tx, grant).await?;

@@ -254,7 +254,8 @@ impl Store {
 
     /// Deletes the assertion ids, the SAML assertion ids, the wallet answers,
     /// the access and refresh tokens, the launches and the pushed requests
-    /// past their expiry, and the grants an hour old with no token left.
+    /// past their expiry, the authorization requests with their login sessions,
+    /// and the grants an hour old with no token left.
     ///
     /// # Errors
     /// Returns [`StoreError::Database`] when a statement fails.
@@ -283,9 +284,21 @@ impl Store {
         )
         .execute(&self.pool)
         .await?;
+        // NOTE: no specification governs this: our own design, an approval ends its request,
+        // so the session of one that lapsed led to no access; `now()` is one instant here.
+        let mut tx = self.pool.begin().await?;
+        sqlx::query(
+            "WITH held AS (SELECT id FROM upstream_session WHERE ended_at IS NULL AND id IN \
+             (SELECT upstream_session FROM pending_authorization WHERE expires_at < now()) \
+             ORDER BY id FOR NO KEY UPDATE) \
+             UPDATE upstream_session SET ended_at = now() WHERE id IN (SELECT id FROM held)",
+        )
+        .execute(&mut *tx)
+        .await?;
         sqlx::query("DELETE FROM pending_authorization WHERE expires_at < now()")
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
+        tx.commit().await?;
         sqlx::query("DELETE FROM authorization_code WHERE expires_at < now()")
             .execute(&self.pool)
             .await?;
@@ -886,8 +899,6 @@ pub struct Login {
     pub offered_scope: String,
     /// When they logged in.
     pub auth_time: i64,
-    /// The upstream session they logged in under.
-    pub upstream_session: Option<String>,
     /// Their roles a `[[ferrosmart.role]]` names, sorted.
     pub roles: Vec<String>,
     /// The upstream ID Token's standard claims.

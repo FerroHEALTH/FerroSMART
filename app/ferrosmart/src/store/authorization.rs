@@ -240,16 +240,49 @@ impl Store {
         Ok(())
     }
 
-    /// Records who logged in for the request `id` and what the consent
-    /// page offers them.
+    /// Records that the login of the live request `id` is the upstream
+    /// session `session`, and returns whether the request still lives.
     ///
     /// # Errors
     /// Returns [`StoreError::Database`] when the statement fails.
-    pub async fn logged_in(&self, id: &str, login: &Login) -> Result<(), StoreError> {
+    pub async fn within(&self, id: &str, session: &str) -> Result<bool, StoreError> {
+        let named = sqlx::query(
+            "UPDATE pending_authorization SET upstream_session = $2 \
+             WHERE id = $1 AND expires_at > now()",
+        )
+        .bind(id)
+        .bind(session)
+        .execute(&self.pool)
+        .await?;
+        Ok(named.rows_affected() == 1)
+    }
+
+    /// Ends the live upstream session the request `id` was logged in under,
+    /// if any.
+    ///
+    /// # Errors
+    /// Returns [`StoreError::Database`] when the statement fails.
+    pub async fn end_login(&self, id: &str) -> Result<(), StoreError> {
         sqlx::query(
+            "UPDATE upstream_session SET ended_at = now() WHERE ended_at IS NULL \
+             AND id = (SELECT upstream_session FROM pending_authorization WHERE id = $1)",
+        )
+        .bind(id)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// Records who logged in for the request `id` and what the consent
+    /// page offers them, and returns whether the request still stands.
+    ///
+    /// # Errors
+    /// Returns [`StoreError::Database`] when the statement fails.
+    pub async fn logged_in(&self, id: &str, login: &Login) -> Result<bool, StoreError> {
+        let recorded = sqlx::query(
             "UPDATE pending_authorization SET subject = $2, fhir_user = $3, display_name = $4, \
-             offered_scope = $5, auth_time = $6, upstream_session = $7, roles = $8, person_claims = $9, \
-             acr = $10, upstream_login = $11 WHERE id = $1",
+             offered_scope = $5, auth_time = $6, roles = $7, person_claims = $8, \
+             acr = $9, upstream_login = $10 WHERE id = $1",
         )
         .bind(id)
         .bind(&login.subject)
@@ -257,14 +290,13 @@ impl Store {
         .bind(&login.display_name)
         .bind(&login.offered_scope)
         .bind(login.auth_time)
-        .bind(&login.upstream_session)
         .bind(&login.roles)
         .bind(Json(&login.person_claims))
         .bind(login.acr.map(AssuranceLevel::as_str))
         .bind(login.ask_again.as_ref().map(Json))
         .execute(&self.pool)
         .await?;
-        Ok(())
+        Ok(recorded.rows_affected() == 1)
     }
 
     /// Ends the request `id`, whatever its outcome, and returns it when it

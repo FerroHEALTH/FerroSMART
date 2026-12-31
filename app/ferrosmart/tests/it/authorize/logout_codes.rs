@@ -75,7 +75,7 @@ async fn answerable(smart: &Smart, held: &(String, String)) {
 }
 
 /// Logs the person `hint` names out at FerroSMART, as they confirm it.
-async fn log_out(smart: &Smart, hint: &str) {
+pub(super) async fn log_out(smart: &Smart, hint: &str) {
     let (cookie, challenge) =
         interaction_logout::to_logout_with(smart, &[("id_token_hint", hint)]).await;
     let (status, _) = decide(smart, (&cookie, &challenge), true).await;
@@ -185,6 +185,14 @@ const HELD_CODES: [&str; 2] = [
      FOR EACH ROW EXECUTE FUNCTION hold_code()",
 ];
 
+/// Holds every grant before it is stored until the advisory lock `1` is free.
+const HELD_GRANTS: [&str; 2] = [
+    "CREATE FUNCTION hold_grant() RETURNS trigger LANGUAGE plpgsql AS \
+     'BEGIN PERFORM pg_advisory_xact_lock(1); RETURN NEW; END'",
+    "CREATE TRIGGER hold_grant BEFORE INSERT ON authorization_grant \
+     FOR EACH ROW EXECUTE FUNCTION hold_grant()",
+];
+
 /// Refuses to store a code.
 const REFUSED_CODES: [&str; 2] = [
     "CREATE FUNCTION refuse_code() RETURNS trigger LANGUAGE plpgsql AS \
@@ -225,15 +233,16 @@ async fn waiting_for_locks(watching: &mut sqlx::PgConnection, count: i64) {
         .expect("the statements wait");
 }
 
-/// Runs `ending` while the code of `answer` is being stored, and returns what
-/// `answer` gave: the storing goes on once `ending` is over or waits for it.
-async fn ended_while_answered<T>(
+/// Runs `ending` while `answer` waits at what the statements `held` hold, and
+/// returns what `answer` gave: it goes on once `ending` is over or waits too.
+async fn ended_while_held<T>(
     smart: &Smart,
+    held: &[&'static str],
     answer: impl Future<Output = T>,
     ending: impl Future<Output = ()>,
 ) -> T {
     let mut holding = connected(smart).await;
-    run(&mut holding, &HELD_CODES).await;
+    run(&mut holding, held).await;
     run(&mut holding, &["SELECT pg_advisory_lock(1)"]).await;
     let mut watching = connected(smart).await;
     let between = async {
@@ -277,8 +286,13 @@ async fn a_logout_at_ferrosmart_ends_a_code_that_is_being_stored() {
     let (_, signed_in) = redeemed(&smart, &code_of(&smart, LEAVES).await).await;
     let hint = signed_in["id_token"].as_str().expect("an ID Token");
     let request = waiting(&smart, LEAVES).await;
-    let code =
-        ended_while_answered(&smart, answered(&smart, &request), log_out(&smart, hint)).await;
+    let code = ended_while_held(
+        &smart,
+        &HELD_CODES,
+        answered(&smart, &request),
+        log_out(&smart, hint),
+    )
+    .await;
     ended(&smart, &code).await;
     smart.stop().await;
 }
@@ -291,7 +305,7 @@ async fn an_administrator_s_end_of_the_sessions_ends_a_code_that_is_being_stored
     let subject = claims["sub"].as_str().expect("a sub");
     let request = waiting(&smart, LEAVES).await;
     let ending = end_sessions(&smart, subject);
-    let code = ended_while_answered(&smart, answered(&smart, &request), ending).await;
+    let code = ended_while_held(&smart, &HELD_CODES, answered(&smart, &request), ending).await;
     ended(&smart, &code).await;
     smart.stop().await;
 }
@@ -301,8 +315,33 @@ async fn a_logout_at_the_provider_ends_a_code_that_is_being_stored() {
     let smart = onward_write::platform().await;
     let request = waiting(&smart, LEAVES).await;
     with_sid(&smart).await;
-    let code = ended_while_answered(&smart, answered(&smart, &request), notice(&smart)).await;
+    let code = ended_while_held(
+        &smart,
+        &HELD_CODES,
+        answered(&smart, &request),
+        notice(&smart),
+    )
+    .await;
     ended(&smart, &code).await;
+    smart.stop().await;
+}
+
+// NOTE: PostgreSQL 19 §13.3.2, a foreign key takes FOR KEY SHARE, which only FOR UPDATE
+// blocks: the logout holds the session and waits for the code, the redemption the reverse.
+#[tokio::test]
+async fn a_logout_beside_a_redemption_lets_both_finish() {
+    let smart = onward_write::platform().await;
+    let code = code_of(&smart, LEAVES).await;
+    with_sid(&smart).await;
+    let redemption = redeemed(&smart, &code);
+    let (status, body) = ended_while_held(&smart, &HELD_GRANTS, redemption, notice(&smart)).await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+    let live: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM upstream_session WHERE ended_at IS NULL")
+            .fetch_one(&mut connected(&smart).await)
+            .await
+            .expect("counted");
+    assert_eq!(0, live, "the session has ended");
     smart.stop().await;
 }
 
@@ -316,7 +355,8 @@ async fn an_end_of_the_sessions_ends_a_code_that_is_being_stored_with_no_page() 
     let subject = claims["sub"].as_str().expect("a sub");
     let path = authorize_path(&[("aud", TASK), ("scope", SCOPE)]);
     let login = smart.login_through(&path, &["clinician"], LEAVES);
-    let (_, back) = ended_while_answered(&smart, login, end_sessions(&smart, subject)).await;
+    let (_, back) =
+        ended_while_held(&smart, &HELD_CODES, login, end_sessions(&smart, subject)).await;
     ended(&smart, &param(&back, "code").expect("a code with no page")).await;
     smart.stop().await;
 }
@@ -330,7 +370,7 @@ async fn disabling_a_client_ends_a_code_that_is_being_stored() {
         tx.disable_client("app").await.expect("disabled");
         commit(tx).await;
     };
-    ended_while_answered(&smart, answered(&smart, &request), disabling).await;
+    ended_while_held(&smart, &HELD_CODES, answered(&smart, &request), disabling).await;
     let codes: i64 = sqlx::query_scalar("SELECT count(*) FROM authorization_code")
         .fetch_one(&mut connected(&smart).await)
         .await

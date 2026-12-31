@@ -650,10 +650,14 @@ impl Transaction {
         subject: Option<&str>,
         sid: Option<&str>,
     ) -> Result<Vec<String>, StoreError> {
+        // NOTE: no specification governs this: our own design, the rows are locked by their
+        // id, the order of every logout; a redemption's key share is let through.
         let ended: Vec<String> = sqlx::query_scalar(
-            "UPDATE upstream_session SET ended_at = now() WHERE issuer = $1 AND ended_at IS NULL \
+            "WITH held AS (SELECT id FROM upstream_session WHERE issuer = $1 AND ended_at IS NULL \
              AND (($3::text IS NOT NULL AND sid = $3) OR ($3::text IS NULL AND subject = $2)) \
-             RETURNING id",
+             ORDER BY id FOR NO KEY UPDATE) \
+             UPDATE upstream_session SET ended_at = now() \
+             WHERE id IN (SELECT id FROM held) RETURNING id",
         )
         .bind(issuer)
         .bind(subject)

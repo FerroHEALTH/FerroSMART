@@ -176,8 +176,10 @@ impl Transaction {
         Ok(client.filter(|_| ended))
     }
 
-    /// Ends every live upstream session `subject`'s grants were issued in,
-    /// dropping their unanswered requests and unredeemed codes and revoking the
+    /// Ends every live upstream session of `subject`, that of a login still
+    /// being completed included.
+    ///
+    /// It drops their unanswered requests and unredeemed codes and revokes the
     /// `online_access` grants in the sessions with every token under them, as a
     /// logout at the provider would (`docs/architecture.md` §13.6 item 7).
     ///
@@ -185,15 +187,7 @@ impl Transaction {
     /// Returns [`StoreError::Database`] when a statement fails; nothing is
     /// changed then.
     pub async fn end_sessions(&mut self, subject: &str) -> Result<EndedSessions, StoreError> {
-        self.drop_unfinished(subject).await?;
-        let ended: Vec<String> = sqlx::query_scalar(
-            "UPDATE upstream_session SET ended_at = now() WHERE ended_at IS NULL AND id IN \
-             (SELECT upstream_session FROM authorization_grant WHERE subject = $1) \
-             RETURNING id",
-        )
-        .bind(subject)
-        .fetch_all(&mut *self.tx)
-        .await?;
+        let ended = self.end_logins(subject).await?;
         let grants: Vec<String> = sqlx::query_scalar(
             "SELECT id FROM authorization_grant WHERE subject = $1 AND access = 'online' \
              AND revoked_at IS NULL AND upstream_session = ANY($2)",

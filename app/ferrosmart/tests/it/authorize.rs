@@ -70,7 +70,8 @@ impl Provider {
         Self::start_naming(&json!({})).await
     }
 
-    /// Starts a provider whose metadata also carries `members`.
+    /// Starts a provider whose metadata also carries `members`, a path among
+    /// them on its own origin.
     #[expect(
         clippy::disallowed_types,
         reason = "the test's fixtures and wire assertions are JSON"
@@ -103,6 +104,7 @@ impl Provider {
             base.extend(over.iter().map(|(name, value)| {
                 let value = value
                     .as_str()
+                    .filter(|text| text.starts_with('/'))
                     .map_or_else(|| value.clone(), |path| json!(format!("{uri}{path}")));
                 (name.clone(), value)
             }));
@@ -2749,6 +2751,7 @@ mod interaction_login;
 mod interaction_logout;
 mod interaction_manage;
 mod interaction_step_up;
+mod login_session;
 mod logout;
 mod logout_codes;
 mod onward_exchange;

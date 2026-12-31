@@ -39,6 +39,7 @@ use crate::upstream::wallet::WalletLogin;
 use crate::upstream::{Identity, LoginProvider};
 
 use super::consent::{FhirUser, approve, offer, without_page};
+use super::session::{Unfinished, begin_session, end_login, signed_in};
 use super::step_up;
 use super::{
     Back, CONSENT_ROUTE, COOKIE, Denial, MANAGE_ROUTE, cookie, deny_unsigned, forget, found, now,
@@ -86,9 +87,10 @@ pub async fn callback(
         pending.upstream_nonce.clone(),
         Secret::new(pending.upstream_verifier.clone()),
     );
-    let identity = match signed_in(party, &sign_in, &answer).await {
+    let identity = match signed_in(&state, &pending, party, (&sign_in, &answer)).await {
         Ok(identity) => identity,
-        Err(error) => {
+        Err(Unfinished::Answered(response)) => return *response,
+        Err(Unfinished::Provider(error)) => {
             forget(&state, &pending).await;
             tracing::warn!(error = %ferrohealth_server::run::chain(&error), "the upstream login failed");
             let reason = if answer.error.is_some() {
@@ -118,33 +120,27 @@ pub async fn callback(
             return deny_unsigned(&state, &pending, denial).await;
         }
     };
-    complete(&state, &pending, provider, &identity, from).await
+    judged(&state, &pending, provider, &identity, from).await
 }
 
-/// Returns who logged in at `party`: the ID Token the code exchange
-/// answers, completed by the provider's UserInfo Response when its metadata
-/// names a UserInfo Endpoint (OpenID Connect Core 1.0 §5.3), which holds the
-/// ID Token's `sub` and adds the claims the ID Token leaves out.
-async fn signed_in(
-    party: &ferrohealth_smart::oidc::RelyingParty,
-    sign_in: &PendingSignIn,
-    answer: &Callback,
-) -> Result<Identity, ferrohealth_smart::oidc::OidcError> {
-    let signed_in = party.exchange(sign_in, answer).await?;
-    let mut identity = Identity::from_id_token(&signed_in.claims);
-    identity.refresh_token = signed_in
-        .refresh_token
-        .as_ref()
-        .map(|token| token.expose().to_owned());
-    if let Some(userinfo) = party.userinfo(&signed_in).await? {
-        identity.complete(userinfo);
+/// Records the login of `identity` at `provider` as a session and goes on
+/// with it ([`judged`]).
+pub(super) async fn complete(
+    state: &AppState,
+    pending: &Pending,
+    provider: &LoginProvider,
+    identity: &Identity,
+    from: IpAddr,
+) -> Response {
+    match begin_session(state, pending, identity).await {
+        Ok(()) => judged(state, pending, provider, identity, from).await,
+        Err(response) => *response,
     }
-    Ok(identity)
 }
 
 /// Goes on once the person logged in at `provider` as `identity`: the
 /// login judged against the request's `max_age`, and on to [`proceed`].
-pub(super) async fn complete(
+async fn judged(
     state: &AppState,
     pending: &Pending,
     provider: &LoginProvider,
@@ -196,6 +192,7 @@ pub(super) async fn complete(
     }
     // NOTE: docs/architecture.md §13.6 item 5, a role counts from the providers it names alone.
     let Some(table) = state.settings().provider_roles.get(&upstream.name) else {
+        end_login(state, &pending.id).await;
         return Fault::Server.into_response();
     };
     let signed_in = SignedIn {
@@ -286,6 +283,7 @@ fn freshness(asking: &Asking, upstream: Option<i64>, now: i64) -> Fresh {
 /// `prompt=login` (a SAML request's `ForceAuthn`), as its authentication
 /// was older than the request's `max_age`.
 async fn again(state: &AppState, pending: &Pending, provider: &LoginProvider) -> Response {
+    end_login(state, &pending.id).await;
     let mut asking = pending.asking.clone();
     asking.prompt.login = true;
     let Ok((departure, [upstream_state, nonce, verifier])) =
@@ -396,20 +394,12 @@ async fn proceed(
         Ok(fhir_user) => fhir_user,
         Err(refusal) => return unresolved(state, pending, upstream, refusal).await,
     };
-    let upstream_session = match pending.purpose {
-        Purpose::Authorize => match begin_session(state, identity).await {
-            Ok(session) => Some(session),
-            Err(response) => return *response,
-        },
-        Purpose::Manage => None,
-    };
     let mut login = Login {
         subject,
         fhir_user,
         display_name: identity.display_name.clone(),
         offered_scope: String::new(),
         auth_time,
-        upstream_session,
         roles: mapped(&held, table),
         person_claims: crate::store::PersonClaims::from_identity(identity),
         acr,
@@ -422,24 +412,32 @@ async fn proceed(
         client_id: pending.client_id.as_deref(),
     };
     if let Err(response) = record_login(state, upstream, Ok(person)).await {
+        end_login(state, &pending.id).await;
         return *response;
     }
     if pending.purpose == Purpose::Manage {
-        if let Err(error) = state.store().logged_in(&pending.id, &login).await {
-            return crate::authorize::fault::server_error(&error);
-        }
-        return see_other(&state.settings().endpoint(MANAGE_ROUTE));
+        return match state.store().logged_in(&pending.id, &login).await {
+            Ok(true) => see_other(&state.settings().endpoint(MANAGE_ROUTE)),
+            Ok(false) => Fault::Lapsed.into_response(),
+            Err(error) => crate::authorize::fault::server_error(&error),
+        };
     }
     let client = match registered(state, pending).await {
         Ok(client) => client,
-        Err(response) => return *response,
+        Err(response) => {
+            end_login(state, &pending.id).await;
+            return *response;
+        }
     };
     let own = crate::picker::own_patient(state, &pending.audience, login.fhir_user.as_deref())
         .map(str::to_owned);
     let context = pending.launch_context.as_ref();
     let fhir_user = match standing_at(state, pending, &login, own.as_deref(), from).await {
         Ok(fhir_user) => fhir_user,
-        Err(response) => return *response,
+        Err(response) => {
+            end_login(state, &pending.id).await;
+            return *response;
+        }
     };
     let offered = offer(
         &pending.scope,
@@ -458,8 +456,10 @@ async fn proceed(
     }
     login.offered_scope = offered.join(" ");
     login.ask_again = UpstreamLogin::kept(upstream, identity, &login);
-    if let Err(error) = state.store().logged_in(&pending.id, &login).await {
-        return crate::authorize::fault::server_error(&error);
+    // NOTE: OpenID Connect Back-Channel Logout 1.0 §2.7, a logout since the login was
+    // recorded has ended the request with its session.
+    if let Err(response) = super::still_there(state.store().logged_in(&pending.id, &login).await) {
+        return *response;
     }
     let offered: Vec<&str> = offered.iter().map(String::as_str).collect();
     // NOTE: SMART App Launch 2.2.0, Obtain authorization code, the patient is
@@ -756,6 +756,7 @@ async fn end_refused(
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     // NOTE: our own design (docs/architecture.md §13.34), the request outlives the
     // refusal only for its error challenge, and lapses with its 600 s.
+    end_login(state, &pending.id).await;
     state.store().seal(&pending.id, &random()?).await?;
     Ok(())
 }
@@ -771,26 +772,6 @@ fn mapped(held: &[String], roles: &RoleTable) -> Vec<String> {
         .collect::<std::collections::BTreeSet<String>>()
         .into_iter()
         .collect()
-}
-
-/// Records the upstream login `identity` describes as a session, with the
-/// provider's `sid` when it names one, and returns its id: the session an
-/// `online_access` grant lives in (`docs/architecture.md` §13.6 item 7),
-/// which the provider's back-channel logout ends.
-async fn begin_session(state: &AppState, identity: &Identity) -> Result<String, Box<Response>> {
-    let session =
-        random().map_err(|error| Box::new(crate::authorize::fault::server_error(&error)))?;
-    state
-        .store()
-        .begin_session(
-            &session,
-            &identity.issuer,
-            &identity.subject,
-            identity.session.as_deref(),
-        )
-        .await
-        .map_err(|error| Box::new(crate::authorize::fault::server_error(&error)))?;
-    Ok(session)
 }
 
 /// Reads the provider's answer from the callback's query (RFC 6749 §4.1.2,

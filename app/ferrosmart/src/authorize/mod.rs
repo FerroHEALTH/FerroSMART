@@ -21,6 +21,7 @@ mod oidc;
 pub mod par;
 pub mod request;
 pub mod saml;
+mod session;
 pub mod step_up;
 pub mod wallet;
 
@@ -127,6 +128,12 @@ fn found<T>(looked: Result<Option<T>, StoreError>) -> Result<T, Box<Response>> {
     }
 }
 
+/// Refuses to go on when a store change `made` found its request no longer
+/// there, with the page of a request that lapsed, or when the store failed.
+fn still_there(made: Result<bool, StoreError>) -> Result<(), Box<Response>> {
+    found(made.map(|there| there.then_some(())))
+}
+
 /// Returns the browser's request once its person logged in, or the page
 /// that says why there is none.
 pub(crate) async fn logged_in(
@@ -210,9 +217,10 @@ impl Back {
     }
 }
 
-/// Ends `pending` before the browser is sent back, logging a failure: the
-/// request lapses on its own then.
+/// Ends `pending` and its login session before the browser is sent back,
+/// logging a failure: the request lapses on its own then.
 async fn forget(state: &AppState, pending: &Pending) {
+    session::end_login(state, &pending.id).await;
     if let Err(error) = state.store().finish(&pending.id).await {
         tracing::warn!(error = %ferrohealth_server::run::chain(&error), "a pending authorization was not ended");
     }
