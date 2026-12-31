@@ -40,13 +40,17 @@ async fn stands(smart: &Smart, code: &str) {
 /// Logs `person` in and returns the cookie and the challenge of the consent
 /// page, which waits for the answer.
 async fn waiting(smart: &Smart, person: (&str, &str)) -> (String, String) {
-    let path = authorize_path(&[("aud", TASK), ("scope", SCOPE)]);
+    let path = authorize_path(&[("aud", TASK), ("scope", SCOPE), ("prompt", "consent")]);
     let (cookie, back) = smart.login_through(&path, &["clinician"], person).await;
     let challenge = smart.challenged(&cookie, &back).await;
     (cookie, challenge)
 }
 
 /// Asserts that the consent page of `challenge` takes no answer.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn unanswerable(smart: &Smart, (_, challenge): &(String, String)) {
     let ui = smart.token("ui", "system/interaction").await;
     let path = route(challenge, "/accept");
@@ -58,6 +62,10 @@ async fn unanswerable(smart: &Smart, (_, challenge): &(String, String)) {
 
 /// Asserts that the consent page of `held` takes the answer, which gives the
 /// app access.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn answerable(smart: &Smart, held: &(String, String)) {
     let back = smart
         .accept((&held.0, &held.1), &json!({ "scope": SCOPE }))
@@ -70,7 +78,7 @@ async fn log_out(smart: &Smart, hint: &str) {
     let (cookie, challenge) =
         interaction_logout::to_logout_with(smart, &[("id_token_hint", hint)]).await;
     let (status, _) = decide(smart, (&cookie, &challenge), true).await;
-    assert_eq!(StatusCode::SEE_OTHER, status);
+    assert_eq!(StatusCode::SEE_OTHER, status, "the logout succeeds");
 }
 
 /// Sends the provider's notice that the session [`SID`] ended.
