@@ -233,16 +233,6 @@ async fn waiting_for_locks(watching: &mut sqlx::PgConnection, count: i64) {
         .expect("the statements wait");
 }
 
-/// Runs `ending` while the code of `answer` is being stored, and returns what
-/// `answer` gave: the storing goes on once `ending` is over or waits for it.
-async fn ended_while_answered<T>(
-    smart: &Smart,
-    answer: impl Future<Output = T>,
-    ending: impl Future<Output = ()>,
-) -> T {
-    ended_while_held(smart, &HELD_CODES, answer, ending).await
-}
-
 /// Runs `ending` while `answer` waits at what the statements `held` hold, and
 /// returns what `answer` gave: it goes on once `ending` is over or waits too.
 async fn ended_while_held<T>(
@@ -296,8 +286,13 @@ async fn a_logout_at_ferrosmart_ends_a_code_that_is_being_stored() {
     let (_, signed_in) = redeemed(&smart, &code_of(&smart, LEAVES).await).await;
     let hint = signed_in["id_token"].as_str().expect("an ID Token");
     let request = waiting(&smart, LEAVES).await;
-    let code =
-        ended_while_answered(&smart, answered(&smart, &request), log_out(&smart, hint)).await;
+    let code = ended_while_held(
+        &smart,
+        &HELD_CODES,
+        answered(&smart, &request),
+        log_out(&smart, hint),
+    )
+    .await;
     ended(&smart, &code).await;
     smart.stop().await;
 }
@@ -310,7 +305,7 @@ async fn an_administrator_s_end_of_the_sessions_ends_a_code_that_is_being_stored
     let subject = claims["sub"].as_str().expect("a sub");
     let request = waiting(&smart, LEAVES).await;
     let ending = end_sessions(&smart, subject);
-    let code = ended_while_answered(&smart, answered(&smart, &request), ending).await;
+    let code = ended_while_held(&smart, &HELD_CODES, answered(&smart, &request), ending).await;
     ended(&smart, &code).await;
     smart.stop().await;
 }
@@ -320,7 +315,13 @@ async fn a_logout_at_the_provider_ends_a_code_that_is_being_stored() {
     let smart = onward_write::platform().await;
     let request = waiting(&smart, LEAVES).await;
     with_sid(&smart).await;
-    let code = ended_while_answered(&smart, answered(&smart, &request), notice(&smart)).await;
+    let code = ended_while_held(
+        &smart,
+        &HELD_CODES,
+        answered(&smart, &request),
+        notice(&smart),
+    )
+    .await;
     ended(&smart, &code).await;
     smart.stop().await;
 }
@@ -354,7 +355,8 @@ async fn an_end_of_the_sessions_ends_a_code_that_is_being_stored_with_no_page() 
     let subject = claims["sub"].as_str().expect("a sub");
     let path = authorize_path(&[("aud", TASK), ("scope", SCOPE)]);
     let login = smart.login_through(&path, &["clinician"], LEAVES);
-    let (_, back) = ended_while_answered(&smart, login, end_sessions(&smart, subject)).await;
+    let (_, back) =
+        ended_while_held(&smart, &HELD_CODES, login, end_sessions(&smart, subject)).await;
     ended(&smart, &param(&back, "code").expect("a code with no page")).await;
     smart.stop().await;
 }
@@ -368,7 +370,7 @@ async fn disabling_a_client_ends_a_code_that_is_being_stored() {
         tx.disable_client("app").await.expect("disabled");
         commit(tx).await;
     };
-    ended_while_answered(&smart, answered(&smart, &request), disabling).await;
+    ended_while_held(&smart, &HELD_CODES, answered(&smart, &request), disabling).await;
     let codes: i64 = sqlx::query_scalar("SELECT count(*) FROM authorization_code")
         .fetch_one(&mut connected(&smart).await)
         .await
