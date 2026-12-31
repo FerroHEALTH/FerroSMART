@@ -92,8 +92,10 @@ async fn platform() -> Smart {
 /// Returns the access token of a person holding `roles` who granted `scope`
 /// at [`TASK`].
 async fn person(smart: &Smart, scope: &str, roles: &[&str]) -> String {
-    token_holding(smart, TASK, scope, roles).await["access_token"]
-        .as_str()
+    token_holding(smart, TASK, scope, roles)
+        .await
+        .get("access_token")
+        .and_then(Value::as_str)
         .expect("a token")
         .to_owned()
 }
@@ -115,7 +117,7 @@ async fn refused(
     )
     .await;
     assert_eq!(StatusCode::BAD_REQUEST, status, "{scope}: {body}");
-    assert_eq!(json!(error), body["error"], "{scope}: {body}");
+    assert_eq!(Some(&json!(error)), body.get("error"), "{scope}: {body}");
     assert!(body.get("access_token").is_none(), "no token: {body}");
 }
 
@@ -148,7 +150,7 @@ async fn a_listed_client_gets_each_scope_its_entry_names() {
         let issued = jwt_claims(&body, "access_token");
         assert_eq!(json!(scope), issued["scope"]);
         assert_eq!(original["sub"], issued["sub"], "the person");
-        assert_eq!(json!({ "sub": "task" }), issued["act"], "the application");
+        assert_eq!(acting("task"), issued["act"], "the application");
         assert_eq!(json!("task"), issued["client_id"]);
         assert_eq!(json!(CDR), issued["aud"]);
         assert_eq!(json!(["clinician"]), issued["roles"]);
@@ -298,7 +300,7 @@ async fn introspection_names_the_actor_and_only_the_roles_the_token_carries() {
     let issued = body["access_token"].as_str().expect("a token");
     let answer = introspected(&smart, issued).await;
     assert_eq!(json!(true), answer["active"], "{answer}");
-    assert_eq!(json!({ "sub": "task" }), answer["act"]);
+    assert_eq!(acting("task"), answer["act"]);
     assert_eq!(json!(["clinician"]), answer["roles"]);
     let own = introspected(&smart, &token).await;
     assert!(own.get("act").is_none(), "the person's own token: {own}");
@@ -407,7 +409,9 @@ async fn a_person_who_signs_in_again_is_served_again() {
     let smart = platform().await;
     let first = person(&smart, ALL, &["clinician"]).await;
     let mut tx = smart.store.begin().await.expect("begins");
-    tx.end_sessions(&subject_of(&first)).await.expect("ends");
+    tx.end_sessions(&claim_of(&first, "sub"))
+        .await
+        .expect("ends");
     commit(tx).await;
     let second = person(&smart, ALL, &["clinician"]).await;
     ended(&smart, &first).await;
@@ -422,11 +426,25 @@ async fn a_person_who_signs_in_again_is_served_again() {
     smart.stop().await;
 }
 
-/// Returns the `sub` of `token`.
-fn subject_of(token: &str) -> String {
-    jwt_claims(&json!({ "access_token": token }), "access_token")["sub"]
-        .as_str()
-        .expect("a sub")
+/// Returns the `act` of a token `client` acts with.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+fn acting(client: &str) -> Value {
+    json!({ "sub": client })
+}
+
+/// Returns the claim `name` of `token`, a string.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+fn claim_of(token: &str, name: &str) -> String {
+    jwt_claims(&json!({ "access_token": token }), "access_token")
+        .get(name)
+        .and_then(Value::as_str)
+        .expect("the claim")
         .to_owned()
 }
 
@@ -435,7 +453,9 @@ async fn a_person_whose_sessions_an_administrator_ended_is_refused() {
     let smart = platform().await;
     let token = person(&smart, ALL, &["clinician"]).await;
     let mut tx = smart.store.begin().await.expect("begins");
-    tx.end_sessions(&subject_of(&token)).await.expect("ends");
+    tx.end_sessions(&claim_of(&token, "sub"))
+        .await
+        .expect("ends");
     commit(tx).await;
     ended(&smart, &token).await;
     smart.stop().await;
@@ -445,16 +465,15 @@ async fn a_person_whose_sessions_an_administrator_ended_is_refused() {
 async fn a_person_whose_access_an_administrator_revoked_is_refused() {
     let smart = platform().await;
     let token = person(&smart, ALL, &["clinician"]).await;
-    let jti = jwt_claims(&json!({ "access_token": token }), "access_token")["jti"].clone();
     let record = smart
         .store
-        .access_token(jti.as_str().expect("a jti"))
+        .access_token(&claim_of(&token, "jti"))
         .await
         .expect("reads")
         .expect("recorded");
     let grant = record.grant.expect("a grant").id;
     let mut tx = smart.store.begin().await.expect("begins");
-    tx.revoke_subject_grant(&subject_of(&token), &grant)
+    tx.revoke_subject_grant(&claim_of(&token, "sub"), &grant)
         .await
         .expect("revokes");
     commit(tx).await;
