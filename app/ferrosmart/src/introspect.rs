@@ -337,9 +337,8 @@ pub(crate) fn own_access_token(state: &AppState, token: &str) -> Option<String> 
 
 /// The claims of an exchanged token that its grant would answer for any
 /// other: whom it is about, who acts, and how the person logged in.
-const EXCHANGED_CLAIMS: [&str; 8] = [
+const EXCHANGED_CLAIMS: [&str; 7] = [
     "patient",
-    "encounter",
     "ehrId",
     "fhirUser",
     "roles",

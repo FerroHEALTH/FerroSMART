@@ -125,6 +125,20 @@ async fn a_consent_that_waited_for_its_answer_is_over() {
     smart.stop().await;
 }
 
+// NOTE: `docs/architecture.md` §13.6 item 7, an online access lasts as long as its login,
+// which the upgrade does not end.
+#[tokio::test]
+async fn a_person_signed_in_under_0_27_1_stays_signed_in() {
+    for access in ["online_access", "offline_access"] {
+        let (smart, body) = launch_with(access).await;
+        let token = body["refresh_token"].as_str().expect("a refresh token");
+        let smart = smart.upgraded(LAST_OF_0_27_1).await;
+        let (status, renewed) = refresh(&smart, token).await;
+        assert_eq!(StatusCode::OK, status, "{access}: {renewed}");
+        smart.stop().await;
+    }
+}
+
 #[tokio::test]
 #[expect(
     clippy::disallowed_types,

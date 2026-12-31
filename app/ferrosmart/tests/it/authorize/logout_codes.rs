@@ -28,7 +28,7 @@ async fn code_of(smart: &Smart, person: (&str, &str)) -> String {
 async fn ended(smart: &Smart, code: &str) {
     let (status, body) = redeemed(smart, code).await;
     assert_eq!(StatusCode::BAD_REQUEST, status, "{body}");
-    assert_eq!(json!("invalid_grant"), body["error"]);
+    assert_eq!(Some(&json!("invalid_grant")), body.get("error"), "{body}");
 }
 
 /// Asserts that the app gets access for `code`.

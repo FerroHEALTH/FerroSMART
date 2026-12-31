@@ -501,7 +501,7 @@ pub(super) async fn answered_as_carried(smart: &Smart, body: &Value) {
     let token = body["access_token"].as_str().expect("a token");
     let carried = jwt_claims(body, "access_token");
     let answer = introspected(smart, token).await;
-    assert_eq!(json!(true), answer["active"], "{answer}");
+    assert_eq!(Some(&json!(true)), answer.get("active"), "{answer}");
     for claim in [
         "sub",
         "aud",

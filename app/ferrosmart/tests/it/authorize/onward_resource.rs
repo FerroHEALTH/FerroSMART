@@ -93,6 +93,10 @@ pub(super) async fn token_holding(smart: &Smart, aud: &str, scope: &str, roles: 
 /// Logs the `person`, by their upstream `sub` and `fhirUser`, in with `roles`
 /// at the openEHR base `aud`, asking `scope`, approves every scope offered,
 /// and returns the code.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 pub(super) async fn code_for(
     smart: &Smart,
     (aud, scope): (&str, &str),
