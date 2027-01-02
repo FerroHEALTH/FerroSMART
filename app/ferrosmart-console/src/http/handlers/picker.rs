@@ -17,7 +17,8 @@ use laravel::prelude::*;
 use serde::Serialize;
 
 use crate::admin::AdminError;
-use crate::interaction::{Challenge, Interaction, InteractionError, Search};
+use crate::interaction::{Challenge, Interaction, InteractionError, REASON_REQUIRED, Search};
+use crate::reason::Reason;
 use crate::views::picker::{EncounterShown, PatientShown, SealedIdentifier};
 
 /// A patients search.
@@ -34,6 +35,8 @@ pub struct PatientsInput {
     identifier: Option<String>,
     /// The purpose of use's code.
     purpose: Option<String>,
+    /// Why the person opens the record, once its server asked them.
+    reason: Option<Reason>,
 }
 
 /// The encounters of a patient.
@@ -101,6 +104,8 @@ pub enum Unanswered {
     Refused,
     /// The server that keeps the record refuses the person this patient.
     Denied,
+    /// The server that keeps the record asks why the person opens it.
+    Reason,
     /// The person looked up too many numbers that opened nothing.
     Limited,
     /// The challenge is unknown, expired or used.
@@ -127,7 +132,7 @@ impl IntoResponse for Unanswered {
     fn into_response(self) -> Response {
         let status = match self {
             Self::Refused => StatusCode::BAD_REQUEST,
-            Self::Denied => StatusCode::FORBIDDEN,
+            Self::Denied | Self::Reason => StatusCode::FORBIDDEN,
             Self::Limited => StatusCode::TOO_MANY_REQUESTS,
             Self::Ended => StatusCode::NOT_FOUND,
             Self::Unavailable => StatusCode::BAD_GATEWAY,
@@ -150,6 +155,9 @@ impl<T> From<InteractionError> for Lookup<T> {
         match error {
             InteractionError::Refused { status, .. } if status == StatusCode::TOO_MANY_REQUESTS => {
                 Self::Unanswered(Unanswered::Limited)
+            }
+            InteractionError::Refused { error, .. } if error == REASON_REQUIRED => {
+                Self::Unanswered(Unanswered::Reason)
             }
             InteractionError::Refused { status, .. } if status == StatusCode::FORBIDDEN => {
                 Self::Unanswered(Unanswered::Denied)
@@ -201,6 +209,7 @@ pub async fn patients(
         name: input.name.as_deref(),
         identifier: input.identifier.as_deref(),
         purpose: input.purpose.as_deref(),
+        reason: input.reason.as_ref(),
     };
     let found = match interaction.patients(&challenge, search).await {
         Ok(found) => found,

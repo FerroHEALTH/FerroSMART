@@ -8,6 +8,12 @@ import { capture, captureState } from './capture';
 /** An invented challenge of each kind the stub FerroSMART answers. */
 const challenge = (kind: string) => `/interaction?challenge=${kind}-challenge-for-the-screens`;
 
+/** A reason as long as a busy clinician types one, which the field shows over several lines. */
+const longReason =
+    'Brought in unconscious by ambulance after a fall from a ladder at home. ' +
+    'The neighbour knows of blood thinners and an allergy, but no names. ' +
+    'The surgeon needs the medication list and the allergies before the operation starts.';
+
 test('the sign-in chooser', async ({ page }) => {
     await page.goto(challenge('login'));
     await expect(page.getByRole('heading', { level: 1, name: 'Sign in to Ward Board' })).toBeVisible();
@@ -337,6 +343,107 @@ test('a search with more patients than it shows says so, and a failed one shows 
     await expect(page.getByText('You do not have access to this patient.')).toBeVisible();
     await expect(page.getByText('The search could not run.')).toHaveCount(0);
     await captureState(page, 'picker-denied');
+});
+
+test('the launch picker asks why when the record server wants a reason, and looks the number up again', async ({
+    page,
+}) => {
+    await page.goto(challenge('openehr'));
+    await page.getByRole('combobox', { name: 'Purpose of use' }).click();
+    await page.getByRole('option', { name: 'Emergency treatment' }).click();
+    const number = page.getByLabel('Identifier', { exact: true });
+    const search = page.getByRole('button', { name: 'Search', exact: true });
+    const why = page.getByLabel('Why do you open this record?');
+    await number.fill('calm-341');
+    await search.click();
+    await expect(page.getByRole('radio', { name: /Number ending in 341/ })).toBeVisible();
+    await expect(why).toHaveCount(0);
+
+    await number.fill('ask-341');
+    await search.click();
+    await expect(page.getByText('The record server asks why you open this record.')).toBeVisible();
+    await expect(page.getByText('You do not have access to this patient.')).toHaveCount(0);
+    await expect(page.getByRole('radio')).toHaveCount(0);
+    await expect(why).toBeFocused();
+    await expect(search).toBeDisabled();
+    await captureState(page, 'picker-reason');
+    await why.fill('   ');
+    await expect(search).toBeDisabled();
+    await why.fill('a'.repeat(1001));
+    await expect(page.getByText('Use at most 1000 characters.')).toBeVisible();
+    await expect(search).toBeDisabled();
+    await why.fill(longReason);
+    await expect(page.getByText(`${longReason.length} of 1000 characters.`)).toBeVisible();
+    await captureState(page, 'picker-reason-long');
+
+    await page.getByRole('button', { name: 'Use another number' }).click();
+    await expect(number).toBeFocused();
+    await expect(number).toHaveValue('');
+    await expect(why).toHaveCount(0);
+    await number.fill('ask-341');
+    await search.click();
+    await expect(why).toHaveValue('');
+    await why.fill('Unconscious at the border');
+    await search.click();
+    await page.getByRole('radio', { name: /Number ending in 341/ }).check();
+    await expect(why).toHaveCount(0);
+    await captureState(page, 'picker-reason-found');
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await page.getByRole('button', { name: 'Allow', exact: true }).click();
+    await expect(page).toHaveURL('http://127.0.0.1:18080/returned');
+    const decided = await (await page.request.get('http://127.0.0.1:18080/decided')).json();
+    expect(decided.body).toMatchObject({ reason: 'Unconscious at the border' });
+});
+
+test('a record that stays closed with a reason is a refusal, and the next number starts without one', async ({
+    page,
+}) => {
+    await page.goto(challenge('openehr'));
+    await page.getByRole('combobox', { name: 'Purpose of use' }).click();
+    await page.getByRole('option', { name: 'Treatment', exact: true }).click();
+    await page.getByLabel('Identifier', { exact: true }).fill('ask-closed');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await page.getByLabel('Why do you open this record?').fill('Second opinion');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(page.getByText('You do not have access to this patient.')).toBeVisible();
+    await expect(page.getByLabel('Why do you open this record?')).toHaveCount(0);
+});
+
+test('the question why in Dutch', async ({ page }) => {
+    await page.goto(challenge('openehrnl'));
+    await page.getByRole('combobox', { name: 'Doel van gebruik' }).click();
+    await page.getByRole('option', { name: 'Emergency treatment' }).click();
+    await page.getByLabel('Identificatie', { exact: true }).fill('ask-341');
+    await page.getByRole('button', { name: 'Zoeken', exact: true }).click();
+    await expect(page.getByLabel('Waarom opent u dit dossier?')).toBeVisible();
+    await page.getByLabel('Waarom opent u dit dossier?').fill('Bewusteloos binnengebracht, één arts aanwezig');
+    await captureState(page, 'picker-reason-nl');
+});
+
+test('where the patient is found elsewhere, Allow asks why and then goes back with the reason', async ({ page }) => {
+    await page.goto(challenge('paired'));
+    await page.getByRole('combobox', { name: 'Purpose of use' }).click();
+    await page.getByRole('option', { name: 'Treatment', exact: true }).click();
+    await page.getByLabel('Name').fill('Sample');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await page.getByRole('radio', { name: /^Jordan Sample(?!-)/ }).check();
+    await page.getByRole('button', { name: 'Continue with Jordan Sample' }).click();
+    const allow = page.getByRole('button', { name: 'Allow', exact: true });
+    await allow.click();
+    const why = page.getByLabel('Why do you open this record?');
+    await expect(why).toBeVisible();
+    await expect(allow).toBeDisabled();
+    await captureState(page, 'picker-reason-allow');
+    await page.getByRole('button', { name: 'Change' }).click();
+    await page.getByLabel('Name').fill('Sample');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await page.getByRole('radio', { name: /^Robin Sample/ }).check();
+    await page.getByRole('button', { name: 'Continue with Robin Sample' }).click();
+    await expect(why).toHaveCount(0);
+    await allow.click();
+    await why.fill('Second opinion');
+    await allow.click();
+    await expect(page).toHaveURL('http://127.0.0.1:18080/returned');
 });
 
 test('the launch picker lists the patients chosen lately', async ({ page }) => {

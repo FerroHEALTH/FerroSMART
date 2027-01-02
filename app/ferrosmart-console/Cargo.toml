@@ -55,6 +55,8 @@ thiserror.workspace = true
 # The runtime the image's probe asks `/up` on, and the overview's reads at once.
 tokio = { workspace = true, features = ["rt", "time", "macros"] }
 tracing.workspace = true
+# The reason of a look-up, percent-encoded UTF-8 in its header (RFC 3986 §2.1).
+percent-encoding.workspace = true
 url.workspace = true
 
 [dev-dependencies]

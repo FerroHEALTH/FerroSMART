@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 /** Why a lookup found nothing (`handlers::picker::Unanswered`). */
-export type Unanswered = 'refused' | 'denied' | 'limited' | 'ended' | 'unavailable';
+export type Unanswered = 'refused' | 'denied' | 'reason' | 'limited' | 'ended' | 'unavailable';
 
 /** A lookup's answer: what it found, or why it found nothing. */
 export type Answer<T> = { found: T } | { unanswered: Unanswered };
@@ -10,7 +10,7 @@ export type Answer<T> = { found: T } | { unanswered: Unanswered };
 /** A form's answer: what it saved, the refusal `P` it drew, or why it got neither. */
 export type Submission<T, P> = { saved: T } | { refused: P } | { unanswered: Unanswered };
 
-const unanswered = new Set<string>(['refused', 'denied', 'limited', 'ended', 'unavailable']);
+const unanswered = new Set<string>(['refused', 'denied', 'reason', 'limited', 'ended', 'unavailable']);
 
 /** The `XSRF-TOKEN` cookie the console sets, which a same-origin `POST` echoes. */
 function xsrf(): string {

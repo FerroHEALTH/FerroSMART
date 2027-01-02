@@ -177,6 +177,14 @@ export const en = {
         logged: "We log every access in the patient's audit trail.",
         refused: 'The search was refused. Check what you entered and try again.',
         denied: 'You do not have access to this patient.',
+        reason: {
+            asked: 'The record server asks why you open this record.',
+            question: 'Why do you open this record?',
+            line: "Your answer is kept in the patient's access record.",
+            count: (count: number, most: number) => `${count} of ${most} characters.`,
+            long: (most: number) => `Use at most ${most} characters.`,
+            another: 'Use another number',
+        },
         unavailable: 'The search could not run. Try again in a moment.',
         represent: {
             title: 'Whose record do you want to open?',

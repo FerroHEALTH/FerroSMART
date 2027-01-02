@@ -31,6 +31,7 @@ import { EncounterStep } from '@/components/EncounterStep';
 import { Notice } from '@/components/Notice';
 import { PatientBanner } from '@/components/PatientBanner';
 import { PatientStep } from '@/components/PatientStep';
+import { ReasonField, stated } from '@/components/ReasonField';
 import { ScopeList } from '@/components/ScopeList';
 import { useConsoleMessages } from '@/lang';
 import { useAuthFrame } from '@/lib/auth';
@@ -80,6 +81,9 @@ export default function Consent({ consent }: Readonly<{ consent: ConsentProps }>
     const [purpose, setPurpose] = useState(picker?.purpose?.code ?? '');
     const [patient, setPatient] = useState<PatientShown | null>(null);
     const [encounter, setEncounter] = useState('');
+    // Why the person opens the chosen patient's record, kept in this page alone.
+    const [reason, setReason] = useState('');
+    const [asksReason, setAsksReason] = useState(false);
     const purposeWords =
         picker?.purposes.find((option) => option.code === purpose)?.display ?? picker?.purpose?.display ?? null;
     const patientId = patient?.id ?? picker?.patient ?? '';
@@ -142,8 +146,10 @@ export default function Consent({ consent }: Readonly<{ consent: ConsentProps }>
                         purpose={purpose}
                         onPurpose={setPurpose}
                         chosen={patient}
-                        onChoose={(chosen) => {
+                        onChoose={(chosen, given) => {
                             setPatient(chosen);
+                            setReason(given);
+                            setAsksReason(false);
                             setEncounter('');
                         }}
                         onContinue={() => setStep(picker.needsEncounter ? 'encounter' : 'allow')}
@@ -171,7 +177,10 @@ export default function Consent({ consent }: Readonly<{ consent: ConsentProps }>
                     consent={consent}
                     banner={banner}
                     deny={deny}
-                    chosen={{ patient: patientId, encounter, purpose }}
+                    chosen={{ patient: patientId, encounter, purpose, reason }}
+                    asksReason={asksReason}
+                    onReason={setReason}
+                    onAsked={setAsksReason}
                 />
             )}
         </AuthLayout>
@@ -184,11 +193,17 @@ function Decision({
     banner,
     deny,
     chosen,
+    asksReason,
+    onReason,
+    onAsked,
 }: Readonly<{
     consent: ConsentProps;
     banner: ReactNode;
     deny: ReactNode;
-    chosen: { patient: string; encounter: string; purpose: string };
+    chosen: { patient: string; encounter: string; purpose: string; reason: string };
+    asksReason: boolean;
+    onReason: (reason: string) => void;
+    onAsked: (asks: boolean) => void;
 }>) {
     const messages = useConsoleMessages();
     const t = messages.consent;
@@ -241,6 +256,7 @@ function Decision({
                 <NoticeBand lead={t.registeredItself(app.name)}>{t.registeredItselfLine}</NoticeBand>
             )}
             {banner}
+            {asksReason ? <ReasonField value={chosen.reason} onChange={onReason} /> : null}
             {consent.ownRecordMerged ? (
                 <NoticeBand lead={t.ownRecordMerged(app.name)}>{t.ownRecordMergedLine}</NoticeBand>
             ) : null}
@@ -344,7 +360,12 @@ function Decision({
             {consent.consentText ? <p className="text-sm text-muted-foreground">{consent.consentText}</p> : null}
             <div className="sticky bottom-0 -mx-6 flex flex-col-reverse gap-3 border-t bg-card px-6 pt-4 sm:static sm:mx-0 sm:flex-row sm:justify-end sm:border-0 sm:px-0 sm:pt-0">
                 {deny}
-                <Form id={allowForm} action="/interaction/consent" method="post">
+                <Form
+                    id={allowForm}
+                    action="/interaction/consent"
+                    method="post"
+                    onSuccess={(page) => onAsked(page.props.notice === 'reasonRequired')}
+                >
                     {({ processing }) => (
                         <>
                             <CsrfField />
@@ -356,7 +377,14 @@ function Decision({
                                 <input type="hidden" name="encounter" value={chosen.encounter} />
                             ) : null}
                             {chosen.purpose ? <input type="hidden" name="purpose" value={chosen.purpose} /> : null}
-                            <Button type="submit" className="w-full" disabled={processing}>
+                            {chosen.reason.trim() ? (
+                                <input type="hidden" name="reason" value={chosen.reason.trim()} />
+                            ) : null}
+                            <Button
+                                type="submit"
+                                className="w-full"
+                                disabled={processing || (asksReason && !stated(chosen.reason))}
+                            >
                                 {allow}
                             </Button>
                         </>

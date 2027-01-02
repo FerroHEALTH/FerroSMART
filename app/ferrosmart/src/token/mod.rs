@@ -499,16 +499,7 @@ async fn issue(
 /// as the token (RFC 6749 §3.2), introspection (RFC 7662 §2.1) and
 /// revocation (RFC 7009 §2.1) requests all are.
 pub(crate) fn read_form(headers: &HeaderMap, body: &[u8]) -> Result<Params, Refusal> {
-    let form_type = headers
-        .get(header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.split(';').next())
-        .is_some_and(|media| {
-            media
-                .trim()
-                .eq_ignore_ascii_case("application/x-www-form-urlencoded")
-        });
-    if !form_type {
+    if !crate::form::is_media(headers, "application/x-www-form-urlencoded") {
         return Err(Refusal::request("the request is not form-encoded"));
     }
     Params::parse(body, &[]).map_err(|_repeated| Refusal::request("a parameter is repeated"))

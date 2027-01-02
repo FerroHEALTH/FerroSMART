@@ -18,9 +18,10 @@ use crate::http::handlers::manage::CONFIRMING;
 use crate::http::middleware::content_security_policy::ImageSource;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::interaction::{
-    Allowance, Challenge, Choice, Document, Interaction, InteractionError, Next,
+    Allowance, Challenge, Choice, Document, Interaction, InteractionError, Next, REASON_REQUIRED,
 };
 use crate::preferences::{Locale, Preferences};
+use crate::reason::Reason;
 use crate::views::manage::ConnectedApps;
 use crate::views::{App, ConsentPage, LogoutConfirm, Refused, SignIn, StepUp, WalletSignIn};
 
@@ -86,6 +87,8 @@ pub struct ConsentInput {
     encounter: Option<String>,
     /// The purpose of use's code.
     purpose: Option<String>,
+    /// Why the person opens the record, once its server asked them.
+    reason: Option<Reason>,
 }
 
 /// What the person decided.
@@ -185,6 +188,7 @@ pub async fn consent(
             patient: input.patient.as_deref(),
             encounter: input.encounter.as_deref(),
             purpose: input.purpose.as_deref(),
+            reason: input.reason.as_ref(),
         }),
         Decision::Reject => Choice::Reject,
     };
@@ -238,11 +242,11 @@ async fn pass_on(
         }
         Err(InteractionError::Refused { error, .. }) => {
             // NOTE: 13.34, The patient, encounter and purpose: `access_denied` refuses a
-            // patient or encounter the person may not choose.
-            let notice = if error == "access_denied" {
-                "patientRefused"
-            } else {
-                notice
+            // patient or encounter the person may not choose, and the second code asks why.
+            let notice = match error.as_str() {
+                "access_denied" => "patientRefused",
+                REASON_REQUIRED => "reasonRequired",
+                _ => notice,
             };
             let again = format!("/interaction?challenge={}", challenge.as_str());
             Ok(Outcome::Again(Redirect::to(again).with(NOTICE, notice)))

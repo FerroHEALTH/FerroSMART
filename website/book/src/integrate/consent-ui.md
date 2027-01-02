@@ -207,6 +207,13 @@ to your UI from its picker step with a challenge that adds:
 - Where `purposes` lists more than one purpose of use, send `purpose` with
   the first search. FerroSMART keeps it for the request, and an accept
   naming another is refused.
+- An openEHR server may want to know why the person opens the record. The
+  search or the accept is then `403` with the error `reason_required`. Ask
+  the person, in at most 1000 characters, and say that the answer is kept in
+  the patient's access record. Send the same search again with the header
+  `x-access-reason`, the text as percent-encoded UTF-8 (`encodeURIComponent`
+  in JavaScript), and the accept with the text itself as `reason`. Keep the
+  reason for this patient alone, and never in a URL, a store or a log.
 - List a patient's encounters with
   `GET {issuer}/interaction/challenges/<c>/patients/<id>/encounters`:
   the 20 latest `encounters`, with `more` set when there are older ones.
@@ -396,9 +403,10 @@ person never allowed is refused with `403` and `access_denied`.
 | `400` | `invalid_scope` | `scope` names a scope the challenge did not offer; the challenge stays live |
 | `400` | `invalid_request` | `remember` for an app that registered itself, or a body with another member; the challenge stays live |
 | `401` | `invalid_token` | No token, or one FerroSMART did not issue for itself |
-| `400` | `invalid_request` | An accept without a patient the request needs, a choice it does not ask for, a purpose the server does not list, or a `scope` or `remember` where `consent` is `false`; the challenge stays live |
+| `400` | `invalid_request` | An accept without a patient the request needs, a choice it does not ask for, a purpose the server does not list, a reason that is none or that nobody asks for, or a `scope` or `remember` where `consent` is `false`; the challenge stays live |
 | `403` | `insufficient_scope` | A token without `system/interaction`, or of another client |
 | `403` | `access_denied` | A patient the record server refuses the person, in a search or a choice, a patient the person cannot read, an encounter of another patient, or a patient with no EHR the person may see; the challenge stays live |
+| `403` | `reason_required` | The record server asks why the person opens this patient's record, in a search or a choice; the challenge stays live |
 | `502` | `server_error` | The resource server failed the search or the read |
 | `404` | `not_found` | The challenge is unknown, expired or used |
 

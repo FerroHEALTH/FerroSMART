@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use laravel::testing::MakesHttpRequests as _;
-use wiremock::matchers::{body_json, method, path, query_param};
+use wiremock::matchers::{body_json, header, method, path, query_param};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::support::{CHALLENGE, Console, consent};
@@ -135,6 +135,7 @@ async fn a_refused_search_answers_refused_and_a_lapsed_one_ended() {
     for (status, error, want, word) in [
         (400, "invalid_request", 400, "refused"),
         (403, "access_denied", 403, "denied"),
+        (403, "reason_required", 403, "reason"),
         (403, "insufficient_scope", 502, "unavailable"),
         (429, "too_many_lookups", 429, "limited"),
         (404, "not_found", 404, "ended"),
@@ -418,4 +419,118 @@ async fn a_merged_record_names_the_one_in_use_with_its_identifier_masked() {
         !answer.text().contains(IDENTIFIER),
         "the identifier reached the page in full"
     );
+}
+
+/// The reason a person states, and the same as its header carries it.
+const REASON: (&str, &str) = (
+    "Bewusteloos, één arts",
+    "Bewusteloos%2C%20%C3%A9%C3%A9n%20arts",
+);
+
+#[tokio::test]
+async fn a_search_passes_its_reason_in_a_header_and_in_no_url() {
+    let console = Console::start().await.expect("the console starts");
+    Mock::given(method("GET"))
+        .and(path(patients_route()))
+        .and(header("x-access-reason", REASON.1))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(serde_json::json!({ "patients": [patient()], "more": false })),
+        )
+        .mount(&console.smart)
+        .await;
+    let answer = console
+        .app
+        .post("/interaction/patients")
+        .header("sec-fetch-site", "same-origin")
+        .json(serde_json::json!({
+            "challenge": CHALLENGE,
+            "identifier": "ins01",
+            "purpose": "TREAT",
+            "reason": REASON.0,
+        }))
+        .await;
+    answer.assert_ok();
+    answer.assert_json_path("patients.0.id", "pat-synthetic-1");
+    assert!(
+        !answer.text().contains("Bewusteloos"),
+        "the reason came back"
+    );
+    let asked = console.smart.received_requests().await.expect("kept");
+    for request in &asked {
+        let url = request.url.as_str();
+        assert!(!url.contains("Bewusteloos"), "the reason is in {url}");
+    }
+}
+
+#[tokio::test]
+async fn a_search_without_a_reason_sends_no_such_header() {
+    let console = Console::start().await.expect("the console starts");
+    Mock::given(method("GET"))
+        .and(path(patients_route()))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(serde_json::json!({ "patients": [], "more": false })),
+        )
+        .mount(&console.smart)
+        .await;
+    search(&console).await.assert_ok();
+    let asked = console.smart.received_requests().await.expect("kept");
+    assert!(
+        asked
+            .iter()
+            .all(|request| !request.headers.contains_key("x-access-reason")),
+        "a reason nobody stated was sent"
+    );
+}
+
+#[tokio::test]
+async fn an_allow_that_needs_a_reason_goes_back_to_ask_it_and_then_carries_it() {
+    let console = Console::start().await.expect("the console starts");
+    let accept = format!("/interaction/challenges/{CHALLENGE}/accept");
+    Mock::given(method("POST"))
+        .and(path(accept.clone()))
+        .and(body_json(serde_json::json!({
+            "patient": "pat-synthetic-1",
+            "reason": REASON.0,
+        })))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(serde_json::json!({ "redirect_to": BACK })),
+        )
+        .mount(&console.smart)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(accept))
+        .and(body_json(
+            serde_json::json!({ "patient": "pat-synthetic-1" }),
+        ))
+        .respond_with(
+            ResponseTemplate::new(403)
+                .set_body_json(serde_json::json!({ "error": "reason_required" })),
+        )
+        .mount(&console.smart)
+        .await;
+    let chosen = BTreeMap::from([
+        ("challenge", CHALLENGE),
+        ("decision", "accept"),
+        ("patient", "pat-synthetic-1"),
+    ]);
+    let asked = console
+        .app
+        .post("/interaction/consent")
+        .header("sec-fetch-site", "same-origin")
+        .form(chosen.clone())
+        .await;
+    asked.assert_redirect_to(format!("/interaction?challenge={CHALLENGE}"));
+    asked.assert_session_has("notice", "reasonRequired");
+    let mut reasoned = chosen;
+    reasoned.insert("reason", REASON.0);
+    let answer = console
+        .app
+        .post("/interaction/consent")
+        .header("sec-fetch-site", "same-origin")
+        .header("x-inertia", "true")
+        .form(reasoned)
+        .await;
+    answer.assert_header("x-inertia-location", BACK);
 }

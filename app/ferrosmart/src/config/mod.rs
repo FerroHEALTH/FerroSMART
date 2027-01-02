@@ -317,6 +317,10 @@ pub struct ResourceSection {
     /// picker lookup declares its purpose of use in; unset,
     /// `x-purpose-of-use`. Only with `purpose`.
     pub purpose_header: Option<String>,
+    /// For an openEHR server, the HTTP header a professional's patient
+    /// picker lookup states its reason in when the server asks for one; unset,
+    /// `x-access-reason`. Only with `purpose`.
+    pub reason_header: Option<String>,
     /// For an openEHR server, the purposes of use it accepts, one of which
     /// a professional chooses on the patient picker (`docs/architecture.md`
     /// §13.6 item 4); empty, the lookup declares none.

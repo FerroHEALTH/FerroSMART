@@ -971,6 +971,8 @@ fn representative_scopes(
 pub struct Purposes {
     /// The header.
     pub header: http::HeaderName,
+    /// The header a look-up states its reason in, when the server asks why.
+    pub reason_header: http::HeaderName,
     /// The purposes, in configuration order, each code once.
     pub codes: Vec<PurposeOfUse>,
 }
@@ -998,6 +1000,10 @@ pub struct PurposeOfUse {
 /// FerroEHR reads by default (its `[audit] purpose_header`).
 const PURPOSE_HEADER: &str = "x-purpose-of-use";
 
+/// The header a reason is stated in when the table names none, the one
+/// FerroEHR reads by default (its `[audit] reason_header`).
+const REASON_HEADER: &str = "x-access-reason";
+
 /// Returns the purposes of each openEHR base in `sections` that names any.
 fn purposes(
     sections: &[crate::config::ResourceSection],
@@ -1009,6 +1015,9 @@ fn purposes(
             if section.purpose_header.is_some() {
                 return refuse("a `purpose_header` comes with `purpose` tables");
             }
+            if section.reason_header.is_some() {
+                return refuse("a `reason_header` comes with `purpose` tables");
+            }
             continue;
         }
         if section.kind != crate::config::ResourceKind::Openehr {
@@ -1019,6 +1028,13 @@ fn purposes(
         let Ok(header) = http::HeaderName::try_from(header) else {
             return refuse("a `purpose_header` is a header name");
         };
+        let reason_header = section.reason_header.as_deref().unwrap_or(REASON_HEADER);
+        let Ok(reason_header) = http::HeaderName::try_from(reason_header) else {
+            return refuse("a `reason_header` is a header name");
+        };
+        if reason_header == header {
+            return refuse("a `reason_header` is another header than the `purpose_header`");
+        }
         let mut codes: Vec<PurposeOfUse> = Vec::with_capacity(section.purpose.len());
         for purpose in &section.purpose {
             // NOTE: RFC 9110 §5.5, a field value of visible characters; a comma would
@@ -1046,7 +1062,14 @@ fn purposes(
                 display: purpose.display.clone(),
             });
         }
-        purposes.insert(section.base.clone(), Purposes { header, codes });
+        purposes.insert(
+            section.base.clone(),
+            Purposes {
+                header,
+                reason_header,
+                codes,
+            },
+        );
     }
     Ok(purposes)
 }
