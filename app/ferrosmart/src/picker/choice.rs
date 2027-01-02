@@ -119,8 +119,8 @@ pub enum ChoiceError {
     #[error("the request lapsed")]
     Lapsed,
     /// A search or read at the resource server failed.
-    #[error("the resource server did not answer the look-up")]
-    Picker(#[source] PickerError),
+    #[error(transparent)]
+    Picker(PickerError),
     /// The store failed.
     #[error("the store cannot be read or written")]
     Store(#[from] StoreError),

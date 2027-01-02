@@ -9,7 +9,7 @@
 //! The person chooses one of the purposes the server's
 //! `[[ferrosmart.resource]]` table lists on the picker page, the lookup and
 //! the look-up-again of the choice send it in the table's header, and the
-//! pending request keeps it in between, so the two declare the same one. a
+//! pending request keeps it in between, so the two declare the same one. A
 //! patient's own lookup declares none. No specification governs a picker's
 //! purpose: our own design.
 
