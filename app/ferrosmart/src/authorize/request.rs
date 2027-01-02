@@ -304,11 +304,10 @@ async fn begin(
         purpose_of_use: None,
         acr: None,
     };
-    state
-        .store()
-        .begin_authorization(&pending)
-        .await
-        .map_err(fail)?;
+    let recorded = state.store().begin_authorization(&pending).await;
+    if !recorded.map_err(fail)? {
+        return Ok(Fault::UnknownClient.into_response());
+    }
     let mut response = start.departure.respond(state, &id);
     set_cookie(state, &mut response, COOKIE, &id, REQUEST_SECONDS);
     Ok(response)

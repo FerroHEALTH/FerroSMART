@@ -191,7 +191,7 @@ const HELD_CODES: [&str; 2] = [
 ];
 
 /// Holds every grant before it is stored until [`CASE_LOCK`] is free.
-const HELD_GRANTS: [&str; 2] = [
+pub(super) const HELD_GRANTS: [&str; 2] = [
     "CREATE FUNCTION hold_grant() RETURNS trigger LANGUAGE plpgsql AS \
      'BEGIN PERFORM pg_advisory_xact_lock(current_schema()::regnamespace::oid::bigint); \
       RETURN NEW; END'",
@@ -201,7 +201,7 @@ const HELD_GRANTS: [&str; 2] = [
 
 /// Holds what drops the codes, once it dropped the requests, until
 /// [`CASE_LOCK`] is free.
-const HELD_ENDINGS: [&str; 2] = [
+pub(super) const HELD_ENDINGS: [&str; 2] = [
     "CREATE FUNCTION hold_ending() RETURNS trigger LANGUAGE plpgsql AS \
      'BEGIN PERFORM pg_advisory_xact_lock(current_schema()::regnamespace::oid::bigint); \
       RETURN NULL; END'",
@@ -237,7 +237,7 @@ async fn backend(connection: &mut sqlx::PgConnection, statement: String) -> Opti
 
 /// Waits until a statement waits for the backend `holder`, and returns the
 /// backend that runs it. A statement that waits for another one does not count.
-async fn waiting_for(watching: &mut sqlx::PgConnection, holder: i32) -> i32 {
+pub(super) async fn waiting_for(watching: &mut sqlx::PgConnection, holder: i32) -> i32 {
     let statement =
         format!("SELECT pid FROM pg_stat_activity WHERE {holder} = ANY (pg_blocking_pids(pid))");
     let reached = async {
@@ -256,7 +256,7 @@ async fn waiting_for(watching: &mut sqlx::PgConnection, holder: i32) -> i32 {
 /// Runs `first` until it stands at what the statements `held` hold, then
 /// `second` until it waits for `first`, and lets both finish. Returns what
 /// `first` gave.
-async fn in_order<T>(
+pub(super) async fn in_order<T>(
     smart: &Smart,
     held: &[&'static str],
     first: impl Future<Output = T>,

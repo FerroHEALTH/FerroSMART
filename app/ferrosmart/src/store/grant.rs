@@ -591,16 +591,19 @@ pub struct Held {
 
 impl Held {
     /// Records `upstream_login`, what the provider is asked with next,
-    /// sealed, and lets the token go.
+    /// sealed, while the grant is live, and lets the token go.
     ///
     /// # Errors
     /// Returns [`StoreError::Database`] when a statement fails.
     pub async fn keep(mut self, upstream_login: &str) -> Result<(), StoreError> {
-        sqlx::query("UPDATE authorization_grant SET upstream_login = $2 WHERE id = $1")
-            .bind(&self.grant.id)
-            .bind(upstream_login)
-            .execute(&mut *self.tx)
-            .await?;
+        sqlx::query(
+            "UPDATE authorization_grant SET upstream_login = $2 \
+             WHERE id = $1 AND revoked_at IS NULL",
+        )
+        .bind(&self.grant.id)
+        .bind(upstream_login)
+        .execute(&mut *self.tx)
+        .await?;
         self.tx.commit().await?;
         Ok(())
     }
@@ -768,7 +771,7 @@ impl Transaction {
     }
 
     /// Records what the grant `grant_id` holds once its person was asked
-    /// about again: `roles`, `scope`, and what the provider is asked with next,
+    /// about again, while it is live: `roles`, `scope`, and what the provider is asked with next,
     /// sealed; `confirmed` when the provider named the roles.
     ///
     /// # Errors
@@ -783,7 +786,8 @@ impl Transaction {
     ) -> Result<(), StoreError> {
         sqlx::query(
             "UPDATE authorization_grant SET roles = $2, scope = $3, upstream_login = $4, \
-             confirmed_at = CASE WHEN $5 THEN now() ELSE confirmed_at END WHERE id = $1",
+             confirmed_at = CASE WHEN $5 THEN now() ELSE confirmed_at END \
+             WHERE id = $1 AND revoked_at IS NULL",
         )
         .bind(grant_id)
         .bind(roles)

@@ -84,6 +84,9 @@ pub enum StoreError {
     /// The grant a token was to be recorded under was revoked before.
     #[error("the grant of the token was revoked")]
     GrantEnded,
+    /// The client a token was to be recorded for is disabled.
+    #[error("the client of the token is disabled")]
+    ClientDisabled,
     /// A signing key's row holds a state the server never writes.
     #[error("the signing key `{kid}` holds a state the server never writes")]
     CorruptKey {
@@ -1062,10 +1065,12 @@ impl Transaction {
         Ok(())
     }
 
-    /// Records the access token `token`, whose grant is not revoked.
+    /// Records the access token `token`, whose grant is not revoked, or whose
+    /// client is enabled when it is under no grant.
     ///
     /// # Errors
-    /// Returns [`StoreError::GrantEnded`] under a revoked grant, and
+    /// Returns [`StoreError::GrantEnded`] under a revoked grant,
+    /// [`StoreError::ClientDisabled`] for a disabled client, and
     /// [`StoreError::Database`] when a statement fails.
     pub async fn insert_token(&mut self, token: &IssuedToken<'_>) -> Result<(), StoreError> {
         if let Some(grant_id) = token.grant_id {
@@ -1080,9 +1085,27 @@ impl Transaction {
             if live.is_none() {
                 return Err(StoreError::GrantEnded);
             }
+        } else if !enabled(&mut self.tx, token.client_id).await? {
+            return Err(StoreError::ClientDisabled);
         }
         insert_token(&mut *self.tx, token).await
     }
+}
+
+/// Returns whether `client_id` is enabled, and keeps it so until `tx` ends.
+///
+/// # Errors
+/// Returns [`StoreError::Database`] when the query fails.
+async fn enabled(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    client_id: &str,
+) -> Result<bool, StoreError> {
+    let held =
+        sqlx::query("SELECT 1 FROM client WHERE client_id = $1 AND disabled_at IS NULL FOR SHARE")
+            .bind(client_id)
+            .fetch_optional(&mut **tx)
+            .await?;
+    Ok(held.is_some())
 }
 
 /// Refuses a `server_version_num` older than [`MINIMUM_SERVER_VERSION`].
