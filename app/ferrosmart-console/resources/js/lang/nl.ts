@@ -178,6 +178,7 @@ export const nl: ConsoleMessages = {
         searchLogged: 'Elke zoekvraag wordt vastgelegd met het doel van gebruik.',
         logged: 'Elke toegang wordt vastgelegd in het auditlog van de patiënt.',
         refused: 'De zoekvraag is geweigerd. Controleer wat u invulde en probeer het opnieuw.',
+        denied: 'U hebt geen toegang tot deze patiënt.',
         unavailable: 'De zoekvraag kon niet worden uitgevoerd. Probeer het zo opnieuw.',
         represent: {
             title: 'Wiens dossier wilt u openen?',

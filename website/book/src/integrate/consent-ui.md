@@ -398,7 +398,7 @@ person never allowed is refused with `403` and `access_denied`.
 | `401` | `invalid_token` | No token, or one FerroSMART did not issue for itself |
 | `400` | `invalid_request` | An accept without a patient the request needs, a choice it does not ask for, a purpose the server does not list, or a `scope` or `remember` where `consent` is `false`; the challenge stays live |
 | `403` | `insufficient_scope` | A token without `system/interaction`, or of another client |
-| `403` | `access_denied` | A patient the person cannot read, an encounter of another patient, or a patient with no EHR the person may see; the challenge stays live |
+| `403` | `access_denied` | A patient the record server refuses the person, in a search or a choice, a patient the person cannot read, an encounter of another patient, or a patient with no EHR the person may see; the challenge stays live |
 | `502` | `server_error` | The resource server failed the search or the read |
 | `404` | `not_found` | The challenge is unknown, expired or used |
 

@@ -176,6 +176,7 @@ export const en = {
         searchLogged: 'Each search is logged with its purpose of use.',
         logged: "We log every access in the patient's audit trail.",
         refused: 'The search was refused. Check what you entered and try again.',
+        denied: 'You do not have access to this patient.',
         unavailable: 'The search could not run. Try again in a moment.',
         represent: {
             title: 'Whose record do you want to open?',

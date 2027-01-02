@@ -501,9 +501,9 @@ async fn a_person_with_a_role_and_a_server_without_the_setting_are_as_they_were(
     );
     let (status, _, _) = typed(&smart, &challenge, RECORDS[1].0).await;
     assert_eq!(
-        StatusCode::BAD_GATEWAY,
+        StatusCode::FORBIDDEN,
         status,
-        "a refusal of theirs is a failure"
+        "a refusal of theirs is told as one, and never as no record"
     );
     smart.stop().await;
 

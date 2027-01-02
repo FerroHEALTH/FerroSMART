@@ -1384,6 +1384,7 @@ const server = createServer((request, response) => {
             const name = asked.get('name');
             const number = asked.get('identifier');
             if (name === 'Broken') json(response, 502, { error: 'server_error' });
+            else if (name === 'Closed') json(response, 403, { error: 'access_denied' });
             else if (name === 'Many') json(response, 200, { patients: many, more: true });
             else if (number === 'limited') json(response, 429, { error: 'too_many_lookups' });
             else if (parts[2].startsWith('represent'))

@@ -79,7 +79,8 @@ pub(super) async fn fhir(
 
 /// Returns the EHRs of the person's recent choices at the openEHR server
 /// of `pending`, each looked up again as them, when a lookup may run now:
-/// the server lists no purpose of use, or the request kept one.
+/// the server lists no purpose of use, or the request kept one. One the
+/// server refuses them is left out.
 ///
 /// # Errors
 /// Returns the [`PickerError`] of a store read or a lookup that failed.
@@ -101,11 +102,9 @@ pub(super) async fn openehr(
         return Ok(found);
     };
     for subject_id in recent_ids(state, pending).await? {
-        if let Some(ehr) =
-            openehr::by_subject(state, pending, from, namespace, (&subject_id, declared)).await?
-        {
-            found.push(ehr);
-        }
+        let asked = (subject_id.as_str(), declared);
+        let looked = openehr::by_subject(state, pending, from, namespace, asked).await;
+        found.extend(openehr::open_to_them(looked)?);
     }
     Ok(found)
 }

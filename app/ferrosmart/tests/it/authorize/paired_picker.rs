@@ -276,6 +276,20 @@ async fn a_patient_without_the_subject_identifier_has_no_ehr_to_look_up() {
 }
 
 #[tokio::test]
+async fn a_refused_ehr_lookup_at_a_paired_base_refuses_the_choice() {
+    let platform = platform(ResponseTemplate::new(403), SYSTEM).await;
+    let ((cookie, challenge), status, answer) = choose(&platform).await;
+    refused(
+        &platform.smart,
+        (&cookie, &challenge),
+        (status, &answer),
+        (StatusCode::FORBIDDEN, "access_denied"),
+    )
+    .await;
+    platform.smart.stop().await;
+}
+
+#[tokio::test]
 async fn a_failed_ehr_lookup_at_a_paired_base_is_an_error_and_an_access_record() {
     let platform = platform(ResponseTemplate::new(500), SYSTEM).await;
     let ((cookie, challenge), status, answer) = choose(&platform).await;

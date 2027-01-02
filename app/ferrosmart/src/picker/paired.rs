@@ -97,7 +97,8 @@ pub(super) async fn context_with(
     };
     // NOTE: SMART on openEHR draft, Context Selection, `ehrId` names the EHR of the
     // selected FHIR Patient, which is looked up as the person.
-    match openehr::by_subject(state, pending, from, namespace, (subject_id, declared)).await {
+    let looked = openehr::by_subject(state, pending, from, namespace, (subject_id, declared)).await;
+    match openehr::open_to_them(looked) {
         Ok(Some(found)) => Ok(Some(Context {
             patient: Some(id.to_owned()),
             ehr_id: Some(found.ehr_id),
@@ -139,9 +140,9 @@ pub(super) async fn ehr_of(
     let Some(subject_id) = subject_id(&patient, &pairing.subject_system)? else {
         return Ok(None);
     };
-    let found =
-        openehr::by_subject_as(state, person, from, (base, namespace), (subject_id, None)).await?;
-    Ok(found.map(|found| found.ehr_id))
+    let looked =
+        openehr::by_subject_as(state, person, from, (base, namespace), (subject_id, None)).await;
+    Ok(openehr::open_to_them(looked)?.map(|found| found.ehr_id))
 }
 
 /// Returns the subject id of the EHR of `patient`: the value of its one
