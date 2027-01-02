@@ -30,6 +30,7 @@ use serde_json::{Value, json};
 use super::openehr::{self, FoundEhr};
 use super::paired::{self, Unread};
 use super::purpose::{self, Undecided};
+use super::reason::Reason;
 use super::record::{Merged, merged};
 use super::{
     Found, Listed, PickerError, encounter, is_fhir_id, openehr_namespace, own_patient,
@@ -108,6 +109,9 @@ pub enum ChoiceError {
     /// encounter of another patient, or no EHR they may see.
     #[error("{0}")]
     Denied(&'static str),
+    /// The server asks why the person opens the record.
+    #[error("the server asks why the person opens the record")]
+    ReasonRequired,
     /// The person looked up too many records that did not open.
     #[error("the person looked up too many records")]
     TooMany,
@@ -115,11 +119,20 @@ pub enum ChoiceError {
     #[error("the request lapsed")]
     Lapsed,
     /// A search or read at the resource server failed.
-    #[error(transparent)]
-    Picker(#[from] PickerError),
+    #[error("the resource server did not answer the look-up")]
+    Picker(#[source] PickerError),
     /// The store failed.
     #[error("the store cannot be read or written")]
     Store(#[from] StoreError),
+}
+
+impl From<PickerError> for ChoiceError {
+    fn from(error: PickerError) -> Self {
+        match error {
+            PickerError::ReasonRequired => Self::ReasonRequired,
+            error => Self::Picker(error),
+        }
+    }
 }
 
 impl From<Undecided> for ChoiceError {
@@ -301,13 +314,26 @@ fn ehr(found: &FoundEhr) -> Value {
     })
 }
 
+/// What a patients search names.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Sought<'a> {
+    /// The patient's name.
+    pub name: Option<&'a str>,
+    /// The patient's identifier.
+    pub identifier: Option<&'a str>,
+    /// The purpose of use's code.
+    pub purpose: Option<&'a str>,
+    /// Why the person opens the record, once the server asked them.
+    pub reason: Option<&'a Reason>,
+}
+
 /// Returns the patients a search of `pending` finds as the person, and
 /// whether it has more.
 ///
 /// It searches by `name` or `identifier` at a FHIR server, or by
 /// `identifier` as the subject id at an openEHR server without a pairing,
 /// which finds at most one. At a base that lists purposes, `purpose` is
-/// decided and kept first.
+/// decided and kept first, and the look-up at an openEHR server states `reason`.
 ///
 /// # Errors
 /// Returns [`ChoiceError::Invalid`] for a search the request does not ask
@@ -317,8 +343,11 @@ pub async fn patients(
     state: &AppState,
     pending: &Pending,
     from: IpAddr,
-    (name, identifier, purpose): (Option<&str>, Option<&str>, Option<&str>),
+    sought: Sought<'_>,
 ) -> Result<Listed<Value>, ChoiceError> {
+    let Sought {
+        name, identifier, ..
+    } = sought;
     if !needs(state, pending).patient {
         return Err(ChoiceError::Invalid("the request needs no patient"));
     }
@@ -340,7 +369,11 @@ pub async fn patients(
             "the search names no name or identifier",
         ));
     }
-    let (kept, declared) = decided(state, pending, purpose).await?;
+    // NOTE: our own design, a FHIR search asks no reason, so one sent to it is refused.
+    if namespace.is_none() && sought.reason.is_some() {
+        return Err(ChoiceError::Invalid("a reason the search does not ask for"));
+    }
+    let (kept, declared) = decided(state, pending, (sought.purpose, sought.reason)).await?;
     if let (Some(namespace), Some(subject_id)) = (namespace, identifier) {
         let found = ehr_of(state, &kept, from, namespace, (subject_id, declared)).await?;
         return Ok(Listed {
@@ -356,23 +389,30 @@ pub async fn patients(
     })
 }
 
-/// Returns the purpose `sent` decided for `pending`, refusing one sent to a
-/// base that lists none.
+/// Returns the purpose `sent` decided for `pending` with the `reason` stated,
+/// refusing either one sent to a base that lists no purpose, and a reason of a
+/// representative, whom no server asks for one.
 async fn decided<'s>(
     state: &'s AppState,
     pending: &Pending,
-    sent: Option<&str>,
+    (sent, reason): (Option<&str>, Option<&'s Reason>),
 ) -> Result<(Pending, Option<purpose::Declared<'s>>), ChoiceError> {
     if sent.is_some() && !state.settings().purposes.contains_key(&pending.audience) {
         return Err(ChoiceError::Invalid(
             "a purpose of use the server does not list",
         ));
     }
+    let represents = representative::is(state, pending);
+    if reason.is_some()
+        && (represents || !state.settings().purposes.contains_key(&pending.audience))
+    {
+        return Err(ChoiceError::Invalid("a reason the server does not ask for"));
+    }
     // NOTE: our own design, a purpose of use is a professional's to declare.
-    if representative::is(state, pending) {
+    if represents {
         return Ok((pending.clone(), None));
     }
-    Ok(purpose::decide(state, pending, sent).await?)
+    Ok(purpose::decide(state, pending, sent, reason).await?)
 }
 
 /// Returns the EHR of the subject id `asked` names in `namespace`, looked up
@@ -381,7 +421,8 @@ async fn decided<'s>(
 ///
 /// # Errors
 /// Returns [`ChoiceError::Denied`] when the server refuses the person this
-/// patient, and the [`ChoiceError`] of a look-up that failed.
+/// patient, [`ChoiceError::ReasonRequired`] when it asks why they open the
+/// record, and the [`ChoiceError`] of a look-up that failed.
 async fn ehr_of(
     state: &AppState,
     pending: &Pending,
@@ -453,6 +494,8 @@ pub struct Chosen<'a> {
     pub encounter: Option<&'a str>,
     /// The purpose of use's code.
     pub purpose: Option<&'a str>,
+    /// Why the person opens the record, once the server asked them.
+    pub reason: Option<&'a Reason>,
 }
 
 /// Reads the choices `chosen` again as the person of `pending` and puts
@@ -487,6 +530,11 @@ pub async fn choose(
             "a purpose of use the request does not ask for",
         ));
     }
+    if !needed.patient && chosen.reason.is_some() {
+        return Err(ChoiceError::Invalid(
+            "a reason the request does not ask for",
+        ));
+    }
     if !needed.any() {
         return Ok(pending.clone());
     }
@@ -497,7 +545,8 @@ pub async fn choose(
             .ok_or(ChoiceError::Invalid(
                 "an accept without a patient the request needs",
             ))?;
-        let (kept, context) = patient_context(state, pending, from, id, chosen.purpose).await?;
+        let (kept, context) =
+            patient_context(state, pending, from, id, (chosen.purpose, chosen.reason)).await?;
         (kept, context, Some(id))
     } else {
         let context = pending.launch_context.clone().unwrap_or_default();
@@ -532,9 +581,9 @@ async fn patient_context(
     pending: &Pending,
     from: IpAddr,
     id: &str,
-    purpose: Option<&str>,
+    stated: (Option<&str>, Option<&Reason>),
 ) -> Result<(Pending, Context), ChoiceError> {
-    let (kept, declared) = decided(state, pending, purpose).await?;
+    let (kept, declared) = decided(state, pending, stated).await?;
     let no_ehr = ChoiceError::Denied("the patient has no EHR the person may see");
     if let Some(pairing) = state.settings().pairings.get(&kept.audience) {
         if !is_fhir_id(id) {

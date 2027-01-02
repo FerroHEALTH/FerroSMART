@@ -905,6 +905,50 @@ fn a_role_may_grant_an_extension_scope_and_no_other_non_smart_scope() {
     }
 }
 
+// NOTE: docs/architecture.md §13.6 item 4 (#1571), a base that lists purposes of use
+// also names the header a look-up states its reason in.
+#[test]
+fn the_reason_of_a_look_up_goes_in_a_header_of_its_own() {
+    let keys = Keys::new();
+    let with = |header: &str, purpose: &str| {
+        config(
+            &format!(
+                "[ferrosmart]\nissuer = \"https://smart.example.org\"\n\
+                 [[ferrosmart.resource]]\nbase = \"https://ehr.example.org/openehr/v1\"\n\
+                 kind = \"openehr\"\n{header}{purpose}"
+            ),
+            &keys,
+        )
+        .resolve()
+        .map_err(Box::new)
+    };
+    let treatment = "[[ferrosmart.resource.purpose]]\ncode = \"TREAT\"\n\
+                     system = \"urn:example:purpose\"\ndisplay = \"Treatment\"\n";
+    for (header, read) in [
+        ("", "x-access-reason"),
+        ("reason_header = \"X-Why\"\n", "x-why"),
+    ] {
+        let settings = with(header, treatment).expect("resolves");
+        let purposes = settings.purposes.get("https://ehr.example.org/openehr/v1");
+        assert_eq!(
+            Some(read),
+            purposes.map(|purposes| purposes.reason_header.as_str()),
+            "{header:?}"
+        );
+    }
+    for (header, purpose) in [
+        ("reason_header = \"x-access-reason\"\n", ""),
+        ("reason_header = \"bad header\"\n", treatment),
+        ("reason_header = \"X-Purpose-Of-Use\"\n", treatment),
+    ] {
+        let refused = with(header, purpose).map(|_| ()).map_err(|error| *error);
+        assert!(
+            matches!(refused, Err(Error::Resource { .. })),
+            "{header} {purpose}"
+        );
+    }
+}
+
 // NOTE: docs/architecture.md §13.6 item 4 (#716), an openEHR base lists the purposes
 // of use its server accepts, each a header value, and the header they go in.
 #[test]

@@ -9,12 +9,13 @@
 //! The person chooses one of the purposes the server's
 //! `[[ferrosmart.resource]]` table lists on the picker page, the lookup and
 //! the look-up-again of the choice send it in the table's header, and the
-//! pending request keeps it in between, so the two declare the same one. A
+//! pending request keeps it in between, so the two declare the same one. a
 //! patient's own lookup declares none. No specification governs a picker's
 //! purpose: our own design.
 
 use http::HeaderName;
 
+use super::reason::Reason;
 use crate::config::settings::PurposeOfUse;
 use crate::server::AppState;
 use crate::store::Pending;
@@ -29,6 +30,10 @@ pub struct Declared<'a> {
     pub header: &'a HeaderName,
     /// The purpose.
     pub purpose: &'a PurposeOfUse,
+    /// The header its server reads a reason from.
+    pub reason_header: &'a HeaderName,
+    /// Why the person opens the record, once the server asked them.
+    pub reason: Option<&'a Reason>,
 }
 
 /// Why no purpose could be declared.
@@ -44,7 +49,8 @@ pub enum Undecided {
 }
 
 /// Returns the purpose the lookups of `pending` declare, `sent` being the
-/// code chosen, kept on the request from its first lookup on.
+/// code chosen, kept on the request from its first lookup on, with the
+/// `reason` the person states, which nothing keeps.
 ///
 /// # Errors
 /// Returns [`Undecided`] for a choice refused or a store that failed.
@@ -52,6 +58,7 @@ pub(crate) async fn decide<'s>(
     state: &'s AppState,
     pending: &Pending,
     sent: Option<&str>,
+    reason: Option<&'s Reason>,
 ) -> Result<(Pending, Option<Declared<'s>>), Undecided> {
     let Some(purposes) = state.settings().purposes.get(&pending.audience) else {
         return Ok((pending.clone(), None));
@@ -82,6 +89,8 @@ pub(crate) async fn decide<'s>(
             Some(Declared {
                 header: &purposes.header,
                 purpose,
+                reason_header: &purposes.reason_header,
+                reason,
             }),
         )),
         Ok(false) => Err(refuse()),
@@ -115,5 +124,7 @@ pub(super) fn kept<'s>(
     Ok(Some(Declared {
         header: &purposes.header,
         purpose,
+        reason_header: &purposes.reason_header,
+        reason: None,
     }))
 }

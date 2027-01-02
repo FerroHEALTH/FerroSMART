@@ -63,6 +63,7 @@ mod own;
 pub(crate) mod paired;
 pub mod patient_index;
 pub mod purpose;
+pub mod reason;
 pub mod record;
 pub(crate) mod representative;
 pub(crate) mod send;
@@ -381,6 +382,9 @@ pub enum PickerError {
     /// The resource server refused the search or the read.
     #[error("the resource server answered {0}")]
     Refused(http::StatusCode),
+    /// The openEHR server asks why the person opens the record.
+    #[error("the resource server asks for a reason")]
+    ReasonRequired,
     /// The answer was no Bundle, Patient or EHR.
     #[error("the resource server's answer is not the resource asked for")]
     Unreadable,

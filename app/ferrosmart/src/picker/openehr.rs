@@ -106,7 +106,8 @@ pub(super) async fn by_subject_as(
 }
 
 /// Returns what `looked` found for a caller that only asks which EHR the person
-/// may open: a look-up the server refuses them with `403` names none.
+/// may open: a look-up the server refuses them with `403`, or asks a reason for,
+/// names none.
 ///
 /// # Errors
 /// Returns the [`PickerError`] of a look-up that failed.
@@ -114,7 +115,7 @@ pub(super) fn open_to_them(
     looked: Result<Option<FoundEhr>, PickerError>,
 ) -> Result<Option<FoundEhr>, PickerError> {
     match looked {
-        Err(PickerError::Refused(StatusCode::FORBIDDEN)) => Ok(None),
+        Err(PickerError::Refused(StatusCode::FORBIDDEN) | PickerError::ReasonRequired) => Ok(None),
         looked => looked,
     }
 }

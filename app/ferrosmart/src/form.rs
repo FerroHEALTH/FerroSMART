@@ -68,3 +68,13 @@ impl Params {
             .map(|(name, value)| (name.as_str(), value.as_str()))
     }
 }
+
+/// Returns whether `headers` name their body `media`, whatever parameters
+/// follow it (RFC 9110 §8.3.1).
+pub(crate) fn is_media(headers: &http::HeaderMap, media: &str) -> bool {
+    headers
+        .get(http::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(';').next())
+        .is_some_and(|named| named.trim().eq_ignore_ascii_case(media))
+}

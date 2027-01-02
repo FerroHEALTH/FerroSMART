@@ -3152,7 +3152,26 @@ specification governs.
    later search, declares the same one; a request naming another code, a
    code the base does not list, or none while several are listed is a
    `400` page and asks nothing. A patient's lookup of their own record
-   declares no purpose. Each lookup's access record names the purpose
+   declares no purpose.
+
+   Some look-ups such a server admits only with a reason: FerroEHR refuses
+   one that rests on a justification of its access policy and states none with
+   a `403` problem (RFC 9457) whose `refusal` is `refused-reason-missing`. On
+   exactly that answer, and on no guess about which purpose is an emergency,
+   the picker asks the professional why they open the record. The same
+   look-up then runs again with their words in the header `reason_header`
+   names (default `x-access-reason`), as percent-encoded UTF-8 of 1 to 1000
+   characters with no control character, and so does the look-up-again of the
+   choice. At a paired base the EHR is looked up at the choice, so the
+   question comes there. Any other refusal refuses the person, and so does
+   the question itself once a reason was stated, at a base that lists no
+   purpose, and for a patient or a representative, who state none. A reason
+   is for one patient: the page drops it at another number. FerroSMART
+   stores it nowhere and names it in no URL, log line or record of its own;
+   the server's access record keeps it. The app is not handed it and states
+   its own on its own requests.
+
+   Each lookup's access record names the purpose
    with its system, which the BALP record carries as `purposeOfEvent` and
    in `agent[user].purposeOfUse`, and names the person's roles. FerroSMART
    puts no purpose claim in the token, which would bind it to one purpose
@@ -3804,6 +3823,7 @@ kind = "fhir"                                 # or "openehr"
 # [ferrosmart.resource.representatives]       # openEHR only: the server decides who may act for whom (13.6 item 16)
 # scopes = ["patient/*.rs"]                   # the most a representative is granted there
 # purpose_header = "x-purpose-of-use"         # openEHR only, with purpose: the header a picker lookup declares it in
+# reason_header = "x-access-reason"           # openEHR only, with purpose: the header a picker lookup states its reason in, when asked
 # [[ferrosmart.resource.purpose]]             # openEHR only: a purpose of use a professional's picker lookup may declare
 # code = "TREAT"                              # the header's value, visible ASCII with no comma
 # system = "http://terminology.hl7.org/CodeSystem/v3-ActReason"
@@ -6329,10 +6349,15 @@ sequenceDiagram
   by the `next` link of FHIR R4 paging; `assigned_more` says it of the
   assigned patients. At a base that lists more than one purpose of use,
   `purpose` is required before the first search and kept for the request;
-  an accept naming another is refused. `GET .../patients/{id}/encounters`
+  an accept naming another is refused. An
+  openEHR server that wants a reason makes the search or the accept
+  `403 reason_required`, the challenge left live; the next search states
+  the reason in the header `x-access-reason`, percent-encoded, so no URL
+  holds it, and the accept in its member `reason` (13.6 item 4).
+  `GET .../patients/{id}/encounters`
   lists that patient's 20 latest encounters at a FHIR server
   (`_sort=-date`), with `more` for older ones, another patient's left
-  out. `accept` carries `patient`, `encounter` and `purpose`: FerroSMART
+  out. `accept` carries `patient`, `encounter`, `purpose` and `reason`: FerroSMART
   reads the patient again as the person (the person's own record through
   its Backend Services client, 13.33), checks the encounter is that
   patient's, resolves an openEHR subject id to its `ehrId`, keeps the

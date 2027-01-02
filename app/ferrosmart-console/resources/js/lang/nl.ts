@@ -179,6 +179,14 @@ export const nl: ConsoleMessages = {
         logged: 'Elke toegang wordt vastgelegd in het auditlog van de patiënt.',
         refused: 'De zoekvraag is geweigerd. Controleer wat u invulde en probeer het opnieuw.',
         denied: 'U hebt geen toegang tot deze patiënt.',
+        reason: {
+            asked: 'De server van het dossier vraagt waarom u dit dossier opent.',
+            question: 'Waarom opent u dit dossier?',
+            line: 'Uw antwoord blijft bewaard in het toegangslog van de patiënt.',
+            count: (count, most) => `${count} van ${most} tekens.`,
+            long: (most) => `Gebruik hoogstens ${most} tekens.`,
+            another: 'Een ander nummer gebruiken',
+        },
         unavailable: 'De zoekvraag kon niet worden uitgevoerd. Probeer het zo opnieuw.',
         represent: {
             title: 'Wiens dossier wilt u openen?',

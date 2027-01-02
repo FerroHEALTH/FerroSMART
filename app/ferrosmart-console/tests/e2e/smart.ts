@@ -458,6 +458,15 @@ challenges.represent = {
     patients: { recent: records, assigned: [], assigned_more: false },
     search_by: ['identifier'],
 };
+// NOTE: docs/architecture.md 13.6 item 4, an openEHR server that asks why a record is opened.
+challenges.openehr = {
+    ...challenges.picker,
+    needs: ['patient', 'purpose'],
+    patients: { recent: [], assigned: [], assigned_more: false },
+    search_by: ['identifier'],
+};
+challenges.openehrnl = { ...challenges.openehr, locale: 'nl' };
+challenges.paired = { ...challenges.openehr, search_by: ['name', 'identifier'] };
 challenges.representnl = { ...challenges.represent, locale: 'nl' };
 challenges.representlaunch = {
     ...challenges.consent,
@@ -1383,8 +1392,14 @@ const server = createServer((request, response) => {
             const asked = new URL(request.url ?? '/', BASE).searchParams;
             const name = asked.get('name');
             const number = asked.get('identifier');
+            const reason = request.headers['x-access-reason'];
             if (name === 'Broken') json(response, 502, { error: 'server_error' });
             else if (name === 'Closed') json(response, 403, { error: 'access_denied' });
+            else if (parts[2].startsWith('openehr') && number?.startsWith('ask') && reason === undefined)
+                json(response, 403, { error: 'reason_required' });
+            else if (number === 'ask-closed') json(response, 403, { error: 'access_denied' });
+            else if (parts[2].startsWith('openehr'))
+                json(response, 200, { patients: records.slice(0, 1), more: false });
             else if (name === 'Many') json(response, 200, { patients: many, more: true });
             else if (number === 'limited') json(response, 429, { error: 'too_many_lookups' });
             else if (parts[2].startsWith('represent'))
@@ -1400,7 +1415,10 @@ const server = createServer((request, response) => {
                     path: `${(parts[2] ?? '').split('-')[0]}/${parts[3]}`,
                     body: text ? JSON.parse(text) : null,
                 };
-                json(response, 200, { redirect_to: `${BASE}/returned` });
+                const choice = decided.body as { patient?: string; reason?: string } | null;
+                if (decided.path === 'paired/accept' && !choice?.reason)
+                    json(response, 403, { error: 'reason_required' });
+                else json(response, 200, { redirect_to: `${BASE}/returned` });
             });
         } else {
             json(response, 404, { error: 'not_found' });

@@ -48,17 +48,17 @@ impl wiremock::Respond for Declaring {
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-struct Listing {
+pub(super) struct Listing {
     /// FerroSMART.
-    smart: Smart,
+    pub(super) smart: Smart,
     /// The openEHR base.
-    base: String,
+    pub(super) base: String,
     /// The claims of the tokens the server was shown.
     seen: Arc<std::sync::Mutex<Vec<Value>>>,
     /// The purpose header of each request.
     purposes: Arc<std::sync::Mutex<Vec<Option<String>>>>,
     /// The server, kept for the case's length.
-    _openehr: MockServer,
+    pub(super) openehr: MockServer,
 }
 
 /// Returns the `[[ferrosmart.resource.purpose]]` tables of `codes`.
@@ -112,13 +112,13 @@ async fn listing(
         base,
         seen,
         purposes,
-        _openehr: openehr,
+        openehr,
     }
 }
 
 /// Starts FerroSMART over an openEHR base that lists `codes` in the
 /// default header.
-async fn listing_codes(codes: &[(&str, &str)]) -> Listing {
+pub(super) async fn listing_codes(codes: &[(&str, &str)]) -> Listing {
     let purposes = tables(codes);
     listing((SUBJECT, "x-purpose-of-use"), move |base| {
         format!(
@@ -130,11 +130,12 @@ async fn listing_codes(codes: &[(&str, &str)]) -> Listing {
 }
 
 /// The two purposes of most cases.
-const TWO: [(&str, &str); 2] = [("TREAT", "Treatment"), ("ETREAT", "Emergency treatment")];
+pub(super) const TWO: [(&str, &str); 2] =
+    [("TREAT", "Treatment"), ("ETREAT", "Emergency treatment")];
 
 /// Runs the launch to the picker as the clinician and returns the cookie
 /// and the challenge.
-async fn at_picker(listing: &Listing) -> (String, String) {
+pub(super) async fn at_picker(listing: &Listing) -> (String, String) {
     to_picker_asking(
         &listing.smart,
         &listing.base,
@@ -151,7 +152,7 @@ async fn at_picker(listing: &Listing) -> (String, String) {
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-async fn choose(smart: &Smart, challenge: &str, choice: &Value) -> (StatusCode, Value) {
+pub(super) async fn choose(smart: &Smart, challenge: &str, choice: &Value) -> (StatusCode, Value) {
     let ui = smart.token("ui", "system/interaction").await;
     let (status, _, answer) = smart
         .api(&route(challenge, "/accept"), Some(&ui), Some(choice))
@@ -420,7 +421,7 @@ async fn a_base_without_purposes_declares_none() {
 
 /// Starts a platform whose openEHR base, paired with its FHIR server, lists
 /// [`TWO`]; returns it with the FHIR server.
-async fn paired_listing() -> (Listing, MockServer) {
+pub(super) async fn paired_listing() -> (Listing, MockServer) {
     let fhir = MockServer::start().await;
     Mock::given(matchers::method("GET"))
         .respond_with(Fhir {

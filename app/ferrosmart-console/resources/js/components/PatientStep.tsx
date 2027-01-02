@@ -20,9 +20,10 @@ import {
     TabsTrigger,
 } from '@ferrohealth/ui';
 import { router, usePage } from '@inertiajs/react';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 
 import { PatientChoices } from '@/components/PatientChoices';
+import { ReasonField, stated } from '@/components/ReasonField';
 import { useConsoleMessages } from '@/lang';
 import { lookup, type Unanswered } from '@/lib/lookup';
 import type { PatientShown, Picker } from '@/types/global';
@@ -51,7 +52,7 @@ export function PatientStep({
     purpose: string;
     onPurpose: (purpose: string) => void;
     chosen: PatientShown | null;
-    onChoose: (patient: PatientShown) => void;
+    onChoose: (patient: PatientShown, reason: string) => void;
     onContinue: () => void;
     cancel: ReactNode;
 }>) {
@@ -74,9 +75,18 @@ export function PatientStep({
         : messages;
     const [name, setName] = useState('');
     const [identifier, setIdentifier] = useState('');
-    const [found, setFound] = useState<{ patients: PatientShown[]; more: boolean } | null>(null);
+    const numberField = useRef<HTMLInputElement>(null);
+    const [found, setFound] = useState<{ patients: PatientShown[]; more: boolean; reason: string } | null>(null);
     const [searching, setSearching] = useState(false);
-    const [problem, setProblem] = useState<Exclude<Unanswered, 'ended'> | null>(null);
+    const [problem, setProblem] = useState<Exclude<Unanswered, 'ended' | 'reason'> | null>(null);
+    // The reason is for the one number the server asked it for: another number drops it.
+    const [asked, setAsked] = useState(false);
+    const [reason, setReason] = useState('');
+    const lookFor = (number: string) => {
+        setIdentifier(number);
+        setAsked(false);
+        setReason('');
+    };
     const choosesPurpose = picker.purposes.length > 0;
     const blocked = choosesPurpose && purpose === '';
     const search = async (event: FormEvent) => {
@@ -87,25 +97,32 @@ export function PatientStep({
         if (name.trim()) body.name = name.trim();
         if (identifier.trim()) body.identifier = identifier.trim();
         if (purpose) body.purpose = purpose;
+        if (asked) body.reason = reason.trim();
         const answer = await lookup<{ patients: PatientShown[]; more: boolean }>('/interaction/patients', body);
         setSearching(false);
         if ('found' in answer) {
-            setFound(answer.found);
+            setFound({ ...answer.found, reason: body.reason ?? '' });
+            lookFor(identifier);
         } else if (answer.unanswered === 'ended') {
             router.reload();
         } else {
             // A search that failed found nothing: the result of the one before it goes.
             setFound(null);
-            setProblem(answer.unanswered);
+            if (answer.unanswered === 'reason') {
+                setAsked(true);
+            } else {
+                if (answer.unanswered === 'denied') lookFor(identifier);
+                setProblem(answer.unanswered);
+            }
         }
     };
-    const choices = (patients: readonly PatientShown[], label: string) => (
+    const choices = (patients: readonly PatientShown[], label: string, given = '') => (
         <PatientChoices
             challenge={challenge}
             label={label}
             patients={patients}
             value={chosen?.id ?? ''}
-            onChange={onChoose}
+            onChange={(patient) => onChoose(patient, given)}
         />
     );
     const tabs = [
@@ -165,9 +182,10 @@ export function PatientStep({
                                     <FieldLabel htmlFor="search-identifier">{t.identifier}</FieldLabel>
                                     <Input
                                         id="search-identifier"
+                                        ref={numberField}
                                         autoComplete="off"
                                         value={identifier}
-                                        onChange={(event) => setIdentifier(event.target.value)}
+                                        onChange={(event) => lookFor(event.target.value)}
                                         disabled={blocked}
                                     />
                                 </Field>
@@ -175,12 +193,33 @@ export function PatientStep({
                             <Button
                                 type="submit"
                                 variant="outline"
-                                disabled={blocked || searching || (name.trim() === '' && identifier.trim() === '')}
+                                disabled={
+                                    blocked ||
+                                    searching ||
+                                    (asked && !stated(reason)) ||
+                                    (name.trim() === '' && identifier.trim() === '')
+                                }
                             >
                                 {t.search}
                             </Button>
                         </div>
                         {blocked ? <p className="text-sm text-muted-foreground">{t.purposeFirst}</p> : null}
+                        {asked ? (
+                            <>
+                                <ReasonField value={reason} onChange={setReason} />
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    className="self-start"
+                                    onClick={() => {
+                                        lookFor('');
+                                        numberField.current?.focus();
+                                    }}
+                                >
+                                    {t.reason.another}
+                                </Button>
+                            </>
+                        ) : null}
                     </form>
                     {problem ? (
                         <Alert role="status">
@@ -198,7 +237,7 @@ export function PatientStep({
                                       ? t.found(found.patients.length)
                                       : t.noneFound}
                             </p>
-                            {found.patients.length > 0 ? choices(found.patients, t.patients) : null}
+                            {found.patients.length > 0 ? choices(found.patients, t.patients, found.reason) : null}
                         </div>
                     )}
                 </TabsContent>
