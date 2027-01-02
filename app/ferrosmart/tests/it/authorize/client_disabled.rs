@@ -149,7 +149,7 @@ async fn disabling_a_client_ends_the_grant_that_is_being_stored() {
     smart.stop().await;
 }
 
-// NOTE: RFC 6749 §5.2, invalid_client.
+// NOTE: RFC 6749 §5.2, invalid_client, 400 where no Authorization header carried the credential.
 #[tokio::test]
 async fn a_client_disabled_while_its_own_token_is_made_gets_none() {
     let (smart, _) = launched().await;
@@ -160,7 +160,7 @@ async fn a_client_disabled_while_its_own_token_is_made_gets_none() {
             .ui
             .token_answer(&smart.app, "ui", "system/interaction")
             .await;
-        assert_eq!(StatusCode::UNAUTHORIZED, status, "{body}");
+        assert_eq!(StatusCode::BAD_REQUEST, status, "{body}");
         assert!(body.contains("invalid_client"), "{body}");
     };
     in_order(&smart, &HELD_ENDINGS, disabling, request).await;
