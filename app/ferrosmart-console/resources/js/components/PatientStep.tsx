@@ -190,6 +190,11 @@ export function PatientStep({
                                     />
                                 </Field>
                             ) : null}
+                            {asked ? (
+                                <div className="col-span-full flex flex-col gap-3">
+                                    <ReasonField value={reason} onChange={setReason} />
+                                </div>
+                            ) : null}
                             <Button
                                 type="submit"
                                 variant="outline"
@@ -202,15 +207,10 @@ export function PatientStep({
                             >
                                 {t.search}
                             </Button>
-                        </div>
-                        {blocked ? <p className="text-sm text-muted-foreground">{t.purposeFirst}</p> : null}
-                        {asked ? (
-                            <>
-                                <ReasonField value={reason} onChange={setReason} />
+                            {asked ? (
                                 <Button
                                     type="button"
                                     variant="ghost"
-                                    className="self-start"
                                     onClick={() => {
                                         lookFor('');
                                         numberField.current?.focus();
@@ -218,8 +218,9 @@ export function PatientStep({
                                 >
                                     {t.reason.another}
                                 </Button>
-                            </>
-                        ) : null}
+                            ) : null}
+                        </div>
+                        {blocked ? <p className="text-sm text-muted-foreground">{t.purposeFirst}</p> : null}
                     </form>
                     {problem ? (
                         <Alert role="status">

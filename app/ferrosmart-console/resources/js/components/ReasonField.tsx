@@ -41,7 +41,7 @@ export function ReasonField({ value, onChange }: Readonly<{ value: string; onCha
                     onChange={(event) => onChange(event.target.value.replace(/\p{Cc}+/gu, ' '))}
                 />
                 <FieldDescription id="reason-line">
-                    {t.line} {t.count(count, MOST)}
+                    {t.line} <span className="block">{t.count(count, MOST)}</span>
                 </FieldDescription>
                 {long ? <FieldError>{t.long(MOST)}</FieldError> : null}
             </Field>
