@@ -2744,6 +2744,7 @@ mod ehr_picker;
 mod encounter_picker;
 mod failed_lookup;
 mod fhir_user_lookup;
+mod first_party_mark;
 mod id_token_algorithms;
 mod interaction;
 mod interaction_context;

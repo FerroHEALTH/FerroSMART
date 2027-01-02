@@ -182,7 +182,7 @@ async fn a_logout_at_the_provider_ends_the_codes_of_its_session() {
 const CASE_LOCK: &str = "current_schema()::regnamespace::oid::bigint";
 
 /// Holds every code at its storing until [`CASE_LOCK`] is free.
-const HELD_CODES: [&str; 2] = [
+pub(super) const HELD_CODES: [&str; 2] = [
     "CREATE FUNCTION hold_code() RETURNS trigger LANGUAGE plpgsql AS \
      'BEGIN PERFORM pg_advisory_xact_lock(current_schema()::regnamespace::oid::bigint); \
       RETURN NULL; END'",
@@ -306,7 +306,7 @@ async fn disable(smart: &Smart) {
 }
 
 /// Asserts that the app has no code.
-async fn no_code(smart: &Smart) {
+pub(super) async fn no_code(smart: &Smart) {
     let codes: i64 = sqlx::query_scalar("SELECT count(*) FROM authorization_code")
         .fetch_one(&mut connected(smart).await)
         .await
