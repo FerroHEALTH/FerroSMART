@@ -314,18 +314,6 @@ impl Store {
         end_request(&self.pool, id).await
     }
 
-    /// Ends the live request `id` in a transaction that stays open, so the
-    /// code its approval issues is stored in the same one. Dropped without a
-    /// commit, the request still waits.
-    ///
-    /// # Errors
-    /// Returns [`StoreError::Database`] when a statement fails.
-    pub async fn take(&self, id: &str) -> Result<Option<Taken>, StoreError> {
-        let mut tx = self.begin().await?;
-        let pending = end_request(&mut *tx.tx, id).await?;
-        Ok(pending.map(|pending| Taken { tx, pending }))
-    }
-
     /// Returns the code whose SHA-256 is `hash`, with whether it was
     /// redeemed before, while it lives.
     ///
@@ -473,6 +461,17 @@ pub enum Redemption {
 }
 
 impl Transaction {
+    /// Ends the live request `id` in this transaction, which stays open, so
+    /// the code its approval issues is stored in the same one. Dropped
+    /// without a commit, the request still waits.
+    ///
+    /// # Errors
+    /// Returns [`StoreError::Database`] when the statement fails.
+    pub async fn take(mut self, id: &str) -> Result<Option<Taken>, StoreError> {
+        let pending = end_request(&mut *self.tx, id).await?;
+        Ok(pending.map(|pending| Taken { tx: self, pending }))
+    }
+
     /// Records the authorization code `code`, by the SHA-256 `hash` of its
     /// value.
     ///

@@ -20,7 +20,7 @@ use crate::store::authorization::Taken;
 use crate::store::{Code, Pending, Transaction};
 
 use super::{
-    Back, CODE_SECONDS, CONSENT_ROUTE, Denial, forget, logged_in, now, random, registered,
+    Back, CODE_SECONDS, CONSENT_ROUTE, Denial, forget, found, logged_in, now, random, registered,
     see_other, sha256,
 };
 
@@ -302,6 +302,26 @@ pub fn without_page(client: &Client, person: Person, offered: &[&str]) -> Option
         Person::Represented if client.first_party() => Some(Basis::FirstParty),
         Person::Represented | Person::Unstated => None,
     }
+}
+
+/// Ends the request `id` for a code on `basis`, in a transaction that stays
+/// open for [`approve`]. The first-party mark is read under the client's
+/// lock, which the transaction keeps until the code is stored.
+///
+/// # Errors
+/// Returns the way to the consent page when the client is first-party no
+/// more, and the page to show when the request is over or the store failed.
+pub(super) async fn take(state: &AppState, id: &str, basis: Basis) -> Result<Taken, Box<Response>> {
+    let failed = |error| Box::new(super::fault::server_error(&error));
+    let mut tx = state.store().begin().await.map_err(failed)?;
+    // NOTE: no specification governs this: our own design, the client is locked before its
+    // request ends, the order of a disabling, which drops the request.
+    if basis == Basis::FirstParty && tx.hold_first_party(id).await.map_err(failed)? == Some(false) {
+        return Err(Box::new(see_other(
+            &state.settings().endpoint(CONSENT_ROUTE),
+        )));
+    }
+    found(tx.take(id).await)
 }
 
 /// Answers the request `taken` with a code for the offered fixed scopes and

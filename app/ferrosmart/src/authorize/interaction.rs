@@ -30,13 +30,12 @@ use crate::authorize::fault::{Fault, Faulted};
 use crate::config::settings::Interaction;
 use crate::form::Params;
 use crate::server::AppState;
-use crate::store::authorization::Taken;
 use crate::store::interaction::{Choice, Decision, Kind, Target, Verified};
 use crate::store::{Pending, Purpose};
 
-use super::consent::{Basis, approve};
+use super::consent::{Basis, approve, take};
 use super::{
-    Back, COOKIE, Denial, constant_eq, cookie, forget, found, random, see_other, set_cookie, sha256,
+    Back, COOKIE, Denial, constant_eq, cookie, found, random, see_other, set_cookie, sha256,
 };
 
 /// The return from the external UI under the issuer.
@@ -236,21 +235,21 @@ async fn come_back(
 ///
 /// # Errors
 /// Returns the page to show when the request is over or the decision names
-/// no basis.
+/// no basis, and the way to the consent page when it rests on a first-party
+/// mark the client has no more.
 async fn accepted(
     state: &AppState,
     target: &str,
     decision: &Decision,
     from: IpAddr,
 ) -> Result<Response, Box<Response>> {
-    let taken = found(state.store().take(target).await)?;
     let code = decision.basis.as_deref().unwrap_or("page");
     let Some(basis) = Basis::of(code, decision.remember) else {
-        let Taken { tx, pending } = taken;
-        drop(tx);
-        forget(state, &pending).await;
+        super::session::end_login(state, target).await;
+        found(state.store().finish(target).await)?;
         return Err(Box::new(Fault::Server.into_response()));
     };
+    let taken = take(state, target, basis).await?;
     // NOTE: docs/architecture.md §13.6 item 6, a code on another basis than the
     // person's decision grants every scope offered.
     let offered = taken.pending.offered_scope.clone().unwrap_or_default();
