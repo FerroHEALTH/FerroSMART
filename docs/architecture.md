@@ -3292,7 +3292,10 @@ specification governs.
    `remembered`, `administrative` or `first-party`, on the code and its
    grant, and a skipped page commits a `consent-administrative` or
    `consent-first-party` record. Clearing a client's `first_party` revokes
-   every grant issued on it with its tokens, in the same transaction.
+   every grant issued on it with its tokens, in the same transaction. A
+   code on the mark is stored only while the client's row is held with a
+   shared lock and the mark is read under it, so a login, or a return from
+   the external UI, that meets a cleared mark goes to the page.
    Backend Services has no user and no consent step (`smart
    backend-services`, Scopes: "The client is pre-authorized by the
    server"). `prompt=consent` shows the page whatever the table says
@@ -5430,7 +5433,8 @@ change audited.
   administrator's `sub` beside them.
 - **Revocation at once.** A change that clears `first_party` revokes, in
   its own transaction, every grant issued with no page on the mark with
-  its refresh and access tokens, and drops its unredeemed codes; the
+  its refresh and access tokens, and drops its unredeemed codes, all that
+  was stored on the mark before the change took the client's row; the
   record names the mark cleared and the grants revoked. Disabling a client
   revokes every grant and access token it holds with their refresh tokens,
   drops its codes, launches, pending requests and remembered consents, and

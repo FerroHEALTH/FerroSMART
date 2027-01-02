@@ -38,7 +38,7 @@ use crate::upstream::again::UpstreamLogin;
 use crate::upstream::wallet::WalletLogin;
 use crate::upstream::{Identity, LoginProvider};
 
-use super::consent::{FhirUser, approve, offer, without_page};
+use super::consent::{FhirUser, approve, offer, take, without_page};
 use super::session::{Unfinished, begin_session, end_login, signed_in};
 use super::step_up;
 use super::{
@@ -672,7 +672,7 @@ pub(crate) async fn onward(
         Ok(None) => return see_other(&state.settings().endpoint(CONSENT_ROUTE)),
         Err(error) => return crate::authorize::fault::server_error(&error),
     };
-    let taken = match found(state.store().take(&asked.pending.id).await) {
+    let taken = match take(state, &asked.pending.id, basis).await {
         Ok(taken) => taken,
         Err(response) => return *response,
     };

@@ -7,9 +7,30 @@
 use crate::store::{StoreError, Transaction};
 
 impl Transaction {
+    /// Returns whether the client of the request `id` is first-party, and
+    /// keeps it so until the transaction ends; `None` for a request that is
+    /// gone or names no client.
+    ///
+    /// # Errors
+    /// Returns [`StoreError::Database`] when the query fails.
+    pub async fn hold_first_party(&mut self, id: &str) -> Result<Option<bool>, StoreError> {
+        // NOTE: PostgreSQL 18, 13.3.2 Row-Level Locks: the shared lock waits for a change of
+        // the client and reads what it left, and a clearing that comes later finds the code.
+        let marked = sqlx::query_scalar(
+            "SELECT first_party FROM client WHERE client_id = \
+             (SELECT client_id FROM pending_authorization WHERE id = $1) FOR SHARE",
+        )
+        .bind(id)
+        .fetch_optional(&mut *self.tx)
+        .await?;
+        Ok(marked)
+    }
+
     /// Revokes every grant of `client_id` issued with no page on its
     /// first-party mark, with its access and refresh tokens, and drops its
-    /// unredeemed codes of that basis. Returns the grants revoked.
+    /// unredeemed codes of that basis: all that was stored before this
+    /// transaction took the client's row ([`Self::lock_client`]). Returns the
+    /// grants revoked.
     ///
     /// # Errors
     /// Returns [`StoreError::Database`] when a statement fails.
