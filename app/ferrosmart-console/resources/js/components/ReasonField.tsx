@@ -9,7 +9,7 @@ import { useConsoleMessages } from '@/lang';
 const MOST = 1000;
 
 /** How many characters of `reason` count, as FerroSMART counts them. */
-const length = (reason: string) => [...reason.trim()].length;
+const length = (reason: string) => Array.from(reason.trim()).length;
 
 /** Whether `reason` can be sent: neither blank nor longer than it may be. */
 export const stated = (reason: string) => length(reason) > 0 && length(reason) <= MOST;
