@@ -1140,7 +1140,7 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "description": "The token lacks the scope or is not the UI client's (`insufficient_scope`), or the person may not choose the patient or the encounter: a patient they cannot read, a record that was merged into another, an encounter of another patient, or no EHR they may see (`access_denied`, recorded).",
+            "description": "The token lacks the scope or is not the UI client's (`insufficient_scope`), the record server asks why the person opens the record (`reason_required`), or the person may not choose the patient or the encounter: a patient they cannot read, a record that was merged into another, an encounter of another patient, or no EHR they may see (`access_denied`, recorded).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1348,6 +1348,14 @@
               "type": "string"
             },
             "description": "The purpose of use's code, required before the first search where the server lists several; it is then kept for the request."
+          },
+          {
+            "name": "x-access-reason",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Why the person opens the record, once a search was refused with `reason_required`: 1 to 1000 characters with no control character, as percent-encoded UTF-8 (RFC 3986 §2.1)."
           }
         ],
         "responses": {
@@ -1373,7 +1381,7 @@
             }
           },
           "400": {
-            "description": "A search the request does not ask for, or one that names what the server cannot search by, or a purpose of use the server does not list, another than the one kept, or none where several are listed (`invalid_request`). A challenge that is no consent is refused the same way.",
+            "description": "A search the request does not ask for, or one that names what the server cannot search by, or a purpose of use the server does not list, another than the one kept, or none where several are listed, or a reason that is none or that nobody asks for (`invalid_request`). A challenge that is no consent is refused the same way.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1386,7 +1394,7 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "description": "The token lacks the scope or is not the UI client's (`insufficient_scope`), or the record server refuses the person the patient searched for (`access_denied`).",
+            "description": "The token lacks the scope or is not the UI client's (`insufficient_scope`), the record server refuses the person the patient searched for (`access_denied`), or it asks why the person opens the record (`reason_required`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -4042,6 +4050,12 @@
           "purpose": {
             "type": "string",
             "description": "The purpose of use's code, the one kept when the request kept one."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "Why the person opens the record, when a search or an accept was refused with `reason_required`. FerroSMART passes it to the record server and keeps none of it."
           }
         }
       },

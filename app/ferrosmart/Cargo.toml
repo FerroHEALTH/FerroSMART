@@ -83,6 +83,8 @@ tracing.workspace = true
 # (RFC 5280 §7.1): the RFC 3454 tables and Unicode Normalization Form KC.
 stringprep.workspace = true
 unicode-normalization.workspace = true
+# The reason of a look-up, percent-encoded UTF-8 in its header (RFC 3986 §2.1).
+percent-encoding.workspace = true
 url.workspace = true
 
 [dev-dependencies]

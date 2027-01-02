@@ -283,8 +283,39 @@ async fn fetch(state: &AppState, ask: &Ask<'_>, token: &str) -> Result<Value, Pi
         .timeout(REQUEST_TIMEOUT);
     if let Some(declared) = ask.purpose {
         request = request.header(declared.header, &declared.purpose.code);
+        if let Some(reason) = declared.reason {
+            request = request.header(declared.reason_header, reason.header_value().clone());
+        }
     }
-    read(request).await
+    let unstated = ask
+        .purpose
+        .is_some_and(|declared| declared.reason.is_none());
+    match read(request).await {
+        // NOTE: our own design: only a professional's look-up that stated no reason can
+        // state one, so the question refuses anybody else.
+        Err(PickerError::ReasonRequired) if !unstated => {
+            Err(PickerError::Refused(http::StatusCode::FORBIDDEN))
+        }
+        answered => answered,
+    }
+}
+
+/// Returns whether the refusal `answer` asks why the person opens the
+/// record: a problem (RFC 9457) whose `refusal` is `refused-reason-missing`.
+async fn asks_why(answer: reqwest::Response) -> bool {
+    /// The one member of the problem that is read.
+    #[derive(serde::Deserialize)]
+    struct Problem {
+        refusal: String,
+    }
+    let problem = crate::form::is_media(answer.headers(), "application/problem+json");
+    // NOTE: FerroEHR access control, Refusals: a body that cannot be read names no
+    // refusal, and the status alone refuses the person.
+    problem
+        && answer
+            .json::<Problem>()
+            .await
+            .is_ok_and(|problem| problem.refusal == "refused-reason-missing")
 }
 
 /// Sends `request` and returns the JSON it is answered with.
@@ -293,7 +324,12 @@ pub(super) async fn read(request: reqwest::RequestBuilder) -> Result<Value, Pick
     let answer = request.send().await.map_err(unread)?;
     let status = answer.status();
     if !status.is_success() {
-        return Err(PickerError::Refused(status));
+        let asks = status == http::StatusCode::FORBIDDEN && asks_why(answer).await;
+        return Err(if asks {
+            PickerError::ReasonRequired
+        } else {
+            PickerError::Refused(status)
+        });
     }
     answer.json::<Value>().await.map_err(unread)
 }

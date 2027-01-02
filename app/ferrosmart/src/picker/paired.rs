@@ -98,13 +98,13 @@ pub(super) async fn context_with(
     // NOTE: SMART on openEHR draft, Context Selection, `ehrId` names the EHR of the
     // selected FHIR Patient, which is looked up as the person.
     let looked = openehr::by_subject(state, pending, from, namespace, (subject_id, declared)).await;
-    match openehr::open_to_them(looked) {
+    match looked {
         Ok(Some(found)) => Ok(Some(Context {
             patient: Some(id.to_owned()),
             ehr_id: Some(found.ehr_id),
             ..Context::default()
         })),
-        Ok(None) => Ok(None),
+        Ok(None) | Err(PickerError::Refused(http::StatusCode::FORBIDDEN)) => Ok(None),
         Err(error) => Err(Unread::Ehr(error)),
     }
 }

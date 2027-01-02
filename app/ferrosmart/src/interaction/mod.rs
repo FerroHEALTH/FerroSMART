@@ -46,6 +46,7 @@ use crate::authorize::{random, sha256};
 use crate::clients::{AuthMethod, Client, Registration};
 use crate::config::settings::Interaction;
 use crate::picker::choice::{self, ChoiceError, Chosen};
+use crate::picker::reason::Reason;
 use crate::server::AppState;
 use crate::store::interaction::{Challenged, Choice, Decision, Kind};
 use crate::store::{Pending, Purpose, StoreError};
@@ -191,6 +192,8 @@ impl InteractionError {
             Self::Choice(ChoiceError::Denied(_)) | Self::NotTheirs => {
                 (StatusCode::FORBIDDEN, "access_denied")
             }
+            // NOTE: our own design: the person may choose it once they say why.
+            Self::Choice(ChoiceError::ReasonRequired) => (StatusCode::FORBIDDEN, "reason_required"),
             // NOTE: RFC 6585 §4, the person asked too often in a given time.
             Self::Choice(ChoiceError::TooMany) => {
                 (StatusCode::TOO_MANY_REQUESTS, "too_many_lookups")
@@ -520,6 +523,8 @@ struct Acceptance {
     encounter: Option<String>,
     /// The purpose of use's code, at a base that lists purposes.
     purpose: Option<String>,
+    /// Why the person opens the record, when the server asked for a reason.
+    reason: Option<Reason>,
 }
 
 /// `POST {issuer}/interaction/challenges/{challenge}/accept`.
@@ -590,6 +595,7 @@ async fn accept(
         patient: acceptance.patient.as_deref(),
         encounter: acceptance.encounter.as_deref(),
         purpose: acceptance.purpose.as_deref(),
+        reason: acceptance.reason.as_ref(),
     };
     match choice::choose(&state, &held.pending, from, chosen).await {
         Ok(_) => {}

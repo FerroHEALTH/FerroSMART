@@ -21,6 +21,10 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 use crate::caller::on_behalf;
+use crate::reason::{self, Reason};
+
+/// The error code of an answer that asks why the person opens the record.
+pub const REASON_REQUIRED: &str = "reason_required";
 
 /// A challenge FerroSMART handed the browser: 256 random bits, kept by
 /// FerroSMART as their SHA-256, standing for a pending interaction.
@@ -393,6 +397,8 @@ pub struct Search<'a> {
     pub identifier: Option<&'a str>,
     /// The purpose of use's code.
     pub purpose: Option<&'a str>,
+    /// Why the person opens the record, once its server asked them.
+    pub reason: Option<&'a Reason>,
 }
 
 /// The patients a search found.
@@ -650,6 +656,9 @@ pub struct Allowance<'a> {
     /// The purpose of use's code.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub purpose: Option<&'a str>,
+    /// Why the person opens the record, once its server asked them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<&'a Reason>,
 }
 
 impl std::fmt::Debug for Allowance<'_> {
@@ -715,6 +724,9 @@ pub enum InteractionError {
         /// The RFC 6749 §5.2 error code.
         error: String,
     },
+    /// No header can carry the reason.
+    #[error("the reason cannot be sent")]
+    Reason(#[source] http::header::InvalidHeaderValue),
     /// Any other answer.
     #[error("FerroSMART answered {status}")]
     Status {
@@ -834,7 +846,12 @@ impl Interaction {
                 }
             }
         }
-        self.read(url).await
+        let mut headers = http::HeaderMap::new();
+        if let Some(reason) = search.reason {
+            let value = reason.header_value().map_err(InteractionError::Reason)?;
+            headers.insert(reason::HEADER, value);
+        }
+        self.read_with(url, headers).await
     }
 
     /// Searches the encounters of `patient` the person may see for
@@ -856,10 +873,21 @@ impl Interaction {
 
     /// Reads the document at `url` under the console's token.
     async fn read<T: serde::de::DeserializeOwned>(&self, url: Url) -> Result<T, InteractionError> {
+        self.read_with(url, http::HeaderMap::new()).await
+    }
+
+    /// Reads the document at `url`, as [`Interaction::read`] does, with
+    /// `headers`.
+    async fn read_with<T: serde::de::DeserializeOwned>(
+        &self,
+        url: Url,
+        headers: http::HeaderMap,
+    ) -> Result<T, InteractionError> {
         let response = self
             .tokens
             .call(|authorization| {
                 on_behalf(self.http.get(url.clone()))
+                    .headers(headers.clone())
                     .header(http::header::AUTHORIZATION, authorization)
                     .send()
             })
@@ -955,10 +983,11 @@ async fn answered(response: reqwest::Response) -> Result<reqwest::Response, Inte
         return Err(InteractionError::Lapsed);
     }
     if status.is_client_error() {
-        // NOTE: RFC 6749 §5.2: a refusal names its error code. A 403 refuses the person's
-        // choice only as `access_denied`; any other is the console's own token falling short.
+        // NOTE: RFC 6749 §5.2: a refusal names its error code. A 403 is about the
+        // person's choice only under these two codes; any other is the console's own token.
         if let Ok(refusal) = response.json::<Refusal>().await
-            && (status != StatusCode::FORBIDDEN || refusal.error == "access_denied")
+            && (status != StatusCode::FORBIDDEN
+                || matches!(refusal.error.as_str(), "access_denied" | REASON_REQUIRED))
         {
             return Err(InteractionError::Refused {
                 status,

@@ -24,6 +24,7 @@ pub mod http;
 pub mod interaction;
 pub mod log;
 pub mod preferences;
+pub mod reason;
 pub mod routes;
 pub mod sign_in;
 pub mod testing;

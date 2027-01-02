@@ -138,6 +138,7 @@ of the tokens issued for it. At least one is required, and no base twice.
 | `patient_index` | FHIR only, a table: the patient index a wallet login's administrative number is resolved at, with its FHIR `base`, its `transaction` (`pixm`, the default, for ITI-83, or `pdqm` for ITI-78) and the `system` of this server's own patients in it. FerroSMART asks the index as itself with `system/Patient.rs`, then searches this server for the person's identifier in that system. One patient is the `fhirUser`; none or several refuse the launch. Unset, a wallet login takes the `fhir_user_lookup` in its issuing country's system |
 | `purpose` | openEHR only, a list of tables: the purposes of use the server accepts, one of which a professional chooses on the patient picker (below). Empty, a lookup declares none |
 | `purpose_header` | openEHR only, with `purpose`: the header a picker lookup declares the purpose in. Default `x-purpose-of-use`, FerroEHR's default `[audit] purpose_header` |
+| `reason_header` | openEHR only, with `purpose`: the header a picker lookup states the person's reason in, when the server asks for one (below). Default `x-access-reason`, FerroEHR's default `[audit] reason_header`. Another header than `purpose_header` |
 | `assigned` | FHIR only: the search the patient picker lists a professional's assigned patients by, `care_team` (their active care teams) or `encounter` (their encounters in progress), each by the FHIR R4 `participant` search parameter and the person's `fhirUser`, for a `fhirUser` that names a `Practitioner` or `PractitionerRole`. Unset, the picker lists none |
 
 When the identity provider sends no `fhirUser` claim, FerroSMART can find
@@ -184,12 +185,22 @@ always declare the same purpose. A patient looking up their own record
 declares none. FerroSMART's access record of each lookup names the
 purpose.
 
+A server may admit a lookup only with a reason, in an emergency above all.
+FerroEHR then answers `403` with `"refusal": "refused-reason-missing"`, and
+the picker asks the professional why they open the record. Their answer, 1
+to 1000 characters, goes to the server in the `reason_header` as
+percent-encoded UTF-8, with the lookup and with the look-up-again of the
+choice. The server keeps it in the patient's access record. FerroSMART
+stores it nowhere and writes it to no log. A server that never asks for a
+reason is never sent one.
+
 ```toml
 [[ferrosmart.resource]]
 base = "https://ehr.example.org/openehr/v1"
 kind = "openehr"
 subject_namespace = "examples"
 purpose_header = "x-purpose-of-use"
+reason_header = "x-access-reason"
 
 [[ferrosmart.resource.purpose]]
 code = "TREAT"
