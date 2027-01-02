@@ -149,9 +149,7 @@ async fn a_mark_cleared_before_the_browser_returns_from_the_ui_asks_the_person()
     mark(&smart, true).await;
     let ui = smart.token("ui", "system/interaction").await;
     let accept = route(&challenge, "/accept");
-    let (status, _, decided) = smart
-        .api(&accept, Some(&ui), Some(&json!({ "scope": SCOPE })))
-        .await;
+    let (status, _, decided) = smart.api(&accept, Some(&ui), Some(&json!({}))).await;
     assert_eq!(StatusCode::OK, status, "{decided}");
     mark(&smart, false).await;
     let (status, headers) = smart.back(&decided["redirect_to"], Some(&request.0)).await;
