@@ -367,10 +367,6 @@ async fn the_openehr_picker_offers_the_recent_ehrs_looked_up_again_as_the_person
 }
 
 #[tokio::test]
-#[expect(
-    clippy::disallowed_types,
-    reason = "the test's fixtures and wire assertions are JSON"
-)]
 async fn a_recent_ehr_the_server_refuses_is_left_out_and_the_others_stay() {
     use super::ehr_picker::{SCOPE, SUBJECT, ehr_launch};
     let (smart, base, _seen, openehr) = ehr_launch().await;
