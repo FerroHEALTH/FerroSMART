@@ -18,7 +18,7 @@ use super::{Over, PERSON, REDIRECT, Smart, VERIFIER, commit, param};
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-async fn launched() -> (Smart, Url) {
+pub(super) async fn launched() -> (Smart, Url) {
     let smart = Smart::serving(Over {
         grants: "[\"authorization_code\", \"refresh_token\"]",
         ceiling: "[\"openid\", \"fhirUser\", \"user/Observation.rs\", \"offline_access\"]",
@@ -55,7 +55,7 @@ pub(super) async fn connected(smart: &Smart) -> sqlx::PgConnection {
     clippy::disallowed_types,
     reason = "the test's fixtures and wire assertions are JSON"
 )]
-async fn redeemed(smart: &Smart, back: &Url) -> (StatusCode, Value) {
+pub(super) async fn redeemed(smart: &Smart, back: &Url) -> (StatusCode, Value) {
     let code = param(back, "code").expect("a code");
     let exchange = [
         ("grant_type", "authorization_code"),

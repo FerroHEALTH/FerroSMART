@@ -70,13 +70,19 @@ impl Ui {
         )
     }
 
-    /// Returns an access token for FerroSMART at `app` that `client` holds
-    /// with `scope`, from the client credentials grant.
+    /// Asks for an access token for FerroSMART at `app` with `scope` as
+    /// `client`, by the client credentials grant, and returns the status and
+    /// the body.
     #[expect(
         clippy::disallowed_types,
         reason = "the test's fixtures and wire assertions are JSON"
     )]
-    pub(crate) async fn token(&self, app: &Router, client: &str, scope: &str) -> String {
+    pub(crate) async fn token_answer(
+        &self,
+        app: &Router,
+        client: &str,
+        scope: &str,
+    ) -> (StatusCode, String) {
         let now = jiff::Timestamp::now().as_second();
         let mut jti = [0_u8; 16];
         aws_lc_rs::rand::fill(&mut jti).expect("random");
@@ -102,6 +108,16 @@ impl Ui {
             .body(Body::from(form))
             .expect("a request");
         let (status, _, body) = send(app, request).await;
+        (status, body)
+    }
+
+    /// Returns an access token of `client` for `scope` at `app`.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
+    pub(crate) async fn token(&self, app: &Router, client: &str, scope: &str) -> String {
+        let (status, body) = self.token_answer(app, client, scope).await;
         assert_eq!(StatusCode::OK, status, "{body}");
         let body: Value = serde_json::from_str(&body).expect("JSON");
         body.get("access_token")

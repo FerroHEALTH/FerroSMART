@@ -17,8 +17,12 @@ impl Transaction {
         for statement in [
             "DELETE FROM authorization_code \
              WHERE client_id = $1 AND basis = 'first-party' AND redeemed_at IS NULL",
-            "UPDATE refresh_token SET revoked_at = now() WHERE revoked_at IS NULL AND grant_id IN \
-             (SELECT id FROM authorization_grant WHERE client_id = $1 AND basis = 'first-party')",
+            // NOTE: PostgreSQL 18, SELECT, The Locking Clause: as a disabling, this passes a
+            // token held at its provider over; it ends with its grant below.
+            "UPDATE refresh_token SET revoked_at = now() WHERE token_hash IN \
+             (SELECT token_hash FROM refresh_token WHERE revoked_at IS NULL AND grant_id IN \
+              (SELECT id FROM authorization_grant WHERE client_id = $1 \
+               AND basis = 'first-party') FOR UPDATE SKIP LOCKED)",
             "UPDATE access_token SET revoked_at = now() WHERE revoked_at IS NULL AND grant_id IN \
              (SELECT id FROM authorization_grant WHERE client_id = $1 AND basis = 'first-party')",
         ] {

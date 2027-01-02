@@ -249,7 +249,7 @@ impl Transaction {
     /// Disables `client_id`: no request finds it again, every grant and
     /// access token it holds is revoked with its refresh tokens, and its
     /// codes, launches, pending requests and remembered consents are
-    /// dropped.
+    /// dropped: all that was stored before this took the client's row.
     ///
     /// # Errors
     /// Returns [`StoreError::Database`] when a statement fails.
@@ -272,9 +272,13 @@ impl Transaction {
             .bind(client_id)
             .execute(&mut *self.tx)
             .await?;
+        // NOTE: PostgreSQL 18, SELECT, The Locking Clause: a refresh token held while its
+        // provider is asked is passed over, so nobody waits for the provider; it ends with
+        // its grant below.
         sqlx::query(
-            "UPDATE refresh_token SET revoked_at = now() WHERE revoked_at IS NULL AND grant_id IN \
-             (SELECT id FROM authorization_grant WHERE client_id = $1)",
+            "UPDATE refresh_token SET revoked_at = now() WHERE token_hash IN \
+             (SELECT token_hash FROM refresh_token WHERE revoked_at IS NULL AND grant_id IN \
+              (SELECT id FROM authorization_grant WHERE client_id = $1) FOR UPDATE SKIP LOCKED)",
         )
         .bind(client_id)
         .execute(&mut *self.tx)

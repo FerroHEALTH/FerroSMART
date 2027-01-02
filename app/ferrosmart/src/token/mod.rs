@@ -277,6 +277,12 @@ pub(crate) async fn answered(
             commit(state, &refused, &request, subject).await?;
             Ok(refused)
         }
+        // NOTE: RFC 6749 §5.2, invalid_client: the client was disabled while the token was made.
+        Err(audit::RecordFailure::Store(StoreError::ClientDisabled)) => {
+            let refused = Err(Refusal::client("the client is disabled"));
+            commit(state, &refused, &request, subject).await?;
+            Ok(refused)
+        }
         recorded => recorded.map(|()| answer),
     }
 }

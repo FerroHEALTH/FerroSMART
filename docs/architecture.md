@@ -5415,7 +5415,12 @@ change audited.
   revokes every grant and access token it holds with their refresh tokens,
   drops its codes, launches, pending requests and remembered consents, and
   every lookup of a client reads `disabled_at IS NULL`, so its next
-  request at any replica is refused. Introspection answers each revoked
+  request at any replica is refused. An authorization request, the
+  redemption of a code and a token under no grant are stored while the
+  client's row is held with a shared lock, which a disabling takes first, so
+  it ends all that was stored before it and nothing is stored after it. A
+  refresh token held while its provider is asked is passed over and ends
+  with its grant, so no login waits for a provider. Introspection answers each revoked
   token inactive at once; a resource server that checks the JWT alone
   honours the revocation when the token expires, at most
   `access_token_lifetime` later (3.2).

@@ -23,18 +23,24 @@ pub(super) const PENDING: &str = "SELECT id, client_id, redirect_uri, scope, sta
     upstream_provider, person_claims, purpose_of_use, asked_acr, acr, upstream_login FROM pending_authorization";
 
 impl Store {
-    /// Records the authorization request `pending`.
+    /// Records the authorization request `pending` while its client is
+    /// enabled, and returns whether it did; a request that names no client is
+    /// recorded.
     ///
     /// # Errors
     /// Returns [`StoreError::Database`] when the statement fails.
-    pub async fn begin_authorization(&self, pending: &Pending) -> Result<(), StoreError> {
-        sqlx::query(
+    pub async fn begin_authorization(&self, pending: &Pending) -> Result<bool, StoreError> {
+        // NOTE: PostgreSQL 18, 13.3.2 Row-Level Locks: the shared lock waits for a change of
+        // the client, and a disabling that comes later finds this request.
+        let recorded = sqlx::query(
             "INSERT INTO pending_authorization (id, client_id, redirect_uri, scope, state, nonce, \
              code_challenge, audience, upstream_state, upstream_nonce, upstream_verifier, form_token, \
              expires_at, purpose, launch_context, prompt, max_age, ui_locales, upstream_provider, asked_acr, \
              dpop_jkt, login_hint) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, to_timestamp($13), $14, $15, \
-             $16, $17, $18, $19, $20, $21, $22)",
+             SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, to_timestamp($13), $14, $15, \
+             $16, $17, $18, $19, $20, $21, $22 \
+             WHERE $2 IS NULL OR EXISTS \
+             (SELECT 1 FROM client WHERE client_id = $2 AND disabled_at IS NULL FOR SHARE)",
         )
         .bind(&pending.id)
         .bind(&pending.client_id)
@@ -60,7 +66,7 @@ impl Store {
         .bind(&pending.asking.login_hint)
         .execute(&self.pool)
         .await?;
-        Ok(())
+        Ok(recorded.rows_affected() == 1)
     }
 
     /// Begins the upstream login of the request `id` again under the
@@ -372,8 +378,8 @@ impl Store {
     /// the SHA-256 of one and when it lapses, all in one transaction.
     ///
     /// A code issued on a remembered consent is redeemed only while that
-    /// consent stands, and a code of a login session only while that
-    /// session lasts.
+    /// consent stands, a code of a login session only while that session
+    /// lasts, and any code only while its client is enabled.
     ///
     /// # Errors
     /// Returns [`StoreError::Database`] when a statement fails; the code is
@@ -385,6 +391,11 @@ impl Store {
         refresh: Option<(&str, i64)>,
     ) -> Result<Redemption, StoreError> {
         let mut tx = self.pool.begin().await?;
+        // NOTE: no specification governs this: our own design, the client is locked before the
+        // code, the order of a disabling, which ends the code or finds its grant.
+        if !super::enabled(&mut tx, grant.client_id).await? {
+            return Ok(Redemption::Withdrawn);
+        }
         // NOTE: no specification governs this: our own design, the code's row lock orders a
         // redemption and a withdrawal, so a withdrawal ends the code or sees its grant.
         let redeemed = sqlx::query(
