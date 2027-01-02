@@ -104,10 +104,8 @@ pub(super) async fn known(
     namespace: &str,
     subject_id: &str,
 ) -> Result<Option<FoundEhr>, PickerError> {
-    match openehr::by_subject(state, pending, from, namespace, (subject_id, None)).await {
-        Err(PickerError::Refused(StatusCode::FORBIDDEN)) => Ok(None),
-        answer => answer,
-    }
+    let looked = openehr::by_subject(state, pending, from, namespace, (subject_id, None)).await;
+    openehr::open_to_them(looked)
 }
 
 /// Returns when an answer that took `elapsed` is given: at the next whole

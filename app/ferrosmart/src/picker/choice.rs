@@ -378,6 +378,10 @@ async fn decided<'s>(
 /// Returns the EHR of the subject id `asked` names in `namespace`, looked up
 /// as the person of `pending`; a representative's number as
 /// [`representative::typed`] says.
+///
+/// # Errors
+/// Returns [`ChoiceError::Denied`] when the server refuses the person this
+/// patient, and the [`ChoiceError`] of a look-up that failed.
 async fn ehr_of(
     state: &AppState,
     pending: &Pending,
@@ -388,7 +392,12 @@ async fn ehr_of(
     if representative::is(state, pending) {
         return representative::typed(state, pending, from, namespace, asked.0).await;
     }
-    Ok(openehr::by_subject(state, pending, from, namespace, asked).await?)
+    match openehr::by_subject(state, pending, from, namespace, asked).await {
+        // NOTE: openEHR ITS-REST 1.1.0, Overview, `403` is a request the server
+        // understands and refuses, which is an answer to the person and no failure.
+        Err(PickerError::Refused(http::StatusCode::FORBIDDEN)) => Err(unreadable()),
+        looked => Ok(looked?),
+    }
 }
 
 /// Returns the latest encounters of `patient` the person of `pending` may

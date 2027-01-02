@@ -332,6 +332,11 @@ test('a search with more patients than it shows says so, and a failed one shows 
     await expect(page.getByText('The search could not run.')).toBeVisible();
     await expect(page.getByRole('radio')).toHaveCount(0);
     await expect(page.getByText('More patients match')).toHaveCount(0);
+    await page.getByLabel('Name').fill('Closed');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(page.getByText('You do not have access to this patient.')).toBeVisible();
+    await expect(page.getByText('The search could not run.')).toHaveCount(0);
+    await captureState(page, 'picker-denied');
 });
 
 test('the launch picker lists the patients chosen lately', async ({ page }) => {

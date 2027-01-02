@@ -242,6 +242,49 @@ async fn a_person_never_sees_or_picks_an_ehr_they_may_not_see() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn a_refused_lookup_is_shown_as_a_refusal_and_picks_nothing() {
+    let (smart, base, _seen, openehr) = ehr_launch().await;
+    Mock::given(matchers::method("GET"))
+        .respond_with(ResponseTemplate::new(403))
+        .with_priority(1)
+        .mount(&openehr)
+        .await;
+    let (_cookie, challenge) = to_picker_asking(
+        &smart,
+        &base,
+        SCOPE,
+        "synthetic-person",
+        "Practitioner/synthetic-1",
+    )
+    .await;
+    let (status, refused) = search(&smart, &challenge, &format!("identifier={SUBJECT}")).await;
+    assert_eq!(StatusCode::FORBIDDEN, status, "{refused}");
+    assert_eq!(json!("access_denied"), refused["error"]);
+    assert_eq!(
+        1,
+        lookups(&records(&smart.store).await).len(),
+        "the refused lookup is recorded"
+    );
+    let ui = smart.token("ui", "system/interaction").await;
+    let (status, _, refused) = smart
+        .api(
+            &route(&challenge, "/accept"),
+            Some(&ui),
+            Some(&json!({ "patient": SUBJECT, "scope": "patient/composition-*.r" })),
+        )
+        .await;
+    assert_eq!(StatusCode::FORBIDDEN, status, "{refused}");
+    assert_eq!(json!("access_denied"), refused["error"]);
+    let shown = smart.shown(&challenge).await;
+    assert_eq!(Value::Null, shown["patient"], "no EHR entered the context");
+    smart.stop().await;
+}
+
+#[tokio::test]
 async fn a_failed_lookup_is_an_error_and_an_access_record() {
     let openehr = MockServer::start().await;
     Mock::given(matchers::method("GET"))

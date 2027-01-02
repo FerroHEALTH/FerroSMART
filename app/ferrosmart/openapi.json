@@ -1386,7 +1386,21 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/InteractionForbidden"
+            "description": "The token lacks the scope or is not the UI client's (`insufficient_scope`), or the record server refuses the person the patient searched for (`access_denied`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "404": {
             "$ref": "#/components/responses/NoChallenge"

@@ -134,6 +134,8 @@ async fn a_search_passes_its_name_and_purpose_and_answers_the_patients_masked() 
 async fn a_refused_search_answers_refused_and_a_lapsed_one_ended() {
     for (status, error, want, word) in [
         (400, "invalid_request", 400, "refused"),
+        (403, "access_denied", 403, "denied"),
+        (403, "insufficient_scope", 502, "unavailable"),
         (429, "too_many_lookups", 429, "limited"),
         (404, "not_found", 404, "ended"),
         (502, "server_error", 502, "unavailable"),

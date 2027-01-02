@@ -365,3 +365,39 @@ async fn the_openehr_picker_offers_the_recent_ehrs_looked_up_again_as_the_person
     );
     smart.stop().await;
 }
+
+#[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
+async fn a_recent_ehr_the_server_refuses_is_left_out_and_the_others_stay() {
+    use super::ehr_picker::{SCOPE, SUBJECT, ehr_launch};
+    let (smart, base, _seen, openehr) = ehr_launch().await;
+    Mock::given(matchers::method("GET"))
+        .and(matchers::query_param("subject_id", "ins02"))
+        .respond_with(ResponseTemplate::new(403))
+        .with_priority(1)
+        .mount(&openehr)
+        .await;
+    let practitioner = "Practitioner/synthetic-1";
+    let (cookie, challenge) =
+        to_picker_asking(&smart, &base, SCOPE, "synthetic-person", practitioner).await;
+    let subject = smart
+        .store
+        .pending(&cookie)
+        .await
+        .expect("reads")
+        .and_then(|pending| pending.subject)
+        .expect("signed in");
+    for chosen in [SUBJECT, "ins02"] {
+        smart
+            .store
+            .remember_patient(&subject, &base, chosen)
+            .await
+            .expect("remembers");
+    }
+    let shown = smart.shown(&challenge).await;
+    assert_eq!(vec![SUBJECT], ids(&shown["patients"]["recent"]), "{shown}");
+    smart.stop().await;
+}
